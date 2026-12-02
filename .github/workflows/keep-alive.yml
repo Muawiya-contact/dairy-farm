@@ -33,4 +33,13 @@ jobs:
             -H "Content-Type: application/json" \
             -d '{}')"
 
-          echo "Heartbeat confirmed at $response"
+          timestamp="$(node -e '
+            const value = JSON.parse(process.argv[1]);
+            if (typeof value !== "string" || Number.isNaN(Date.parse(value))) process.exit(1);
+            process.stdout.write(value);
+          ' "$response")" || {
+            echo "keep_alive returned an unexpected response" >&2
+            exit 1
+          }
+
+          echo "Heartbeat confirmed at $timestamp"

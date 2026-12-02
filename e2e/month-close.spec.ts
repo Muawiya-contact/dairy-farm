@@ -17,6 +17,11 @@ test("a closed month rejects milk edits and can reopen only with the typed month
 
   await go(page, "Doodh");
   await page.getByLabel("Tareekh", { exact: true }).fill(lastDay);
+  // Changing the business date starts a new chiller/distribution query. Wait
+  // for that date's data before asserting the server-side month-lock response.
+  await expect(page.getByText("Pichla baqi", { exact: true })).toBeVisible();
+  const correctionReason = page.getByLabel("Miktar durust karne ki wajah", { exact: true });
+  if (await correctionReason.isVisible()) await correctionReason.fill("E2E month lock check");
   await page.getByRole("spinbutton", { name: "Kul doodh" }).fill("200");
   await page.getByRole("button", { name: "Entry save karein" }).click();
   await expect(page.getByRole("alertdialog").filter({ hasText: "Yeh maheena band hai." })).toBeVisible();

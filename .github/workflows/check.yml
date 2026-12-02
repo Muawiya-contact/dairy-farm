@@ -6,6 +6,7 @@ on:
       - main
       - production
   pull_request:
+  workflow_dispatch:
 
 jobs:
   check:

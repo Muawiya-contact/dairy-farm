@@ -44,6 +44,12 @@ After migration `20261015000043_farm_editors.sql` is applied to **production**, 
 
 The production sign-in page also has **Password bhool gaye?**. It asks Supabase Auth to email a reset link and redirects back to the same production site's root, where the password form uses `updateUser`. Add that exact root URL to production Auth's allowed redirect URLs, and verify the reset email with one authorized farm account after release. Supabase's default email sender only delivers to addresses belonging to the Supabase organization team and is limited to two emails per hour; configure a custom SMTP provider before expecting invitations or resets to reach other farm users. The form gives the same success response whether an email belongs to a farm account or not.
 
+## Free-plan activity safeguard
+
+`.github/workflows/keep-alive.yml` calls the narrow `keep_alive` RPC three times a day using only the production URL and publishable-key GitHub secrets. It writes a timestamp to `private.heartbeat`; it does not read or change farm, customer, or financial data. The workflow retries short network/DNS failures and fails visibly if Supabase cannot be reached. Check **GitHub → Actions → Keep production Supabase active** after a deployment and keep GitHub Actions failure notifications enabled.
+
+This is a best-effort safeguard, not a guarantee. Supabase Free projects can still pause after a week of **low** activity; Supabase says a few genuine database requests each day usually help, but only the Pro plan removes inactivity pausing. If the project is paused, resume it in Supabase Dashboard first, then use **Run workflow** on the keep-alive workflow to verify a new timestamp in `private.heartbeat`.
+
 Copy the two new **User UIDs** from the production Auth user list. In the **production** SQL Editor, add exactly those IDs to the private allowlist:
 
 ```sql

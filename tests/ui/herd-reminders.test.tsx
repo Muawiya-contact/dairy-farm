@@ -17,6 +17,15 @@ beforeEach(() => {
   })) });
 });
 
+it("keeps the mobile Settings control beside the reminder bell", async () => {
+  renderWithQuery(<HerdReminders />);
+
+  const bell = await screen.findByRole("button", { name: "1 yaad-dihaniyan" });
+  const settings = screen.getByRole("link", { name: "Settings kholein" });
+  expect(bell.parentElement).toContainElement(settings);
+  expect(bell.parentElement).toHaveClass("flex", "items-center", "gap-2");
+});
+
 it("closes the reminder list when the owner opens another page", async () => {
   const user = userEvent.setup();
   const { rerender } = renderWithQuery(<HerdReminders />);

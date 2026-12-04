@@ -1,6 +1,8 @@
 /** Load the same supplied PNG mark used by the installed app icon. */
 import {
   CODING_MOVES_CONTACT_EMAIL,
+  CODING_MOVES_CONTACT_PHONE,
+  CODING_MOVES_CONTACT_PHONE_URL,
   CODING_MOVES_CONTACT_URL,
   CODING_MOVES_DEVELOPER_CREDIT,
   CODING_MOVES_DISPLAY_URL,
@@ -55,6 +57,30 @@ export function fitPdfFooterMetadataLine(
   return candidates.find((candidate) => measureWidth(candidate) <= maxWidth) ?? candidates[candidates.length - 1];
 }
 
+function drawPdfPhoneIcon(pdf: Pdf, x: number, y: number, size: number): void {
+  const px = (value: number) => x + value * size / 24;
+  const py = (value: number) => y + value * size / 24;
+  pdf.setDrawColor(75, 86, 77);
+  pdf.setLineWidth(0.28);
+  pdf.path([
+    { op: "m", c: [px(5.2), py(3)] },
+    { op: "c", c: [px(4), py(3), px(3), py(4), px(3), py(5)] },
+    { op: "c", c: [px(3), py(14), px(10), py(21), px(19), py(21)] },
+    { op: "c", c: [px(20), py(21), px(21), py(20), px(21), py(19)] },
+    { op: "l", c: [px(21), py(17)] },
+    { op: "c", c: [px(21), py(16.4), px(20.6), py(16), px(20), py(15.8)] },
+    { op: "l", c: [px(17), py(14.5)] },
+    { op: "c", c: [px(16.4), py(14.3), px(15.8), py(14.5), px(15.4), py(15)] },
+    { op: "l", c: [px(14.5), py(16.5)] },
+    { op: "c", c: [px(12), py(15), px(9), py(12), px(7.5), py(9.5)] },
+    { op: "l", c: [px(9.5), py(7.5)] },
+    { op: "c", c: [px(10), py(7), px(10.2), py(6), px(9.8), py(5.5)] },
+    { op: "l", c: [px(8.2), py(3.5)] },
+    { op: "c", c: [px(7.6), py(3), px(6), py(3), px(5.2), py(3)] },
+    { op: "h" },
+  ]).stroke();
+}
+
 /** Draw a consistent, large-target website link and separate email/QR links. */
 export function addPdfDocumentFooter(pdf: Pdf, input: PdfFooterInput): void {
   const pageWidth = pdf.internal.pageSize.getWidth();
@@ -66,6 +92,7 @@ export function addPdfDocumentFooter(pdf: Pdf, input: PdfFooterInput): void {
   const textX = brandX + 10;
   const urlY = pageHeight - 25;
   const brandLineY = pageHeight - 20;
+  const phoneY = pageHeight - 18;
 
   pdf.setDrawColor(222, 227, 220);
   pdf.setLineWidth(0.25);
@@ -95,6 +122,12 @@ export function addPdfDocumentFooter(pdf: Pdf, input: PdfFooterInput): void {
   pdf.setTextColor(75, 86, 77);
   pdf.text(creditPrefix, textX, brandLineY);
   pdf.textWithLink(CODING_MOVES_CONTACT_EMAIL, textX + pdf.getTextWidth(creditPrefix), brandLineY, { url: CODING_MOVES_CONTACT_URL });
+  drawPdfPhoneIcon(pdf, textX, phoneY, 3.8);
+  pdf.setFontSize(5.2);
+  pdf.setTextColor(75, 86, 77);
+  const phoneX = textX + 5;
+  const phoneBaseline = pageHeight - 15;
+  pdf.textWithLink(CODING_MOVES_CONTACT_PHONE, phoneX, phoneBaseline, { url: CODING_MOVES_CONTACT_PHONE_URL });
   pdf.addImage(input.developerQr, "PNG", qrX, pageHeight - 31, qrSize, qrSize);
   pdf.link(qrX, pageHeight - 32, qrSize, qrSize, { url: input.trackingUrl });
 }

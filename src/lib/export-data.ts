@@ -1,11 +1,10 @@
 import { getSupabase } from "./supabase";
 import type { Database } from "./database.types";
-import { pdfTrackingUrl, loadPdfDeveloperLogo, loadPdfDeveloperQr, loadPdfLogo } from "./pdf-brand";
-import { CODING_MOVES_CONTACT_EMAIL, CODING_MOVES_CONTACT_URL, CODING_MOVES_DEVELOPER_CREDIT, CODING_MOVES_DISPLAY_URL } from "./coding-moves";
+import { pdfTrackingUrl, loadPdfDeveloperLogo, loadPdfDeveloperQr, loadPdfLogo, addPdfDocumentFooter, formatPdfPrintTimestamp } from "./pdf-brand";
 import { installPdfFonts } from "./pdf/fonts";
 import {
   needsPdfSectionPageBreak, nextPdfSectionYAfterEmptyState,
-  PDF_EMPTY_SECTION_MINIMUM_HEIGHT_MM, PDF_PAGE_CONTENT_TOP_MM, PDF_TABLE_SECTION_MINIMUM_HEIGHT_MM,
+  PDF_EMPTY_SECTION_MINIMUM_HEIGHT_MM, PDF_FOOTER_RESERVE_MM, PDF_PAGE_CONTENT_TOP_MM, PDF_TABLE_SECTION_MINIMUM_HEIGHT_MM,
 } from "./pdf/layout";
 import { getSettings } from "./settings";
 
@@ -267,7 +266,22 @@ export function downloadFile(filename: string, content: string, mime: string): v
   downloadBlob(filename, new Blob([content], { type: mime }));
 }
 
-export function downloadBlob(filename: string, blob: Blob): void {
+export function downloadBlob(filename: string, blob: Blob): boolean {
+  const isPdf = filename.toLowerCase().endsWith(".pdf")
+    || blob.type.split(";")[0]?.trim().toLowerCase() === "application/pdf";
+  if (typeof window !== "undefined" && isPdf) {
+    const event = new CustomEvent("dairy:pdf-preview", {
+      detail: { filename, blob },
+      cancelable: true,
+    });
+    if (!window.dispatchEvent(event)) return true;
+  }
+  downloadBlobImmediately(filename, blob);
+  return false;
+}
+
+/** Download a file without opening the PDF preview flow. */
+export function downloadBlobImmediately(filename: string, blob: Blob): void {
   const url = URL.createObjectURL(blob);
   const link = document.createElement("a");
   link.href = url; link.download = filename;
@@ -283,6 +297,32 @@ export type PdfSection = {
   rows: Record<string, unknown>[];
   repeatColumns?: string[];
 };
+
+const pdfNumericColumn = /(amount|money|balance|cash|payment|profit|expense|income|charge|paid|litres?|quantity|stock|count|entries|days|weight|rate|price|opening|closing|total|variance|difference|withdrawals|deposits|payable|receivable)/i;
+const pdfConclusionLabel = /^(?:kul\b|grand\s+total\b|total\b|majmua\b|net\b|aakhir\b|closing\b|reconciliation\s+farq\b)|\b(?:profit|munafa|nuqsan)\b/i;
+
+/** Keep long numeric values readable in PDF tables while preserving prepared labels and money strings. */
+export function formatPdfCell(value: unknown, column = ""): string {
+  if (typeof value === "number" && Number.isFinite(value)) {
+    return new Intl.NumberFormat("en-PK", { maximumFractionDigits: 2 }).format(value);
+  }
+  if (typeof value === "string" && pdfNumericColumn.test(column) && /^[+-]?\d+(?:\.\d+)?$/.test(value.trim())) {
+    return new Intl.NumberFormat("en-PK", { maximumFractionDigits: 2 }).format(Number(value));
+  }
+  return displayCell(value);
+}
+
+/** Identify actual totals and the closing line of summary sections, never ordinary last data rows. */
+export function pdfConclusionRowIndexes(section: PdfSection): Set<number> {
+  const indexes = new Set<number>();
+  section.rows.forEach((row, index) => {
+    if (row.is_grand_total === true || row.is_total === true) indexes.add(index);
+    const labels = ["item", "metric", "line", "label", "detail"]
+      .map((key) => row[key]).filter((value): value is string => typeof value === "string");
+    if (labels.some((label) => pdfConclusionLabel.test(label.trim()))) indexes.add(index);
+  });
+  return indexes;
+}
 
 export async function buildXlsx(title: string, columns: string[], rows: Record<string, unknown>[]): Promise<Uint8Array<ArrayBuffer>> {
   const { default: ExcelJS } = await import("exceljs");
@@ -319,21 +359,30 @@ export async function buildPdfReport(title: string, sections: PdfSection[], farm
   await installPdfFonts(pdf);
   const trackingUrl = pdfTrackingUrl(reportSlug);
   const developerQr = await loadPdfDeveloperQr(trackingUrl);
+  const printedAt = formatPdfPrintTimestamp();
   const width = pdf.internal.pageSize.getWidth();
   const height = pdf.internal.pageSize.getHeight();
   const margin = 13;
   const reportFarmName = settings?.farm_name || farmName;
-  pdf.addImage(logo, "PNG", margin, 11, 12, 12);
-  pdf.setFont("BricolageGrotesque", "extrabold"); pdf.setTextColor(23, 41, 28); pdf.setFontSize(17);
-  pdf.text(reportFarmName, margin + 16, 17);
-  pdf.setFont("NotoSans", "normal"); pdf.setFontSize(7.5); pdf.setTextColor(87, 99, 91);
   const owner = [settings?.owner_name, settings?.contact_phone].filter(Boolean).join(" · ");
-  if (owner) pdf.text(`Maalik: ${owner}`, margin + 16, 22);
-  pdf.setFont("NotoSans", "bold"); pdf.setFontSize(11); pdf.setTextColor(29, 70, 38);
-  pdf.text(localPdfTitle(title), width - margin, 16, { align: "right" });
-  pdf.setFont("NotoSans", "normal"); pdf.setFontSize(7.5); pdf.setTextColor(50, 62, 53);
-  pdf.text(pdfPeriod(title), width - margin, 21, { align: "right" });
-  pdf.setDrawColor(29, 70, 38); pdf.setLineWidth(0.7); pdf.line(margin, 28, width - margin, 28);
+  const headerPages = new Set<number>();
+  const drawHeader = () => {
+    const page = pdf.getNumberOfPages();
+    if (headerPages.has(page)) return;
+    pdf.setPage(page);
+    headerPages.add(page);
+    pdf.addImage(logo, "PNG", margin, 11, 12, 12);
+    pdf.setFont("BricolageGrotesque", "extrabold"); pdf.setTextColor(23, 41, 28); pdf.setFontSize(17);
+    pdf.text(reportFarmName, margin + 16, 17);
+    pdf.setFont("NotoSans", "normal"); pdf.setFontSize(7.5); pdf.setTextColor(87, 99, 91);
+    if (owner) pdf.text(`Maalik: ${owner}`, margin + 16, 22);
+    pdf.setFont("NotoSans", "bold"); pdf.setFontSize(11); pdf.setTextColor(29, 70, 38);
+    pdf.text(localPdfTitle(title), width - margin, 16, { align: "right" });
+    pdf.setFont("NotoSans", "normal"); pdf.setFontSize(7.5); pdf.setTextColor(50, 62, 53);
+    pdf.text(pdfPeriod(title), width - margin, 21, { align: "right" });
+    pdf.setDrawColor(29, 70, 38); pdf.setLineWidth(0.7); pdf.line(margin, 28, width - margin, 28);
+  };
+  drawHeader();
   let cursorY = PDF_PAGE_CONTENT_TOP_MM;
   for (const section of sections) {
     const minimumSectionHeight = section.rows.length
@@ -341,6 +390,7 @@ export async function buildPdfReport(title: string, sections: PdfSection[], farm
       : PDF_EMPTY_SECTION_MINIMUM_HEIGHT_MM;
     if (needsPdfSectionPageBreak(cursorY, height, minimumSectionHeight)) {
       pdf.addPage();
+      drawHeader();
       cursorY = PDF_PAGE_CONTENT_TOP_MM;
     }
     pdf.setFont("NotoSans", "bold"); pdf.setFontSize(10); pdf.setTextColor(29, 70, 38);
@@ -353,17 +403,26 @@ export async function buildPdfReport(title: string, sections: PdfSection[], farm
       cursorY = nextPdfSectionYAfterEmptyState(cursorY);
       continue;
     }
+    const conclusionRows = pdfConclusionRowIndexes(section);
     autoTable(pdf, {
       startY: cursorY + 3, head: [section.columns.map((column) => columnLabel(column, section.title))],
-      body: section.rows.map((row) => section.columns.map((column) => displayCell(row[column]))),
+      body: section.rows.map((row) => section.columns.map((column) => formatPdfCell(row[column], column))),
       styles: { font: "NotoSans", fontSize: 7.4, cellPadding: 1.45, overflow: "linebreak", lineColor: [226, 229, 223], lineWidth: 0.15 },
       headStyles: { fillColor: [230, 238, 231], textColor: [29, 70, 38], font: "NotoSans", fontStyle: "bold" },
       alternateRowStyles: { fillColor: [250, 251, 248] },
+      didParseCell: (data) => {
+        if (data.section !== "body" || !conclusionRows.has(data.row.index)) return;
+        data.cell.styles.fontStyle = "bold";
+        data.cell.styles.fillColor = [237, 244, 237];
+        data.cell.styles.lineColor = [29, 70, 38];
+        data.cell.styles.lineWidth = 0.3;
+      },
+      willDrawPage: () => drawHeader(),
       horizontalPageBreak: section.columns.length > 9,
       horizontalPageBreakRepeat: section.repeatColumns
         ?.map((column) => section.columns.indexOf(column))
         .filter((index) => index >= 0),
-      margin: { top: 34, right: margin, bottom: 28, left: margin },
+      margin: { top: 34, right: margin, bottom: PDF_FOOTER_RESERVE_MM, left: margin },
       didDrawPage: () => {
         // Tables add pages themselves. The complete, linked footer is painted afterwards.
       },
@@ -373,22 +432,16 @@ export async function buildPdfReport(title: string, sections: PdfSection[], farm
   const pages = pdf.getNumberOfPages();
   for (let page = 1; page <= pages; page++) {
     pdf.setPage(page);
-    const footerY = height - 15;
-    pdf.setDrawColor(222, 227, 220); pdf.setLineWidth(0.25); pdf.line(margin, footerY - 8, width - margin, footerY - 8);
-    pdf.setFont("NotoSans", "normal"); pdf.setFontSize(6.5); pdf.setTextColor(83, 95, 86);
-    pdf.text(`${reportFarmName} · ${localPdfTitle(title)}`, margin, footerY - 2);
-    pdf.text(`Page ${page} / ${pages}`, margin, footerY + 3);
-    const brandX = width - margin - 72;
-    pdf.addImage(developerLogo, "PNG", brandX, footerY - 7, 8, 8);
-    pdf.setFont("NotoSans", "bold"); pdf.setTextColor(31, 42, 34); pdf.setFontSize(6.8);
-    pdf.text(CODING_MOVES_DEVELOPER_CREDIT, brandX + 10, footerY - 3);
-    pdf.setFont("NotoSans", "normal"); pdf.setFontSize(5.8); pdf.setTextColor(75, 86, 77);
-    pdf.setFont("NotoSans", "bold"); pdf.setTextColor(196, 106, 0);
-    pdf.textWithLink(CODING_MOVES_DISPLAY_URL, brandX + 10, footerY + 1, { url: trackingUrl });
-    pdf.setFont("NotoSans", "normal"); pdf.setTextColor(75, 86, 77);
-    pdf.textWithLink(CODING_MOVES_CONTACT_EMAIL, brandX + 10, footerY + 5, { url: CODING_MOVES_CONTACT_URL });
-    pdf.addImage(developerQr, "PNG", width - margin - 14, footerY - 9, 14, 14);
-    pdf.link(brandX, footerY - 9, 72, 16, { url: trackingUrl });
+    addPdfDocumentFooter(pdf, {
+      leftLabel: reportFarmName,
+      page,
+      pageCount: pages,
+      margin,
+      developerLogo,
+      developerQr,
+      trackingUrl,
+      printedAt,
+    });
   }
   return new Uint8Array(pdf.output("arraybuffer"));
 }

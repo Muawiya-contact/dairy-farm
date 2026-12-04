@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { expect, test } from "@playwright/test";
-import { go, section, signIn, testId } from "./helpers";
+import { downloadFromPdfPreview, go, section, signIn, testId } from "./helpers";
 
 test("customer payment updates the balance and downloads a real PDF receipt", async ({ page }, info) => {
   const name = testId(info, "Khata test");
@@ -15,6 +15,12 @@ test("customer payment updates the balance and downloads a real PDF receipt", as
   await page.getByRole("searchbox", { name: "Customer dhoondein" }).fill(name);
   await page.getByRole("link").filter({ hasText: name }).first().click();
   await expect(page.getByText("Baqi raqam").locator("..")).toContainText("Rs 500");
+  const reportPreview = page.getByRole("button", { name: "View report" }).first();
+  await expect(reportPreview).toBeVisible();
+  await reportPreview.click();
+  const previewDialog = page.getByRole("dialog", { name: "PDF preview" });
+  await expect(previewDialog.locator("iframe")).toHaveAttribute("src", /^blob:/);
+  await previewDialog.getByRole("button", { name: "PDF preview band karein" }).click();
 
   const payment = section(page, "Wusooli likhein");
   await payment.getByRole("spinbutton", { name: "Raqam" }).fill("100");
@@ -24,7 +30,7 @@ test("customer payment updates the balance and downloads a real PDF receipt", as
   await expect(page.getByText("Baqi raqam").locator("..")).toContainText("Rs 400");
 
   const receipt = section(page, /ka register/).getByRole("button", { name: "Receipt PDF" });
-  const [download] = await Promise.all([page.waitForEvent("download"), receipt.click()]);
+  const download = await downloadFromPdfPreview(page, receipt);
   expect(download.suggestedFilename()).toMatch(/\.pdf$/i);
   const bytes = readFileSync(await download.path());
   expect(bytes.subarray(0, 5).toString()).toBe("%PDF-");

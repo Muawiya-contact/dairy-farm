@@ -2,7 +2,7 @@ import { fireEvent, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, expect, it, vi } from "vitest";
 import { renderWithQuery } from "./utils";
-import KharchaReport from "@/components/KharchaReport";
+import KharchaReport, { printTable } from "@/components/KharchaReport";
 
 const mocks = vi.hoisted(() => ({
   loadKharchaReportBounds: vi.fn(), loadKharchaReportSummary: vi.fn(), loadKharchaReportCategories: vi.fn(),
@@ -19,6 +19,12 @@ const row = {
   expense_id: "expense-1", expense_date: "2026-10-12", description: "School fee", category: "Ghar ka kharcha",
   account: "Cash", expense_type: "home" as const, amount: 50, recipient: "Sana",
 };
+
+it("shows a clear empty row in the print table instead of a header with no records", () => {
+  expect(printTable(["Category", "Qism", "Entries"], [])).toContain(
+    '<tr class="empty-row"><td colspan="3">Is muddat mein koi record darj nahi.</td></tr>',
+  );
+});
 
 beforeEach(() => {
   mocks.loadKharchaReportBounds.mockResolvedValue({ first_date: "2010-01-01", last_date: "2026-10-16" });

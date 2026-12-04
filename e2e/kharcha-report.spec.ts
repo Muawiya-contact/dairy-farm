@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { addDays } from "../src/lib/dates";
-import { signIn, todayPK } from "./helpers";
+import { downloadFromPdfPreview, signIn, todayPK } from "./helpers";
 
 test("Kharcha Report filters periods, prints, downloads, and shares with a fallback", async ({ page }) => {
   await page.addInitScript(() => {
@@ -42,13 +42,11 @@ test("Kharcha Report filters periods, prints, downloads, and shares with a fallb
   await page.getByRole("button", { name: "Tareekh se tak", exact: true }).click();
   await page.getByLabel("Kharcha report shuru").fill(previousMonthEnd);
   await page.getByLabel("Kharcha report aakhir").fill(today);
-  const download = page.waitForEvent("download");
-  await page.getByRole("button", { name: "PDF download", exact: true }).click();
-  expect((await download).suggestedFilename()).toBe(filename);
+  const download = await downloadFromPdfPreview(page, page.getByRole("button", { name: "PDF download", exact: true }));
+  expect(download.suggestedFilename()).toBe(filename);
 
-  const shareFallback = page.waitForEvent("download");
-  await page.getByRole("button", { name: "PDF share karein", exact: true }).click();
-  expect((await shareFallback).suggestedFilename()).toBe(filename);
+  const shareFallback = await downloadFromPdfPreview(page, page.getByRole("button", { name: "PDF share karein", exact: true }));
+  expect(shareFallback.suggestedFilename()).toBe(filename);
 
   const printPopup = page.waitForEvent("popup");
   await page.getByRole("button", { name: "Print", exact: true }).click();

@@ -124,11 +124,11 @@ export default function FarmAnimals() {
           const bytes = await buildAnimalDossierPdf(input);
           const filename = safeAnimalFilename(selected, "pdf");
           if (action === "pdf") {
-            downloadBlob(filename, new Blob([bytes], { type: "application/pdf" }));
-            setDossierMessage(`PDF download ho gaya.${photoWarning ? " Tasveer export mein shamil nahi ho saki." : ""}`);
+            const previewed = downloadBlob(filename, new Blob([bytes], { type: "application/pdf" }));
+            setDossierMessage(`${previewed ? "PDF preview khul gaya hai. Dekhne ke baad PDF download karein." : "PDF download ho gaya."}${photoWarning ? " Tasveer export mein shamil nahi ho saki." : ""}`);
           } else {
             const outcome = await sharePdfFile(filename, bytes, `${d.settings.farm_name} — ${selected.tag}`, `${selected.tag} ka janwar record. Bhejne se pehle recipient check karein.`);
-            setDossierMessage(`${outcome === "shared" ? "Device ka share menu khul gaya. Bhejne se pehle recipient check karein." : outcome === "cancelled" ? "Share cancel kar diya gaya." : "PDF download ho gaya. WhatsApp ya doosri app mein khud attach karein."}${photoWarning ? " Tasveer export mein shamil nahi ho saki." : ""}`);
+            setDossierMessage(`${outcome === "shared" ? "Device ka share menu khul gaya. Bhejne se pehle recipient check karein." : outcome === "cancelled" ? "Share cancel kar diya gaya." : outcome === "previewed" ? "PDF preview khul gaya hai. Dekhne ke baad PDF download karein." : "PDF download ho gaya. WhatsApp ya doosri app mein khud attach karein."}${photoWarning ? " Tasveer export mein shamil nahi ho saki." : ""}`);
           }
         }
       } catch (failure) { setDossierMessage(`Janwar ka record export nahi hua: ${friendlyError(failure)}`); }
@@ -148,6 +148,7 @@ export default function FarmAnimals() {
         <p className="mb-3 text-sm text-muted">Is file mein sirf {selected.tag} aur is se jure khandani record hain. Jo maloomat darj nahi, woh wazeh rahegi.</p>
         <div className="flex flex-wrap gap-2">
           <button type="button" disabled={dossierBusy} onClick={() => void exportDossier("pdf")} className="min-h-11 rounded-xl border border-berseem px-3 text-sm font-semibold text-berseem disabled:opacity-50">PDF download karein</button>
+          <button type="button" disabled={dossierBusy} onClick={() => void exportDossier("pdf")} className="min-h-11 rounded-xl border border-line px-3 text-sm font-semibold disabled:opacity-50">View report</button>
           <button type="button" disabled={dossierBusy} onClick={() => void exportDossier("excel")} className="min-h-11 rounded-xl border border-line px-3 text-sm font-semibold disabled:opacity-50">Excel download karein</button>
           <button type="button" disabled={dossierBusy} onClick={() => void exportDossier("share")} className="min-h-11 rounded-xl border border-line px-3 text-sm font-semibold disabled:opacity-50">PDF share karein</button>
           <a href={whatsappUrl} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 items-center rounded-xl border border-line px-3 text-sm font-semibold">WhatsApp kholein</a>

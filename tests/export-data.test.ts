@@ -2,8 +2,10 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import ExcelJS from "exceljs";
-import { buildPdf, buildPdfReport, buildXlsx, columnLabel, DATASETS, displayCell, offspringSummary, toCsv } from "../src/lib/export-data";
+import { buildPdf, buildPdfReport, buildXlsx, columnLabel, DATASETS, displayCell, formatPdfCell, offspringSummary, pdfConclusionRowIndexes, toCsv } from "../src/lib/export-data";
 import { inventoryReportExportSections } from "../src/lib/inventory-report";
+import { fitPdfFooterMetadataLine, formatPdfPrintTimestamp, PDF_ACKNOWLEDGEMENT, pdfFooterMetadataLine } from "../src/lib/pdf-brand";
+import { CODING_MOVES_CONTACT_PHONE } from "../src/lib/coding-moves";
 
 beforeAll(() => vi.stubGlobal("fetch", async (url: string) => {
   if (url === "/brand/icon-192.png" || url === "/brand/coding-moves-services.png") {
@@ -78,6 +80,67 @@ describe("CSV exports", () => {
   });
 });
 
+describe("PDF table formatting", () => {
+  it("uses Pakistan local time and the requested acknowledgement in PDF footers", () => {
+    expect(formatPdfPrintTimestamp(new Date("2026-12-04T07:22:00.000Z"))).toBe("04 Dec 2026, 12:22 PM PKT");
+    expect(PDF_ACKNOWLEDGEMENT).toBe("Yeh report app mein darj records se tayyar hui hai.");
+    expect(CODING_MOVES_CONTACT_PHONE).toBe("+92 371 0178815");
+    expect(pdfFooterMetadataLine({ leftLabel: "A-101", page: 1, pageCount: 4, printedAt: "04 Dec 2026, 12:22 PM PKT" }))
+      .toBe("Page 1/4 · Yeh report app mein darj records se tayyar hui hai.");
+  });
+
+  it("keeps page information and print time on separate footer lines", () => {
+    const input = { leftLabel: "A very long customer and farm display name", page: 1, pageCount: 4, printedAt: "04 Dec 2026, 12:22 PM PKT" };
+    const measure = (text: string) => text.length;
+    expect(fitPdfFooterMetadataLine(input, 200, measure)).toContain("Page 1/4");
+    const compact = fitPdfFooterMetadataLine(input, 110, measure);
+    expect(compact).not.toContain(input.leftLabel);
+    expect(compact).toContain(PDF_ACKNOWLEDGEMENT);
+    expect(compact).not.toContain(input.printedAt);
+    expect(compact.length).toBeLessThanOrEqual(110);
+  });
+
+  it("groups large numeric values without changing preformatted labels or identifiers", () => {
+    expect(formatPdfCell(1_006_112)).toBe("1,006,112");
+    expect(formatPdfCell("571418.5", "closing_balance")).toBe("571,418.5");
+    expect(formatPdfCell("Rs 1,200.00", "amount")).toBe("Rs 1,200.00");
+    expect(formatPdfCell("A-1006112", "tag")).toBe("A-1006112");
+  });
+
+  it("emphasizes marked totals and the closing row of a summary, not ordinary detail rows", () => {
+    expect([...pdfConclusionRowIndexes({
+      title: "Customer khata summary",
+      columns: ["item", "name", "balance"],
+      rows: [{ item: "Aisha", name: "Aisha", balance: 1200 }, { item: "Kul (filter ke mutabiq)", name: "Sab customers", balance: 1200 }],
+    })]).toEqual([1]);
+    expect([...pdfConclusionRowIndexes({
+      title: "Animal production",
+      columns: ["tag", "total_litres"],
+      rows: [{ tag: "A-1", total_litres: 1 }, { tag: "A-2", total_litres: 2 }],
+    })]).toEqual([]);
+    expect([...pdfConclusionRowIndexes({
+      title: "Animal production",
+      columns: ["tag", "total_litres"],
+      rows: [{ tag: "A-1", total_litres: 1 }, { tag: "Grand Total", total_litres: 1, is_grand_total: true }],
+    })]).toEqual([1]);
+    expect([...pdfConclusionRowIndexes({
+      title: "Owner transactions ka khulasa",
+      columns: ["item", "value"],
+      rows: [{ item: "Net (deposits − withdrawals)", value: 5 }, { item: "Withdrawals ki tadaad", value: 2 }],
+    })]).toEqual([0]);
+    expect([...pdfConclusionRowIndexes({
+      title: "Farm ka khulasa",
+      columns: ["item", "value"],
+      rows: [{ item: "Farm munafa / nuqsan", value: "Rs 500" }],
+    })]).toEqual([0]);
+    expect([...pdfConclusionRowIndexes({
+      title: "Customer ka khulasa",
+      columns: ["customer", "balance"],
+      rows: [{ customer: "Total Dairy Store", balance: 500 }],
+    })]).toEqual([]);
+  });
+});
+
 it("creates branded Excel and embedded-font PDF exports, including an empty table", async () => {
   const columns = ["tag", "name", "amount"];
   const bytes = await buildXlsx("Janwar", columns, [{ tag: "C-1", name: "Bessie", amount: 0 }]);
@@ -94,6 +157,7 @@ it("creates branded Excel and embedded-font PDF exports, including an empty tabl
   expect(pdfText).toContain("/BricolageGrotesque");
   expect(pdfText).toContain("https://codingmoves.com/?utm_source=dairy-app");
   expect(pdfText).toContain("mailto:contact@codingmoves.com");
+  expect(pdfText).toContain("tel:+923710178815");
   const auditPdf = await buildPdf("Payment audit", ["before_row"], [{ before_row: { amount: 10 } }], "Saim Dairy Farm");
   expect(new TextDecoder().decode(auditPdf)).not.toContain("[object Object]");
 });

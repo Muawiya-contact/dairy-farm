@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { accountBalance, go, section, signIn } from "./helpers";
+import { accountBalance, downloadFromPdfPreview, go, section, signIn } from "./helpers";
 
 async function ownerBalance(page: Page): Promise<number> {
   const account = section(page, "Account ka khulasa").getByRole("button").filter({ hasText: "Demo Owner" });
@@ -63,7 +63,9 @@ test("records both owner movements once and shows them in Galla and Accounts Rep
 
   await page.getByRole("button", { name: "Sab record" }).click();
   await expect(page.getByText("Darj nahi").first()).toBeVisible();
-  for (const format of ["PDF", "Excel", "CSV"] as const) {
+  const pdf = await downloadFromPdfPreview(page, page.getByRole("button", { name: "PDF download" }));
+  expect(pdf.suggestedFilename()).toMatch(/\.pdf$/);
+  for (const format of ["Excel", "CSV"] as const) {
     const [download] = await Promise.all([
       page.waitForEvent("download"),
       page.getByRole("button", { name: `${format} download` }).click(),

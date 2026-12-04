@@ -16,20 +16,20 @@ export function ExportPanel() {
   const [busy, setBusy] = useState("");
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
-  const run = async (label: string, task: () => Promise<void>) => {
+  const run = async (label: string, task: () => Promise<void>, doneMessage = `${label} export ho gaya.`) => {
     setBusy(label); setError(""); setMessage("");
-    try { await task(); setMessage(`${label} export ho gaya.`); }
+    try { await task(); setMessage(doneMessage); }
     catch (cause) { setError(friendlyError(cause)); }
     finally { setBusy(""); }
   };
   const exportTable = (dataset: (typeof DATASETS)[number]) => void run(dataset.label, async () => {
     const rows = await fetchDataset(dataset);
     await exportRows(`dairy-${dataset.table}`, dataset.label, dataset.columns, rows, format);
-  });
+  }, format === "pdf" ? "PDF preview khul gaya hai. Dekhne ke baad PDF download karein." : undefined);
   const exportReport = (report: (typeof REPORTS)[number]) => void run(report.label, async () => {
     const rows = await fetchReport(report.name, month);
     await exportRows(`dairy-${report.name}-${month}`, report.label, [...report.columns], rows, format);
-  });
+  }, format === "pdf" ? "PDF preview khul gaya hai. Dekhne ke baad PDF download karein." : undefined);
   const exportBackup = () => void run("Mukammal JSON", async () => {
     const backup = await buildFarmBackup();
     downloadFile(`dairy-backup-${todayPK()}.json`, JSON.stringify(backup, null, 2), "application/json;charset=utf-8");
@@ -37,7 +37,7 @@ export function ExportPanel() {
   const exportBreeding = () => void run("Nasl kashi register", async () => {
     const rows = await fetchBreedingRegister();
     await exportRows("dairy-nasl-kashi-register", "Nasl kashi register", BREEDING_COLUMNS, rows, format);
-  });
+  }, format === "pdf" ? "PDF preview khul gaya hai. Dekhne ke baad PDF download karein." : undefined);
 
   return <section className="max-w-4xl rounded-2xl border border-line bg-paper p-5">
     <h2 className="font-display text-xl font-bold">Data ki copy aur export</h2>
@@ -55,10 +55,10 @@ export function ExportPanel() {
         <label className="text-sm font-semibold">Report aur table ki file qism<select value={format} onChange={(event) => setFormat(event.target.value as ExportFormat)} className="mt-1 block min-h-11 rounded-xl border border-line bg-paper px-3"><option value="csv">CSV</option><option value="xlsx">Excel (.xlsx)</option><option value="pdf">PDF</option></select></label>
       </div>
       <h4 className="mt-5 font-semibold">Maheene ki reports</h4>
-      <div className="mt-2 grid gap-2 sm:grid-cols-2">{REPORTS.map((report) => <button key={report.name} type="button" disabled={!!busy || !month} onClick={() => exportReport(report)} className={buttonClass}>{report.label} · {format.toUpperCase()}</button>)}</div>
-      <div className="mt-2 flex flex-wrap gap-2"><button type="button" disabled={!!busy} onClick={exportBreeding} className={buttonClass}>Nasl kashi register · {format.toUpperCase()}</button><Link href="/reports/final/" className={`${buttonClass} inline-flex items-center`}>Maheene ki report dekhein / PDF save karein</Link></div>
+      <div className="mt-2 grid gap-2 sm:grid-cols-2">{REPORTS.map((report) => <div key={report.name} className="flex flex-wrap gap-2"><button type="button" disabled={!!busy || !month} onClick={() => exportReport(report)} className={buttonClass}>{report.label} · {format.toUpperCase()}</button>{format === "pdf" && <button type="button" disabled={!!busy || !month} onClick={() => exportReport(report)} className={buttonClass}>View report</button>}</div>)}</div>
+      <div className="mt-2 flex flex-wrap gap-2"><button type="button" disabled={!!busy} onClick={exportBreeding} className={buttonClass}>Nasl kashi register · {format.toUpperCase()}</button>{format === "pdf" && <button type="button" disabled={!!busy} onClick={exportBreeding} className={buttonClass}>View report</button>}<Link href="/reports/final/" className={`${buttonClass} inline-flex items-center`}>Maheene ki report dekhein / PDF save karein</Link></div>
       <h4 className="mt-5 font-semibold">Har table ka export</h4>
-      <div className="mt-2 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">{DATASETS.map((dataset) => <button key={dataset.table} type="button" disabled={!!busy} onClick={() => exportTable(dataset)} className={buttonClass}>{dataset.label} · {format.toUpperCase()}</button>)}</div>
+      <div className="mt-2 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">{DATASETS.map((dataset) => <div key={dataset.table} className="flex flex-wrap gap-2"><button type="button" disabled={!!busy} onClick={() => exportTable(dataset)} className={buttonClass}>{dataset.label} · {format.toUpperCase()}</button>{format === "pdf" && <button type="button" disabled={!!busy} onClick={() => exportTable(dataset)} className={buttonClass}>View report</button>}</div>)}</div>
     </section>
     {busy && <p role="status" className="mt-3 text-sm text-muted">{busy} tayyar ho raha hai…</p>}
     {message && <p role="status" className="mt-3 text-sm text-berseem-deep">{message}</p>}

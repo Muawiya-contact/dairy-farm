@@ -139,10 +139,10 @@ export default function KhataSummaryReport({ title = "Khata Summary" }: { title?
       const reportTitle = `${title} — ${from} se ${to}`;
       const bytes = await buildPdfReport(reportTitle, sections, farmName);
       const filename = `${title === "Customer Report" ? "customer-report" : "khata-summary"}-${from}-to-${to}.pdf`;
-      if (kind === "pdf") { downloadBlob(filename, new Blob([bytes], { type: "application/pdf" })); setStatus("Khata summary PDF download ho gayi."); }
+      if (kind === "pdf") { const previewed = downloadBlob(filename, new Blob([bytes], { type: "application/pdf" })); setStatus(previewed ? "PDF preview khul gaya hai. Dekhne ke baad PDF download karein." : "Khata summary PDF download ho gayi."); }
       else {
         const outcome = await sharePdfFile(filename, bytes, `${farmName} ${title}`, `${from} se ${to} ka ${title}.`);
-        setStatus(outcome === "shared" ? "Share sheet band hui. File check karke Send karein." : outcome === "cancelled" ? "Share cancel ho gaya." : "Is browser mein file share available nahi; PDF download ho gayi.");
+        setStatus(outcome === "shared" ? "Share sheet band hui. File check karke Send karein." : outcome === "cancelled" ? "Share cancel ho gaya." : outcome === "previewed" ? "PDF preview khul gaya hai. Dekhne ke baad PDF download karein." : "Is browser mein file share available nahi; PDF download ho gayi.");
       }
     } catch (error) { setStatus(`Report export nahi ho saki: ${friendlyError(error)}`); }
     finally { setBusy(null); }
@@ -240,6 +240,7 @@ export default function KhataSummaryReport({ title = "Khata Summary" }: { title?
             <button type="button" disabled={busy !== null || !matchingRows.length} onClick={() => void exportTable("csv")} className="min-h-11 rounded-xl border border-line px-4 font-semibold disabled:opacity-50">CSV download</button>
             <button type="button" disabled={busy !== null || !matchingRows.length} onClick={() => void exportTable("excel")} className="min-h-11 rounded-xl border border-line px-4 font-semibold disabled:opacity-50">Excel download</button>
             <button type="button" disabled={busy !== null || !settings.data} onClick={() => void exportPdf("pdf")} className="min-h-11 rounded-xl border border-berseem px-4 font-semibold text-berseem disabled:opacity-50">PDF download</button>
+            <button type="button" disabled={busy !== null || !settings.data} onClick={() => void exportPdf("pdf")} className="min-h-11 rounded-xl border border-line px-4 font-semibold disabled:opacity-50">View report</button>
             <button type="button" disabled={busy !== null || !settings.data} onClick={() => void exportPdf("share")} className="min-h-11 rounded-xl bg-berseem px-4 font-semibold text-white disabled:opacity-50">PDF share karein</button>
             <button type="button" disabled={busy !== null} onClick={() => void exportPdf("print")} className="min-h-11 rounded-xl border border-line px-4 font-semibold">Print</button>
           </div>

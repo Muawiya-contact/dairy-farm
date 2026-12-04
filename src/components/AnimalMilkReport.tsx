@@ -81,11 +81,11 @@ export default function AnimalMilkReport() {
       const bytes = await buildPdfReport(title, sections, settings.data!.farm_name);
       const filename = `${selected ? `animal-${selected.tag}` : "all-animals"}-milk-${from}-to-${to}.pdf`;
       if (action === "download") {
-        downloadBlob(filename, new Blob([bytes], { type: "application/pdf" }));
-        setPdfStatus("Animal Milk Report PDF download ho gayi.");
+        const previewed = downloadBlob(filename, new Blob([bytes], { type: "application/pdf" }));
+        setPdfStatus(previewed ? "PDF preview khul gaya hai. Dekhne ke baad PDF download karein." : "Animal Milk Report PDF download ho gayi.");
       } else {
         const outcome = await sharePdfFile(filename, bytes, `${settings.data!.farm_name} Animal Milk Report`, `${from} se ${to} ka Animal Milk Report.`);
-        setPdfStatus(outcome === "shared" ? "Share sheet khul gayi. File aur recipient check karke Send karein." : outcome === "cancelled" ? "Share cancel ho gaya." : "File share dastiyab nahi thi; PDF download ho gayi.");
+        setPdfStatus(outcome === "shared" ? "Share sheet khul gayi. File aur recipient check karke Send karein." : outcome === "cancelled" ? "Share cancel ho gaya." : outcome === "previewed" ? "PDF preview khul gaya hai. Dekhne ke baad PDF download karein." : "File share dastiyab nahi thi; PDF download ho gayi.");
       }
     } catch (error) { setPdfStatus(`PDF nahi bani: ${friendlyError(error)}`); }
     finally { setPdfBusy(false); }
@@ -136,6 +136,7 @@ export default function AnimalMilkReport() {
           {settings.isPending && <p role="status" className="mb-2 text-sm text-muted">PDF ke liye farm ki tafseel load ho rahi hai…</p>}
           {settings.isError && <p role="alert" className="mb-2 text-sm text-udhaar">Farm ki tafseel nahi mili: {friendlyError(settings.error)} <button type="button" onClick={() => void settings.refetch()} className="underline">Dobara koshish</button></p>}
           <div className="flex flex-wrap gap-2"><button type="button" disabled={pdfBusy || !settings.data} onClick={() => void exportPdf("download")} className="min-h-11 rounded-xl border border-berseem px-4 font-semibold text-berseem disabled:opacity-50">PDF download</button>
+            <button type="button" disabled={pdfBusy || !settings.data} onClick={() => void exportPdf("download")} className="min-h-11 rounded-xl border border-line px-4 font-semibold disabled:opacity-50">View report</button>
             <button type="button" disabled={pdfBusy || !settings.data} onClick={() => void exportPdf("share")} className="min-h-11 rounded-xl bg-berseem px-4 font-semibold text-white disabled:opacity-50">PDF share karein</button>
             <button type="button" disabled={pdfBusy} onClick={() => void exportPdf("print")} className="min-h-11 rounded-xl border border-line px-4 font-semibold disabled:opacity-50">Print</button></div>
           {pdfStatus && <p role={pdfStatus.startsWith("PDF nahi") ? "alert" : "status"} className="mt-2 text-sm text-berseem-deep">{pdfStatus}</p>}

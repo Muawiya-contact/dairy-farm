@@ -81,6 +81,20 @@ it("generates separate readable statement and payment PDFs", async () => {
   expect(receiptText).toContain("https://codingmoves.com/?utm_source=dairy-app");
   expect(statementText).toContain("mailto:contact@codingmoves.com");
   expect(receiptText).toContain("mailto:contact@codingmoves.com");
+  expect(statementText).toContain("tel:+923710178815");
+  expect(receiptText).toContain("tel:+923710178815");
+});
+
+it("continues a long customer message on new pages above the shared footer", async () => {
+  const longMessageFarm = { ...farm, whatsapp_footer: "Farm paigham. ".repeat(700) } as FarmSettings;
+  const bytes = await buildCustomerStatementPdf({
+    farm: longMessageFarm, customer, month: "2026-10", report, lines: [],
+  });
+  const pdfText = new TextDecoder().decode(bytes);
+  const pageCount = Number(pdfText.match(/\/Count (\d+)/)?.[1] ?? 0);
+
+  expect(pageCount).toBeGreaterThan(1);
+  expect(pdfText).toContain("/Subtype /Link");
 });
 
 it("hands the receipt PDF to the phone's app chooser", async () => {

@@ -5,9 +5,9 @@ import { animalAge } from "./animal-life";
 import { latestHealthEvent, sevenDayMilkAverage, type AnimalProfileStatuses } from "./animal-profile";
 import { breedingDueDate } from "./breeding-register";
 import { sumMilkLitres } from "./milk-entry";
-import { loadPdfDeveloperLogo, loadPdfDeveloperQr, loadPdfLogo, pdfTrackingUrl } from "./pdf-brand";
+import { addPdfDocumentFooter, loadPdfDeveloperLogo, loadPdfDeveloperQr, loadPdfLogo, pdfTrackingUrl, formatPdfPrintTimestamp } from "./pdf-brand";
 import { installPdfFonts } from "./pdf/fonts";
-import { CODING_MOVES_CONTACT_EMAIL, CODING_MOVES_CONTACT_URL, CODING_MOVES_DEVELOPER_CREDIT, CODING_MOVES_DISPLAY_URL } from "./coding-moves";
+import { PDF_FOOTER_RESERVE_MM } from "./pdf/layout";
 import { animalWeightChange, animalWeightHistory } from "./animal-weight-history";
 import { animalFinancialSummary } from "./animal-finance";
 
@@ -286,6 +286,7 @@ export async function buildAnimalDossierPdf(input: AnimalDossier): Promise<Uint8
   const [{ jsPDF }, { autoTable }] = await Promise.all([import("jspdf"), import("jspdf-autotable")]);
   const pdf = new jsPDF({ orientation: "portrait", unit: "mm", format: "a4" });
   const trackingUrl = pdfTrackingUrl("animal-profile");
+  const printedAt = formatPdfPrintTimestamp();
   const [, logo, developerLogo, developerQr] = await Promise.all([
     installPdfFonts(pdf), loadPdfLogo(), loadPdfDeveloperLogo(), loadPdfDeveloperQr(trackingUrl),
   ]);
@@ -294,14 +295,21 @@ export async function buildAnimalDossierPdf(input: AnimalDossier): Promise<Uint8
   const animal = input.animal;
   const recentMilkAverage = dossierMilkRecentAverage(input);
   pdf.setProperties({ title: `${animal.tag} janwar ka record`, subject: `${animal.tag} ka farm record` });
-  pdf.addImage(logo, "PNG", margin, 10, 12, 12);
-  pdf.setFont("BricolageGrotesque", "extrabold"); pdf.setTextColor(23, 41, 28); pdf.setFontSize(17); pdf.text(input.farm.farm_name, margin + 16, 17);
-  pdf.setFont("NotoSans", "normal"); pdf.setTextColor(87, 99, 91); pdf.setFontSize(8);
   const contact = [input.farm.owner_name, input.farm.contact_phone].filter(Boolean).join(" · ");
-  if (contact) pdf.text(`Maalik: ${contact}`, margin + 16, 22);
-  pdf.setFont("NotoSans", "bold"); pdf.setTextColor(29, 70, 38); pdf.setFontSize(11); pdf.text("Janwar ka mukammal record", pageWidth - margin, 16, { align: "right" });
-  pdf.setFont("NotoSans", "normal"); pdf.setTextColor(50, 62, 53); pdf.setFontSize(7.5); pdf.text(`Report banayi: ${formatDay(input.today)}`, pageWidth - margin, 21, { align: "right" });
-  pdf.setDrawColor(29, 70, 38); pdf.setLineWidth(0.7); pdf.line(margin, 28, pageWidth - margin, 28);
+  const headerPages = new Set<number>();
+  const drawHeader = () => {
+    const page = pdf.getNumberOfPages();
+    if (headerPages.has(page)) return;
+    headerPages.add(page);
+    pdf.addImage(logo, "PNG", margin, 10, 12, 12);
+    pdf.setFont("BricolageGrotesque", "extrabold"); pdf.setTextColor(23, 41, 28); pdf.setFontSize(17); pdf.text(input.farm.farm_name, margin + 16, 17);
+    pdf.setFont("NotoSans", "normal"); pdf.setTextColor(87, 99, 91); pdf.setFontSize(8);
+    if (contact) pdf.text(`Maalik: ${contact}`, margin + 16, 22);
+    pdf.setFont("NotoSans", "bold"); pdf.setTextColor(29, 70, 38); pdf.setFontSize(11); pdf.text("Janwar ka mukammal record", pageWidth - margin, 16, { align: "right" });
+    pdf.setFont("NotoSans", "normal"); pdf.setTextColor(50, 62, 53); pdf.setFontSize(7.5); pdf.text(`Report banayi: ${formatDay(input.today)}`, pageWidth - margin, 21, { align: "right" });
+    pdf.setDrawColor(29, 70, 38); pdf.setLineWidth(0.7); pdf.line(margin, 28, pageWidth - margin, 28);
+  };
+  drawHeader();
   let cursorY = 37;
   if (input.photoDataUrl) {
     try {
@@ -337,25 +345,28 @@ export async function buildAnimalDossierPdf(input: AnimalDossier): Promise<Uint8
     ["Agley due kaam", input.dueTasks.map((task) => `${task.label}: ${formatDay(task.date)}${task.overdue ? " (due tareekh guzar gayi)" : ""}`).join("; ") || "Koi due kaam darj nahi"],
   ];
   const profileTable = (pdf as typeof pdf & { lastAutoTable?: { finalY?: number } });
-  autoTable(pdf, { startY: cursorY, margin: { left: margin, right: margin, bottom: 17 }, head: [["Janwar ka record", "Darj shuda maloomat"]], body: profile,
+  autoTable(pdf, { startY: cursorY, margin: { top: 37, left: margin, right: margin, bottom: PDF_FOOTER_RESERVE_MM }, head: [["Janwar ka record", "Darj shuda maloomat"]], body: profile,
     styles: { font: "NotoSans", fontSize: 8, cellPadding: 2.2, overflow: "linebreak" }, headStyles: { fillColor: [230, 238, 231], textColor: [29, 70, 38], font: "NotoSans", fontStyle: "bold" },
-    columnStyles: { 0: { cellWidth: 45 }, 1: { cellWidth: pageWidth - 2 * margin - 45 } } });
+    columnStyles: { 0: { cellWidth: 45 }, 1: { cellWidth: pageWidth - 2 * margin - 45 } }, willDrawPage: drawHeader });
   cursorY = (profileTable.lastAutoTable?.finalY ?? cursorY) + 8;
 
   const addTable = (title: string, columns: string[], rows: Record<string, unknown>[]) => {
-    if (cursorY > 250) { pdf.addPage(); cursorY = 18; }
+    if (cursorY > pdf.internal.pageSize.getHeight() - PDF_FOOTER_RESERVE_MM - 24) { pdf.addPage(); drawHeader(); cursorY = 37; }
     const visibleTitle = sheetNames[title] ?? title;
+    const placeholder = rows.length === 1 && String(rows[0][columns[0]] ?? "").startsWith("No ");
+    const visibleRows = placeholder ? [] : rows;
     pdf.setFont("NotoSans", "bold"); pdf.setFontSize(11); pdf.setTextColor(29, 70, 38); pdf.text(visibleTitle, margin, cursorY);
     const table = pdf as typeof pdf & { lastAutoTable?: { finalY?: number } };
-    autoTable(pdf, { startY: cursorY + 3, margin: { left: margin, right: margin, bottom: 17 },
-      head: [columns.map(localizeColumn)],
-      body: rows.length ? rows.map((row) => columns.map((column) => {
+    autoTable(pdf, { startY: cursorY + 3, margin: { top: 37, left: margin, right: margin, bottom: PDF_FOOTER_RESERVE_MM },
+      head: [placeholder ? [visibleTitle] : columns.map(localizeColumn)],
+      body: visibleRows.length ? visibleRows.map((row) => columns.map((column) => {
         const value = row[column];
         if (typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value)) return formatDay(value);
         return value == null ? "" : String(localizeEnum(column.replace(/_(?:due|date|result)$/, ""), value));
-      })) : [["Is hissay ka record darj nahi.", ...columns.slice(1).map(() => "")]],
+      })) : [["Is hissay ka record darj nahi."]],
       styles: { font: "NotoSans", fontSize: 7.5, cellPadding: 1.8, overflow: "linebreak" }, headStyles: { fillColor: [230, 238, 231], textColor: [29, 70, 38], font: "NotoSans", fontStyle: "bold" },
-      horizontalPageBreak: true, horizontalPageBreakRepeat: [0],
+      horizontalPageBreak: !placeholder && columns.length > 9, horizontalPageBreakRepeat: [0],
+      willDrawPage: drawHeader,
     });
     cursorY = (table.lastAutoTable?.finalY ?? cursorY) + 8;
   };
@@ -378,16 +389,17 @@ export async function buildAnimalDossierPdf(input: AnimalDossier): Promise<Uint8
   }
   const pages = pdf.getNumberOfPages();
   for (let page = 1; page <= pages; page++) {
-    pdf.setPage(page); pdf.setDrawColor(222, 227, 220); pdf.setLineWidth(0.25); pdf.line(margin, 270, pageWidth - margin, 270);
-    pdf.setFont("NotoSans", "normal"); pdf.setFontSize(6.5); pdf.setTextColor(83, 95, 86);
-    pdf.text(`${input.farm.farm_name} · ${animal.tag}`, margin, 276); pdf.text(`Page ${page} / ${pages}`, margin, 281);
-    pdf.addImage(developerLogo, "PNG", pageWidth - margin - 72, 271, 8, 8);
-    pdf.setFont("NotoSans", "bold"); pdf.setTextColor(31, 42, 34); pdf.setFontSize(6.8);
-    pdf.text(CODING_MOVES_DEVELOPER_CREDIT, pageWidth - margin - 62, 275);
-    pdf.setFont("NotoSans", "normal"); pdf.setFontSize(5.8); pdf.setTextColor(75, 86, 77);
-    pdf.textWithLink(CODING_MOVES_DISPLAY_URL, pageWidth - margin - 62, 280, { url: trackingUrl });
-    pdf.textWithLink(CODING_MOVES_CONTACT_EMAIL, pageWidth - margin - 62, 284, { url: CODING_MOVES_CONTACT_URL });
-    pdf.addImage(developerQr, "PNG", pageWidth - margin - 12, 271, 12, 12); pdf.link(pageWidth - margin - 72, 270, 72, 14, { url: trackingUrl });
+    pdf.setPage(page);
+    addPdfDocumentFooter(pdf, {
+      leftLabel: animal.tag,
+      page,
+      pageCount: pages,
+      margin,
+      developerLogo,
+      developerQr,
+      trackingUrl,
+      printedAt,
+    });
   }
   return new Uint8Array(pdf.output("arraybuffer"));
 }

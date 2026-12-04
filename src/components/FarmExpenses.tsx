@@ -138,11 +138,11 @@ export default function FarmExpenses() {
       const bytes = await buildPdf(`Ajj ka kharcha — ${d.today}`, ["expense_date", "category", "kind", "account", "amount", "note", "received_by"], rows, d.settings.farm_name);
       const filename = `ajj-ka-kharcha-${d.today}.pdf`;
       if (kind === "download") {
-        downloadBlob(filename, new Blob([bytes], { type: "application/pdf" }));
-        setSuccess("Ajj ka kharcha PDF download ho gaya.");
+        const previewed = downloadBlob(filename, new Blob([bytes], { type: "application/pdf" }));
+        setSuccess(previewed ? "PDF preview khul gaya hai. Dekhne ke baad PDF download karein." : "Ajj ka kharcha PDF download ho gaya.");
       } else {
         const outcome = await sharePdfFile(filename, bytes, `${d.settings.farm_name} — Ajj ka kharcha`, `${d.today} ke kharchay.`);
-        setSuccess(outcome === "shared" ? "Share sheet khul gayi. File aur recipient check karke Send karein." : outcome === "cancelled" ? "Share cancel ho gaya." : "Is browser mein file share available nahi; PDF download ho gayi.");
+        setSuccess(outcome === "shared" ? "Share sheet khul gayi. File aur recipient check karke Send karein." : outcome === "cancelled" ? "Share cancel ho gaya." : outcome === "previewed" ? "PDF preview khul gaya hai. Dekhne ke baad PDF download karein." : "Is browser mein file share available nahi; PDF download ho gayi.");
       }
     } catch (issue) { setError(`Ajj ka kharcha PDF nahi bani: ${friendlyError(issue)}`); }
     finally { setExporting(null); }
@@ -158,7 +158,7 @@ export default function FarmExpenses() {
         <div className="p-3 sm:p-4 lg:border-x lg:border-line"><p className="text-sm text-muted">Ghar ka kharcha</p><strong className="font-display text-xl">{money(homeTotal)}</strong></div>
         <div className="border-l border-line p-3 sm:p-4 lg:border-l-0"><p className="text-sm text-muted">Farm munafa</p><strong className={`font-display text-xl ${amount(pnl?.profit) < 0 ? "text-udhaar" : "text-berseem"}`}>{money(pnl?.profit)}</strong></div>
       </section>
-      <Panel title="Ajj ka kharcha PDF" className="lg:col-span-2"><p className="text-sm text-muted">{d.today} ki {todayExpenses.length} entry. Farm, ghar aur zaati kharchay alag pehchan ke saath PDF mein aayenge.</p><div className="mt-3 flex flex-wrap gap-2"><button type="button" disabled={exporting !== null} onClick={() => void exportToday("download")} className="min-h-11 rounded-xl border border-berseem px-4 font-semibold text-berseem disabled:opacity-50">PDF download</button><button type="button" disabled={exporting !== null} onClick={() => void exportToday("share")} className="min-h-11 rounded-xl bg-berseem px-4 font-semibold text-white disabled:opacity-50">PDF share karein</button></div></Panel>
+      <Panel title="Ajj ka kharcha PDF" className="lg:col-span-2"><p className="text-sm text-muted">{d.today} ki {todayExpenses.length} entry. Farm, ghar aur zaati kharchay alag pehchan ke saath PDF mein aayenge.</p><div className="mt-3 flex flex-wrap gap-2"><button type="button" disabled={exporting !== null} onClick={() => void exportToday("download")} className="min-h-11 rounded-xl border border-berseem px-4 font-semibold text-berseem disabled:opacity-50">PDF download</button><button type="button" disabled={exporting !== null} onClick={() => void exportToday("download")} className="min-h-11 rounded-xl border border-line px-4 font-semibold disabled:opacity-50">View report</button><button type="button" disabled={exporting !== null} onClick={() => void exportToday("share")} className="min-h-11 rounded-xl bg-berseem px-4 font-semibold text-white disabled:opacity-50">PDF share karein</button></div></Panel>
       {personalTotal > 0 && <p className="text-sm text-muted lg:col-span-2">Doosray zaati kharchay: {money(personalTotal)}. Ghar aur doosray zaati kharchay account se nikalte hain, farm munafay se nahi.</p>}
       <Link href="/salary/" className="rounded-xl border border-berseem bg-berseem-soft px-4 py-3 font-semibold text-berseem-deep lg:col-span-2">Mulazim aur tankhwah →</Link>
       <Link href="/aamdani/" className="rounded-xl border border-berseem bg-berseem-soft px-4 py-3 font-semibold text-berseem-deep lg:col-span-2">Gobar aur doosri aamdani →</Link>

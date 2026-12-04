@@ -149,8 +149,8 @@ export default function InventoryReport() {
       } else if (action === "pdf") {
         const sections = inventoryReportExportSections(summaryRows, usageRows, allMovements, exportContext);
       const bytes = await buildPdfReport(`Stock ki Report — ${from} se ${to} tak`, sections, settings.data?.farm_name ?? "Doodh ka farm");
-        downloadBlob(`stock-report-${filenameDate(from)}-${filenameDate(to)}.pdf`, new Blob([bytes], { type: "application/pdf" }));
-        setStatus("Chuni hui stock report PDF mein download ho gayi.");
+      const previewed = downloadBlob(`stock-report-${filenameDate(from)}-${filenameDate(to)}.pdf`, new Blob([bytes], { type: "application/pdf" }));
+      setStatus(previewed ? "PDF preview khul gaya hai. Dekhne ke baad PDF download karein." : "Chuni hui stock report PDF mein download ho gayi.");
       } else {
         setPrintSnapshot({ summary: summaryRows, usage: usageRows, movements: allMovements });
         setStatus("Print ke liye report tayyar hai.");
@@ -282,7 +282,7 @@ export default function InventoryReport() {
               <button key={action} type="button" disabled={exportDisabled} onClick={() => void exportReport(action)} className="min-h-11 rounded-xl border border-berseem px-4 font-semibold text-berseem disabled:opacity-50">
                 {busy === action ? "Tayyar ho rahi hai…" : label}
               </button>
-            ))}
+            ))}<button type="button" disabled={exportDisabled} onClick={() => void exportReport("pdf")} className="min-h-11 rounded-xl border border-line px-4 font-semibold disabled:opacity-50">View report</button>
           </div>
           {status && <p role="status" className="mt-3 text-sm text-berseem-deep">{status}</p>}
           <p className="mt-2 text-xs text-muted">Files mein chuni hui tareekh, samaan/qism/talash aur mulazim ke chhantne ke options shamil honge. Excel aur PDF mein samaan ka baqaya, istemal aur mutaliqa harkatein hongi.</p>

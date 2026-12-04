@@ -9,6 +9,10 @@ queries run, and the selected range is included in PDF, Excel, print, and
 user-initiated PDF sharing. Sharing never sends a file automatically; devices
 without file sharing get a download instead.
 
+Every PDF download action opens an in-app preview first. The owner can inspect
+the generated file, open it in a new tab when the browser viewer needs it, and
+download it from the preview.
+
 Farm Analytics also compares daily buckets for ranges under 90 days and monthly
 buckets for longer ranges. It ranks billed customers, animal-level milk records,
 and saved expense categories. Average animal production divides recorded

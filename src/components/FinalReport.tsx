@@ -236,6 +236,7 @@ export default function FinalReport() {
               className={`min-h-11 rounded-xl border px-4 font-semibold disabled:opacity-50 ${action === "share" ? "bg-berseem text-white" : "border-berseem text-berseem"}`}>
               {busy === action ? "File tayyar ho rahi hai…" : action === "pdf" ? "PDF download" : action === "excel" ? "Excel download" : action === "share" ? "PDF share karein" : "Print karein"}
             </button>)}
+            <button type="button" disabled={busy !== null} onClick={() => void runExport("pdf")} className="min-h-11 rounded-xl border border-line px-4 font-semibold disabled:opacity-50">View report</button>
           </div>
           {status && <p role={status.startsWith("Final Report file nahi") ? "alert" : "status"} className="mt-2 text-sm text-berseem-deep">{status}</p>}
         </Panel>

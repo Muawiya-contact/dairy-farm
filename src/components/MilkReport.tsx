@@ -243,6 +243,7 @@ export default function MilkReport() {
           {settings.isPending && <p role="status" className="mb-2 text-sm text-muted">PDF ke liye farm ki tafseel load ho rahi hai…</p>}
           {settings.isError && <p role="alert" className="mb-2 text-sm text-udhaar">Farm ki tafseel nahi mili: {friendlyError(settings.error)} <button type="button" onClick={() => void settings.refetch()} className="underline">Dobara koshish</button></p>}
           <div className="flex flex-wrap gap-2"><button type="button" disabled={pdfBusy || !settings.data} onClick={() => void exportPdf("download")} className="min-h-11 rounded-xl border border-berseem px-4 font-semibold text-berseem disabled:opacity-50">PDF download</button>
+            <button type="button" disabled={pdfBusy || !settings.data} onClick={() => void exportPdf("download")} className="min-h-11 rounded-xl border border-line px-4 font-semibold disabled:opacity-50">View report</button>
             <button type="button" disabled={pdfBusy || !settings.data} onClick={() => void exportPdf("share")} className="min-h-11 rounded-xl bg-berseem px-4 font-semibold text-white disabled:opacity-50">PDF share karein</button>
             <button type="button" disabled={pdfBusy} onClick={() => void exportPdf("print")} className="min-h-11 rounded-xl border border-line px-4 font-semibold disabled:opacity-50">Print</button></div>
           {pdfStatus && <p role={pdfStatus.startsWith("PDF nahi") ? "alert" : "status"} className="mt-2 text-sm text-berseem-deep">{pdfStatus}</p>}

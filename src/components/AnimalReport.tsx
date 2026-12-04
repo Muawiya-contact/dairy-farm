@@ -174,6 +174,7 @@ export default function AnimalReport() {
           {settings.isError && <p role="alert" className="mb-2 text-sm text-udhaar">Farm ki tafseel nahi mili: {friendlyError(settings.error)} <button type="button" onClick={() => void settings.refetch()} className="underline">Dobara koshish</button></p>}
           <div className="flex flex-wrap gap-2">
             <button type="button" disabled={pdfBusy || !settings.data || search !== searchQuery} onClick={() => void exportPdf("download")} className="min-h-11 rounded-xl border border-berseem px-4 font-semibold text-berseem disabled:opacity-50">PDF download</button>
+            <button type="button" disabled={pdfBusy || !settings.data || search !== searchQuery} onClick={() => void exportPdf("download")} className="min-h-11 rounded-xl border border-line px-4 font-semibold disabled:opacity-50">View report</button>
             <button type="button" disabled={pdfBusy || !settings.data || search !== searchQuery} onClick={() => void exportPdf("share")} className="min-h-11 rounded-xl bg-berseem px-4 font-semibold text-white disabled:opacity-50">PDF share karein</button>
             <button type="button" disabled={pdfBusy || search !== searchQuery} onClick={() => void exportPdf("print")} className="min-h-11 rounded-xl border border-line px-4 font-semibold disabled:opacity-50">Print</button>
           </div>

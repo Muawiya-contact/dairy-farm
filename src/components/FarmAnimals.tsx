@@ -148,6 +148,7 @@ export default function FarmAnimals() {
         <p className="mb-3 text-sm text-muted">Is file mein sirf {selected.tag} aur is se jure khandani record hain. Jo maloomat darj nahi, woh wazeh rahegi.</p>
         <div className="flex flex-wrap gap-2">
           <button type="button" disabled={dossierBusy} onClick={() => void exportDossier("pdf")} className="min-h-11 rounded-xl border border-berseem px-3 text-sm font-semibold text-berseem disabled:opacity-50">PDF download karein</button>
+          <button type="button" disabled={dossierBusy} onClick={() => void exportDossier("pdf")} className="min-h-11 rounded-xl border border-line px-3 text-sm font-semibold disabled:opacity-50">View report</button>
           <button type="button" disabled={dossierBusy} onClick={() => void exportDossier("excel")} className="min-h-11 rounded-xl border border-line px-3 text-sm font-semibold disabled:opacity-50">Excel download karein</button>
           <button type="button" disabled={dossierBusy} onClick={() => void exportDossier("share")} className="min-h-11 rounded-xl border border-line px-3 text-sm font-semibold disabled:opacity-50">PDF share karein</button>
           <a href={whatsappUrl} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 items-center rounded-xl border border-line px-3 text-sm font-semibold">WhatsApp kholein</a>

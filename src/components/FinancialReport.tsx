@@ -180,6 +180,7 @@ export default function FinancialReport() {
               onClick={() => void exportAction(action)} className={`min-h-11 rounded-xl border px-4 font-semibold disabled:opacity-50 ${action === "share" ? "bg-berseem text-white" : "border-line"}`}>
               {action === "pdf" ? "PDF download" : action === "excel" ? "Excel download" : action === "csv" ? "CSV download" : action === "print" ? "Print karein" : "PDF share karein"}
             </button>)}
+            <button type="button" disabled={busy !== null || !exportReady} onClick={() => void exportAction("pdf")} className="min-h-11 rounded-xl border border-line px-4 font-semibold disabled:opacity-50">View report</button>
           </div>
           {status && <p role={status.startsWith("Maali report export nahi ho saki") ? "alert" : "status"} className="mt-2 text-sm text-berseem-deep">{status}</p>}
         </Panel>

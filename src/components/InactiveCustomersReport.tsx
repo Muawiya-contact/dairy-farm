@@ -132,7 +132,7 @@ export default function InactiveCustomersReport() {
           </div>
         </>}
         <div className="no-print mt-4 flex flex-wrap gap-2">
-          {([ ["pdf", "PDF download"], ["csv", "CSV download"], ["excel", "Excel download"], ["print", "Print karein"] ] as const).map(([action, label]) => <button key={action} type="button" disabled={busy !== null || report.isPending || report.isError || !filteredRows.length} onClick={() => void exportReport(action)} className="min-h-11 rounded-xl border border-line px-4 font-semibold disabled:opacity-50">{busy === action ? "Tayyar ho raha hai…" : label}</button>)}
+          {([ ["pdf", "PDF download"], ["csv", "CSV download"], ["excel", "Excel download"], ["print", "Print karein"] ] as const).map(([action, label]) => <button key={action} type="button" disabled={busy !== null || report.isPending || report.isError || !filteredRows.length} onClick={() => void exportReport(action)} className="min-h-11 rounded-xl border border-line px-4 font-semibold disabled:opacity-50">{busy === action ? "Tayyar ho raha hai…" : label}</button>)}<button type="button" disabled={busy !== null || report.isPending || report.isError || !filteredRows.length} onClick={() => void exportReport("pdf")} className="min-h-11 rounded-xl border border-line px-4 font-semibold disabled:opacity-50">View report</button>
         </div>
         {status && <p role={status.startsWith("Report export") ? "alert" : "status"} className="no-print mt-2 text-sm text-berseem-deep">{status}</p>}
       </Panel>

@@ -15,6 +15,12 @@ test("customer payment updates the balance and downloads a real PDF receipt", as
   await page.getByRole("searchbox", { name: "Customer dhoondein" }).fill(name);
   await page.getByRole("link").filter({ hasText: name }).first().click();
   await expect(page.getByText("Baqi raqam").locator("..")).toContainText("Rs 500");
+  const reportPreview = page.getByRole("button", { name: "View report" }).first();
+  await expect(reportPreview).toBeVisible();
+  await reportPreview.click();
+  const previewDialog = page.getByRole("dialog", { name: "PDF preview" });
+  await expect(previewDialog.locator("iframe")).toHaveAttribute("src", /^blob:/);
+  await previewDialog.getByRole("button", { name: "PDF preview band karein" }).click();
 
   const payment = section(page, "Wusooli likhein");
   await payment.getByRole("spinbutton", { name: "Raqam" }).fill("100");

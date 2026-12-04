@@ -240,6 +240,7 @@ export default function KhataSummaryReport({ title = "Khata Summary" }: { title?
             <button type="button" disabled={busy !== null || !matchingRows.length} onClick={() => void exportTable("csv")} className="min-h-11 rounded-xl border border-line px-4 font-semibold disabled:opacity-50">CSV download</button>
             <button type="button" disabled={busy !== null || !matchingRows.length} onClick={() => void exportTable("excel")} className="min-h-11 rounded-xl border border-line px-4 font-semibold disabled:opacity-50">Excel download</button>
             <button type="button" disabled={busy !== null || !settings.data} onClick={() => void exportPdf("pdf")} className="min-h-11 rounded-xl border border-berseem px-4 font-semibold text-berseem disabled:opacity-50">PDF download</button>
+            <button type="button" disabled={busy !== null || !settings.data} onClick={() => void exportPdf("pdf")} className="min-h-11 rounded-xl border border-line px-4 font-semibold disabled:opacity-50">View report</button>
             <button type="button" disabled={busy !== null || !settings.data} onClick={() => void exportPdf("share")} className="min-h-11 rounded-xl bg-berseem px-4 font-semibold text-white disabled:opacity-50">PDF share karein</button>
             <button type="button" disabled={busy !== null} onClick={() => void exportPdf("print")} className="min-h-11 rounded-xl border border-line px-4 font-semibold">Print</button>
           </div>

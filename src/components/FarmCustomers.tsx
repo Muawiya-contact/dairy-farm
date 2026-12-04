@@ -38,7 +38,7 @@ const freeReasons = {
   owner: "Ghar / malik", staff: "Mulazim", charity: "Khairat", calves: "Bachhre", other: "Dusri wajah",
 } as const;
 type Save = (action: () => Promise<void>, message: string) => Promise<boolean>;
-type PdfAction = "download" | "share" | "whatsapp";
+type PdfAction = "download" | "share";
 
 function CustomerDetail({ data, customer, save, busy, success, initialFrom, initialTo }: {
   data: FarmData; customer: Customer; save: Save; busy: boolean; success: string;
@@ -266,7 +266,7 @@ function CustomerDetail({ data, customer, save, busy, success, initialFrom, init
       } else {
         pendingShare.current = null;
         downloadBlob(filename, new Blob([bytes], { type: "application/pdf" }));
-        setPdfStatus(action === "whatsapp" ? "PDF download ho gaya. WhatsApp tab mein file attach karke Send dabayein." : "PDF download ho gaya.");
+        setPdfStatus("PDF download ho gaya.");
       }
     } catch (issue) { setPdfStatus(`PDF nahi bana: ${friendlyError(issue)}`); }
     finally { pdfBusyRef.current = false; setPdfBusy(false); }
@@ -347,10 +347,10 @@ function CustomerDetail({ data, customer, save, busy, success, initialFrom, init
         {report && <div className="mt-3 flex flex-wrap gap-2">
           <button type="button" disabled={pdfBusy} onClick={() => void document("bill", null, "download")} className="min-h-11 rounded-xl border border-berseem px-4 font-semibold text-berseem disabled:opacity-50">Tafseeli PDF download</button>
           <button type="button" disabled={pdfBusy} onClick={() => void document("bill", null, "share")} className="min-h-11 rounded-xl bg-berseem px-4 font-semibold text-white disabled:opacity-50">Bill PDF share karein</button>
-          {wa && <a href={wa} target="_blank" rel="noreferrer" aria-disabled={pdfBusy} onClick={(event) => { if (pdfBusyRef.current) event.preventDefault(); else void document("bill", null, "whatsapp"); }} className="inline-flex min-h-11 items-center rounded-xl border border-line px-4 font-semibold">WhatsApp chat + PDF</a>}
+          {wa && <a href={wa} target="_blank" rel="noreferrer" className="inline-flex min-h-11 items-center rounded-xl border border-line px-4 font-semibold">WhatsApp chat kholein</a>}
         </div>}
         {!phone && <p className="mt-2 text-sm text-muted">WhatsApp matn ke liye customer ka phone number likhein. PDF phir bhi download/share ho sakta hai.</p>}
-        <p className="mt-2 text-xs text-muted">{phone ? "Phone par PDF Share dabayein, phir share sheet se WhatsApp aur recipient chunein. Computer par WhatsApp chat + PDF dabane se chat nayi tab mein khulegi aur PDF download hoga; file attach karke Send dabayein." : "Phone par PDF Share dabayein aur share sheet se app chunein. WhatsApp chat ke liye customer ka phone darj karein."}</p>
+        <p className="mt-2 text-xs text-muted">{phone ? "WhatsApp chat kholein se tayyar paigham WhatsApp mein khulega. PDF bhejne ke liye alag se Bill PDF share karein dabayein." : "WhatsApp chat kholne ke liye customer ka phone darj karein. PDF alag se download ya share kar sakte hain."}</p>
         {pdfTarget === `bill:${month}` && pdfStatus && <p role={pdfStatus.startsWith("PDF nahi") ? "alert" : "status"} className="mt-2 text-sm text-berseem-deep">{pdfStatus}</p>}
       </Panel>
       <Panel title="Khata ka apni tareekh wala record" className="lg:col-span-2"><p className="mb-3 text-sm text-muted">Is record mein opening balance, har entry ke baad baqi aur aakhir ka hisaab sirf saved records se banta hai.</p>
@@ -423,7 +423,7 @@ function CustomerDetail({ data, customer, save, busy, success, initialFrom, init
           const payment = paymentEntry?.kind === "payment" ? paymentEntry : null;
           const receiptWa = payment ? whatsappChatUrl(c.phone, receiptMessage(data.settings, c, payment)) : null;
           return <li key={entry.id} className="flex flex-wrap items-center gap-2 py-3 text-sm"><span className="text-muted">{shortDate(entry.date)}</span><span className="min-w-32 flex-1">{entry.detail}{entry.litres != null ? ` · ${entry.litres} L` : ""}</span><strong className={entry.credit ? "text-berseem" : ""}>{entry.credit ? `− ${money(entry.credit)}` : money(entry.charge)}</strong>
-            {payment && <div className="flex w-full flex-wrap gap-2 sm:justify-end"><button type="button" disabled={pdfBusy} onClick={() => void document("receipt", payment.id, "download")} className="min-h-10 rounded-lg border border-line px-3 font-semibold disabled:opacity-50">Receipt PDF</button><button type="button" disabled={pdfBusy} onClick={() => void document("receipt", payment.id, "share")} className="min-h-10 rounded-lg border border-berseem px-3 font-semibold text-berseem disabled:opacity-50">Receipt share karein</button>{receiptWa && <a href={receiptWa} target="_blank" rel="noreferrer" aria-disabled={pdfBusy} onClick={(event) => { if (pdfBusyRef.current) event.preventDefault(); else void document("receipt", payment.id, "whatsapp"); }} className="inline-flex min-h-10 items-center rounded-lg border border-line px-3 font-semibold">WhatsApp chat + PDF</a>}</div>}
+            {payment && <div className="flex w-full flex-wrap gap-2 sm:justify-end"><button type="button" disabled={pdfBusy} onClick={() => void document("receipt", payment.id, "download")} className="min-h-10 rounded-lg border border-line px-3 font-semibold disabled:opacity-50">Receipt PDF</button><button type="button" disabled={pdfBusy} onClick={() => void document("receipt", payment.id, "share")} className="min-h-10 rounded-lg border border-berseem px-3 font-semibold text-berseem disabled:opacity-50">Receipt share karein</button>{receiptWa && <a href={receiptWa} target="_blank" rel="noreferrer" className="inline-flex min-h-10 items-center rounded-lg border border-line px-3 font-semibold">WhatsApp chat kholein</a>}</div>}
             {payment && pdfTarget === `receipt:${payment.id}` && pdfStatus && <p role={pdfStatus.startsWith("PDF nahi") ? "alert" : "status"} className="w-full text-sm text-berseem-deep">{pdfStatus}</p>}
             {paymentEntry?.delivery_id && <p className="w-full text-xs text-muted">Naqd sale: is entry ko doodh ki shift se durust karein.</p>}
             {paymentEntry && !paymentEntry.delivery_id && <div className="flex w-full gap-2 sm:justify-end"><button type="button" disabled={busy} onClick={() => { setEditingPaymentId(editingPaymentId === paymentEntry.id ? null : paymentEntry.id); setVoidPaymentId(null); }} className="min-h-10 rounded-lg border border-line px-3 font-semibold">Durust karein</button><button type="button" disabled={busy} onClick={() => { setVoidPaymentId(voidPaymentId === paymentEntry.id ? null : paymentEntry.id); setEditingPaymentId(null); }} className="min-h-10 rounded-lg border border-udhaar px-3 font-semibold text-udhaar">Radd karein</button></div>}

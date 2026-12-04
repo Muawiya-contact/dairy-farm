@@ -97,7 +97,7 @@ export default function FarmDashboard() {
           </div>
           <Link href="/reports/milk/" className="inline-flex min-h-10 items-center rounded-xl px-3 font-semibold text-berseem underline underline-offset-2 hover:bg-berseem-soft">Milk report dekhein</Link>
         </div>
-        {milkStock.data ? <dl className="mt-4 grid grid-cols-[repeat(auto-fit,minmax(9rem,1fr))] gap-3">
+        {milkStock.data ? <dl className="mt-4 grid grid-cols-[repeat(auto-fit,minmax(8.5rem,1fr))] gap-3">
           {[
             ["Khata par diya", milkStock.data.khata_litres],
             ["Naqd sale", milkStock.data.cash_litres],

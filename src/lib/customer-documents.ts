@@ -128,12 +128,16 @@ export async function buildCustomerStatementPdf(input: {
     headerPages.add(page);
     return drawHeader(pdf, input.farm, "Customer ka maheena - tafseeli bill", logo);
   };
-  let y = drawPageHeader();
-  pdf.setFontSize(11); pdf.setFont("NotoSans", "bold");
-  pdf.text(`Customer: ${input.customer.name}`, 14, y); y += 6;
-  pdf.setFont("NotoSans", "normal"); pdf.setFontSize(9);
-  if (input.customer.phone) { pdf.text(`Customer phone: ${input.customer.phone}`, 14, y); y += 5; }
-  pdf.text(`Maheena: ${formatMonth(`${input.month}-01`)}`, 14, y); y += 7;
+  const drawCustomerContext = () => {
+    let contextY = drawPageHeader();
+    pdf.setFontSize(11); pdf.setFont("NotoSans", "bold");
+    pdf.text(`Customer: ${input.customer.name}`, 14, contextY); contextY += 6;
+    pdf.setFont("NotoSans", "normal"); pdf.setFontSize(9);
+    if (input.customer.phone) { pdf.text(`Customer phone: ${input.customer.phone}`, 14, contextY); contextY += 5; }
+    pdf.text(`Maheena: ${formatMonth(`${input.month}-01`)}`, 14, contextY); contextY += 7;
+    return contextY;
+  };
+  let y = drawCustomerContext();
   autoTable(pdf, {
     startY: y, margin: { top: 37, left: 14, right: 14, bottom: PDF_FOOTER_RESERVE_MM },
     head: [["Tareekh", "Tafseel", "Doodh (L)", "Raqam (Rs)", "Wusooli (Rs)"]],
@@ -149,13 +153,10 @@ export async function buildCustomerStatementPdf(input: {
   const lastTable = pdf as Pdf & { lastAutoTable?: { finalY: number } };
   y = (lastTable.lastAutoTable?.finalY ?? y) + 10;
   const pageHeight = pdf.internal.pageSize.getHeight();
-  if (y + 65 > pageHeight - PDF_FOOTER_RESERVE_MM) {
+  const contentBottom = pageHeight - PDF_FOOTER_RESERVE_MM - 5;
+  if (y + 65 > contentBottom) {
     pdf.addPage();
-    y = drawPageHeader();
-    pdf.setFont("NotoSans", "bold"); pdf.setFontSize(10);
-    pdf.text(`Customer: ${input.customer.name}`, 14, y); y += 6;
-    pdf.setFont("NotoSans", "normal"); pdf.setFontSize(8);
-    pdf.text(`Maheena: ${formatMonth(`${input.month}-01`)}`, 14, y); y += 7;
+    y = drawCustomerContext();
   }
   const summary: [string, number][] = [
     ["Pichla baqaya", numeric(input.report.previous_balance)],
@@ -176,9 +177,22 @@ export async function buildCustomerStatementPdf(input: {
   pdf.text(pdfMoney(Math.abs(balance)), 195, y + 5, { align: "right" });
   if (input.farm.whatsapp_footer) {
     const footerLines = pdf.splitTextToSize(input.farm.whatsapp_footer, 175) as string[];
-    const footerY = Math.min(y + 19, 275);
+    const lineHeight = 4.5;
     pdf.setFont("NotoSans", "normal"); pdf.setFontSize(8);
-    pdf.text(footerLines, 14, footerY);
+    let footerY = y + 19;
+    let lineIndex = 0;
+    while (lineIndex < footerLines.length) {
+      if (footerY > contentBottom) {
+        pdf.addPage();
+        footerY = drawCustomerContext() + 9;
+        pdf.setFont("NotoSans", "normal"); pdf.setFontSize(8);
+      }
+      const linesThatFit = Math.max(1, Math.floor((contentBottom - footerY) / lineHeight) + 1);
+      const pageLines = footerLines.slice(lineIndex, lineIndex + linesThatFit);
+      pdf.text(pageLines, 14, footerY);
+      lineIndex += pageLines.length;
+      footerY += pageLines.length * lineHeight;
+    }
   }
   addFooters(pdf, input.customer.name, developerLogo, developerQr, trackingUrl, printedAt);
   return new Uint8Array(pdf.output("arraybuffer"));

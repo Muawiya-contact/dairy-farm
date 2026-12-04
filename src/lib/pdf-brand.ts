@@ -93,34 +93,34 @@ function drawPdfEmailIcon(pdf: Pdf, x: number, y: number, size: number): void {
 export function addPdfDocumentFooter(pdf: Pdf, input: PdfFooterInput): void {
   const pageWidth = pdf.internal.pageSize.getWidth();
   const pageHeight = pdf.internal.pageSize.getHeight();
-  const ruleY = pageHeight - 32;
-  const qrSize = 20;
-  const qrX = pageWidth - input.margin - qrSize;
-  const dividerX = qrX - 2.5;
-  const brandX = dividerX - 58;
-  const textX = brandX + 10;
-  const urlY = pageHeight - 26;
-  const brandLineY = pageHeight - 21.5;
-  const emailY = pageHeight - 17;
-  const phoneBaseline = pageHeight - 12.3;
-  const contactFontSize = 9;
-  const iconSize = 3.5;
-  const contactTextX = textX + 5;
+  const ruleY = pageHeight - 33.2;
+  const qrSize = 18.7;
+  const qrX = pageWidth - input.margin - 20.6;
+  const dividerX = qrX - 4;
+  const brandX = dividerX - 60;
+  const textX = brandX + 13;
+  const urlY = pageHeight - 24.7;
+  const brandLineY = pageHeight - 19.3;
+  const emailY = pageHeight - 14.5;
+  const phoneBaseline = pageHeight - 10.25;
+  const contactFontSize = 8.4;
+  const iconSize = 3.3;
+  const contactTextX = textX + 4.5;
 
   pdf.setDrawColor(222, 227, 220);
   pdf.setLineWidth(0.25);
-  pdf.line(input.margin, ruleY, pageWidth - input.margin, ruleY);
+  pdf.line(input.margin + 1.5, ruleY, pageWidth - input.margin - 1.5, ruleY);
   pdf.setFont("NotoSans", "normal");
   pdf.setFontSize(6.1);
   pdf.setTextColor(83, 95, 86);
   const metadataMaxWidth = brandX - input.margin - 5;
   const metadata = fitPdfFooterMetadataLine(input, metadataMaxWidth, (text) => pdf.getTextWidth(text));
-  pdf.text(metadata, input.margin, pageHeight - 20);
-  pdf.text(`Print: ${input.printedAt}`, input.margin, pageHeight - 16);
+  pdf.text(metadata, input.margin + 1.5, pageHeight - 20.9);
+  pdf.text(`Print: ${input.printedAt}`, input.margin + 1.5, pageHeight - 16.5);
 
-  pdf.addImage(input.developerLogo, "PNG", brandX, pageHeight - 24, 8, 8);
+  pdf.addImage(input.developerLogo, "PNG", brandX + 0.25, pageHeight - 29.7, 10.4, 11.2);
   pdf.setFont("NotoSans", "normal");
-  pdf.setFontSize(9);
+  pdf.setFontSize(12.15);
   pdf.setTextColor(29, 94, 53);
   pdf.text(CODING_MOVES_DISPLAY_URL, textX, urlY);
   const urlWidth = pdf.getTextWidth(CODING_MOVES_DISPLAY_URL);
@@ -131,12 +131,12 @@ export function addPdfDocumentFooter(pdf: Pdf, input: PdfFooterInput): void {
   pdf.link(brandX, pageHeight - 29, websiteHitWidth, 6, { url: input.trackingUrl });
 
   pdf.setFont("NotoSans", "normal");
-  pdf.setFontSize(7.5);
+  pdf.setFontSize(7.7);
   pdf.setTextColor(75, 86, 77);
   pdf.text(CODING_MOVES_DEVELOPER_CREDIT, textX, brandLineY);
 
   pdf.setFontSize(contactFontSize);
-  drawPdfEmailIcon(pdf, textX, emailY - 2.7, iconSize);
+  drawPdfEmailIcon(pdf, textX, emailY - 2.3, iconSize);
   pdf.textWithLink(CODING_MOVES_CONTACT_EMAIL, contactTextX, emailY, { url: CODING_MOVES_CONTACT_URL });
 
   drawPdfPhoneIcon(pdf, textX, phoneBaseline - 3.1, iconSize);
@@ -144,9 +144,9 @@ export function addPdfDocumentFooter(pdf: Pdf, input: PdfFooterInput): void {
 
   pdf.setDrawColor(222, 227, 220);
   pdf.setLineWidth(0.25);
-  pdf.line(dividerX, pageHeight - 31, dividerX, pageHeight - 11);
-  pdf.addImage(input.developerQr, "PNG", qrX, pageHeight - 31, qrSize, qrSize);
-  pdf.link(qrX, pageHeight - 31, qrSize, qrSize, { url: input.trackingUrl });
+  pdf.line(dividerX, pageHeight - 28.5, dividerX, pageHeight - 9.7);
+  pdf.addImage(input.developerQr, "PNG", qrX, pageHeight - 28.7, qrSize, qrSize);
+  pdf.link(qrX, pageHeight - 28.7, qrSize, qrSize, { url: input.trackingUrl });
 }
 
 /**

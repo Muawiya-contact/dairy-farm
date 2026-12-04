@@ -18,9 +18,11 @@ export default function PdfPreviewHost() {
       const request = (event as CustomEvent<PdfPreviewRequest>).detail;
       if (!request?.blob || request.blob.type.split(";")[0]?.trim().toLowerCase() !== "application/pdf") return;
 
+      let url: string;
+      try { url = URL.createObjectURL(request.blob); }
+      catch { return; }
       event.preventDefault();
       if (activeUrl.current) URL.revokeObjectURL(activeUrl.current);
-      const url = URL.createObjectURL(request.blob);
       activeUrl.current = url;
       setPreview({ ...request, url });
     };

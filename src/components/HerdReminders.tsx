@@ -43,7 +43,7 @@ export function HerdReminders({ onNavigate }: { onNavigate?: (event: MouseEvent<
         <BellIcon />{alerts.length > 0 && <span className="absolute -right-1 -top-1 flex h-5 min-w-5 items-center justify-center rounded-full bg-udhaar px-1 text-[11px] font-bold text-white">{alerts.length}</span>}
       </button>
       <Link href="/settings/" onClick={(event) => onNavigate?.(event, "/settings/")} aria-label="Settings kholein" title="Settings kholein" className="flex min-h-11 min-w-11 items-center justify-center rounded-full border border-line bg-paper text-berseem lg:hidden"><SettingsIcon width={21} height={21} /></Link>
-      {open && <section id="herd-reminder-list" className="absolute right-0 z-30 mt-2 max-h-96 w-[min(22rem,calc(100vw-2rem))] overflow-auto rounded-xl border border-line bg-paper p-4 shadow-lg" aria-label="Nasl aur sehat ki yaad-dihaniyan">
+      {open && <section id="herd-reminder-list" className="absolute right-0 top-full z-30 mt-2 max-h-96 w-[min(22rem,calc(100vw-2rem))] overflow-auto rounded-xl border border-line bg-paper p-4 shadow-lg" aria-label="Nasl aur sehat ki yaad-dihaniyan">
         <h2 className="font-semibold">Yaad-dihaniyan ({alerts.length})</h2>
         {query.isError && <p role="alert" className="mt-2 text-sm text-udhaar">Yaad-dihaniyan nahi khulein. <button onClick={() => void query.refetch()} className="underline">Dobara koshish</button></p>}
         {!query.isError && alerts.length === 0 && <p className="mt-2 text-sm text-muted">Abhi koi kaam yaad dilane ke liye nahi.</p>}

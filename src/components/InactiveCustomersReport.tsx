@@ -66,8 +66,8 @@ export default function InactiveCustomersReport() {
           ] },
           { title: "Inactive customers", columns, rows: filteredRows },
         ], settings.farm_name);
-        downloadBlob(`${filename}.pdf`, new Blob([bytes], { type: "application/pdf" }));
-        setStatus("PDF download ho gayi.");
+        const previewed = downloadBlob(`${filename}.pdf`, new Blob([bytes], { type: "application/pdf" }));
+        setStatus(previewed ? "PDF preview khul gaya hai. Dekhne ke baad PDF download karein." : "PDF download ho gayi.");
       }
     } catch (error) {
       setStatus(`Report export nahi ho saki: ${friendlyError(error)}`);

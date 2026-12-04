@@ -149,8 +149,8 @@ export default function InventoryReport() {
       } else if (action === "pdf") {
         const sections = inventoryReportExportSections(summaryRows, usageRows, allMovements, exportContext);
       const bytes = await buildPdfReport(`Stock ki Report — ${from} se ${to} tak`, sections, settings.data?.farm_name ?? "Doodh ka farm");
-        downloadBlob(`stock-report-${filenameDate(from)}-${filenameDate(to)}.pdf`, new Blob([bytes], { type: "application/pdf" }));
-        setStatus("Chuni hui stock report PDF mein download ho gayi.");
+      const previewed = downloadBlob(`stock-report-${filenameDate(from)}-${filenameDate(to)}.pdf`, new Blob([bytes], { type: "application/pdf" }));
+      setStatus(previewed ? "PDF preview khul gaya hai. Dekhne ke baad PDF download karein." : "Chuni hui stock report PDF mein download ho gayi.");
       } else {
         setPrintSnapshot({ summary: summaryRows, usage: usageRows, movements: allMovements });
         setStatus("Print ke liye report tayyar hai.");

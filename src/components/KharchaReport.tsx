@@ -175,11 +175,11 @@ export default function KharchaReport() {
       );
       const filename = `kharcha-report-${range.from}-to-${range.to}.pdf`;
       if (kind === "download") {
-        downloadBlob(filename, new Blob([bytes], { type: "application/pdf" }));
-        setStatus("Kharcha Report PDF download ho gayi.");
+        const previewed = downloadBlob(filename, new Blob([bytes], { type: "application/pdf" }));
+        setStatus(previewed ? "PDF preview khul gaya hai. Dekhne ke baad PDF download karein." : "Kharcha Report PDF download ho gayi.");
       } else if (kind === "share") {
         const outcome = await sharePdfFile(filename, bytes, `${settings.data.farm_name} Kharcha Report`, `${periodLabel(range.from, range.to)} ka kharcha report.`);
-        setStatus(outcome === "shared" ? "Share sheet khul gayi. File aur recipient check karke Send karein." : outcome === "cancelled" ? "Share cancel ho gaya." : "File share dastiyab nahi thi; PDF download ho gayi.");
+        setStatus(outcome === "shared" ? "Share sheet khul gayi. File aur recipient check karke Send karein." : outcome === "cancelled" ? "Share cancel ho gaya." : outcome === "previewed" ? "PDF preview khul gaya hai. Dekhne ke baad PDF download karein." : "File share dastiyab nahi thi; PDF download ho gayi.");
       } else if (printWindow) {
         const developerQr = await loadPdfDeveloperQr();
         if (printWindow.closed) return;
@@ -193,8 +193,8 @@ export default function KharchaReport() {
           setStatus("Report print ke liye tayyar hai.");
         }
       } else {
-        downloadBlob(filename, new Blob([bytes], { type: "application/pdf" }));
-        setStatus("Popup band hai; PDF download ho gayi.");
+        const previewed = downloadBlob(filename, new Blob([bytes], { type: "application/pdf" }));
+        setStatus(previewed ? "PDF preview khul gaya hai. Dekhne ke baad PDF download karein." : "Popup band hai; PDF download ho gayi.");
       }
     } catch (error) {
       if (printWindow && !printWindow.closed) printWindow.close();

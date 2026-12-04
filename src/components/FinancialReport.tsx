@@ -115,11 +115,11 @@ export default function FinancialReport() {
       }
       const bytes = await buildPdfReport(title, sections, data.period.farmName);
       if (action === "pdf") {
-        downloadBlob(`${filename}.pdf`, new Blob([bytes], { type: "application/pdf" }));
-        setStatus("PDF download ho gayi.");
+        const previewed = downloadBlob(`${filename}.pdf`, new Blob([bytes], { type: "application/pdf" }));
+        setStatus(previewed ? "PDF preview khul gaya hai. Dekhne ke baad PDF download karein." : "PDF download ho gayi.");
       } else {
         const outcome = await sharePdfFile(`${filename}.pdf`, bytes, title, `${data.period.farmName} · ${periodText(from, to)}`);
-        setStatus(outcome === "shared" ? "Share menu khul gaya hai. Bhejne se pehle file aur shakhs check kar lein." : outcome === "cancelled" ? "Share cancel ho gaya." : "Yahan file share nahi ho sakti; PDF download kar di hai.");
+        setStatus(outcome === "shared" ? "Share menu khul gaya hai. Bhejne se pehle file aur shakhs check kar lein." : outcome === "cancelled" ? "Share cancel ho gaya." : outcome === "previewed" ? "PDF preview khul gaya hai. Dekhne ke baad PDF download karein." : "Yahan file share nahi ho sakti; PDF download kar di hai.");
       }
     } catch (error) { setStatus(`Maali report export nahi ho saki: ${friendlyError(error)}`); }
     finally { setBusy(null); }

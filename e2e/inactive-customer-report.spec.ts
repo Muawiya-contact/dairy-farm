@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { expect, test } from "@playwright/test";
-import { go, section, signIn, testId } from "./helpers";
+import { downloadFromPdfPreview, go, section, signIn, testId } from "./helpers";
 
 test("inactive customer report finds no-purchase customers and exports the filtered rows", async ({ page }, info) => {
   const name = testId(info, "No purchase");
@@ -33,10 +33,7 @@ test("inactive customer report finds no-purchase customers and exports the filte
   await expect(table.getByRole("row")).toHaveCount(2);
   await expect(table.getByRole("link", { name, exact: true })).toBeVisible();
 
-  const [pdf] = await Promise.all([
-    page.waitForEvent("download"),
-    page.getByRole("button", { name: "PDF download", exact: true }).click(),
-  ]);
+  const pdf = await downloadFromPdfPreview(page, page.getByRole("button", { name: "PDF download", exact: true }));
   expect(pdf.suggestedFilename().toLowerCase().endsWith(".pdf")).toBe(true);
   expect(readFileSync(await pdf.path()).subarray(0, 5).toString()).toBe("%PDF-");
 

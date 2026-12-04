@@ -109,11 +109,11 @@ export default function AnimalReport() {
       const bytes = await buildPdfReport(title, sections, settings.data!.farm_name);
       const filename = `animal-report-${type}${hasDateFilter ? `-${from}-to-${to}` : ""}.pdf`;
       if (action === "download") {
-        downloadBlob(filename, new Blob([bytes], { type: "application/pdf" }));
-        setPdfStatus("Animal Report PDF download ho gayi.");
+        const previewed = downloadBlob(filename, new Blob([bytes], { type: "application/pdf" }));
+        setPdfStatus(previewed ? "PDF preview khul gaya hai. Dekhne ke baad PDF download karein." : "Animal Report PDF download ho gayi.");
       } else {
         const outcome = await sharePdfFile(filename, bytes, `${settings.data!.farm_name} · ${selected.title}`, title);
-        setPdfStatus(outcome === "shared" ? "Share sheet khul gayi. File aur recipient dekh kar Send karein." : outcome === "cancelled" ? "Share cancel ho gaya." : "PDF download ho gayi; ab aap ise share kar sakte hain.");
+        setPdfStatus(outcome === "shared" ? "Share sheet khul gayi. File aur recipient dekh kar Send karein." : outcome === "cancelled" ? "Share cancel ho gaya." : outcome === "previewed" ? "PDF preview khul gaya hai. Dekhne ke baad PDF download karein." : "PDF download ho gayi; ab aap ise share kar sakte hain.");
       }
     } catch (error) { setPdfStatus(`PDF nahi bani: ${friendlyError(error)}`); }
     finally { setPdfBusy(false); }

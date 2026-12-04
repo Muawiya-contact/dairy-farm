@@ -81,11 +81,11 @@ export default function AnimalMilkReport() {
       const bytes = await buildPdfReport(title, sections, settings.data!.farm_name);
       const filename = `${selected ? `animal-${selected.tag}` : "all-animals"}-milk-${from}-to-${to}.pdf`;
       if (action === "download") {
-        downloadBlob(filename, new Blob([bytes], { type: "application/pdf" }));
-        setPdfStatus("Animal Milk Report PDF download ho gayi.");
+        const previewed = downloadBlob(filename, new Blob([bytes], { type: "application/pdf" }));
+        setPdfStatus(previewed ? "PDF preview khul gaya hai. Dekhne ke baad PDF download karein." : "Animal Milk Report PDF download ho gayi.");
       } else {
         const outcome = await sharePdfFile(filename, bytes, `${settings.data!.farm_name} Animal Milk Report`, `${from} se ${to} ka Animal Milk Report.`);
-        setPdfStatus(outcome === "shared" ? "Share sheet khul gayi. File aur recipient check karke Send karein." : outcome === "cancelled" ? "Share cancel ho gaya." : "File share dastiyab nahi thi; PDF download ho gayi.");
+        setPdfStatus(outcome === "shared" ? "Share sheet khul gayi. File aur recipient check karke Send karein." : outcome === "cancelled" ? "Share cancel ho gaya." : outcome === "previewed" ? "PDF preview khul gaya hai. Dekhne ke baad PDF download karein." : "File share dastiyab nahi thi; PDF download ho gayi.");
       }
     } catch (error) { setPdfStatus(`PDF nahi bani: ${friendlyError(error)}`); }
     finally { setPdfBusy(false); }

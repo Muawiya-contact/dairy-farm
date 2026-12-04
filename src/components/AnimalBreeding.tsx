@@ -172,11 +172,11 @@ export function AnimalBreeding({ animal, animals, records, calvings, offspring, 
       const bytes = await buildPdf(`Nasl kashi record — ${animal.tag}`, ["service_date", "semen_type", "semen_name", "technician", "status", "ultrasound_due", "ultrasound_due_type", "ultrasound_date", "checkup_due", "checkup_due_type", "checkup_date", "dry_off_due", "dry_off_due_type", "calving_due", "calving_due_type", "calving_date", "notes"], rows, settings.farm_name);
       const filename = `nasl-kashi-${animal.tag}.pdf`;
       if (kind === "download") {
-        downloadBlob(filename, new Blob([bytes], { type: "application/pdf" }));
-        setDocumentStatus("Is janwar ki PDF download ho gayi.");
+        const previewed = downloadBlob(filename, new Blob([bytes], { type: "application/pdf" }));
+        setDocumentStatus(previewed ? "PDF preview khul gaya hai. Dekhne ke baad PDF download karein." : "Is janwar ki PDF download ho gayi.");
       } else {
         const outcome = await sharePdfFile(filename, bytes, `${settings.farm_name} — Nasl kashi`, `${animal.tag} ka nasl kashi record.`);
-        setDocumentStatus(outcome === "shared" ? "Share sheet khul gayi. File aur recipient check karke Send karein." : outcome === "cancelled" ? "Share cancel ho gaya." : "Is browser mein file share available nahi; PDF download ho gayi.");
+        setDocumentStatus(outcome === "shared" ? "Share sheet khul gayi. File aur recipient check karke Send karein." : outcome === "cancelled" ? "Share cancel ho gaya." : outcome === "previewed" ? "PDF preview khul gaya hai. Dekhne ke baad PDF download karein." : "Is browser mein file share available nahi; PDF download ho gayi.");
       }
     } catch (error) { setDocumentStatus(`PDF nahi bani: ${friendlyError(error)}`); }
     finally { setDocumentBusy(null); }

@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { addDays } from "../src/lib/dates";
-import { accountBalance, go, section, signIn, testId, todayPK } from "./helpers";
+import { accountBalance, downloadFromPdfPreview, go, section, signIn, testId, todayPK } from "./helpers";
 
 test("a new cow is sold only after confirmation, leaves active list, and credits Galla", async ({ page }, info) => {
   const tag = testId(info, "SALE");
@@ -125,9 +125,8 @@ test("animal profile keeps statuses independent, manages private photos, and exp
   await picker.setInputFiles({ name: "cow-replacement.png", mimeType: "image/png", buffer: tinyPng });
   await expect(photo.getByText("Photo save ho gayi.")).toBeVisible();
 
-  const pdfDownload = page.waitForEvent("download");
-  await page.getByRole("button", { name: "PDF download karein" }).click();
-  expect((await pdfDownload).suggestedFilename()).toBe(`animal-${tag}.pdf`);
+  const pdfDownload = await downloadFromPdfPreview(page, page.getByRole("button", { name: "PDF download karein" }));
+  expect(pdfDownload.suggestedFilename()).toBe(`animal-${tag}.pdf`);
   const excelDownload = page.waitForEvent("download");
   await page.getByRole("button", { name: "Excel download karein" }).click();
   expect((await excelDownload).suggestedFilename()).toBe(`animal-${tag}.xlsx`);

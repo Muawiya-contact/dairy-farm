@@ -138,11 +138,11 @@ export default function FarmExpenses() {
       const bytes = await buildPdf(`Ajj ka kharcha — ${d.today}`, ["expense_date", "category", "kind", "account", "amount", "note", "received_by"], rows, d.settings.farm_name);
       const filename = `ajj-ka-kharcha-${d.today}.pdf`;
       if (kind === "download") {
-        downloadBlob(filename, new Blob([bytes], { type: "application/pdf" }));
-        setSuccess("Ajj ka kharcha PDF download ho gaya.");
+        const previewed = downloadBlob(filename, new Blob([bytes], { type: "application/pdf" }));
+        setSuccess(previewed ? "PDF preview khul gaya hai. Dekhne ke baad PDF download karein." : "Ajj ka kharcha PDF download ho gaya.");
       } else {
         const outcome = await sharePdfFile(filename, bytes, `${d.settings.farm_name} — Ajj ka kharcha`, `${d.today} ke kharchay.`);
-        setSuccess(outcome === "shared" ? "Share sheet khul gayi. File aur recipient check karke Send karein." : outcome === "cancelled" ? "Share cancel ho gaya." : "Is browser mein file share available nahi; PDF download ho gayi.");
+        setSuccess(outcome === "shared" ? "Share sheet khul gayi. File aur recipient check karke Send karein." : outcome === "cancelled" ? "Share cancel ho gaya." : outcome === "previewed" ? "PDF preview khul gaya hai. Dekhne ke baad PDF download karein." : "Is browser mein file share available nahi; PDF download ho gayi.");
       }
     } catch (issue) { setError(`Ajj ka kharcha PDF nahi bani: ${friendlyError(issue)}`); }
     finally { setExporting(null); }

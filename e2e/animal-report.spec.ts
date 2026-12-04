@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { go, signIn } from "./helpers";
+import { downloadFromPdfPreview, go, signIn } from "./helpers";
 
 const reports = [
   "Tamam janwar",
@@ -36,9 +36,8 @@ test("Animal Report loads every database-backed view and exports an empty filter
 
   await page.getByRole("searchbox", { name: "Animal report search" }).fill(`no-animal-match-${Date.now()}`);
   await expect(page.getByText(/database mein koi record nahi mila/)).toBeVisible();
-  const download = page.waitForEvent("download");
-  await page.getByRole("button", { name: "PDF download" }).click();
-  expect((await download).suggestedFilename()).toMatch(/^animal-report-milk-.*\.pdf$/);
+  const download = await downloadFromPdfPreview(page, page.getByRole("button", { name: "PDF download" }));
+  expect(download.suggestedFilename()).toMatch(/^animal-report-milk-.*\.pdf$/);
 
   const viewportWidth = page.viewportSize()?.width ?? 360;
   await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(viewportWidth);

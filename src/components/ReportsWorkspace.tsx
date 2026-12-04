@@ -68,11 +68,11 @@ export default function ReportsWorkspace() {
       const bytes = await makePdf();
       const filename = `farm-report-${from}-to-${to}.pdf`;
       if (kind === "download") {
-        downloadBlob(filename, new Blob([bytes], { type: "application/pdf" }));
-        setStatus("Report PDF download ho gayi.");
+        const previewed = downloadBlob(filename, new Blob([bytes], { type: "application/pdf" }));
+        setStatus(previewed ? "PDF preview khul gaya hai. Dekhne ke baad PDF download karein." : "Report PDF download ho gayi.");
       } else {
         const outcome = await sharePdfFile(filename, bytes, `${data.farmName} report`, `${periodLabel(from, to)} ki farm report.`);
-        setStatus(outcome === "shared" ? "Share sheet band hui. Recipient aur file check karke Send karein." : outcome === "cancelled" ? "Share cancel ho gaya." : "Is browser mein file share available nahi; PDF download ho gayi.");
+        setStatus(outcome === "shared" ? "Share sheet band hui. Recipient aur file check karke Send karein." : outcome === "cancelled" ? "Share cancel ho gaya." : outcome === "previewed" ? "PDF preview khul gaya hai. Dekhne ke baad PDF download karein." : "Is browser mein file share available nahi; PDF download ho gayi.");
       }
     } catch (error) { setStatus(`Report PDF nahi bani: ${friendlyError(error)}`); }
     finally { setBusy(null); }

@@ -25,11 +25,12 @@ const presets: { id: FinalReportPreset; label: string }[] = [
 const periodText = (from: string, to: string) => `${formatDay(from)} se ${formatDay(to)} tak`;
 const shiftNames = { morning: "Subah", noon: "Dopehr", evening: "Shaam" } as const;
 
-function exportStatus(action: ExportAction, outcome?: "shared" | "cancelled" | "downloaded") {
+function exportStatus(action: ExportAction, outcome?: "shared" | "cancelled" | "downloaded" | "previewed") {
   if (action === "print") return "Print dialog khul gaya.";
   if (action === "excel") return "Excel report download ho gayi.";
   if (outcome === "shared") return "Share menu khul gaya hai. Recipient aur file check karke Send karein.";
   if (outcome === "cancelled") return "Share cancel ho gaya.";
+  if (outcome === "previewed") return "PDF preview khul gaya hai. Dekhne ke baad PDF download karein.";
   if (action === "share") return "Is device par PDF share nahi ho saki; file download ho gayi.";
   return "PDF download ho gayi.";
 }
@@ -107,8 +108,8 @@ export default function FinalReport() {
       }
       const bytes = await buildPdfReport(title, sections, data.financial.period.farmName);
       if (action === "pdf") {
-        downloadBlob(`${filename}.pdf`, new Blob([bytes], { type: "application/pdf" }));
-        setStatus(exportStatus(action, "downloaded"));
+        const previewed = downloadBlob(`${filename}.pdf`, new Blob([bytes], { type: "application/pdf" }));
+        setStatus(exportStatus(action, previewed ? "previewed" : "downloaded"));
       } else {
         const outcome = await sharePdfFile(`${filename}.pdf`, bytes, title, `${data.financial.period.farmName} · ${periodText(from, to)}`);
         setStatus(exportStatus(action, outcome));

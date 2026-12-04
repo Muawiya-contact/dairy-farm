@@ -124,11 +124,11 @@ export default function FarmAnimals() {
           const bytes = await buildAnimalDossierPdf(input);
           const filename = safeAnimalFilename(selected, "pdf");
           if (action === "pdf") {
-            downloadBlob(filename, new Blob([bytes], { type: "application/pdf" }));
-            setDossierMessage(`PDF download ho gaya.${photoWarning ? " Tasveer export mein shamil nahi ho saki." : ""}`);
+            const previewed = downloadBlob(filename, new Blob([bytes], { type: "application/pdf" }));
+            setDossierMessage(`${previewed ? "PDF preview khul gaya hai. Dekhne ke baad PDF download karein." : "PDF download ho gaya."}${photoWarning ? " Tasveer export mein shamil nahi ho saki." : ""}`);
           } else {
             const outcome = await sharePdfFile(filename, bytes, `${d.settings.farm_name} — ${selected.tag}`, `${selected.tag} ka janwar record. Bhejne se pehle recipient check karein.`);
-            setDossierMessage(`${outcome === "shared" ? "Device ka share menu khul gaya. Bhejne se pehle recipient check karein." : outcome === "cancelled" ? "Share cancel kar diya gaya." : "PDF download ho gaya. WhatsApp ya doosri app mein khud attach karein."}${photoWarning ? " Tasveer export mein shamil nahi ho saki." : ""}`);
+            setDossierMessage(`${outcome === "shared" ? "Device ka share menu khul gaya. Bhejne se pehle recipient check karein." : outcome === "cancelled" ? "Share cancel kar diya gaya." : outcome === "previewed" ? "PDF preview khul gaya hai. Dekhne ke baad PDF download karein." : "PDF download ho gaya. WhatsApp ya doosri app mein khud attach karein."}${photoWarning ? " Tasveer export mein shamil nahi ho saki." : ""}`);
           }
         }
       } catch (failure) { setDossierMessage(`Janwar ka record export nahi hua: ${friendlyError(failure)}`); }

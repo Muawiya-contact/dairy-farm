@@ -225,8 +225,8 @@ export async function buildPaymentReceiptPdf(input: {
   return new Uint8Array(pdf.output("arraybuffer"));
 }
 
-/** Native share can attach the PDF on supported phones. Desktop falls back to download. */
-export async function shareCustomerPdf(filename: string, bytes: Uint8Array<ArrayBuffer>, title: string, message: string): Promise<"shared" | "downloaded" | "cancelled" | "retry"> {
+/** Native share can attach the PDF on supported phones; fallback opens its preview first. */
+export async function shareCustomerPdf(filename: string, bytes: Uint8Array<ArrayBuffer>, title: string, message: string): Promise<"shared" | "downloaded" | "previewed" | "cancelled" | "retry"> {
   const blob = new Blob([bytes], { type: "application/pdf" });
   let file: File | null = null;
   if (typeof File !== "undefined" && typeof navigator !== "undefined" && typeof navigator.share === "function" && typeof navigator.canShare === "function") {
@@ -245,6 +245,5 @@ export async function shareCustomerPdf(filename: string, bytes: Uint8Array<Array
       // Browser share can fail when WhatsApp is unavailable; keep the PDF usable.
     }
   }
-  downloadBlob(filename, blob);
-  return "downloaded";
+  return downloadBlob(filename, blob) ? "previewed" : "downloaded";
 }

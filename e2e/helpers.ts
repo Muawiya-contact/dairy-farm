@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { expect, type Page, type TestInfo } from "@playwright/test";
+import { expect, type Download, type Locator, type Page, type TestInfo } from "@playwright/test";
 import { todayPK } from "../src/lib/dates";
 
 export { todayPK };
@@ -20,6 +20,19 @@ export async function signIn(page: Page): Promise<void> {
 
 export async function go(page: Page, name: string): Promise<void> {
   await page.getByRole("link", { name, exact: true }).first().click();
+}
+
+export async function downloadFromPdfPreview(page: Page, action: Locator): Promise<Download> {
+  await action.click();
+  const preview = page.getByRole("dialog", { name: "PDF preview" });
+  await expect(preview).toBeVisible();
+  await expect(preview.locator("iframe")).toHaveAttribute("src", /^blob:/);
+  const [download] = await Promise.all([
+    page.waitForEvent("download"),
+    preview.getByRole("button", { name: "PDF download karein" }).click(),
+  ]);
+  await preview.getByRole("button", { name: "PDF preview band karein" }).click();
+  return download;
 }
 
 export function section(page: Page, heading: string | RegExp) {

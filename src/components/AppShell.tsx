@@ -10,6 +10,7 @@ import { getSupabase } from "@/lib/supabase";
 import LogoMark from "./LogoMark";
 import SubscriptionNotice from "./SubscriptionNotice";
 import { HerdReminders } from "./HerdReminders";
+import PdfPreviewHost from "./PdfPreviewHost";
 
 const NAV = [
   { href: "/", label: "Home", Icon: HomeIcon },
@@ -146,6 +147,7 @@ export default function AppShell({ children }: { children: ReactNode }) {
         <span aria-hidden="true" className="h-4 w-4 animate-spin rounded-full border-2 border-berseem/25 border-t-berseem motion-reduce:animate-none" />
         <span>Page khul raha hai…</span>
       </div>}
+      <PdfPreviewHost />
     </div>
   );
 }

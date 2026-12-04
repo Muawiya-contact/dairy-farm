@@ -257,16 +257,16 @@ function CustomerDetail({ data, customer, save, busy, success, initialFrom, init
           setPdfStatus("Share sheet nahi khuli. Isi Share button ko dobara dabayein; PDF tayyar hai.");
         } else if (outcome === "retry") {
           pendingShare.current = null;
-          downloadBlob(filename, new Blob([bytes], { type: "application/pdf" }));
-          setPdfStatus("Is browser mein file share nahi hui. PDF download ho gaya; WhatsApp mein attach karein.");
+          const previewed = downloadBlob(filename, new Blob([bytes], { type: "application/pdf" }));
+          setPdfStatus(previewed ? "PDF preview khul gaya hai. Dekhne ke baad PDF download karein." : "Is browser mein file share nahi hui. PDF download ho gaya; WhatsApp mein attach karein.");
         } else {
           pendingShare.current = null;
-          setPdfStatus(outcome === "downloaded" ? "File share available nahi. PDF download ho gaya; WhatsApp mein attach karein." : outcome === "shared" ? "Share sheet band hui. WhatsApp mein file aur recipient check karein." : "Share cancel ho gaya.");
+          setPdfStatus(outcome === "previewed" ? "PDF preview khul gaya hai. Dekhne ke baad PDF download karein." : outcome === "downloaded" ? "File share available nahi. PDF download ho gaya; WhatsApp mein attach karein." : outcome === "shared" ? "Share sheet band hui. WhatsApp mein file aur recipient check karein." : "Share cancel ho gaya.");
         }
       } else {
         pendingShare.current = null;
-        downloadBlob(filename, new Blob([bytes], { type: "application/pdf" }));
-        setPdfStatus("PDF download ho gaya.");
+        const previewed = downloadBlob(filename, new Blob([bytes], { type: "application/pdf" }));
+        setPdfStatus(previewed ? "PDF preview khul gaya hai. Dekhne ke baad PDF download karein." : "PDF download ho gaya.");
       }
     } catch (issue) { setPdfStatus(`PDF nahi bana: ${friendlyError(issue)}`); }
     finally { pdfBusyRef.current = false; setPdfBusy(false); }
@@ -284,11 +284,11 @@ function CustomerDetail({ data, customer, save, busy, success, initialFrom, init
       const bytes = await buildPdf(`${c.name} ka khata — ${periodFrom} se ${periodTo}`, ["entry_date", "detail", "litres", "charge", "payment", "discount", "refund", "balance_adjustment", "running_balance"], rows, data.settings.farm_name);
       const filename = `khata-${c.name.replace(/[^a-z0-9]+/gi, "-").replace(/^-|-$/g, "") || "customer"}-${periodFrom}-to-${periodTo}.pdf`;
       if (action === "download") {
-        downloadBlob(filename, new Blob([bytes], { type: "application/pdf" }));
-        setPdfStatus("Khata ki PDF download ho gayi.");
+        const previewed = downloadBlob(filename, new Blob([bytes], { type: "application/pdf" }));
+        setPdfStatus(previewed ? "PDF preview khul gaya hai. Dekhne ke baad PDF download karein." : "Khata ki PDF download ho gayi.");
       } else {
         const outcome = await shareCustomerPdf(filename, bytes, `${data.settings.farm_name} — ${c.name} ka khata`, `${periodFrom} se ${periodTo} ka khata.`);
-        setPdfStatus(outcome === "shared" ? "Share sheet khul gayi. File aur recipient check karke Send karein." : outcome === "cancelled" ? "Share cancel ho gaya." : "Is browser mein file share available nahi; PDF download ho gayi.");
+        setPdfStatus(outcome === "shared" ? "Share sheet khul gayi. File aur recipient check karke Send karein." : outcome === "cancelled" ? "Share cancel ho gaya." : outcome === "previewed" ? "PDF preview khul gaya hai. Dekhne ke baad PDF download karein." : "Is browser mein file share available nahi; PDF download ho gayi.");
       }
     } catch (issue) { setPdfStatus(`PDF nahi bana: ${friendlyError(issue)}`); }
     finally { pdfBusyRef.current = false; setPdfBusy(false); }

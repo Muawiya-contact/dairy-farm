@@ -16,20 +16,20 @@ export function ExportPanel() {
   const [busy, setBusy] = useState("");
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
-  const run = async (label: string, task: () => Promise<void>) => {
+  const run = async (label: string, task: () => Promise<void>, doneMessage = `${label} export ho gaya.`) => {
     setBusy(label); setError(""); setMessage("");
-    try { await task(); setMessage(`${label} export ho gaya.`); }
+    try { await task(); setMessage(doneMessage); }
     catch (cause) { setError(friendlyError(cause)); }
     finally { setBusy(""); }
   };
   const exportTable = (dataset: (typeof DATASETS)[number]) => void run(dataset.label, async () => {
     const rows = await fetchDataset(dataset);
     await exportRows(`dairy-${dataset.table}`, dataset.label, dataset.columns, rows, format);
-  });
+  }, format === "pdf" ? "PDF preview khul gaya hai. Dekhne ke baad PDF download karein." : undefined);
   const exportReport = (report: (typeof REPORTS)[number]) => void run(report.label, async () => {
     const rows = await fetchReport(report.name, month);
     await exportRows(`dairy-${report.name}-${month}`, report.label, [...report.columns], rows, format);
-  });
+  }, format === "pdf" ? "PDF preview khul gaya hai. Dekhne ke baad PDF download karein." : undefined);
   const exportBackup = () => void run("Mukammal JSON", async () => {
     const backup = await buildFarmBackup();
     downloadFile(`dairy-backup-${todayPK()}.json`, JSON.stringify(backup, null, 2), "application/json;charset=utf-8");
@@ -37,7 +37,7 @@ export function ExportPanel() {
   const exportBreeding = () => void run("Nasl kashi register", async () => {
     const rows = await fetchBreedingRegister();
     await exportRows("dairy-nasl-kashi-register", "Nasl kashi register", BREEDING_COLUMNS, rows, format);
-  });
+  }, format === "pdf" ? "PDF preview khul gaya hai. Dekhne ke baad PDF download karein." : undefined);
 
   return <section className="max-w-4xl rounded-2xl border border-line bg-paper p-5">
     <h2 className="font-display text-xl font-bold">Data ki copy aur export</h2>

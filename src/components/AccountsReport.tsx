@@ -84,7 +84,9 @@ export default function AccountsReport() {
         }));
       } else {
         const bytes = await buildPdfReport(title, sectionsForPdf(from, to, summary.data, allRows), settings.data?.farm_name ?? "Dairy Farm");
-        downloadBlob(`${filename}.pdf`, new Blob([bytes], { type: "application/pdf" }));
+        const previewed = downloadBlob(`${filename}.pdf`, new Blob([bytes], { type: "application/pdf" }));
+        setExportStatus(previewed ? "PDF preview khul gaya hai. Dekhne ke baad PDF download karein." : "PDF file download ho gayi.");
+        return;
       }
       setExportStatus(`${format.toUpperCase()} file download ho gayi.`);
     } catch (error) { setExportStatus(`Export nahi hua: ${friendlyError(error)}`); }

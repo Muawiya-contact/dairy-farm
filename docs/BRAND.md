@@ -20,7 +20,7 @@ report include a small **Developed by Coding Moves** credit. The credit links to
 the small logo and one clickable **Developed by Coding Moves** credit. Shared
 PDFs additionally show the official domain and `contact@codingmoves.com`, so a
 recipient of a shared document has a direct way to enquire. PDFs also show the
-clickable phone number `+923710178815` with a phone icon. PDFs use the
+clickable phone number `+92 371 0178815` with a phone icon. PDFs use the
 official compact **Coding Moves Services** mark and the official domain.
 The app uses one SVG mark and PDFs use its small PNG rendition because jsPDF
 needs raster image bytes; both come from the same approved brand art. Farm name,

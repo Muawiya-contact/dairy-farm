@@ -41,7 +41,7 @@ export type PdfFooterInput = {
 };
 
 export function pdfFooterMetadataLine(input: Pick<PdfFooterInput, "leftLabel" | "page" | "pageCount" | "printedAt">): string {
-  return `${input.leftLabel} · Page ${input.page}/${input.pageCount} · ${PDF_ACKNOWLEDGEMENT} · Print: ${input.printedAt}`;
+  return `Page ${input.page}/${input.pageCount} · ${PDF_ACKNOWLEDGEMENT}`;
 }
 
 export function fitPdfFooterMetadataLine(
@@ -51,8 +51,8 @@ export function fitPdfFooterMetadataLine(
 ): string {
   const candidates = [
     pdfFooterMetadataLine(input),
-    `Page ${input.page}/${input.pageCount} · ${PDF_ACKNOWLEDGEMENT} · Print: ${input.printedAt}`,
-    `${input.page}/${input.pageCount} · ${PDF_ACKNOWLEDGEMENT} · Print: ${input.printedAt}`,
+    `Page ${input.page}/${input.pageCount}`,
+    PDF_ACKNOWLEDGEMENT,
   ];
   return candidates.find((candidate) => measureWidth(candidate) <= maxWidth) ?? candidates[candidates.length - 1];
 }
@@ -60,8 +60,8 @@ export function fitPdfFooterMetadataLine(
 function drawPdfPhoneIcon(pdf: Pdf, x: number, y: number, size: number): void {
   const px = (value: number) => x + value * size / 24;
   const py = (value: number) => y + value * size / 24;
-  pdf.setDrawColor(75, 86, 77);
-  pdf.setLineWidth(0.28);
+  pdf.setDrawColor(29, 94, 53);
+  pdf.setLineWidth(0.3);
   pdf.path([
     { op: "m", c: [px(5.2), py(3)] },
     { op: "c", c: [px(4), py(3), px(3), py(4), px(3), py(5)] },
@@ -81,18 +81,31 @@ function drawPdfPhoneIcon(pdf: Pdf, x: number, y: number, size: number): void {
   ]).stroke();
 }
 
+function drawPdfEmailIcon(pdf: Pdf, x: number, y: number, size: number): void {
+  pdf.setDrawColor(29, 94, 53);
+  pdf.setLineWidth(0.3);
+  pdf.rect(x, y, size, size * 0.72, "S");
+  pdf.line(x, y, x + size / 2, y + size * 0.36);
+  pdf.line(x + size, y, x + size / 2, y + size * 0.36);
+}
+
 /** Draw a consistent, large-target website link and separate email/QR links. */
 export function addPdfDocumentFooter(pdf: Pdf, input: PdfFooterInput): void {
   const pageWidth = pdf.internal.pageSize.getWidth();
   const pageHeight = pdf.internal.pageSize.getHeight();
   const ruleY = pageHeight - 32;
-  const qrSize = 14;
+  const qrSize = 20;
   const qrX = pageWidth - input.margin - qrSize;
-  const brandX = qrX - 60;
+  const dividerX = qrX - 2.5;
+  const brandX = dividerX - 58;
   const textX = brandX + 10;
-  const urlY = pageHeight - 25;
-  const brandLineY = pageHeight - 20;
-  const phoneY = pageHeight - 18;
+  const urlY = pageHeight - 26;
+  const brandLineY = pageHeight - 21.5;
+  const emailY = pageHeight - 17;
+  const phoneBaseline = pageHeight - 12.3;
+  const contactFontSize = 9;
+  const iconSize = 3.5;
+  const contactTextX = textX + 5;
 
   pdf.setDrawColor(222, 227, 220);
   pdf.setLineWidth(0.25);
@@ -103,33 +116,37 @@ export function addPdfDocumentFooter(pdf: Pdf, input: PdfFooterInput): void {
   const metadataMaxWidth = brandX - input.margin - 5;
   const metadata = fitPdfFooterMetadataLine(input, metadataMaxWidth, (text) => pdf.getTextWidth(text));
   pdf.text(metadata, input.margin, pageHeight - 20);
+  pdf.text(`Print: ${input.printedAt}`, input.margin, pageHeight - 16);
 
-  pdf.addImage(input.developerLogo, "PNG", brandX, pageHeight - 30, 8, 8);
+  pdf.addImage(input.developerLogo, "PNG", brandX, pageHeight - 24, 8, 8);
   pdf.setFont("NotoSans", "normal");
-  pdf.setFontSize(7.5);
+  pdf.setFontSize(9);
   pdf.setTextColor(29, 94, 53);
   pdf.text(CODING_MOVES_DISPLAY_URL, textX, urlY);
   const urlWidth = pdf.getTextWidth(CODING_MOVES_DISPLAY_URL);
   pdf.setDrawColor(29, 94, 53);
   pdf.setLineWidth(0.2);
   pdf.line(textX, urlY + 0.7, textX + urlWidth, urlY + 0.7);
-  const websiteHitWidth = Math.min(qrX - brandX - 2, 10 + Math.max(urlWidth, pdf.getTextWidth(CODING_MOVES_DEVELOPER_CREDIT)) + 4);
-  pdf.link(brandX, pageHeight - 30, websiteHitWidth, 7, { url: input.trackingUrl });
+  const websiteHitWidth = Math.min(dividerX - brandX - 3, 10 + Math.max(urlWidth, pdf.getTextWidth(CODING_MOVES_DEVELOPER_CREDIT)) + 4);
+  pdf.link(brandX, pageHeight - 29, websiteHitWidth, 6, { url: input.trackingUrl });
 
-  const creditPrefix = `${CODING_MOVES_DEVELOPER_CREDIT} · `;
   pdf.setFont("NotoSans", "normal");
-  pdf.setFontSize(4.9);
+  pdf.setFontSize(7.5);
   pdf.setTextColor(75, 86, 77);
-  pdf.text(creditPrefix, textX, brandLineY);
-  pdf.textWithLink(CODING_MOVES_CONTACT_EMAIL, textX + pdf.getTextWidth(creditPrefix), brandLineY, { url: CODING_MOVES_CONTACT_URL });
-  drawPdfPhoneIcon(pdf, textX, phoneY, 3.8);
-  pdf.setFontSize(5.2);
-  pdf.setTextColor(75, 86, 77);
-  const phoneX = textX + 5;
-  const phoneBaseline = pageHeight - 15;
-  pdf.textWithLink(CODING_MOVES_CONTACT_PHONE, phoneX, phoneBaseline, { url: CODING_MOVES_CONTACT_PHONE_URL });
+  pdf.text(CODING_MOVES_DEVELOPER_CREDIT, textX, brandLineY);
+
+  pdf.setFontSize(contactFontSize);
+  drawPdfEmailIcon(pdf, textX, emailY - 2.7, iconSize);
+  pdf.textWithLink(CODING_MOVES_CONTACT_EMAIL, contactTextX, emailY, { url: CODING_MOVES_CONTACT_URL });
+
+  drawPdfPhoneIcon(pdf, textX, phoneBaseline - 3.1, iconSize);
+  pdf.textWithLink(CODING_MOVES_CONTACT_PHONE, contactTextX, phoneBaseline, { url: CODING_MOVES_CONTACT_PHONE_URL });
+
+  pdf.setDrawColor(222, 227, 220);
+  pdf.setLineWidth(0.25);
+  pdf.line(dividerX, pageHeight - 31, dividerX, pageHeight - 11);
   pdf.addImage(input.developerQr, "PNG", qrX, pageHeight - 31, qrSize, qrSize);
-  pdf.link(qrX, pageHeight - 32, qrSize, qrSize, { url: input.trackingUrl });
+  pdf.link(qrX, pageHeight - 31, qrSize, qrSize, { url: input.trackingUrl });
 }
 
 /**

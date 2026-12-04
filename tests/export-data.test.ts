@@ -5,6 +5,7 @@ import ExcelJS from "exceljs";
 import { buildPdf, buildPdfReport, buildXlsx, columnLabel, DATASETS, displayCell, formatPdfCell, offspringSummary, pdfConclusionRowIndexes, toCsv } from "../src/lib/export-data";
 import { inventoryReportExportSections } from "../src/lib/inventory-report";
 import { fitPdfFooterMetadataLine, formatPdfPrintTimestamp, PDF_ACKNOWLEDGEMENT, pdfFooterMetadataLine } from "../src/lib/pdf-brand";
+import { CODING_MOVES_CONTACT_PHONE } from "../src/lib/coding-moves";
 
 beforeAll(() => vi.stubGlobal("fetch", async (url: string) => {
   if (url === "/brand/icon-192.png" || url === "/brand/coding-moves-services.png") {
@@ -83,18 +84,19 @@ describe("PDF table formatting", () => {
   it("uses Pakistan local time and the requested acknowledgement in PDF footers", () => {
     expect(formatPdfPrintTimestamp(new Date("2026-12-04T07:22:00.000Z"))).toBe("04 Dec 2026, 12:22 PM PKT");
     expect(PDF_ACKNOWLEDGEMENT).toBe("Yeh report app mein darj records se tayyar hui hai.");
+    expect(CODING_MOVES_CONTACT_PHONE).toBe("+92 371 0178815");
     expect(pdfFooterMetadataLine({ leftLabel: "A-101", page: 1, pageCount: 4, printedAt: "04 Dec 2026, 12:22 PM PKT" }))
-      .toBe("A-101 · Page 1/4 · Yeh report app mein darj records se tayyar hui hai. · Print: 04 Dec 2026, 12:22 PM PKT");
+      .toBe("Page 1/4 · Yeh report app mein darj records se tayyar hui hai.");
   });
 
-  it("keeps PDF footer metadata on one line and drops only a long optional label when needed", () => {
+  it("keeps page information and print time on separate footer lines", () => {
     const input = { leftLabel: "A very long customer and farm display name", page: 1, pageCount: 4, printedAt: "04 Dec 2026, 12:22 PM PKT" };
     const measure = (text: string) => text.length;
-    expect(fitPdfFooterMetadataLine(input, 200, measure)).toContain(input.leftLabel);
+    expect(fitPdfFooterMetadataLine(input, 200, measure)).toContain("Page 1/4");
     const compact = fitPdfFooterMetadataLine(input, 110, measure);
     expect(compact).not.toContain(input.leftLabel);
     expect(compact).toContain(PDF_ACKNOWLEDGEMENT);
-    expect(compact).toContain(input.printedAt);
+    expect(compact).not.toContain(input.printedAt);
     expect(compact.length).toBeLessThanOrEqual(110);
   });
 
@@ -156,7 +158,6 @@ it("creates branded Excel and embedded-font PDF exports, including an empty tabl
   expect(pdfText).toContain("https://codingmoves.com/?utm_source=dairy-app");
   expect(pdfText).toContain("mailto:contact@codingmoves.com");
   expect(pdfText).toContain("tel:+923710178815");
-  expect(pdfText).toContain("+923710178815");
   const auditPdf = await buildPdf("Payment audit", ["before_row"], [{ before_row: { amount: 10 } }], "Saim Dairy Farm");
   expect(new TextDecoder().decode(auditPdf)).not.toContain("[object Object]");
 });

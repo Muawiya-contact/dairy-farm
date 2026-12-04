@@ -32,3 +32,16 @@ it("previews a PDF before downloading and releases its temporary URL on close", 
   revokeUrl.mockRestore();
   consoleError.mockRestore();
 });
+
+it("downloads the PDF normally when the preview host is not mounted", () => {
+  const createUrl = vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:direct-download");
+  const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (this: HTMLAnchorElement) {
+    expect(this.download).toBe("report.pdf");
+  });
+  const blob = new Blob(["%PDF-test"], { type: "application/pdf" });
+
+  expect(downloadBlob("report.pdf", blob)).toBe(false);
+  expect(click).toHaveBeenCalledOnce();
+  createUrl.mockRestore();
+  click.mockRestore();
+});

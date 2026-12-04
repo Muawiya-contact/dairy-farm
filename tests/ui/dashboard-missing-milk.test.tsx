@@ -1,4 +1,4 @@
-import { screen } from "@testing-library/react";
+import { screen, within } from "@testing-library/react";
 import { expect, it, vi } from "vitest";
 import { farmMocks, makeFarmData, renderWithQuery } from "./utils";
 import FarmDashboard from "@/components/FarmDashboard";
@@ -46,5 +46,7 @@ it("shows yesterday's carried milk as chiller stock, separate from income", asyn
   renderWithQuery(<FarmDashboard />);
   expect(await screen.findByText("Chiller ka pichla doodh (income nahi)")).toBeVisible();
   expect(screen.getByText("4,219 L")).toBeVisible();
-  expect(screen.getByText("4,719 L")).toBeVisible();
+  const milkSummary = screen.getByRole("region", { name: "Aaj ke doodh ka hisaab" });
+  expect(within(milkSummary).getByText("Chiller mein baqi")).toBeVisible();
+  expect(within(milkSummary).getByText("4,719 L")).toBeVisible();
 });

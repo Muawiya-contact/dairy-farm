@@ -26,6 +26,18 @@ it("keeps the mobile Settings control beside the reminder bell", async () => {
   expect(bell.parentElement).toHaveClass("flex", "items-center", "gap-2");
 });
 
+it("starts navigation feedback when an alert link opens its animal", async () => {
+  const user = userEvent.setup();
+  const onNavigate = vi.fn();
+  renderWithQuery(<HerdReminders onNavigate={onNavigate} />);
+
+  await user.click(await screen.findByRole("button", { name: "1 yaad-dihaniyan" }));
+  await user.click(screen.getByRole("link", { name: /101: ultrasound/ }));
+
+  expect(onNavigate).toHaveBeenCalledWith(expect.anything(), "/janwar/?id=cow-1");
+  expect(screen.queryByRole("region", { name: "Nasl aur sehat ki yaad-dihaniyan" })).not.toBeInTheDocument();
+});
+
 it("closes the reminder list when the owner opens another page", async () => {
   const user = userEvent.setup();
   const { rerender } = renderWithQuery(<HerdReminders />);

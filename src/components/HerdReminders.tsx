@@ -47,7 +47,10 @@ export function HerdReminders({ onNavigate }: { onNavigate?: (event: MouseEvent<
         <h2 className="font-semibold">Yaad-dihaniyan ({alerts.length})</h2>
         {query.isError && <p role="alert" className="mt-2 text-sm text-udhaar">Yaad-dihaniyan nahi khulein. <button onClick={() => void query.refetch()} className="underline">Dobara koshish</button></p>}
         {!query.isError && alerts.length === 0 && <p className="mt-2 text-sm text-muted">Abhi koi kaam yaad dilane ke liye nahi.</p>}
-        <ul className="mt-2 divide-y divide-line">{alerts.map((alert) => <li key={alertId(alert)}><Link href={`/janwar/?id=${alert.animal_id}`} onClick={() => setOpenPath(null)} className="block py-2 text-sm"><strong className={severityClass[alert.severity]}>{severityLabel[alert.severity]}: </strong>{alert.message}</Link></li>)}</ul>
+        <ul className="mt-2 divide-y divide-line">{alerts.map((alert) => {
+          const href = `/janwar/?id=${alert.animal_id}`;
+          return <li key={alertId(alert)}><Link href={href} onClick={(event) => { onNavigate?.(event, href); setOpenPath(null); }} className="block py-2 text-sm"><strong className={severityClass[alert.severity]}>{severityLabel[alert.severity]}: </strong>{alert.message}</Link></li>;
+        })}</ul>
       </section>}
     </div></div>
     {counts && !open && <aside role="status" className="mt-3 flex flex-wrap items-center gap-3 rounded-xl border border-haldi bg-paper p-3 text-sm">

@@ -7,6 +7,18 @@ import {
   CODING_MOVES_URL,
 } from "./coding-moves";
 
+export const PDF_ACKNOWLEDGEMENT = "Yeh report app mein darj records se tayyar hui hai.";
+
+/** PDF timestamps use a fixed Pakistan timezone so exported copies agree across devices. */
+export function formatPdfPrintTimestamp(date = new Date()): string {
+  const parts = new Intl.DateTimeFormat("en-PK", {
+    timeZone: "Asia/Karachi", day: "2-digit", month: "short", year: "numeric",
+    hour: "2-digit", minute: "2-digit", hour12: true,
+  }).formatToParts(date);
+  const value = (type: Intl.DateTimeFormatPartTypes) => parts.find((part) => part.type === type)?.value ?? "";
+  return `${value("day")} ${value("month")} ${value("year")}, ${value("hour")}:${value("minute")} ${value("dayPeriod").toUpperCase()} PKT`;
+}
+
 let logoData: Promise<Uint8Array<ArrayBuffer>> | null = null;
 let developerLogoData: Promise<Uint8Array<ArrayBuffer>> | null = null;
 const developerQrData = new Map<string, Promise<string>>();
@@ -14,6 +26,78 @@ const developerQrData = new Map<string, Promise<string>>();
 export { CODING_MOVES_URL, CODING_MOVES_DEVELOPER_CREDIT as PDF_DEVELOPER_CREDIT };
 
 type Pdf = InstanceType<typeof import("jspdf").jsPDF>;
+
+export type PdfFooterInput = {
+  leftLabel: string;
+  page: number;
+  pageCount: number;
+  margin: number;
+  developerLogo: Uint8Array<ArrayBuffer>;
+  developerQr: string;
+  trackingUrl: string;
+  printedAt: string;
+};
+
+export function pdfFooterMetadataLine(input: Pick<PdfFooterInput, "leftLabel" | "page" | "pageCount" | "printedAt">): string {
+  return `${input.leftLabel} · Page ${input.page}/${input.pageCount} · ${PDF_ACKNOWLEDGEMENT} · Print: ${input.printedAt}`;
+}
+
+export function fitPdfFooterMetadataLine(
+  input: Pick<PdfFooterInput, "leftLabel" | "page" | "pageCount" | "printedAt">,
+  maxWidth: number,
+  measureWidth: (text: string) => number,
+): string {
+  const candidates = [
+    pdfFooterMetadataLine(input),
+    `Page ${input.page}/${input.pageCount} · ${PDF_ACKNOWLEDGEMENT} · Print: ${input.printedAt}`,
+    `${input.page}/${input.pageCount} · ${PDF_ACKNOWLEDGEMENT} · Print: ${input.printedAt}`,
+  ];
+  return candidates.find((candidate) => measureWidth(candidate) <= maxWidth) ?? candidates[candidates.length - 1];
+}
+
+/** Draw a consistent, large-target website link and separate email/QR links. */
+export function addPdfDocumentFooter(pdf: Pdf, input: PdfFooterInput): void {
+  const pageWidth = pdf.internal.pageSize.getWidth();
+  const pageHeight = pdf.internal.pageSize.getHeight();
+  const ruleY = pageHeight - 32;
+  const qrSize = 14;
+  const qrX = pageWidth - input.margin - qrSize;
+  const brandX = qrX - 60;
+  const textX = brandX + 10;
+  const urlY = pageHeight - 25;
+  const brandLineY = pageHeight - 20;
+
+  pdf.setDrawColor(222, 227, 220);
+  pdf.setLineWidth(0.25);
+  pdf.line(input.margin, ruleY, pageWidth - input.margin, ruleY);
+  pdf.setFont("NotoSans", "normal");
+  pdf.setFontSize(6.1);
+  pdf.setTextColor(83, 95, 86);
+  const metadataMaxWidth = brandX - input.margin - 5;
+  const metadata = fitPdfFooterMetadataLine(input, metadataMaxWidth, (text) => pdf.getTextWidth(text));
+  pdf.text(metadata, input.margin, pageHeight - 20);
+
+  pdf.addImage(input.developerLogo, "PNG", brandX, pageHeight - 30, 8, 8);
+  pdf.setFont("NotoSans", "normal");
+  pdf.setFontSize(7.5);
+  pdf.setTextColor(29, 94, 53);
+  pdf.text(CODING_MOVES_DISPLAY_URL, textX, urlY);
+  const urlWidth = pdf.getTextWidth(CODING_MOVES_DISPLAY_URL);
+  pdf.setDrawColor(29, 94, 53);
+  pdf.setLineWidth(0.2);
+  pdf.line(textX, urlY + 0.7, textX + urlWidth, urlY + 0.7);
+  const websiteHitWidth = Math.min(qrX - brandX - 2, 10 + Math.max(urlWidth, pdf.getTextWidth(CODING_MOVES_DEVELOPER_CREDIT)) + 4);
+  pdf.link(brandX, pageHeight - 30, websiteHitWidth, 7, { url: input.trackingUrl });
+
+  const creditPrefix = `${CODING_MOVES_DEVELOPER_CREDIT} · `;
+  pdf.setFont("NotoSans", "normal");
+  pdf.setFontSize(4.9);
+  pdf.setTextColor(75, 86, 77);
+  pdf.text(creditPrefix, textX, brandLineY);
+  pdf.textWithLink(CODING_MOVES_CONTACT_EMAIL, textX + pdf.getTextWidth(creditPrefix), brandLineY, { url: CODING_MOVES_CONTACT_URL });
+  pdf.addImage(input.developerQr, "PNG", qrX, pageHeight - 31, qrSize, qrSize);
+  pdf.link(qrX, pageHeight - 32, qrSize, qrSize, { url: input.trackingUrl });
+}
 
 /**
  * Keep the referral credit small and linked: farm records remain the document's

@@ -1,5 +1,5 @@
 export const PDF_PAGE_CONTENT_TOP_MM = 36;
-export const PDF_FOOTER_RESERVE_MM = 28;
+export const PDF_FOOTER_RESERVE_MM = 34;
 export const PDF_EMPTY_SECTION_MINIMUM_HEIGHT_MM = 20;
 export const PDF_TABLE_SECTION_MINIMUM_HEIGHT_MM = 24;
 

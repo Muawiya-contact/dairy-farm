@@ -284,7 +284,7 @@ export type PdfSection = {
 };
 
 const pdfNumericColumn = /(amount|money|balance|cash|payment|profit|expense|income|charge|paid|litres?|quantity|stock|count|entries|days|weight|rate|price|opening|closing|total|variance|difference|withdrawals|deposits|payable|receivable)/i;
-const pdfConclusionLabel = /^(?:kul\b|grand\s+total\b|total\b|majmua\b|net\b|aakhir\b|closing\b|reconciliation\s+farq\b)/i;
+const pdfConclusionLabel = /^(?:kul\b|grand\s+total\b|total\b|majmua\b|net\b|aakhir\b|closing\b|reconciliation\s+farq\b)|\b(?:profit|munafa|nuqsan)\b/i;
 
 /** Keep long numeric values readable in PDF tables while preserving prepared labels and money strings. */
 export function formatPdfCell(value: unknown, column = ""): string {
@@ -300,14 +300,12 @@ export function formatPdfCell(value: unknown, column = ""): string {
 /** Identify actual totals and the closing line of summary sections, never ordinary last data rows. */
 export function pdfConclusionRowIndexes(section: PdfSection): Set<number> {
   const indexes = new Set<number>();
-  const isSummary = /summary|khulasa|grand\s+total/i.test(section.title);
   section.rows.forEach((row, index) => {
     if (row.is_grand_total === true || row.is_total === true) indexes.add(index);
-    const labels = ["item", "metric", "line", "name", "label", "detail", "source", "tag", "category", "customer"]
+    const labels = ["item", "metric", "line", "label", "detail"]
       .map((key) => row[key]).filter((value): value is string => typeof value === "string");
     if (labels.some((label) => pdfConclusionLabel.test(label.trim()))) indexes.add(index);
   });
-  if (isSummary && section.rows.length) indexes.add(section.rows.length - 1);
   return indexes;
 }
 

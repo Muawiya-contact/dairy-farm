@@ -108,8 +108,8 @@ describe("PDF table formatting", () => {
   it("emphasizes marked totals and the closing row of a summary, not ordinary detail rows", () => {
     expect([...pdfConclusionRowIndexes({
       title: "Customer khata summary",
-      columns: ["name", "balance"],
-      rows: [{ name: "Aisha", balance: 1200 }, { name: "Kul (filter ke mutabiq)", balance: 1200 }],
+      columns: ["item", "name", "balance"],
+      rows: [{ item: "Aisha", name: "Aisha", balance: 1200 }, { item: "Kul (filter ke mutabiq)", name: "Sab customers", balance: 1200 }],
     })]).toEqual([1]);
     expect([...pdfConclusionRowIndexes({
       title: "Animal production",
@@ -121,6 +121,21 @@ describe("PDF table formatting", () => {
       columns: ["tag", "total_litres"],
       rows: [{ tag: "A-1", total_litres: 1 }, { tag: "Grand Total", total_litres: 1, is_grand_total: true }],
     })]).toEqual([1]);
+    expect([...pdfConclusionRowIndexes({
+      title: "Owner transactions ka khulasa",
+      columns: ["item", "value"],
+      rows: [{ item: "Net (deposits − withdrawals)", value: 5 }, { item: "Withdrawals ki tadaad", value: 2 }],
+    })]).toEqual([0]);
+    expect([...pdfConclusionRowIndexes({
+      title: "Farm ka khulasa",
+      columns: ["item", "value"],
+      rows: [{ item: "Farm munafa / nuqsan", value: "Rs 500" }],
+    })]).toEqual([0]);
+    expect([...pdfConclusionRowIndexes({
+      title: "Customer ka khulasa",
+      columns: ["customer", "balance"],
+      rows: [{ customer: "Total Dairy Store", balance: 500 }],
+    })]).toEqual([]);
   });
 });
 

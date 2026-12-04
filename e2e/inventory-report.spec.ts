@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { addDays } from "../src/lib/dates";
-import { signIn, testId, todayPK } from "./helpers";
+import { downloadFromPdfPreview, signIn, testId, todayPK } from "./helpers";
 
 test("Inventory Report shows ledger balances, usage attribution, filters, and exports", async ({ page }, info) => {
   await signIn(page);
@@ -67,7 +67,9 @@ test("Inventory Report shows ledger balances, usage attribution, filters, and ex
     await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(viewportWidth);
   }
 
-  for (const [label, extension] of [["PDF hasil karein", "pdf"], ["CSV (Excel mein khol sakte hain)", "csv"], ["Excel file", "xlsx"]] as const) {
+  const pdf = await downloadFromPdfPreview(page, page.getByRole("button", { name: "PDF hasil karein", exact: true }));
+  expect(pdf.suggestedFilename()).toMatch(/\.pdf$/);
+  for (const [label, extension] of [["CSV (Excel mein khol sakte hain)", "csv"], ["Excel file", "xlsx"]] as const) {
     const [download] = await Promise.all([
       page.waitForEvent("download"),
       page.getByRole("button", { name: label, exact: true }).click(),

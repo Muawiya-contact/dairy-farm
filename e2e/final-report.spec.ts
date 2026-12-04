@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { expect, test } from "@playwright/test";
-import { signIn } from "./helpers";
+import { downloadFromPdfPreview, signIn } from "./helpers";
 
 test("Final Report updates its selected period and fits the viewport", async ({ page }) => {
   await signIn(page);
@@ -10,10 +10,7 @@ test("Final Report updates its selected period and fits the viewport", async ({ 
   await expect(page.getByRole("heading", { name: "Customer Khata ka maahana hisaab" })).toBeVisible();
   await expect(page.getByRole("button", { name: "PDF download" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Excel download" })).toBeVisible();
-  const [pdf] = await Promise.all([
-    page.waitForEvent("download"),
-    page.getByRole("button", { name: "PDF download" }).click(),
-  ]);
+  const pdf = await downloadFromPdfPreview(page, page.getByRole("button", { name: "PDF download" }));
   expect(pdf.suggestedFilename()).toMatch(/\.pdf$/i);
   expect(readFileSync(await pdf.path()).subarray(0, 5).toString()).toBe("%PDF-");
 

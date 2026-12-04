@@ -81,6 +81,8 @@ it("generates separate readable statement and payment PDFs", async () => {
   expect(receiptText).toContain("https://codingmoves.com/?utm_source=dairy-app");
   expect(statementText).toContain("mailto:contact@codingmoves.com");
   expect(receiptText).toContain("mailto:contact@codingmoves.com");
+  expect(statementText).toContain("tel:+923710178815");
+  expect(receiptText).toContain("tel:+923710178815");
 });
 
 it("continues a long customer message on new pages above the shared footer", async () => {

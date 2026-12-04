@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { addDays, daysBetween } from "../src/lib/dates";
-import { signIn, todayPK } from "./helpers";
+import { downloadFromPdfPreview, signIn, todayPK } from "./helpers";
 
 test("customer and animal milk reports load filtered records and export PDFs", async ({ page }) => {
   await signIn(page);
@@ -16,9 +16,8 @@ test("customer and animal milk reports load filtered records and export PDFs", a
   const viewportWidth = page.viewportSize()?.width ?? 360;
   await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(viewportWidth);
 
-  const milkDownload = page.waitForEvent("download");
-  await page.getByRole("button", { name: "PDF download" }).click();
-  expect((await milkDownload).suggestedFilename()).toBe(`milk-report-${weekFrom}-to-${today}.pdf`);
+  const milkDownload = await downloadFromPdfPreview(page, page.getByRole("button", { name: "PDF download" }));
+  expect(milkDownload.suggestedFilename()).toBe(`milk-report-${weekFrom}-to-${today}.pdf`);
 
   await page.getByRole("link", { name: "Animal-wise Milk Report kholein" }).click();
   await expect(page.getByRole("heading", { name: "Animal-wise Milk Report" })).toBeVisible();
@@ -33,8 +32,7 @@ test("customer and animal milk reports load filtered records and export PDFs", a
   const animalFrom = await page.getByLabel("Animal Milk Report shuru ki tareekh").inputValue();
   await expect(page.getByRole("table").last().locator("tbody tr")).toHaveCount(daysBetween(animalFrom, today) + 1);
 
-  const animalDownload = page.waitForEvent("download");
-  await page.getByRole("button", { name: "PDF download" }).click();
-  expect((await animalDownload).suggestedFilename()).toBe(`animal-101-milk-${animalFrom}-to-${today}.pdf`);
+  const animalDownload = await downloadFromPdfPreview(page, page.getByRole("button", { name: "PDF download" }));
+  expect(animalDownload.suggestedFilename()).toBe(`animal-101-milk-${animalFrom}-to-${today}.pdf`);
   await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(viewportWidth);
 });

@@ -1,6 +1,8 @@
 /** Load the same supplied PNG mark used by the installed app icon. */
 import {
   CODING_MOVES_CONTACT_EMAIL,
+  CODING_MOVES_CONTACT_PHONE,
+  CODING_MOVES_CONTACT_PHONE_URL,
   CODING_MOVES_CONTACT_URL,
   CODING_MOVES_DEVELOPER_CREDIT,
   CODING_MOVES_DISPLAY_URL,
@@ -39,7 +41,7 @@ export type PdfFooterInput = {
 };
 
 export function pdfFooterMetadataLine(input: Pick<PdfFooterInput, "leftLabel" | "page" | "pageCount" | "printedAt">): string {
-  return `${input.leftLabel} · Page ${input.page}/${input.pageCount} · ${PDF_ACKNOWLEDGEMENT} · Print: ${input.printedAt}`;
+  return `Page ${input.page}/${input.pageCount} · ${PDF_ACKNOWLEDGEMENT}`;
 }
 
 export function fitPdfFooterMetadataLine(
@@ -49,54 +51,102 @@ export function fitPdfFooterMetadataLine(
 ): string {
   const candidates = [
     pdfFooterMetadataLine(input),
-    `Page ${input.page}/${input.pageCount} · ${PDF_ACKNOWLEDGEMENT} · Print: ${input.printedAt}`,
-    `${input.page}/${input.pageCount} · ${PDF_ACKNOWLEDGEMENT} · Print: ${input.printedAt}`,
+    `Page ${input.page}/${input.pageCount}`,
+    PDF_ACKNOWLEDGEMENT,
   ];
   return candidates.find((candidate) => measureWidth(candidate) <= maxWidth) ?? candidates[candidates.length - 1];
+}
+
+function drawPdfPhoneIcon(pdf: Pdf, x: number, y: number, size: number): void {
+  const px = (value: number) => x + value * size / 24;
+  const py = (value: number) => y + value * size / 24;
+  pdf.setDrawColor(29, 94, 53);
+  pdf.setLineWidth(0.3);
+  pdf.path([
+    { op: "m", c: [px(5.2), py(3)] },
+    { op: "c", c: [px(4), py(3), px(3), py(4), px(3), py(5)] },
+    { op: "c", c: [px(3), py(14), px(10), py(21), px(19), py(21)] },
+    { op: "c", c: [px(20), py(21), px(21), py(20), px(21), py(19)] },
+    { op: "l", c: [px(21), py(17)] },
+    { op: "c", c: [px(21), py(16.4), px(20.6), py(16), px(20), py(15.8)] },
+    { op: "l", c: [px(17), py(14.5)] },
+    { op: "c", c: [px(16.4), py(14.3), px(15.8), py(14.5), px(15.4), py(15)] },
+    { op: "l", c: [px(14.5), py(16.5)] },
+    { op: "c", c: [px(12), py(15), px(9), py(12), px(7.5), py(9.5)] },
+    { op: "l", c: [px(9.5), py(7.5)] },
+    { op: "c", c: [px(10), py(7), px(10.2), py(6), px(9.8), py(5.5)] },
+    { op: "l", c: [px(8.2), py(3.5)] },
+    { op: "c", c: [px(7.6), py(3), px(6), py(3), px(5.2), py(3)] },
+    { op: "h" },
+  ]).stroke();
+}
+
+function drawPdfEmailIcon(pdf: Pdf, x: number, y: number, size: number): void {
+  pdf.setDrawColor(29, 94, 53);
+  pdf.setLineWidth(0.3);
+  pdf.rect(x, y, size, size * 0.72, "S");
+  pdf.line(x, y, x + size / 2, y + size * 0.36);
+  pdf.line(x + size, y, x + size / 2, y + size * 0.36);
 }
 
 /** Draw a consistent, large-target website link and separate email/QR links. */
 export function addPdfDocumentFooter(pdf: Pdf, input: PdfFooterInput): void {
   const pageWidth = pdf.internal.pageSize.getWidth();
   const pageHeight = pdf.internal.pageSize.getHeight();
-  const ruleY = pageHeight - 32;
-  const qrSize = 14;
-  const qrX = pageWidth - input.margin - qrSize;
-  const brandX = qrX - 60;
-  const textX = brandX + 10;
-  const urlY = pageHeight - 25;
-  const brandLineY = pageHeight - 20;
+  const ruleY = pageHeight - 33.2;
+  const qrSize = 18.7;
+  const qrX = pageWidth - input.margin - 21.45;
+  const dividerX = qrX - 4;
+  const brandX = dividerX - 60;
+  const textX = brandX + 12.75;
+  const urlY = pageHeight - 24.7;
+  const brandLineY = pageHeight - 19.3;
+  const emailY = pageHeight - 14.5;
+  const phoneBaseline = pageHeight - 10.25;
+  const contactFontSize = 9;
+  const iconSize = 3.3;
+  const contactTextX = textX + 4.5;
 
   pdf.setDrawColor(222, 227, 220);
   pdf.setLineWidth(0.25);
-  pdf.line(input.margin, ruleY, pageWidth - input.margin, ruleY);
+  pdf.line(input.margin + 2.6, ruleY, pageWidth - input.margin - 1.5, ruleY);
   pdf.setFont("NotoSans", "normal");
-  pdf.setFontSize(6.1);
+  pdf.setFontSize(8.2);
   pdf.setTextColor(83, 95, 86);
   const metadataMaxWidth = brandX - input.margin - 5;
   const metadata = fitPdfFooterMetadataLine(input, metadataMaxWidth, (text) => pdf.getTextWidth(text));
-  pdf.text(metadata, input.margin, pageHeight - 20);
+  pdf.text(metadata, input.margin + 2.6, pageHeight - 20.9);
+  pdf.text(`Print: ${input.printedAt}`, input.margin + 2.6, pageHeight - 16.5);
 
-  pdf.addImage(input.developerLogo, "PNG", brandX, pageHeight - 30, 8, 8);
-  pdf.setFont("NotoSans", "normal");
-  pdf.setFontSize(7.5);
+  pdf.addImage(input.developerLogo, "PNG", brandX + 0.65, pageHeight - 29.7, 10.4, 11.2);
+  pdf.setFont("NotoSans", "bold");
+  pdf.setFontSize(12.15);
   pdf.setTextColor(29, 94, 53);
   pdf.text(CODING_MOVES_DISPLAY_URL, textX, urlY);
   const urlWidth = pdf.getTextWidth(CODING_MOVES_DISPLAY_URL);
   pdf.setDrawColor(29, 94, 53);
   pdf.setLineWidth(0.2);
   pdf.line(textX, urlY + 0.7, textX + urlWidth, urlY + 0.7);
-  const websiteHitWidth = Math.min(qrX - brandX - 2, 10 + Math.max(urlWidth, pdf.getTextWidth(CODING_MOVES_DEVELOPER_CREDIT)) + 4);
-  pdf.link(brandX, pageHeight - 30, websiteHitWidth, 7, { url: input.trackingUrl });
+  const websiteHitWidth = Math.min(dividerX - brandX - 3, 10 + Math.max(urlWidth, pdf.getTextWidth(CODING_MOVES_DEVELOPER_CREDIT)) + 4);
+  pdf.link(brandX, pageHeight - 29, websiteHitWidth, 6, { url: input.trackingUrl });
 
-  const creditPrefix = `${CODING_MOVES_DEVELOPER_CREDIT} · `;
   pdf.setFont("NotoSans", "normal");
-  pdf.setFontSize(4.9);
+  pdf.setFontSize(7.7);
   pdf.setTextColor(75, 86, 77);
-  pdf.text(creditPrefix, textX, brandLineY);
-  pdf.textWithLink(CODING_MOVES_CONTACT_EMAIL, textX + pdf.getTextWidth(creditPrefix), brandLineY, { url: CODING_MOVES_CONTACT_URL });
-  pdf.addImage(input.developerQr, "PNG", qrX, pageHeight - 31, qrSize, qrSize);
-  pdf.link(qrX, pageHeight - 32, qrSize, qrSize, { url: input.trackingUrl });
+  pdf.text(CODING_MOVES_DEVELOPER_CREDIT, textX, brandLineY);
+
+  pdf.setFontSize(contactFontSize);
+  drawPdfEmailIcon(pdf, textX, emailY - 2.3, iconSize);
+  pdf.textWithLink(CODING_MOVES_CONTACT_EMAIL, contactTextX, emailY, { url: CODING_MOVES_CONTACT_URL });
+
+  drawPdfPhoneIcon(pdf, textX, phoneBaseline - 3.1, iconSize);
+  pdf.textWithLink(CODING_MOVES_CONTACT_PHONE, contactTextX, phoneBaseline, { url: CODING_MOVES_CONTACT_PHONE_URL });
+
+  pdf.setDrawColor(222, 227, 220);
+  pdf.setLineWidth(0.25);
+  pdf.line(dividerX, pageHeight - 28.5, dividerX, pageHeight - 9.7);
+  pdf.addImage(input.developerQr, "PNG", qrX, pageHeight - 28.7, qrSize, qrSize);
+  pdf.link(qrX, pageHeight - 28.7, qrSize, qrSize, { url: input.trackingUrl });
 }
 
 /**

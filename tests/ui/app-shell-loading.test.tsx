@@ -1,0 +1,60 @@
+import { act, fireEvent, screen } from "@testing-library/react";
+import type { AnchorHTMLAttributes, ReactNode } from "react";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import AppShell from "@/components/AppShell";
+import { renderWithQuery } from "./utils";
+
+const route = vi.hoisted(() => ({ pathname: "/" }));
+
+vi.mock("next/navigation", () => ({ usePathname: () => route.pathname }));
+vi.mock("next/link", () => ({
+  default: ({ href, children, ...props }: AnchorHTMLAttributes<HTMLAnchorElement> & { href: string }) => <a href={href} {...props}>{children}</a>,
+}));
+vi.mock("@/lib/settings", () => ({ getSettings: vi.fn(() => Promise.resolve({ farm_name: "Test Farm" })) }));
+vi.mock("@/components/SubscriptionNotice", () => ({ default: ({ children }: { children: ReactNode }) => <>{children}</> }));
+vi.mock("@/components/HerdReminders", () => ({ HerdReminders: () => null }));
+
+beforeEach(() => {
+  vi.useFakeTimers();
+  route.pathname = "/";
+});
+
+afterEach(() => vi.useRealTimers());
+
+it("shows a brief loader on refresh and while a main section changes", async () => {
+  const view = renderWithQuery(<AppShell><h1>Home</h1></AppShell>);
+  expect(screen.getByText("Page khul raha hai…")).toBeInTheDocument();
+
+  await act(async () => { await vi.advanceTimersByTimeAsync(250); });
+  expect(screen.queryByText("Page khul raha hai…")).not.toBeInTheDocument();
+
+  fireEvent.click(screen.getAllByRole("link", { name: "Janwar" })[0]);
+  expect(screen.getByText("Page khul raha hai…")).toBeInTheDocument();
+
+  route.pathname = "/janwar";
+  view.rerender(<AppShell><h1>Janwar</h1></AppShell>);
+  await act(async () => { await vi.advanceTimersByTimeAsync(250); });
+  expect(screen.queryByText("Page khul raha hai…")).not.toBeInTheDocument();
+});
+
+it("does not show the loader when opening a navigation item in a new tab", () => {
+  renderWithQuery(<AppShell><h1>Home</h1></AppShell>);
+  act(() => { vi.advanceTimersByTime(250); });
+  expect(screen.queryByText("Page khul raha hai…")).not.toBeInTheDocument();
+  fireEvent.click(screen.getAllByRole("link", { name: "Janwar" })[0], { button: 0, ctrlKey: true });
+  expect(screen.queryByText("Page khul raha hai…")).not.toBeInTheDocument();
+});
+
+it("lets staging users dismiss the demo data notice", () => {
+  const previousEnvironment = process.env.NEXT_PUBLIC_APP_ENV;
+  process.env.NEXT_PUBLIC_APP_ENV = "staging";
+  try {
+    renderWithQuery(<AppShell><h1>Home</h1></AppShell>);
+    expect(screen.getByText(/DEMO: yeh asli data nahi/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Demo warning band karein" }));
+    expect(screen.queryByText(/DEMO: yeh asli data nahi/)).not.toBeInTheDocument();
+  } finally {
+    if (previousEnvironment === undefined) delete process.env.NEXT_PUBLIC_APP_ENV;
+    else process.env.NEXT_PUBLIC_APP_ENV = previousEnvironment;
+  }
+});

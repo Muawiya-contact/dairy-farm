@@ -266,7 +266,22 @@ export function downloadFile(filename: string, content: string, mime: string): v
   downloadBlob(filename, new Blob([content], { type: mime }));
 }
 
-export function downloadBlob(filename: string, blob: Blob): void {
+export function downloadBlob(filename: string, blob: Blob): boolean {
+  const isPdf = filename.toLowerCase().endsWith(".pdf")
+    || blob.type.split(";")[0]?.trim().toLowerCase() === "application/pdf";
+  if (typeof window !== "undefined" && isPdf) {
+    const event = new CustomEvent("dairy:pdf-preview", {
+      detail: { filename, blob },
+      cancelable: true,
+    });
+    if (!window.dispatchEvent(event)) return true;
+  }
+  downloadBlobImmediately(filename, blob);
+  return false;
+}
+
+/** Download a file without opening the PDF preview flow. */
+export function downloadBlobImmediately(filename: string, blob: Blob): void {
   const url = URL.createObjectURL(blob);
   const link = document.createElement("a");
   link.href = url; link.download = filename;

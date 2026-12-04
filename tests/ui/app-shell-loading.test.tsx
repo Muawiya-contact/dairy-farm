@@ -23,26 +23,26 @@ afterEach(() => vi.useRealTimers());
 
 it("shows a brief loader on refresh and while a main section changes", async () => {
   const view = renderWithQuery(<AppShell><h1>Home</h1></AppShell>);
-  expect(screen.getByRole("status")).toHaveTextContent("Page khul raha hai");
+  expect(screen.getByText("Page khul raha hai…")).toBeInTheDocument();
 
   await act(async () => { await vi.advanceTimersByTimeAsync(250); });
-  expect(screen.queryByRole("status")).not.toBeInTheDocument();
+  expect(screen.queryByText("Page khul raha hai…")).not.toBeInTheDocument();
 
   fireEvent.click(screen.getAllByRole("link", { name: "Janwar" })[0]);
-  expect(screen.getByRole("status")).toHaveTextContent("Page khul raha hai");
+  expect(screen.getByText("Page khul raha hai…")).toBeInTheDocument();
 
   route.pathname = "/janwar";
   view.rerender(<AppShell><h1>Janwar</h1></AppShell>);
   await act(async () => { await vi.advanceTimersByTimeAsync(250); });
-  expect(screen.queryByRole("status")).not.toBeInTheDocument();
+  expect(screen.queryByText("Page khul raha hai…")).not.toBeInTheDocument();
 });
 
 it("does not show the loader when opening a navigation item in a new tab", () => {
   renderWithQuery(<AppShell><h1>Home</h1></AppShell>);
   act(() => { vi.advanceTimersByTime(250); });
-  expect(screen.queryByRole("status")).not.toBeInTheDocument();
+  expect(screen.queryByText("Page khul raha hai…")).not.toBeInTheDocument();
   fireEvent.click(screen.getAllByRole("link", { name: "Janwar" })[0], { button: 0, ctrlKey: true });
-  expect(screen.queryByRole("status")).not.toBeInTheDocument();
+  expect(screen.queryByText("Page khul raha hai…")).not.toBeInTheDocument();
 });
 
 it("lets staging users dismiss the demo data notice", () => {

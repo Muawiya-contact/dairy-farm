@@ -3,7 +3,7 @@
 import { useRef, useState, type FormEvent } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { refreshFarmViews } from "@/lib/query-refresh";
-import { amount, correctMilkEntry, createLocalCustomer, customerRate, loadMilkDayDistribution, localMilkShiftCustomers, longDate, milkShiftAnimals, milkShiftCustomers, milkShiftLegacyFreeCustomers, money, saveMilkEntry, useFarmData, type FarmData, type MilkDayDistribution } from "@/lib/farm-data";
+import { amount, correctMilkEntry, createLocalCustomer, customerRate, editCashSale, loadMilkDayDistribution, localMilkShiftCustomers, longDate, milkShiftAnimals, milkShiftCustomers, milkShiftLegacyFreeCustomers, money, saveMilkEntry, useFarmData, type FarmData, type MilkDayDistribution, type MilkDelivery } from "@/lib/farm-data";
 import { animalMilkRows, fillCompanyMilk, milkLitres, milkShiftOpeningStock, parseMilkDispositions, remainingMilk, sumDispositionLitres, sumMilkLitres, type MilkDispositionDraft, type MilkDispositionType } from "@/lib/milk-entry";
 import { litres } from "@/lib/format";
 import { friendlyError } from "@/lib/errors";
@@ -116,6 +116,14 @@ function ShiftForm({ data, date, shift }: { data: FarmData; date: string; shift:
   const [showLocal, setShowLocal] = useState(false);
   const [localBusy, setLocalBusy] = useState(false);
   const [localError, setLocalError] = useState("");
+  const [editingCashSale, setEditingCashSale] = useState<MilkDelivery | null>(null);
+  const [cashSaleLitres, setCashSaleLitres] = useState("");
+  const [cashSaleRate, setCashSaleRate] = useState("");
+  const [cashSaleAmount, setCashSaleAmount] = useState("");
+  const [cashSaleAccount, setCashSaleAccount] = useState("");
+  const [cashSaleReason, setCashSaleReason] = useState("");
+  const [cashSaleBusy, setCashSaleBusy] = useState(false);
+  const [cashSaleError, setCashSaleError] = useState("");
   const localRequest = useRef<{ id: string; signature: string } | null>(null);
   const missingTotal = mode === "total" && total === "";
   const milkTotal = mode === "total" ? sumMilkLitres([Number(total) || 0]) : sumMilkLitres(Object.values(perAnimal).map((x) => Number(x) || 0));
@@ -207,6 +215,42 @@ function ShiftForm({ data, date, shift }: { data: FarmData; date: string; shift:
     } catch (problem) { setLocalError(friendlyError(problem)); }
     finally { setLocalBusy(false); }
   };
+  const beginCashSaleEdit = (delivery: MilkDelivery) => {
+    const payment = data.payments.find((row) => row.delivery_id === delivery.id);
+    setEditingCashSale(delivery);
+    setCashSaleLitres(String(delivery.litres));
+    setCashSaleRate(String(delivery.rate ?? 0));
+    setCashSaleAmount(String(delivery.amount));
+    const available = data.accounts.filter((account) => account.active && account.opening_date <= delivery.delivery_date);
+    setCashSaleAccount((payment?.account_id && available.some((account) => account.id === payment.account_id) ? payment.account_id : null)
+      ?? available.find((account) => account.is_farm_cash)?.id ?? available[0]?.id ?? "");
+    setCashSaleReason("");
+    setCashSaleError("");
+  };
+  const saveCashSaleEdit = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (!editingCashSale || cashSaleBusy) return;
+    const litresValue = Number(cashSaleLitres), rateValue = Number(cashSaleRate), amountValue = Number(cashSaleAmount);
+    const validMoney = (value: number) => Number.isFinite(value) && value >= 0 && value <= 99_999_999.99 && Math.round(value * 100) === value * 100;
+    if (!Number.isFinite(litresValue) || litresValue <= 0 || litresValue > 3000 || Math.round(litresValue * 100) !== litresValue * 100
+      || !validMoney(rateValue) || rateValue <= 0 || !validMoney(amountValue)
+      || cashSaleReason.trim().length < 3 || cashSaleReason.trim().length > 500 || !cashSaleAccount) {
+      setCashSaleError("Litres, rate, raqam aur Tabdeeli ki Wajah dobara check karein.");
+      return;
+    }
+    const oldPayment = data.payments.find((row) => row.delivery_id === editingCashSale.id);
+    setCashSaleBusy(true); setCashSaleError("");
+    try {
+      await editCashSale({ entryId: editingCashSale.id, expectedLitres: editingCashSale.litres,
+        expectedRate: editingCashSale.rate ?? 0, expectedAmount: editingCashSale.amount,
+        expectedAccountId: oldPayment?.account_id ?? null, litres: litresValue, rate: rateValue,
+        amount: amountValue, accountId: cashSaleAccount, reason: cashSaleReason.trim() });
+      setQty((current) => ({ ...current, [editingCashSale.customer_id]: String(litresValue) }));
+      setEditingCashSale(null);
+      await Promise.all([refreshFarmViews(qc, "milk"), qc.invalidateQueries({ queryKey: ["milk-day-distribution", date] }, { throwOnError: true })]);
+    } catch (problem) { setCashSaleError(friendlyError(problem)); }
+    finally { setCashSaleBusy(false); }
+  };
   const save = async () => {
     setBusy(true); setError(""); setSaved(false);
     try {
@@ -235,6 +279,7 @@ function ShiftForm({ data, date, shift }: { data: FarmData; date: string; shift:
   };
   const creditCustomers = active.filter((customer) => customer.kind !== "cash");
   const cashCustomers = [...active.filter((customer) => customer.kind === "cash"), ...localCustomers];
+  const cashSaleAccounts = editingCashSale ? data.accounts.filter((account) => account.active && account.opening_date <= editingCashSale.delivery_date) : [];
   const company = creditCustomers.find((customer) => customer.kind === "company");
   const updateDisposition = (key: string, value: Partial<MilkDispositionDraft>) => {
     setDispositionRows((rows) => rows.map((row) => row.key === key ? { ...row, ...value } : row));
@@ -245,6 +290,7 @@ function ShiftForm({ data, date, shift }: { data: FarmData; date: string; shift:
     <button aria-label={`${customer.name} kam`} onClick={() => step(customer.id, -1)} className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-line"><MinusIcon /></button>
     <input aria-label={`${customer.name} litres`} type="number" min="0" step="0.01" placeholder="Nahi diya" value={qty[customer.id] ?? ""} onChange={(event) => { setQty((current) => ({ ...current, [customer.id]: event.target.value })); setSaved(false); }} className="w-24 min-w-0 shrink-0 rounded-lg border border-line bg-paper p-1 text-center font-bold" />
     <button aria-label={`${customer.name} zyada`} onClick={() => step(customer.id, 1)} className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-line"><PlusIcon /></button>
+    {customer.kind === "cash" && data.deliveries.find((row) => row.delivery_date === date && row.shift === shift && row.customer_id === customer.id && row.litres > 0) && <button type="button" onClick={() => beginCashSaleEdit(data.deliveries.find((row) => row.delivery_date === date && row.shift === shift && row.customer_id === customer.id)!)} className="min-h-11 rounded-xl border border-berseem px-3 text-sm font-semibold text-berseem">Edit Karein</button>}
   </li>;
   const dispositionEditor = (type: MilkDispositionType) => <DispositionEditor
     key={type} type={type} rows={dispositionRows.filter((row) => row.disposition_type === type)}
@@ -280,6 +326,23 @@ function ShiftForm({ data, date, shift }: { data: FarmData; date: string; shift:
         {showLocal && <form onSubmit={addLocal} className="mt-3 grid gap-2 rounded-xl bg-ground p-3"><label className="text-sm font-semibold">Local customer ka naam<input name="localName" required placeholder="Misal: Ahmed" className={`${field} mt-1`} /></label><label className="text-sm font-semibold">Phone (optional)<input name="localPhone" type="tel" placeholder="03xxxxxxxxx" className={`${field} mt-1`} /></label><label className="text-sm font-semibold">Rate Rs/L<input name="localRate" type="number" min="0.01" step="0.01" required defaultValue={data.settings.default_milk_rate} className={`${field} mt-1`} /><span className="mt-1 block text-xs font-normal text-muted">Naya rate agli delivery par lagu hoga; purani sale ka rate nahi badlega.</span></label><button disabled={localBusy} className="min-h-11 rounded-xl bg-berseem font-semibold text-white disabled:opacity-50">{localBusy ? "Save ho raha hai…" : "Cash customer save karein"}</button>{localError && <p role="alert" className="text-sm text-udhaar">{localError}</p>}</form>}
       </Panel>
     </div>
+    {editingCashSale && <div role="presentation" className="fixed inset-0 z-50 grid place-items-center overflow-y-auto bg-black/40 p-3" onMouseDown={(event) => { if (event.target === event.currentTarget && !cashSaleBusy) setEditingCashSale(null); }}>
+      <form role="dialog" aria-modal="true" aria-labelledby="cash-sale-edit-title" onSubmit={saveCashSaleEdit} className="w-full max-w-lg rounded-2xl bg-paper p-5 shadow-xl">
+        <h2 id="cash-sale-edit-title" className="font-display text-xl font-bold">Cash Sale durust karein</h2>
+        <p className="my-2 break-all text-xs text-muted">Asal entry: {editingCashSale.id} · {longDate(editingCashSale.delivery_date)}</p>
+        <div className="grid gap-3">
+          <label className="text-sm font-semibold">Doodh ki miktar (litre)<input aria-label="Doodh ki miktar (litre)" required type="number" min="0.01" max="3000" step="0.01" value={cashSaleLitres} onChange={(e) => setCashSaleLitres(e.target.value)} className={`${field} mt-1`} /></label>
+          <label className="text-sm font-semibold">Rate (Rs / litre)<input aria-label="Rate (Rs / litre)" required type="number" min="0.01" step="0.01" value={cashSaleRate} onChange={(e) => setCashSaleRate(e.target.value)} className={`${field} mt-1`} /></label>
+          <label className="text-sm font-semibold">Aakhri sale raqam (Rs)<input aria-label="Aakhri sale raqam" required type="number" min="0" step="0.01" value={cashSaleAmount} onChange={(e) => setCashSaleAmount(e.target.value)} className={`${field} mt-1`} /></label>
+          {cashSaleAccounts.length ? <label className="text-sm font-semibold">Wasooli kis account mein mili?<select aria-label="Wasooli ka account" required value={cashSaleAccount} onChange={(e) => setCashSaleAccount(e.target.value)} className={`${field} mt-1`}>
+            {cashSaleAccounts.map((account) => <option key={account.id} value={account.id}>{account.name}</option>)}
+          </select></label> : <p role="alert" className="text-sm text-udhaar">Is tareekh ke liye koi active account nahi mila.</p>}
+          <label className="text-sm font-semibold">Tabdeeli ki Wajah<textarea aria-label="Tabdeeli ki Wajah" required minLength={3} maxLength={500} rows={3} value={cashSaleReason} onChange={(e) => setCashSaleReason(e.target.value)} placeholder="Batayein ke is entry mein tabdeeli kyun ki ja rahi hai..." className={`${field} mt-1 min-h-20 p-3 font-normal`} /></label>
+          {cashSaleError && <p role="alert" className="text-sm text-udhaar">{cashSaleError}</p>}
+          <div className="flex flex-wrap justify-end gap-2"><button type="button" disabled={cashSaleBusy} onClick={() => setEditingCashSale(null)} className="min-h-11 rounded-xl border border-line px-4 font-semibold">Wapas</button><button disabled={cashSaleBusy || !cashSaleAccounts.length} className="min-h-11 rounded-xl bg-berseem px-4 font-semibold text-white disabled:opacity-50">{cashSaleBusy ? "Save ho raha hai…" : "Tabdeeli save karein"}</button></div>
+        </div>
+      </form>
+    </div>}
   </div>;
 }
 

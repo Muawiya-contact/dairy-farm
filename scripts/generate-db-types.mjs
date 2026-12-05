@@ -7,7 +7,8 @@ const target = fileURLToPath(new URL("../src/lib/database.types.ts", import.meta
 const temporary = mkdtempSync(join(dirname(target), ".db-types-"));
 
 try {
-  const result = spawnSync("npx", ["--yes", "supabase@2.120.0", "gen", "types", "typescript", "--project-id", "dlirssfoazlxzyamsltv"], {
+  const cli = fileURLToPath(new URL("../node_modules/supabase/dist/supabase.js", import.meta.url));
+  const result = spawnSync(process.execPath, [cli, "gen", "types", "typescript", "--project-id", "dlirssfoazlxzyamsltv"], {
     encoding: "utf8",
     maxBuffer: 16 * 1024 * 1024,
     stdio: ["inherit", "pipe", "inherit"],

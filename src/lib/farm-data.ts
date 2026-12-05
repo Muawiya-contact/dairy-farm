@@ -45,7 +45,7 @@ export type AnimalIncomeEntry = Database["public"]["Tables"]["other_income"]["Ro
 export type Customer = { id: string; name: string; phone: string | null; kind: CustomerKind; free_reason: FreeReason | null; default_morning: number; default_noon: number; default_evening: number; opening_balance: number; opening_date: string; active: boolean; is_local: boolean; sort_order: number };
 export type CustomerRate = { id: string; customer_id: string; rate: number; effective_from: string };
 export type MilkShift = { id: string; milk_date: string; shift: MilkShiftName; total_litres: number; mode: "total" | "per_animal"; notes: string | null; created_at?: string; updated_at: string };
-export type MilkDelivery = { id: string; delivery_date: string; shift: MilkShiftName; customer_id: string; litres: number; rate: number | null; amount: number; amount_override: number | null; receipt_account_id: string | null; created_at?: string };
+export type MilkDelivery = { id: string; delivery_date: string; shift: MilkShiftName; customer_id: string; litres: number; rate: number | null; amount: number; amount_override?: number | null; receipt_account_id?: string | null; created_at?: string };
 export type MilkDisposition = MilkDispositionInput & { id: string; milk_date: string; shift_id: string | null; created_by: string | null; created_at: string; updated_at: string };
 export type MilkShiftDistribution = {
   milk_shift: MilkShiftName; opening_litres: number; produced_litres: number; available_litres: number; khata_litres: number; cash_litres: number;

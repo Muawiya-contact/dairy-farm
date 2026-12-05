@@ -34,6 +34,10 @@ test("a closed month rejects milk edits and can reopen only with the typed month
   if (await correctionReason.isVisible()) await correctionReason.fill("E2E month lock check");
   await page.getByRole("spinbutton", { name: "Total Milk Produced (Litres)" }).fill("200");
   await page.getByRole("button", { name: /Save Production/ }).click();
+  if (await correctionReason.isVisible()) {
+    await correctionReason.fill("E2E month lock check");
+    await page.getByRole("button", { name: /Save Production/ }).click();
+  }
   await expect(page.getByRole("alert").filter({ hasText: "Yeh maheena band hai." })).toBeVisible();
 
   await page.goto("/settings/");

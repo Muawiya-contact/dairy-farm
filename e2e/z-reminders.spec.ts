@@ -20,14 +20,15 @@ test("ultrasound reminder dismisses for today and an empty result offers a new A
   await ai.getByLabel("Tukhm rezi ki tareekh").fill(addDays(today, -33));
   await ai.getByRole("button", { name: "Tukhm rezi save karein" }).click();
 
-  const profileUrl = page.url();
   await go(page, "Home");
   await page.getByRole("button", { name: /notifications/ }).click();
   const notifications = page.getByRole("region", { name: "Farm notifications" });
   await expect(notifications).toContainText(`${tag}: ultrasound — 2 din baad`);
-  await notifications.locator(`a[href="${new URL(profileUrl).pathname}"]`).locator("xpath=ancestor::li").getByRole("button", { name: "Parh liya", exact: true }).click();
+  const reminder = notifications.getByRole("listitem").filter({ hasText: tag }).first();
+  const profileHref = await reminder.getByRole("link").getAttribute("href");
+  await reminder.getByRole("button", { name: "Parh liya", exact: true }).click();
   await page.reload();
-  await page.goto(profileUrl);
+  await page.goto(profileHref!);
 
   const reloadedBreeding = section(page, "Nasl kashi aur bachay ki paidaish");
   await reloadedBreeding.getByRole("button", { name: "Record badlein" }).click();

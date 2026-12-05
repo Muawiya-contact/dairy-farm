@@ -41,6 +41,13 @@ test("customer payment updates the balance and downloads a real PDF receipt", as
   await expect(page.getByRole("status").filter({ hasText: "Wusooli save ho gayi." })).toBeVisible();
   await expect(page.getByRole("region", { name: "Customer ka khulasa" })).toContainText("Rs 400");
 
+  await page.getByRole("tab", { name: "Wusooli" }).click();
+  const receipt = page.getByRole("button", { name: "Receipt PDF dekhein" }).first();
+  const download = await downloadFromPdfPreview(page, receipt);
+  expect(download.suggestedFilename()).toMatch(/\.pdf$/i);
+  const bytes = readFileSync(await download.path());
+  expect(bytes.subarray(0, 5).toString()).toBe("%PDF-");
+
   const khulasaTab = page.getByRole("tab", { name: "Khulasa" });
   await page.getByRole("tab", { name: "Ledger" }).click();
   await expect(page).toHaveURL(/tab=ledger/);
@@ -65,11 +72,4 @@ test("customer payment updates the balance and downloads a real PDF receipt", as
   await closeDialog.getByRole("checkbox", { name: "Main samajhta hoon" }).check();
   await closeDialog.getByRole("button", { name: /Aakhri hisaab save/ }).click();
   await expect(page.getByRole("status").filter({ hasText: "Aakhri hisaab record ho gaya" })).toBeVisible();
-
-  await page.getByRole("tab", { name: "Wusooli" }).click();
-  const receipt = page.getByRole("button", { name: "Receipt PDF dekhein" }).first();
-  const download = await downloadFromPdfPreview(page, receipt);
-  expect(download.suggestedFilename()).toMatch(/\.pdf$/i);
-  const bytes = readFileSync(await download.path());
-  expect(bytes.subarray(0, 5).toString()).toBe("%PDF-");
 });

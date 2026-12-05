@@ -52,5 +52,6 @@ test("Dopehr toggle, customer default, milk can and bill stay in sync", async ({
   await go(page, "Khata");
   await page.getByRole("searchbox", { name: "Customer dhoondein" }).fill(customer);
   await page.getByRole("link").filter({ hasText: customer }).first().click();
-  await expect(section(page, /ka register/)).toContainText("Dopehr doodh");
+  await page.getByRole("tab", { name: "Doodh" }).click();
+  await expect(page.getByRole("tabpanel")).toContainText("Dopehr doodh");
 });

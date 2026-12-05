@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { accountBalance, go, section, signIn } from "./helpers";
+import { accountBalance, go, signIn } from "./helpers";
 
 const heroMilk = async (page: import("@playwright/test").Page) => {
   const text = (await page.getByText("Aaj ka doodh", { exact: true }).locator("..").textContent()) ?? "";
@@ -51,10 +51,11 @@ test("a Naqd shift refreshes Home, Khata and Galla through client navigation", a
   await go(page, "Khata");
   await page.getByRole("searchbox", { name: "Customer dhoondein" }).fill("Naqd");
   await page.getByRole("link").filter({ hasText: "Naqd" }).first().click();
-  const register = section(page, /ka register/);
-  await expect(register).toContainText(morning ? "Subah doodh" : "Shaam doodh");
-  await expect(register).toContainText("Wusooli");
-  await expect(register).toContainText(morning ? "Rs 450" : "Rs 300");
+  await page.getByRole("tab", { name: "Ledger" }).click();
+  const ledger = page.getByRole("tabpanel");
+  await expect(ledger).toContainText(morning ? "Subah doodh" : "Shaam doodh");
+  await expect(ledger).toContainText("Wusooli");
+  await expect(ledger).toContainText(morning ? "Rs 450" : "Rs 300");
 
   await go(page, "Galla");
   await expect.poll(() => accountBalance(page, "Farm galla")).toBe(beforeCash + (morning ? 450 : 300));

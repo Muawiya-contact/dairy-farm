@@ -199,7 +199,8 @@ export async function loadFarmData(scope: FarmScope, id = "", date = farmToday()
     only(["dashboard", "animals", "expenses"].includes(scope), () => allRows<ExpenseCategory>("expense_categories")),
     only(scope === "dashboard" || scope === "expenses", () => allRows<Expense>("expenses", "id", monthRows("expense_date", month))),
     only(["animals", "customers", "expenses"].includes(scope), () => allRows<Account>("accounts")),
-    only(scope === "dashboard", () => allRows<CompanyBill>("company_bills", "id", monthRows("to_date", month))),
+    only(scope === "dashboard" || customerDetail, () => allRows<CompanyBill>("company_bills", "to_date",
+      customerDetail ? eq("customer_id", id) : monthRows("to_date", month))),
     only(scope === "dashboard", () => allRows<OtherIncome>("other_income", "id", monthRows("income_date", month))),
     only(scope === "customers", () => report<CustomerReport>("customer_month_report", { p_month: today })),
     only(scope === "customers", () => allViewRows<CustomerBalance>("customer_balances", "customer_id")),
@@ -418,7 +419,7 @@ export async function getCustomerClosureHistory(customerId: string): Promise<Cus
 export async function recordCustomerPayment(customerId: string, input: CustomerPayment, id = crypto.randomUUID()): Promise<void> {
   const { error } = await getSupabase().from("payments").insert({
     id, customer_id: customerId, payment_date: input.date, amount: input.amount,
-    kind: "payment", method: input.method, account_id: input.accountId,
+    kind: "payment", method: input.method, account_id: input.accountId, note: input.note || null,
   });
   if (!error) return;
   if (error.code !== "23505") throw error;
@@ -426,7 +427,7 @@ export async function recordCustomerPayment(customerId: string, input: CustomerP
   if (lookupError) throw lookupError;
   if (!data || data.customer_id !== customerId || data.payment_date !== input.date ||
       Number(data.amount) !== input.amount || data.kind !== "payment" || data.method !== input.method ||
-      data.account_id !== input.accountId) throw error;
+      data.account_id !== input.accountId || (data.note ?? "") !== input.note) throw error;
 }
 
 export async function recordCustomerBalanceAdjustment(customerId: string, input: CustomerBalanceAdjustment, id = crypto.randomUUID()): Promise<void> {

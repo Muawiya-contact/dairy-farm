@@ -1,7 +1,8 @@
 "use client";
 
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useEffect, useId, useRef, useState, type FormEvent, type InputHTMLAttributes, type ReactNode } from "react";
 import { friendlyError } from "@/lib/errors";
+import { litres } from "@/lib/format";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { UI_TEXT } from "@/lib/text";
@@ -10,7 +11,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   amount, createCustomer, customerMonthReport, customerRate, finalizeCustomerKhata, getCustomerClosureHistory, insertRow, money, recordCustomerBalanceAdjustment, recordCustomerPayment,
   reopenCustomerKhata, saveCustomerRate, updateCustomerProfile,
-  shortDate, useFarmData, compareCustomers, type Customer, type FarmData,
+  useFarmData, compareCustomers, type Customer, type FarmData, type Payment,
 } from "@/lib/farm-data";
 import {
   parseCompanyBill, parseCustomerBalanceAdjustment, parseCustomerPayment, parseCustomerProfile, parseCustomerRate, parseCustomerSettlement, parseNewCustomer,
@@ -22,36 +23,165 @@ import {
 } from "@/lib/customer-documents";
 import { whatsappChatUrl, whatsappNumber } from "@/lib/phone";
 import { buildPdf, downloadBlob } from "@/lib/export-data";
-import { addDays, formatMonth } from "@/lib/dates";
+import { addDays, formatDay, formatMonth } from "@/lib/dates";
 import { isReportDateRange, loadCustomerPeriodLedger, loadCustomerPeriodLedgerSummary } from "@/lib/reporting";
 import { correctPayment, getCustomerPaymentAudit, recordDiscount, voidPayment } from "@/lib/galla";
 import { parseDiscount, parsePaymentCorrection, parseVoidReason } from "@/lib/galla-forms";
 import { Body, PageHeader, Panel } from "./ui";
 import { FarmLoading } from "./FarmDashboard";
-import { PlusIcon } from "./icons";
-import { DateFormatHint } from "./DateFormatHint";
-import { ConfirmActionDialog } from "./ConfirmActionDialog";
+import { BackIcon, BookIcon, CalendarIcon, CanIcon, ChartIcon, CloseIcon, CoinsIcon, PlusIcon, ReportIcon, WalletIcon } from "./icons";
 import { SaveErrorDialog } from "./SaveErrorDialog";
 
 const field = "min-h-11 w-full rounded-xl border border-line bg-paper px-3";
+const formSnapshot = (form: HTMLFormElement) => JSON.stringify([...new FormData(form).entries()].map(([name, value]) => [
+  name, typeof value === "string" ? value : `${value.name}:${value.size}:${value.lastModified}`,
+]));
+function FormattedDateInput({ className = field, value, defaultValue, onChange, ...props }: Omit<InputHTMLAttributes<HTMLInputElement>, "type">) {
+  const [internalDate, setInternalDate] = useState(String(defaultValue ?? ""));
+  const date = value === undefined ? internalDate : String(value ?? "");
+  const display = /^\d{4}-\d{2}-\d{2}$/.test(date) ? formatDay(date) : "Tareekh chunein";
+  return <span className={`${className} relative flex items-center justify-between gap-2 overflow-hidden focus-within:ring-2 focus-within:ring-berseem`}>
+    <span aria-hidden="true" className="truncate text-sm">{display}</span>
+    <CalendarIcon aria-hidden="true" width={18} height={18} className="shrink-0 text-muted" />
+    <input {...props} type="date" value={value} defaultValue={defaultValue} onChange={(event) => { if (value === undefined) setInternalDate(event.currentTarget.value); onChange?.(event); }} className="absolute inset-0 z-10 h-full w-full cursor-pointer opacity-0" />
+  </span>;
+}
 const freeReasons = {
   owner: "Ghar / malik", staff: "Mulazim", charity: "Khairat", calves: "Bachhre", other: "Dusri wajah",
 } as const;
-type Save = (action: () => Promise<void>, message: string) => Promise<boolean>;
+type Save = (action: () => Promise<void>, message: string, refreshLedger?: boolean) => Promise<boolean>;
 type PdfAction = "download" | "share";
+type CustomerTab = "summary" | "ledger" | "milk" | "payments" | "rate" | "changes";
+type CustomerPeriod = "day" | "week" | "month" | "year" | "all";
+type CustomerDrawerKind = "payment" | "adjustment" | "rate" | "profile" | "discount" | "company-bill" | "pdf-no-phone";
 
-function CustomerDetail({ data, customer, save, busy, success, initialFrom, initialTo }: {
+function CustomerActionDrawer({ title, onClose, children, footer }: {
+  title: string; onClose: () => void; children: ReactNode; footer: (requestClose: () => void) => ReactNode;
+}) {
+  const titleId = useId();
+  const panelRef = useRef<HTMLElement>(null);
+  const closeRef = useRef(onClose);
+  const initialFormSnapshot = useRef<string | null>(null);
+  const [isDirty, setIsDirty] = useState(false);
+
+  useEffect(() => { closeRef.current = onClose; }, [onClose]);
+
+  useEffect(() => {
+    const form = panelRef.current?.querySelector<HTMLFormElement>("form");
+    if (form) initialFormSnapshot.current = formSnapshot(form);
+  }, []);
+
+  useEffect(() => {
+    const previousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    const panel = panelRef.current;
+    const firstField = panel?.querySelector<HTMLElement>("input:not([type=hidden]):not([disabled]), select:not([disabled]), textarea:not([disabled])");
+    const first = firstField ?? panel?.querySelector<HTMLElement>("button:not([disabled])");
+    first?.focus();
+    return () => {
+      if (previousFocus?.isConnected) previousFocus.focus();
+    };
+  }, []);
+
+  useEffect(() => {
+    const panel = panelRef.current;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        if (!isDirty || window.confirm("Tabdeeliyan save nahi hui. Band karein?")) closeRef.current();
+        return;
+      }
+      if (event.key !== "Tab" || !panel) return;
+      const items = [...panel.querySelectorAll<HTMLElement>("button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), a[href]")];
+      const firstItem = items[0]; const lastItem = items.at(-1);
+      if (!firstItem || !lastItem) { event.preventDefault(); return; }
+      if (event.shiftKey && document.activeElement === firstItem) { event.preventDefault(); lastItem.focus(); }
+      else if (!event.shiftKey && document.activeElement === lastItem) { event.preventDefault(); firstItem.focus(); }
+    };
+    document.addEventListener("keydown", onKeyDown);
+    return () => document.removeEventListener("keydown", onKeyDown);
+  }, [isDirty]);
+
+  const requestClose = () => {
+    if (!isDirty || window.confirm("Tabdeeliyan save nahi hui. Band karein?")) onClose();
+  };
+
+  const checkFormDirty = (form: HTMLFormElement) => {
+    window.setTimeout(() => {
+      const initial = initialFormSnapshot.current;
+      if (form.isConnected && initial !== null) setIsDirty(formSnapshot(form) !== initial);
+    }, 0);
+  };
+
+  return <div className="fixed inset-0 z-50 bg-ink/35" onMouseDown={(event) => {
+    if (event.target === event.currentTarget) requestClose();
+  }}>
+    <section ref={panelRef} role="dialog" aria-modal="true" aria-labelledby={titleId}
+      onInputCapture={(event) => {
+        const form = (event.target as HTMLElement).closest<HTMLFormElement>("form");
+        if (form) checkFormDirty(form);
+      }}
+      onChangeCapture={(event) => {
+        const form = (event.target as HTMLElement).closest<HTMLFormElement>("form");
+        if (form) checkFormDirty(form);
+      }}
+      onClickCapture={(event) => {
+        const form = (event.target as HTMLElement).closest<HTMLFormElement>("form");
+        if (!form || !(event.target as HTMLElement).closest("button")) return;
+        checkFormDirty(form);
+      }}
+      className="fixed inset-x-0 bottom-0 top-0 flex min-h-0 flex-col rounded-t-2xl bg-paper shadow-2xl md:inset-y-0 md:left-auto md:right-0 md:w-[min(440px,100vw)] md:rounded-none">
+      <header className="flex min-h-16 shrink-0 items-center justify-between gap-3 border-b border-line px-4 py-3 sm:px-6">
+        <h2 id={titleId} className="font-display text-xl font-bold">{title}</h2>
+        <button type="button" aria-label="Drawer band karein" onClick={requestClose} className="flex min-h-11 min-w-11 items-center justify-center rounded-xl border border-line"><CloseIcon /></button>
+      </header>
+      <div className="min-h-0 flex-1 overflow-y-auto p-4 sm:p-6">{children}</div>
+      <footer className="shrink-0 border-t border-line bg-paper p-3 pb-[max(12px,env(safe-area-inset-bottom))] sm:p-4">{footer(requestClose)}</footer>
+    </section>
+  </div>;
+}
+
+function CustomerDetail({ data, customer, save, busy, success, initialFrom, initialTo, initialTab, initialPeriod, initialMonth }: {
   data: FarmData; customer: Customer; save: Save; busy: boolean; success: string;
-  initialFrom?: string; initialTo?: string;
+  initialFrom?: string; initialTo?: string; initialTab?: CustomerTab; initialPeriod?: CustomerPeriod; initialMonth?: string;
 }) {
   const c = customer;
-  const [month, setMonth] = useState(data.today.slice(0, 7));
+  const safeMonth = initialMonth && /^\d{4}-(0[1-9]|1[0-2])$/.test(initialMonth) && initialMonth <= data.today.slice(0, 7)
+    ? initialMonth : data.today.slice(0, 7);
+  const [month, setMonth] = useState(safeMonth);
+  const [tab, setTab] = useState<CustomerTab>(initialTab ?? "summary");
+  const [period, setPeriod] = useState<CustomerPeriod>(initialPeriod ?? "month");
   const safeInitialRange = initialFrom && initialTo && isReportDateRange(initialFrom, initialTo, data.today);
-  const [periodFrom, setPeriodFrom] = useState(safeInitialRange ? initialFrom! : `${data.today.slice(0, 7)}-01`);
-  const [periodTo, setPeriodTo] = useState(safeInitialRange ? initialTo! : data.today);
+  const monthEnd = (value: string) => {
+    const [year, monthIndex] = value.split("-").map(Number);
+    return new Date(Date.UTC(year, monthIndex, 0)).toISOString().slice(0, 10);
+  };
+  const afterOpening = (value: string) => value < c.opening_date ? c.opening_date : value;
+  const chosenMonthEnd = monthEnd(safeMonth);
+  const initialPeriodStart = initialPeriod === "day" ? data.today
+    : initialPeriod === "week" ? afterOpening(addDays(data.today, -6))
+      : initialPeriod === "year" ? afterOpening(`${data.today.slice(0, 4)}-01-01`)
+        : initialPeriod === "all" ? c.opening_date : afterOpening(`${safeMonth}-01`);
+  const initialPeriodEnd = initialPeriod === "day" || !initialPeriod ? data.today
+    : initialPeriod === "week" || initialPeriod === "year" || initialPeriod === "all" ? data.today
+      : chosenMonthEnd < data.today ? chosenMonthEnd : data.today;
+  const [periodFrom, setPeriodFrom] = useState(safeInitialRange ? initialFrom! : initialPeriodStart);
+  const [periodTo, setPeriodTo] = useState(safeInitialRange ? initialTo! : initialPeriodEnd);
+  const [activeDrawer, setActiveDrawer] = useState<CustomerDrawerKind | null>(null);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [pdfMenuOpen, setPdfMenuOpen] = useState(false);
+  const [rangeOpen, setRangeOpen] = useState(false);
+  const [hideUnchanged, setHideUnchanged] = useState(true);
+  const [ledgerLimit, setLedgerLimit] = useState(25);
+  const [milkLimit, setMilkLimit] = useState(25);
+  const [auditLimit, setAuditLimit] = useState(25);
+  const [paymentAmount, setPaymentAmount] = useState("");
+  const [paymentMethod, setPaymentMethod] = useState("cash");
+  const [recentReceipt, setRecentReceipt] = useState<Payment | null>(null);
+  const [closeStep, setCloseStep] = useState<1 | 2>(1);
+  const [closeAcknowledged, setCloseAcknowledged] = useState(false);
+  const [closeDirty, setCloseDirty] = useState(false);
   const validMonth = /^\d{4}-(0[1-9]|1[0-2])$/.test(month) && month <= data.today.slice(0, 7);
   const validPeriod = isReportDateRange(periodFrom, periodTo, data.today);
-  const [editing, setEditing] = useState(false);
   const [pdfBusy, setPdfBusy] = useState(false);
   const [pdfStatus, setPdfStatus] = useState("");
   const [pdfTarget, setPdfTarget] = useState("");
@@ -59,7 +189,6 @@ function CustomerDetail({ data, customer, save, busy, success, initialFrom, init
   const pendingShare = useRef<{ key: string; bytes: Uint8Array<ArrayBuffer> } | null>(null);
   const [editingPaymentId, setEditingPaymentId] = useState<string | null>(null);
   const [voidPaymentId, setVoidPaymentId] = useState<string | null>(null);
-  const [adjustingBalance, setAdjustingBalance] = useState(false);
   const [periodLedgerSyncWarning, setPeriodLedgerSyncWarning] = useState("");
   const [closePending, setClosePending] = useState(false);
   const [pendingSettlement, setPendingSettlement] = useState<ReturnType<typeof parseCustomerSettlement> | null>(null);
@@ -89,52 +218,116 @@ function CustomerDetail({ data, customer, save, busy, success, initialFrom, init
   const balance = amount(data.balances.find((x) => x.customer_id === c.id)?.balance);
   const report = reportQuery.data;
   useEffect(() => { pendingShare.current = null; }, [data, month, report]);
+  useEffect(() => { setRecentReceipt(null); }, [c.id]);
   const rate = customerRate(data, c.id);
   const ledger = statementLines(data, c.id, month);
   const noonLitres = ledger.filter((line) => line.detail === "Dopehr doodh").reduce((sum, line) => sum + (line.litres ?? 0), 0);
   const phone = whatsappNumber(c.phone);
   const wa = report ? whatsappChatUrl(c.phone, statementMessage(data.settings, c, month, report, noonLitres)) : null;
   const activeAccounts = data.accounts.filter((account) => account.active);
-  const choosePeriod = (preset: "day" | "week" | "month" | "year" | "all") => {
-    const today = data.today;
-    if (preset === "day") { setPeriodFrom(today); setPeriodTo(today); }
-    if (preset === "week") { setPeriodFrom(addDays(today, -6)); setPeriodTo(today); }
-    if (preset === "month") { setPeriodFrom(`${today.slice(0, 7)}-01`); setPeriodTo(today); }
-    if (preset === "year") { setPeriodFrom(`${today.slice(0, 4)}-01-01`); setPeriodTo(today); }
-    if (preset === "all") { setPeriodFrom(c.opening_date); setPeriodTo(today); }
+  const updateUrl = (updates: Record<string, string | null>, push = true) => {
+    const url = new URL(window.location.href);
+    url.searchParams.set("id", c.id);
+    for (const [key, value] of Object.entries(updates)) {
+      if (value === null) url.searchParams.delete(key);
+      else url.searchParams.set(key, value);
+    }
+    const next = `${url.pathname}?${url.searchParams.toString()}${url.hash}`;
+    if (push) window.history.pushState(null, "", next);
+    else window.history.replaceState(null, "", next);
+  };
+  const changeTab = (next: CustomerTab) => {
+    setTab(next);
+    updateUrl({ tab: next, period, month, from: periodFrom, to: periodTo });
+  };
+  const choosePeriod = (preset: CustomerPeriod) => {
+    setPeriod(preset);
+    let from = afterOpening(`${month}-01`); let to = monthEnd(month);
+    if (preset === "day") from = to = data.today;
+    if (preset === "week") { from = afterOpening(addDays(data.today, -6)); to = data.today; }
+    if (preset === "month") to = to < data.today ? to : data.today;
+    if (preset === "year") { from = afterOpening(`${data.today.slice(0, 4)}-01-01`); to = data.today; }
+    if (preset === "all") { from = c.opening_date; to = data.today; setRangeOpen(true); }
+    setPeriodFrom(from); setPeriodTo(to);
+    updateUrl({ tab, period: preset, month, from, to });
+  };
+  const changeMonth = (offset: number) => {
+    const [year, monthNumber] = month.split("-").map(Number);
+    const next = new Date(Date.UTC(year, monthNumber - 1 + offset, 1)).toISOString().slice(0, 7);
+    if (next > data.today.slice(0, 7)) return;
+    setMonth(next);
+    if (period === "month") {
+      const from = afterOpening(`${next}-01`); const end = monthEnd(next); const to = end < data.today ? end : data.today;
+      setPeriodFrom(from); setPeriodTo(to);
+      updateUrl({ tab, period, month: next, from, to });
+    } else updateUrl({ tab, period, month: next, from: periodFrom, to: periodTo });
+  };
+  const setCustomRange = (from: string, to: string) => {
+    setPeriod("all"); setPeriodFrom(from); setPeriodTo(to);
+    updateUrl({ tab, period: "all", month, from: from || null, to: to || null }, false);
+  };
+  useEffect(() => {
+    const syncFromHistory = () => {
+      const params = new URLSearchParams(window.location.search);
+      const nextTab = params.get("tab") as CustomerTab | null;
+      const nextPeriod = params.get("period") as CustomerPeriod | null;
+      const nextMonth = params.get("month");
+      const from = params.get("from"); const to = params.get("to");
+      if (nextTab && ["summary", "ledger", "milk", "payments", "rate", "changes"].includes(nextTab)) setTab(nextTab);
+      if (nextPeriod && ["day", "week", "month", "year", "all"].includes(nextPeriod)) setPeriod(nextPeriod);
+      if (nextMonth && /^\d{4}-(0[1-9]|1[0-2])$/.test(nextMonth) && nextMonth <= data.today.slice(0, 7)) setMonth(nextMonth);
+      if (from && to && isReportDateRange(from, to, data.today)) { setPeriodFrom(from); setPeriodTo(to); }
+    };
+    window.addEventListener("popstate", syncFromHistory);
+    return () => window.removeEventListener("popstate", syncFromHistory);
+  }, [data.today]);
+  useEffect(() => {
+    if (window.location.hash === "#aakhri-hisaab" && c.active) {
+      setMenuOpen(false); setCloseStep(1); setCloseAcknowledged(false); setClosePending(true);
+    }
+  }, [c.active]);
+  const openDrawer = (drawer: CustomerDrawerKind) => {
+    if (drawer === "payment") { setPaymentAmount(""); setPaymentMethod("cash"); }
+    setActiveDrawer(drawer);
   };
   const onProfile = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const values = new FormData(event.currentTarget);
     void save(() => updateCustomerProfile(c.id, parseCustomerProfile(values, c.kind)), "Customer ki maloomat save ho gayi.")
-      .then((saved) => { if (saved) setEditing(false); });
+      .then((saved) => { if (saved) setActiveDrawer(null); });
   };
   const closeKhata = () => {
     if (!pendingSettlement) return;
     void save(() => finalizeCustomerKhata({ customerId: c.id, ...pendingSettlement }),
-      pendingSettlement.action === "refund" ? "Advance wapas kar ke Khata band ho gaya." : "Aakhri hisaab record ho gaya aur Khata band ho gaya.")
-      .then((saved) => { if (saved) { setClosePending(false); setPendingSettlement(null); void closureQuery.refetch(); } });
+      pendingSettlement.action === "refund" ? "Advance wapas kar ke Khata band ho gaya." : "Aakhri hisaab record ho gaya aur Khata band ho gaya.", true)
+      .then((saved) => { if (saved) { setClosePending(false); setPendingSettlement(null); setCloseAcknowledged(false); setCloseDirty(false); void closureQuery.refetch(); } });
   };
   const reopenKhata = () => {
-    void save(() => reopenCustomerKhata(c.id), "Khata dobara Chalu ho gaya. Ab aakhri settlement bhi zarurat par durust ho sakta hai.")
+    void save(() => reopenCustomerKhata(c.id), "Khata dobara Chalu ho gaya. Ab aakhri settlement bhi zarurat par durust ho sakta hai.", true)
       .then((saved) => { if (saved) void closureQuery.refetch(); });
   };
   const onCloseKhata = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    try { setPendingSettlement(parseCustomerSettlement(new FormData(event.currentTarget), data.today, c.opening_date, balance)); setClosePending(true); }
+    try {
+      setPendingSettlement(parseCustomerSettlement(new FormData(event.currentTarget), data.today, c.opening_date, balance));
+      setCloseAcknowledged(false); setCloseStep(2);
+    }
     catch (issue) { void save(async () => { throw issue; }, ""); }
   };
   const onPayment = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const form = event.currentTarget;
     const values = new FormData(form);
+    let submittedPayment: Payment | null = null;
     void save(async () => {
       const input = parseCustomerPayment(values, data.today, c.opening_date);
       const signature = JSON.stringify(input);
       if (paymentPending.current?.signature !== signature) paymentPending.current = { id: crypto.randomUUID(), signature };
-      await recordCustomerPayment(c.id, input, paymentPending.current.id);
+      const paymentId = paymentPending.current.id;
+      await recordCustomerPayment(c.id, input, paymentId);
+      submittedPayment = { id: paymentId, customer_id: c.id, payment_date: input.date, amount: input.amount, kind: "payment", method: input.method, account_id: input.accountId, delivery_id: null, note: input.note || null, revision: 1 };
       paymentPending.current = null; form.reset();
-    }, "Wusooli save ho gayi. Neeche register se receipt share karein.");
+    }, "Wusooli save ho gayi.", true).then((saved) => { if (saved) { setActiveDrawer(null); setRecentReceipt(submittedPayment); } });
   };
   const onBalanceAdjustment = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -179,7 +372,7 @@ function CustomerDetail({ data, customer, save, busy, success, initialFrom, init
       balanceAdjustmentPending.current = null;
       form.reset();
     }, "Purana Khata save ho gaya. Galla ya aamdani mein nayi raqam shamil nahi hui.")
-      .then((saved) => { if (saved) setAdjustingBalance(false); });
+      .then((saved) => { if (saved) setActiveDrawer(null); });
   };
   const onDiscount = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -190,7 +383,7 @@ function CustomerDetail({ data, customer, save, busy, success, initialFrom, init
       if (discountPending.current?.signature !== signature) discountPending.current = { id: crypto.randomUUID(), signature };
       await recordDiscount(discountPending.current.id, c.id, input);
       discountPending.current = null; form.reset();
-    }, "Riayat save ho gayi. Customer ka baqaya kam hua; galla mein paisa nahi aaya.");
+    }, "Riayat save ho gayi. Customer ka baqaya kam hua; galla mein paisa nahi aaya.", true).then((saved) => { if (saved) setActiveDrawer(null); });
   };
   const onCorrection = (event: FormEvent<HTMLFormElement>, paymentId: string) => {
     event.preventDefault();
@@ -199,7 +392,7 @@ function CustomerDetail({ data, customer, save, busy, success, initialFrom, init
     const values = new FormData(event.currentTarget);
     void save(() => correctPayment(payment.id, payment.revision,
       parsePaymentCorrection(values, data.today, payment.kind, data.accounts, c.opening_date)),
-    "Entry durust ho gayi. Purani raqam audit mein mehfooz hai.").then((saved) => { if (saved) setEditingPaymentId(null); });
+    "Entry durust ho gayi. Purani raqam audit mein mehfooz hai.", true).then((saved) => { if (saved) setEditingPaymentId(null); });
   };
   const onVoid = (event: FormEvent<HTMLFormElement>, paymentId: string) => {
     event.preventDefault();
@@ -209,7 +402,7 @@ function CustomerDetail({ data, customer, save, busy, success, initialFrom, init
     try { reason = parseVoidReason(new FormData(event.currentTarget)); }
     catch (issue) { void save(async () => { throw issue; }, ""); return; }
     if (!window.confirm(`${payment.kind === "discount" ? "Riayat" : "Wusooli"} ${money(payment.amount)} radd karein? Customer ka baqaya badlega.`)) return;
-    void save(() => voidPayment(payment.id, payment.revision, reason), "Entry radd ho gayi. Wajah audit mein mehfooz hai.")
+    void save(() => voidPayment(payment.id, payment.revision, reason), "Entry radd ho gayi. Wajah audit mein mehfooz hai.", true)
       .then((saved) => { if (saved) setVoidPaymentId(null); });
   };
   const onRate = (event: FormEvent<HTMLFormElement>) => {
@@ -218,7 +411,7 @@ function CustomerDetail({ data, customer, save, busy, success, initialFrom, init
     void save(() => {
       const input = parseCustomerRate(values, data.today, c.opening_date);
       return saveCustomerRate(c.id, input.rate, input.date);
-    }, "Naya rate save ho gaya.");
+    }, "Naya rate save ho gaya.").then((saved) => { if (saved) setActiveDrawer(null); });
   };
   const onCompanyBill = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -231,17 +424,18 @@ function CustomerDetail({ data, customer, save, busy, success, initialFrom, init
         litres: input.litres, amount: input.amount,
       });
       form.reset();
-    }, "Company bill save ho gaya.");
+    }, "Company bill save ho gaya.", true).then((saved) => { if (saved) setActiveDrawer(null); });
   };
 
-  const document = async (kind: "bill" | "receipt", paymentId: string | null, action: PdfAction) => {
+  const runDocument = async (kind: "bill" | "receipt", paymentId: string | null, action: PdfAction, paymentFallback?: Payment | null) => {
     if (pdfBusyRef.current) return;
     pdfBusyRef.current = true;
     const key = kind === "bill" ? `bill:${month}` : `receipt:${paymentId}`;
     setPdfTarget(key);
     setPdfBusy(true); setPdfStatus("PDF tayyar ho raha hai…");
     try {
-      const payment = data.payments.find((item) => item.id === paymentId && item.customer_id === c.id);
+      const payment = data.payments.find((item) => item.id === paymentId && item.customer_id === c.id) ??
+        (paymentFallback?.id === paymentId && paymentFallback.customer_id === c.id ? paymentFallback : undefined);
       if (kind === "bill" && !report) throw new RangeError("Is maheene ka bill abhi load nahi hua.");
       if (kind === "receipt" && (!payment || payment.kind !== "payment")) throw new RangeError("Wusooli ka record nahi mila.");
       const cached = pendingShare.current?.key === key ? pendingShare.current : null;
@@ -294,183 +488,512 @@ function CustomerDetail({ data, customer, save, busy, success, initialFrom, init
     finally { pdfBusyRef.current = false; setPdfBusy(false); }
   };
 
-  return <>
-    <PageHeader title={c.name} sub={`${c.active ? UI_TEXT.active : "Band"} · ${c.kind === "free" ? `Muft: ${freeReasons[c.free_reason ?? "other"]} · ` : ""}${c.phone || "Phone darj nahi"} · Subah ${amount(c.default_morning)} L · Dopehr ${amount(c.default_noon)} L · Shaam ${amount(c.default_evening)} L${rate ? ` · ${money(rate)}/L` : ""}`} back="/khata/" />
-    <Body className="grid gap-4 lg:grid-cols-2">
-      <section className={`rounded-2xl p-5 text-white ${balance > 0 ? "bg-udhaar" : "bg-berseem"}`}>
-        <p className="text-white/80">{balance > 0 ? "Baqi raqam" : balance < 0 ? "Customer ka advance" : "Hisaab saaf"}</p>
-        <p className="font-display text-[44px] font-extrabold">{money(Math.abs(balance))}</p>
-      </section>
-      <Panel title="Customer ki maloomat">
-        <div className="flex flex-wrap gap-2">
-          <button type="button" onClick={() => setEditing(!editing)} className="min-h-11 rounded-xl border border-berseem px-4 font-semibold text-berseem">{editing ? "Form band karein" : "Maloomat badlein"}</button>
-          <Link href={`/history/?customer=${c.id}`} className="inline-flex min-h-11 items-center rounded-xl border border-line px-4 font-semibold">Purana record dekhein</Link>
-          {c.active ? <a href="#aakhri-hisaab" className="inline-flex min-h-11 items-center rounded-xl border border-udhaar px-4 font-semibold text-udhaar">Khata band karein</a>
-            : <button type="button" disabled={busy} onClick={reopenKhata} className="min-h-11 rounded-xl border border-berseem px-4 font-semibold text-berseem disabled:opacity-50">Khata dobara Chalu karein</button>}
+  const auditItems = auditQuery.data ?? [];
+  const meaningfulAudit = auditItems.filter((item) => {
+    if (item.action === "delete") return true;
+    if (item.action !== "update" || !item.before_row || !item.after_row) return false;
+    const before = item.before_row as Record<string, unknown>;
+    const after = item.after_row as Record<string, unknown>;
+    return Number(before.amount ?? 0) !== Number(after.amount ?? 0);
+  });
+  const filteredAudit = hideUnchanged ? meaningfulAudit : auditItems;
+  const visibleAudit = filteredAudit.slice(0, auditLimit);
+  const periodName = period === "day" ? "Aaj" : period === "week" ? "Hafta" : period === "month" ? formatMonth(month + "-01") : period === "year" ? "Saal" : "Sab record";
+  const showDay = (value: string) => /^\d{4}-\d{2}-\d{2}$/.test(value) ? formatDay(value) : "—";
+  const periodDates = showDay(periodFrom) + " – " + showDay(periodTo);
+  const latestPeriodEntries = [...(periodLedgerQuery.data ?? [])].sort((a, b) =>
+    a.entry_date.localeCompare(b.entry_date) || a.reference_id.localeCompare(b.reference_id)).slice(-5).reverse();
+  const monthlyEntries = [...ledger].reverse();
+  const visibleMonthlyEntries = monthlyEntries.slice(0, milkLimit);
+  const visiblePeriodLedger = (periodLedgerQuery.data ?? []).slice(0, ledgerLimit);
+  const goToBill = () => {
+    if (wa) window.open(wa, "_blank", "noopener,noreferrer");
+    else openDrawer("pdf-no-phone");
+  };
+  const startClosing = () => {
+    setMenuOpen(false); setCloseStep(1); setCloseAcknowledged(false); setCloseDirty(false); setPendingSettlement(null); setClosePending(true);
+    const url = new URL(window.location.href); url.hash = "aakhri-hisaab";
+    window.history.pushState(null, "", url.toString());
+  };
+  const cancelClosing = () => {
+    if (closeDirty && !window.confirm("Tabdeeliyan save nahi hui. Band karein?")) return;
+    setClosePending(false); setPendingSettlement(null); setCloseAcknowledged(false); setCloseDirty(false);
+    const url = new URL(window.location.href); url.hash = "";
+    window.history.replaceState(null, "", url.toString());
+  };
+  const cancelClosingRef = useRef(cancelClosing);
+  cancelClosingRef.current = cancelClosing;
+  useEffect(() => {
+    if (!closePending) return;
+    const previousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    const dialog = document.querySelector<HTMLElement>('[aria-labelledby="khata-close-title"]');
+    const firstField = dialog?.querySelector<HTMLElement>("input:not([type=hidden]):not([disabled]), select:not([disabled]), textarea:not([disabled])");
+    const first = firstField ?? dialog?.querySelector<HTMLElement>("button:not([disabled])");
+    first?.focus();
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") { event.preventDefault(); cancelClosingRef.current(); return; }
+      if (event.key !== "Tab" || !dialog) return;
+      const items = [...dialog.querySelectorAll<HTMLElement>("button:not([disabled]), input:not([disabled]), select:not([disabled])")];
+      const firstItem = items[0]; const lastItem = items.at(-1);
+      if (!firstItem || !lastItem) { event.preventDefault(); return; }
+      if (event.shiftKey && document.activeElement === firstItem) { event.preventDefault(); lastItem.focus(); }
+      else if (!event.shiftKey && document.activeElement === lastItem) { event.preventDefault(); firstItem.focus(); }
+    };
+    document.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.removeEventListener("keydown", onKeyDown);
+      if (previousFocus?.isConnected) previousFocus.focus();
+    };
+  }, [closePending, closeStep]);
+  const drawerFooter = (formId: string, label: string, requestClose: () => void, disabled = false) => (
+    <div className="grid grid-cols-2 gap-2">
+      <button type="button" onClick={requestClose} className="min-h-11 rounded-xl border border-line px-3 font-semibold">Wapas</button>
+      <button type="submit" form={formId} disabled={busy || disabled} className="min-h-11 rounded-xl bg-berseem px-3 font-bold text-white disabled:opacity-50">{label}</button>
+    </div>
+  );
+  const commonTabs: { id: CustomerTab; label: string; Icon: typeof BookIcon; count?: number }[] = [
+    { id: "summary", label: "Khulasa", Icon: BookIcon },
+    { id: "ledger", label: "Ledger", Icon: ReportIcon, count: periodLedgerQuery.data?.length ?? 0 },
+    { id: "milk", label: "Doodh", Icon: CanIcon },
+    { id: "payments", label: "Wusooli", Icon: CoinsIcon },
+    { id: "rate", label: "Rate", Icon: ChartIcon },
+    { id: "changes", label: "Tabdeeliyan", Icon: BackIcon, count: meaningfulAudit.length },
+  ];
+  const activePaymentEntries = (periodLedgerQuery.data ?? []).filter((line) => line.payment > 0 || line.discount > 0 || line.refund > 0);
+  const companyBills = data.companyBills.filter((bill) => bill.customer_id === c.id);
+  const customerRates = data.rates.filter((item) => item.customer_id === c.id)
+    .sort((a, b) => b.effective_from.localeCompare(a.effective_from));
+  const rangeStatus = !validPeriod ? "Muddat ki tareekhein durust chunein." : "";
+  useEffect(() => { setLedgerLimit(25); setMilkLimit(25); setAuditLimit(25); }, [periodFrom, periodTo, month, hideUnchanged]);
+
+  return <div className="customer-detail-shell flex min-w-0 flex-col gap-2 px-3 pb-4 sm:px-5 lg:px-7 xl:h-[calc(100dvh-230px)] xl:min-h-[650px] xl:gap-2 xl:overflow-hidden">
+    <header className="relative flex shrink-0 flex-wrap items-center gap-2 border-b border-line pb-2 xl:min-h-[66px] xl:flex-nowrap xl:pb-0">
+      <Link href="/khata/" aria-label="Wapas" className="flex min-h-11 min-w-11 items-center justify-center rounded-xl border border-line"><BackIcon /></Link>
+      <span aria-hidden="true" className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-berseem-soft font-display text-lg font-bold text-berseem-deep">{c.name.slice(0, 2).toLocaleUpperCase()}</span>
+      <div className="min-w-0 flex-1">
+        <h1 className="truncate font-display text-xl font-bold leading-tight sm:text-2xl">{c.name}</h1>
+        <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-muted sm:text-sm">
+          <span className="rounded-full bg-berseem-soft px-2 py-0.5 font-semibold text-berseem-deep">{c.active ? "Chalu" : "Band"}</span>
+          <span aria-hidden="true">·</span>
+          {phone ? <a href={"tel:" + c.phone} className="underline decoration-dotted underline-offset-2">{c.phone}</a>
+            : <button type="button" onClick={() => openDrawer("profile")} className="font-semibold text-berseem underline underline-offset-2">Phone nahi · darj karein</button>}
+          {rate != null && <><span aria-hidden="true">·</span><span>{money(rate)}/L{customerRates[0] ? " (" + formatDay(customerRates[0].effective_from) + " se)" : ""}</span></>}
+          <span className="hidden sm:inline" aria-hidden="true">·</span>
+          <span className="hidden sm:inline">Roz: subah {amount(c.default_morning)} · dopehr {amount(c.default_noon)} · shaam {amount(c.default_evening)} L</span>
         </div>
-        {editing && <form onSubmit={onProfile} className="mt-3 grid gap-2">
-          <label className="text-sm font-semibold">Naam<input name="name" required defaultValue={c.name} className={field} /></label>
-          <label className="text-sm font-semibold">Phone<input name="phone" type="tel" defaultValue={c.phone ?? ""} placeholder="03xxxxxxxxx (optional)" className={field} /></label>
-          <div className="grid gap-2 sm:grid-cols-2"><label className="text-sm font-semibold">Subah (L)<input name="morning" type="number" min="0" max="5000" step="0.01" defaultValue={c.default_morning || ""} placeholder="Khali = 0" className={field} /></label>{noonEnabledOn(data.today, data.milkShiftConfig) ? <label className="text-sm font-semibold">Dopehr (L)<input name="noon" type="number" min="0" max="5000" step="0.01" defaultValue={c.default_noon || ""} placeholder="Khali = 0" className={field} /></label> : <input type="hidden" name="noon" value={c.default_noon} />}<label className="text-sm font-semibold">Shaam (L)<input name="evening" type="number" min="0" max="5000" step="0.01" defaultValue={c.default_evening || ""} placeholder="Khali = 0" className={field} /></label></div>
-          {c.kind === "free" && <label className="text-sm font-semibold">Muft doodh ki wajah<select name="freeReason" defaultValue={c.free_reason ?? "other"} required className={field}>{Object.entries(freeReasons).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>}
-          <input name="active" type="hidden" value={c.active ? "on" : ""} />
-          <p className="text-xs text-muted">Qism aur pichla baqaya badalne se purana hisaab badal sakta hai; yahan sirf rozmarra maloomat badlein. Khata band karne ka alag button upar hai.</p>
-          <button disabled={busy} className="min-h-11 rounded-xl bg-berseem font-bold text-white disabled:opacity-50">Maloomat save karein</button>
-        </form>}
-      </Panel>
-      {c.active && <div id="aakhri-hisaab" className="lg:col-span-2"><Panel title="Khata ka aakhri hisaab">
-        <p className="mb-3 text-sm text-muted">Khata band karne se pehle poora baqaya isi entry mein record hoga. Purani doodh aur wusooli entries mehfooz rehti hain.</p>
-        <form onSubmit={onCloseKhata} className="grid gap-3 sm:grid-cols-2">
-          {balance > 0 && <label className="text-sm font-semibold">Aakhri tareeqa<select name="action" value={settlementAction} onChange={(event) => setSettlementAction(event.target.value as "payment" | "discount")} className={`${field} mt-1`}><option value="payment">Wusooli le kar band karein</option><option value="discount">Riayat likh kar band karein</option></select></label>}
-          {balance < 0 && <p className="rounded-xl bg-ground p-3 text-sm sm:col-span-2">Customer ka {money(-balance)} advance hai. Khata band karne se pehle yeh raqam wapas record hogi.</p>}
-          {balance === 0 && <p className="rounded-xl bg-ground p-3 text-sm sm:col-span-2">Hisaab saaf hai; sirf band karne ki wajah likhein.</p>}
-          {(balance !== 0) && <p className="rounded-xl bg-ground p-3 text-sm font-semibold sm:col-span-2">Aakhri raqam: {money(Math.abs(balance))}</p>}
-          {(balance < 0 || (balance > 0 && settlementAction === "payment")) && <><label className="text-sm font-semibold">Tareeqa<select name="method" aria-label="Aakhri tareeqa account" defaultValue="cash" className={`${field} mt-1`}><option value="cash">Cash</option><option value="bank">Bank</option><option value="easypaisa">Easypaisa</option><option value="jazzcash">JazzCash</option><option value="cheque">Cheque</option></select></label><label className="text-sm font-semibold">Account<select name="account" aria-label="Aakhri account" required defaultValue="" className={`${field} mt-1`}><option value="" disabled>Account chunein</option>{activeAccounts.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}</select></label></>}
-          <label className="text-sm font-semibold">Band karne ki tareekh<input name="date" type="date" min={c.opening_date} max={data.today} defaultValue={data.today} required className={`${field} mt-1`} /></label>
-          <label className="text-sm font-semibold">Wajah<input name="reason" required minLength={3} maxLength={500} placeholder="Misal: customer ka Khata mukammal ho gaya" className={`${field} mt-1`} /></label>
-          <button disabled={busy || ((balance < 0 || (balance > 0 && settlementAction === "payment")) && !activeAccounts.length)} className="min-h-11 rounded-xl bg-udhaar px-4 font-bold text-white disabled:opacity-50 sm:col-span-2">Aakhri hisaab check karke Khata band karein</button>
-        </form>
-        {closureQuery.data?.length ? <ul className="mt-4 divide-y divide-line border-t border-line text-sm"><li className="py-2 font-semibold">Pichle band Khata records</li>{closureQuery.data.map((closure) => <li key={closure.id} className="py-2">{shortDate(closure.closed_date)} · {closure.settlement_kind === "payment" ? "Wusooli" : closure.settlement_kind === "discount" ? "Riayat" : closure.settlement_kind === "refund" ? "Advance wapas" : "Hisaab saaf"}{closure.amount ? ` · ${money(closure.amount)}` : ""} · {closure.reason}{closure.reopened_at ? " · dobara chalu" : ""}</li>)}</ul> : null}
-      </Panel></div>}
-      <Panel title="Maheene ka bill" className="lg:col-span-2">
-        <label className="mb-3 block max-w-xs text-sm font-semibold">Maheena<input type="month" max={data.today.slice(0, 7)} value={month} onChange={(event) => { setMonth(event.target.value); setPdfStatus(""); }} className={`${field} mt-1 block`} /><DateFormatHint kind="month" /></label>
-        {!validMonth && <p role="alert" className="text-udhaar">Aaj tak ka sahi maheena chunein.</p>}
-        {validMonth && reportQuery.isPending && <p role="status" className="text-muted">Bill load ho raha hai…</p>}
-        {reportQuery.isError && <p role="alert" className="text-udhaar">Bill nahi khula: {friendlyError(reportQuery.error)} <button type="button" onClick={() => void reportQuery.refetch()} className="underline">Dobara koshish</button></p>}
-        {reportQuery.isSuccess && !report && <p className="text-muted">Is maheene ka hisaab nahi mila.</p>}
-        {report && <dl className="divide-y divide-line">
-          {[["Pichla baqaya", report.previous_balance], ["Doodh / parchi ki raqam", report.amount], ["Is maheene ka Purana Khata", report.balance_adjustment],
-            ["Wusooli", report.paid], ["Riayat", report.discount], ["Advance wapas", report.refund], ["Maheene ke aakhir mein baqi", report.balance]]
-            .map(([label, value]) => <div key={String(label)} className="flex justify-between gap-3 py-2"><dt>{label}</dt><dd className="font-bold">{money(amount(value as number))}</dd></div>)}
-        </dl>}
-        {report && <p className="mt-2 text-sm text-muted">Doodh delivery: {amount(report.litres)} L. Company parchi ki litres neeche register aur PDF mein hain.</p>}
-        {report && <div className="mt-3 flex flex-wrap gap-2">
-          <button type="button" disabled={pdfBusy} onClick={() => void document("bill", null, "download")} className="min-h-11 rounded-xl border border-berseem px-4 font-semibold text-berseem disabled:opacity-50">Tafseeli PDF download</button>
-          <button type="button" disabled={pdfBusy} onClick={() => void document("bill", null, "download")} className="min-h-11 rounded-xl border border-line px-4 font-semibold disabled:opacity-50">View report</button>
-          <button type="button" disabled={pdfBusy} onClick={() => void document("bill", null, "share")} className="min-h-11 rounded-xl bg-berseem px-4 font-semibold text-white disabled:opacity-50">Bill PDF share karein</button>
-          {wa && <a href={wa} target="_blank" rel="noreferrer" className="inline-flex min-h-11 items-center rounded-xl border border-line px-4 font-semibold">WhatsApp chat kholein</a>}
+      </div>
+      <div className="ml-auto hidden shrink-0 items-center gap-2 md:flex">
+        {c.kind !== "free" && <button type="button" onClick={() => openDrawer("payment")} className="min-h-11 rounded-xl bg-berseem px-4 font-bold text-white">Wusooli</button>}
+        <button type="button" onClick={goToBill} className="min-h-11 rounded-xl border border-berseem px-4 font-semibold text-berseem">Bill bhejein</button>
+        <div className="relative">
+          <button type="button" aria-expanded={pdfMenuOpen} aria-controls="khata-pdf-menu" onClick={() => setPdfMenuOpen((open) => !open)} className="min-h-11 rounded-xl border border-line px-4 font-semibold">PDF ▾</button>
+          {pdfMenuOpen && <div id="khata-pdf-menu" role="menu" aria-label="PDF aur print" className="absolute right-0 top-full z-30 mt-1 grid min-w-52 rounded-xl border border-line bg-paper p-1 shadow-xl">
+            <button role="menuitem" type="button" disabled={!report || pdfBusy} onClick={() => { setPdfMenuOpen(false); void runDocument("bill", null, "download"); }} className="min-h-11 rounded-lg px-3 text-left hover:bg-ground">Bill PDF</button>
+            <button role="menuitem" type="button" disabled={!report || pdfBusy} onClick={() => { setPdfMenuOpen(false); void runDocument("bill", null, "share"); }} className="min-h-11 rounded-lg px-3 text-left hover:bg-ground">Bill PDF share karein</button>
+            <button role="menuitem" type="button" disabled={!report || pdfBusy} onClick={() => { setPdfMenuOpen(false); void runDocument("bill", null, "download"); }} className="min-h-11 rounded-lg px-3 text-left hover:bg-ground">Tafseeli PDF</button>
+            <button role="menuitem" type="button" disabled={!periodLedgerQuery.data || pdfBusy} onClick={() => { setPdfMenuOpen(false); void exportPeriodLedger("download"); }} className="min-h-11 rounded-lg px-3 text-left hover:bg-ground">Khata (ledger) PDF</button>
+            <button role="menuitem" type="button" disabled={!report || pdfBusy} onClick={() => { setPdfMenuOpen(false); void runDocument("bill", null, "download"); }} className="min-h-11 rounded-lg px-3 text-left hover:bg-ground">Report dekhein</button>
+            <button role="menuitem" type="button" onClick={() => { setPdfMenuOpen(false); window.print(); }} className="min-h-11 rounded-lg px-3 text-left hover:bg-ground">Print</button>
+          </div>}
+        </div>
+        <div className="relative">
+          <button type="button" aria-label="Mazeed options" title="Mazeed options" aria-expanded={menuOpen} aria-controls="customer-actions-menu" onClick={() => setMenuOpen((open) => !open)} className="flex min-h-11 min-w-11 items-center justify-center rounded-xl border border-line text-xl">⋯</button>
+          {menuOpen && <div id="customer-actions-menu" role="menu" aria-label="Customer actions" className="absolute right-0 top-full z-30 mt-1 grid min-w-56 rounded-xl border border-line bg-paper p-1 shadow-xl">
+            <button role="menuitem" type="button" onClick={() => { setMenuOpen(false); openDrawer("profile"); }} className="min-h-11 rounded-lg px-3 text-left hover:bg-ground">Maloomat</button>
+            <Link role="menuitem" href={"/history/?customer=" + c.id} className="flex min-h-11 items-center rounded-lg px-3 hover:bg-ground">Purana record</Link>
+            {!c.active && <button role="menuitem" type="button" disabled={busy} onClick={() => { setMenuOpen(false); reopenKhata(); }} className="min-h-11 rounded-lg px-3 text-left hover:bg-ground">Khata dobara chalu karein</button>}
+            {c.active && <button role="menuitem" type="button" onClick={startClosing} className="mt-1 min-h-11 rounded-lg border-t border-line px-3 text-left font-semibold text-udhaar">Khata band karein</button>}
+          </div>}
+        </div>
+      </div>
+      <button type="button" aria-label="Mazeed options" title="Mazeed options" aria-expanded={menuOpen} onClick={() => setMenuOpen((open) => !open)} className="flex min-h-11 min-w-11 items-center justify-center rounded-xl border border-line text-xl md:hidden">⋯</button>
+      {menuOpen && <div role="menu" aria-label="Customer actions" className="absolute right-0 top-full z-30 grid min-w-56 rounded-xl border border-line bg-paper p-1 shadow-xl md:hidden">
+        <button role="menuitem" type="button" onClick={() => { setMenuOpen(false); openDrawer("profile"); }} className="min-h-11 rounded-lg px-3 text-left">Maloomat</button>
+        <Link role="menuitem" href={"/history/?customer=" + c.id} className="flex min-h-11 items-center rounded-lg px-3">Purana record</Link>
+        {!c.active && <button role="menuitem" type="button" disabled={busy} onClick={() => { setMenuOpen(false); reopenKhata(); }} className="min-h-11 rounded-lg px-3 text-left">Khata dobara chalu karein</button>}
+        {c.active && <button role="menuitem" type="button" onClick={startClosing} className="mt-1 min-h-11 rounded-lg border-t border-line px-3 text-left font-semibold text-udhaar">Khata band karein</button>}
+      </div>}
+    </header>
+
+    <section aria-label="Customer ka khulasa" className="grid shrink-0 grid-cols-3 gap-2 sm:grid-cols-4 xl:grid-cols-[1.35fr_1fr_1fr_1fr]">
+      <div className={"col-span-3 flex min-h-[84px] items-center justify-between gap-3 rounded-2xl px-4 py-3 text-white sm:col-span-4 xl:col-span-1 " + (balance > 0 ? "bg-udhaar" : "bg-berseem")}>
+        <div className="min-w-0">
+          <p className="text-sm text-white/80">{balance > 0 ? "Baqi raqam (customer se lena hai)" : balance < 0 ? "Customer ka advance (farm par)" : "Hisaab saaf"}</p>
+          <p className="truncate font-display text-2xl font-extrabold tabular-nums sm:text-3xl">{balance < 0 ? "Advance " : ""}{money(Math.abs(balance))}</p>
+          <p className="text-xs text-white/80">{formatDay(data.today)} tak · sirf saved entries se</p>
+        </div><WalletIcon className="shrink-0 text-white/80" width={30} height={30} />
+      </div>
+      <div className="min-w-0 rounded-2xl border border-line bg-paper px-2 py-2 sm:px-3"><p className="flex items-center gap-1 truncate text-[10px] text-muted sm:text-xs"><CanIcon width={14} height={14} />Doodh · {formatMonth(month + "-01")}</p><p className="truncate text-base font-bold tabular-nums sm:text-xl">{litres(report?.litres ?? 0)}</p><p className="hidden truncate text-xs text-muted sm:block">Roz ka default {amount(c.default_morning) + amount(c.default_noon) + amount(c.default_evening)} L</p></div>
+      <div className="min-w-0 rounded-2xl border border-line bg-paper px-2 py-2 sm:px-3"><p className="flex items-center gap-1 truncate text-[10px] text-muted sm:text-xs"><BookIcon width={14} height={14} />Bill · {formatMonth(month + "-01")}</p><p className="truncate text-base font-bold tabular-nums sm:text-xl">{money(report?.amount ?? 0)}</p><p className="hidden truncate text-xs text-muted sm:block">Purana Khata {money(report?.balance_adjustment ?? 0)}</p></div>
+      <div className="min-w-0 rounded-2xl border border-line bg-paper px-2 py-2 sm:px-3"><p className="flex items-center gap-1 truncate text-[10px] text-muted sm:text-xs"><CoinsIcon width={14} height={14} />Wusooli · {formatMonth(month + "-01")}</p><p className="truncate text-base font-bold tabular-nums sm:text-xl">{money(report?.paid ?? 0)}</p><p className="hidden truncate text-xs text-muted sm:block">{report ? "Is muddat mein darj" : "Hisaab load ho raha hai…"}</p></div>
+    </section>
+
+    <section aria-label="Customer ke jaldi actions" className="grid shrink-0 grid-cols-4 gap-2 md:hidden">
+      <button type="button" disabled={c.kind === "free"} onClick={() => openDrawer("payment")} className="flex min-h-[68px] flex-col items-center justify-center rounded-xl bg-berseem px-1 text-xs font-bold text-white disabled:bg-ground disabled:text-muted"><WalletIcon width={21} height={21} />Wusooli</button>
+      <button type="button" onClick={goToBill} className="flex min-h-[68px] flex-col items-center justify-center rounded-xl border border-line px-1 text-xs font-bold"><CoinsIcon width={21} height={21} />Bill</button>
+      <div className="relative">
+        <button type="button" aria-expanded={pdfMenuOpen} aria-controls="khata-pdf-menu-mobile" onClick={() => setPdfMenuOpen((open) => !open)} className="flex min-h-[68px] w-full flex-col items-center justify-center rounded-xl border border-line px-1 text-xs font-bold"><ReportIcon width={21} height={21} />PDF</button>
+        {pdfMenuOpen && <div id="khata-pdf-menu-mobile" role="menu" aria-label="PDF aur print" className="absolute right-0 top-full z-30 mt-1 grid min-w-52 rounded-xl border border-line bg-paper p-1 shadow-xl">
+          <button role="menuitem" type="button" disabled={!report || pdfBusy} onClick={() => { setPdfMenuOpen(false); void runDocument("bill", null, "download"); }} className="min-h-11 rounded-lg px-3 text-left">Bill PDF</button>
+          <button role="menuitem" type="button" disabled={!report || pdfBusy} onClick={() => { setPdfMenuOpen(false); void runDocument("bill", null, "share"); }} className="min-h-11 rounded-lg px-3 text-left">Bill PDF share karein</button>
+          <button role="menuitem" type="button" disabled={!report || pdfBusy} onClick={() => { setPdfMenuOpen(false); void runDocument("bill", null, "download"); }} className="min-h-11 rounded-lg px-3 text-left">Tafseeli PDF</button>
+          <button role="menuitem" type="button" disabled={!periodLedgerQuery.data || pdfBusy} onClick={() => { setPdfMenuOpen(false); void exportPeriodLedger("download"); }} className="min-h-11 rounded-lg px-3 text-left">Khata (ledger) PDF</button>
+          <button role="menuitem" type="button" onClick={() => { setPdfMenuOpen(false); window.print(); }} className="min-h-11 rounded-lg px-3 text-left">Print</button>
         </div>}
-        {!phone && <p className="mt-2 text-sm text-muted">WhatsApp matn ke liye customer ka phone number likhein. PDF phir bhi download/share ho sakta hai.</p>}
-        <p className="mt-2 text-xs text-muted">{phone ? "WhatsApp chat kholein se tayyar paigham WhatsApp mein khulega. PDF bhejne ke liye alag se Bill PDF share karein dabayein." : "WhatsApp chat kholne ke liye customer ka phone darj karein. PDF alag se download ya share kar sakte hain."}</p>
-        {pdfTarget === `bill:${month}` && pdfStatus && <p role={pdfStatus.startsWith("PDF nahi") ? "alert" : "status"} className="mt-2 text-sm text-berseem-deep">{pdfStatus}</p>}
-      </Panel>
-      <Panel title="Khata ka apni tareekh wala record" className="lg:col-span-2"><p className="mb-3 text-sm text-muted">Is record mein opening balance, har entry ke baad baqi aur aakhir ka hisaab sirf saved records se banta hai.</p>
-        <div className="mb-3 flex flex-wrap gap-2">{(["day", "week", "month", "year", "all"] as const).map((preset) => <button type="button" key={preset} onClick={() => choosePeriod(preset)} className="min-h-10 rounded-xl border border-line px-3 font-semibold">{preset === "day" ? "Aaj" : preset === "week" ? "Hafta" : preset === "month" ? "Maheena" : preset === "year" ? "Saal" : "Sab record"}</button>)}</div>
-        <div className="grid gap-3 sm:grid-cols-2"><label className="text-sm font-semibold">Shuru ki tareekh<input aria-label="Khata shuru ki tareekh" type="date" value={periodFrom} max={periodTo || data.today} onChange={(event) => setPeriodFrom(event.target.value)} className={`${field} mt-1`} /></label><label className="text-sm font-semibold">Aakhir ki tareekh<input aria-label="Khata aakhir ki tareekh" type="date" value={periodTo} min={periodFrom} max={data.today} onChange={(event) => setPeriodTo(event.target.value)} className={`${field} mt-1`} /></label></div>
-        {!validPeriod && <p role="alert" className="mt-2 text-sm text-udhaar">Aaj tak ki sahi shuru aur aakhir ki tareekh chunein.</p>}
-        {periodLedgerQuery.isPending && <p role="status" className="mt-2 text-sm text-muted">Khata record load ho raha hai…</p>}
-        {periodLedgerSyncWarning && <p role="status" className="mt-2 text-sm text-udhaar">{periodLedgerSyncWarning} <button type="button" onClick={() => void periodLedgerQuery.refetch()} className="underline">Dobara load karein</button></p>}
-        {periodLedgerQuery.isError && <p role="alert" className="mt-2 text-sm text-udhaar">Khata record nahi khula: {friendlyError(periodLedgerQuery.error)} <button type="button" onClick={() => void periodLedgerQuery.refetch()} className="underline">Dobara koshish</button></p>}
-        {periodSummaryQuery.data && <dl className="mt-3 grid gap-2 text-sm sm:grid-cols-2 lg:grid-cols-4">{[["Shuru ka baqaya", periodSummaryQuery.data.opening_balance], ["Doodh", `${amount(periodSummaryQuery.data.litres)} L`], ["Charges", periodSummaryQuery.data.charges], ["Wusooli", periodSummaryQuery.data.payments], ["Riayat", periodSummaryQuery.data.discounts], ["Advance wapas", periodSummaryQuery.data.refunds], ["Purana Khata", periodSummaryQuery.data.balance_adjustments], ["Aakhir ka baqaya", periodSummaryQuery.data.closing_balance]].map(([label, value]) => <div key={String(label)} className="rounded-xl bg-ground p-2"><dt className="text-muted">{label}</dt><dd className="font-bold">{typeof value === "number" ? money(value) : value}</dd></div>)}</dl>}
-        {periodLedgerQuery.data && <><p className="mt-3 text-sm text-muted">{periodLedgerQuery.data.length} entries mili hain.</p><div className="mt-2 overflow-x-auto"><table className="w-full min-w-[1020px] text-sm"><thead><tr>{["Tareekh", "Tafseel", "Litre", "Charge", "Wusooli", "Riayat", "Advance wapas", "Purana Khata (+/-)", "Baqi"].map((label) => <th key={label} className="border-b border-line px-2 py-2 text-left last:text-right">{label}</th>)}</tr></thead><tbody>{periodLedgerQuery.data.map((line) => <tr key={line.reference_id}><td className="border-b border-line px-2 py-2">{shortDate(line.entry_date)}</td><td className="border-b border-line px-2 py-2">{c.name} · {line.detail}</td><td className="border-b border-line px-2 py-2">{line.litres ?? ""}</td><td className="border-b border-line px-2 py-2">{line.charge ? money(line.charge) : ""}</td><td className="border-b border-line px-2 py-2">{line.payment ? money(line.payment) : ""}</td><td className="border-b border-line px-2 py-2">{line.discount ? money(line.discount) : ""}</td><td className="border-b border-line px-2 py-2">{line.refund ? money(line.refund) : ""}</td><td className="border-b border-line px-2 py-2">{line.balance_adjustment ? money(line.balance_adjustment) : ""}</td><td className="border-b border-line px-2 py-2 text-right font-bold">{money(line.running_balance)}</td></tr>)}</tbody></table></div><div className="mt-3 flex flex-wrap gap-2"><button type="button" disabled={pdfBusy} onClick={() => void exportPeriodLedger("download")} className="min-h-11 rounded-xl border border-berseem px-4 font-semibold text-berseem disabled:opacity-50">Khata PDF download</button><button type="button" disabled={pdfBusy} onClick={() => void exportPeriodLedger("download")} className="min-h-11 rounded-xl border border-line px-4 font-semibold disabled:opacity-50">View report</button><button type="button" disabled={pdfBusy} onClick={() => void exportPeriodLedger("share")} className="min-h-11 rounded-xl bg-berseem px-4 font-semibold text-white disabled:opacity-50">Khata PDF share karein</button><button type="button" onClick={() => window.print()} className="min-h-11 rounded-xl border border-line px-4 font-semibold">Print</button></div></>}
-        {pdfTarget === "period" && pdfStatus && <p role={pdfStatus.startsWith("PDF nahi") ? "alert" : "status"} className="mt-2 text-sm text-berseem-deep">{pdfStatus}</p>}
-      </Panel>
-      {c.kind !== "free" && <Panel title="Wusooli likhein">
-        <form onSubmit={onPayment} className="grid gap-2">
-          <input name="amount" required type="number" min="0.01" step="0.01" placeholder="Raqam Rs" aria-label="Raqam" className={field} />
-          <label className="text-sm text-muted">Wusooli ki tareekh<input name="date" type="date" min={c.opening_date} max={data.today} defaultValue={data.today} required className={field} /></label>
-          <select name="method" aria-label="Method" className={field}><option value="cash">Cash</option><option value="bank">Bank</option><option value="easypaisa">Easypaisa</option><option value="jazzcash">JazzCash</option><option value="cheque">Cheque</option></select>
-          <select name="account" required aria-label="Account" defaultValue="" className={field}><option value="" disabled>Raqam kis account mein aayi?</option>{activeAccounts.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}</select>
-          <button disabled={busy || !activeAccounts.length} className="min-h-11 rounded-xl bg-berseem font-bold text-white disabled:opacity-50">Wusooli save karein</button>
-        </form>
-        {!activeAccounts.length && <p className="mt-2 text-sm text-muted">Pehle Settings mein active account banayein.</p>}
-      </Panel>}
-      {c.kind !== "free" && <Panel title="Purana Khata darj karein">
-        <p className="mb-3 text-sm text-muted">Pehle se mojood baqaya ya advance yahan likhein. Yeh aglay Khata hisaab mein hamesha shamil rahega, lekin Galla, nayi sale ya aamdani nahi badlega.</p>
-        {!c.active ? <p className="text-sm text-muted">Band Khata mein nayi entry se pehle Khata dobara chalu karein.</p> : <>
-          <button type="button" aria-expanded={adjustingBalance} onClick={() => setAdjustingBalance((open) => !open)} className="min-h-11 rounded-xl border border-berseem px-4 font-semibold text-berseem">{adjustingBalance ? "Form band karein" : "Purana baqaya ya advance add karein"}</button>
-          {adjustingBalance && <form onSubmit={onBalanceAdjustment} className="mt-3 grid gap-2">
-            <label className="text-sm font-semibold">Kis taraf ka purana hisaab?<select name="direction" defaultValue="due" className={field}>
-              <option value="due">Customer se lena hai (baqaya)</option>
-              <option value="advance">Customer ka advance dena hai</option>
-            </select></label>
-            <label className="text-sm font-semibold">Raqam (Rs)<input name="amount" type="number" min="0.01" max="9999999999.99" step="0.01" required placeholder="Misal: 2500" className={field} /></label>
-            <label className="text-sm font-semibold">Purane hisaab ki tareekh<input name="date" type="date" min={c.opening_date} max={data.today} defaultValue={data.today} required className={field} /></label>
-            <label className="text-sm font-semibold">Wajah / tafseel<input name="reason" required minLength={3} maxLength={500} placeholder="Misal: app se pehle ka baqaya" className={field} /></label>
-            <button disabled={busy} className="min-h-11 rounded-xl bg-berseem px-4 font-bold text-white disabled:opacity-50">Purana Khata save karein</button>
-          </form>}
+      </div>
+      <button type="button" disabled={c.kind === "free" || !c.active} onClick={() => openDrawer("adjustment")} className="flex min-h-[68px] flex-col items-center justify-center rounded-xl border border-line px-1 text-xs font-bold disabled:text-muted"><BackIcon width={21} height={21} />Purana</button>
+    </section>
+
+    <div className="grid shrink-0 gap-2 border-b border-line xl:grid-cols-[minmax(0,1fr)_auto] xl:items-center">
+          <div role="tablist" aria-label="Customer ka hisaab" className="-mx-1 flex min-w-0 gap-1 overflow-x-auto px-1 xl:gap-0 xl:overflow-visible">
+        {commonTabs.map(({ id: tabId, label, Icon, count }) => <button key={tabId} type="button" role="tab" id={"khata-tab-" + tabId}
+          aria-selected={tab === tabId} aria-controls="khata-tabpanel" tabIndex={tab === tabId ? 0 : -1} onClick={() => changeTab(tabId)}
+          onKeyDown={(event) => {
+            if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
+            event.preventDefault();
+            const currentIndex = commonTabs.findIndex((item) => item.id === tabId);
+            const nextIndex = event.key === "Home" ? 0 : event.key === "End" ? commonTabs.length - 1
+              : (currentIndex + (event.key === "ArrowRight" ? 1 : commonTabs.length - 1)) % commonTabs.length;
+            const nextTab = commonTabs[nextIndex];
+            changeTab(nextTab.id);
+            document.getElementById("khata-tab-" + nextTab.id)?.focus();
+          }}
+          className={"flex min-h-11 shrink-0 items-center gap-1 border-b-2 px-2 text-sm font-semibold xl:px-1.5 " + (tab === tabId ? "border-berseem text-berseem-deep" : "border-transparent text-muted")}>
+          <Icon width={18} height={18} /><span>{label}</span>{count !== undefined && <span className="rounded-full bg-ground px-1.5 text-xs">{count}</span>}
+        </button>)}
+      </div>
+      <div className="flex min-w-0 flex-wrap items-center justify-between gap-2 pb-2 xl:justify-end xl:pb-0">
+        <div role="group" aria-label="Hisaab ki muddat" className="flex rounded-xl bg-ground p-1">
+          {(["day", "week", "month", "year", "all"] as const).map((preset) => <button key={preset} type="button" onClick={() => choosePeriod(preset)}
+            aria-pressed={period === preset} className={"min-h-9 rounded-lg px-2 text-xs font-semibold sm:px-3 " + (period === preset ? "bg-paper text-berseem-deep shadow-sm" : "text-muted")}>
+            {preset === "day" ? "Aaj" : preset === "week" ? "Hafta" : preset === "month" ? "Maheena" : preset === "year" ? "Saal" : "Sab"}
+          </button>)}
+        </div>
+        <div className="flex min-h-10 items-center rounded-xl border border-line bg-paper">
+          <button type="button" aria-label="Pichla maheena" disabled={month <= c.opening_date.slice(0, 7)} onClick={() => changeMonth(-1)} className="min-h-10 min-w-10 rounded-l-xl disabled:opacity-40"><BackIcon width={17} height={17} /></button>
+          <button type="button" aria-label="Tareekh ka range" aria-expanded={rangeOpen} onClick={() => setRangeOpen((open) => !open)} className="min-h-10 px-2 text-sm font-semibold">{period === "month" ? formatMonth(month + "-01") : periodDates}</button>
+          <button type="button" aria-label="Agla maheena" disabled={month >= data.today.slice(0, 7)} onClick={() => changeMonth(1)} className="min-h-10 min-w-10 rounded-r-xl disabled:opacity-40"><BackIcon width={17} height={17} className="rotate-180" /></button>
+        </div>
+        {rangeOpen && <div className="grid w-full gap-2 rounded-xl border border-line bg-paper p-3 sm:grid-cols-2 xl:absolute xl:right-8 xl:top-[190px] xl:z-20 xl:w-[420px] xl:shadow-xl">
+          <label className="text-sm font-semibold">Shuru<FormattedDateInput lang="en-GB" aria-label="Khata shuru ki tareekh" min={c.opening_date} value={periodFrom} max={periodTo || data.today} onChange={(event) => setCustomRange(event.target.value, periodTo)} className={field} /></label>
+          <label className="text-sm font-semibold">Aakhir<FormattedDateInput lang="en-GB" aria-label="Khata aakhir ki tareekh" value={periodTo} min={periodFrom || c.opening_date} max={data.today} onChange={(event) => setCustomRange(periodFrom, event.target.value)} className={field} /></label>
+          <p className="text-xs text-muted sm:col-span-2">{rangeStatus || periodDates}</p>
+          <button type="button" onClick={() => setRangeOpen(false)} className="min-h-11 rounded-xl bg-berseem px-3 font-semibold text-white sm:col-span-2">Muddat lagayein</button>
+        </div>}
+      </div>
+    </div>
+
+    <section role="tabpanel" id="khata-tabpanel" aria-labelledby={"khata-tab-" + tab}
+      className={"min-h-0 flex-1 " + (tab === "summary" ? "overflow-auto xl:overflow-hidden" : "overflow-auto")}>
+      {tab === "summary" && <div className="grid min-h-full gap-3 xl:h-full xl:grid-cols-[minmax(300px,0.95fr)_minmax(400px,1.45fr)_minmax(280px,0.95fr)]">
+        <section aria-label="Maheene ka hisaab" className="flex min-h-[340px] min-w-0 flex-col rounded-2xl border border-line bg-paper p-4 xl:min-h-0">
+          <div className="flex items-center justify-between gap-2"><h2 className="font-display text-lg font-bold">{period === "month" ? "Maheene ka hisaab" : "Muddat ka hisaab"}</h2><span className="text-xs text-muted">{period === "month" ? formatMonth(month + "-01") : periodDates}</span></div>
+          {periodSummaryQuery.isPending && <div role="status" aria-label="Hisaab load ho raha hai" className="mt-4 space-y-3"><div className="h-8 animate-pulse rounded bg-ground" /><div className="h-8 animate-pulse rounded bg-ground" /><div className="h-8 animate-pulse rounded bg-ground" /></div>}
+          {periodSummaryQuery.isError && <p role="alert" className="mt-3 text-sm text-udhaar">Hisaab nahi khula: {friendlyError(periodSummaryQuery.error)} <button type="button" onClick={() => void periodSummaryQuery.refetch()} className="underline">Dobara koshish</button></p>}
+          {periodSummaryQuery.data && <div className="mt-3 flex-1 divide-y divide-line overflow-y-auto text-sm">
+            {[
+              ["Pichla baqaya", periodSummaryQuery.data.opening_balance, ""],
+              ["Doodh / parchi", periodSummaryQuery.data.charges, litres(periodSummaryQuery.data.litres)],
+              ["Purana Khata", periodSummaryQuery.data.balance_adjustments, ""],
+              ["Wusooli", -periodSummaryQuery.data.payments, ""],
+              ["Riayat", -periodSummaryQuery.data.discounts, ""],
+              ["Advance wapas", periodSummaryQuery.data.refunds, ""],
+            ].map(([label, value, note]) => <div key={String(label)} className={"flex min-h-[30px] items-center justify-between gap-2 py-1 " + (Number(value) === 0 ? "text-muted/60" : "")}>
+              <dt className="min-w-0">{label}{note ? <span className="ml-1 text-xs">({note})</span> : null}</dt><dd className="shrink-0 font-semibold tabular-nums">{money(Number(value))}</dd>
+            </div>)}
+            <div className={"flex min-h-10 items-center justify-between gap-2 border-t-2 border-berseem py-1 text-base font-extrabold " + (periodSummaryQuery.data.closing_balance > 0 ? "text-udhaar" : "text-berseem-deep")}>
+              <dt>Aakhir mein baqi</dt><dd className="shrink-0 tabular-nums">{money(periodSummaryQuery.data.closing_balance)}</dd>
+            </div>
+            <p className="py-1 text-xs text-muted"><span tabIndex={0} title="Company parchi ki litres register aur PDF mein hain." className="cursor-help underline decoration-dotted">Sirf saved entries se</span></p>
+          </div>}
+          {periodSummaryQuery.isSuccess && !periodSummaryQuery.data && <p className="mt-3 text-sm text-muted">Is muddat ka record abhi nahi.</p>}
+          <div className="mt-auto grid shrink-0 grid-cols-3 gap-2 border-t border-line pt-3">
+            <button type="button" onClick={() => wa ? window.open(wa, "_blank", "noopener,noreferrer") : openDrawer("pdf-no-phone")} className="min-h-11 rounded-xl border border-berseem px-1 text-xs font-semibold text-berseem">WhatsApp</button>
+            <button type="button" disabled={!periodLedgerQuery.data || pdfBusy} onClick={() => void exportPeriodLedger("download")} className="min-h-11 rounded-xl border border-line px-1 text-xs font-semibold disabled:opacity-50">PDF</button>
+            <button type="button" onClick={() => window.print()} className="min-h-11 rounded-xl border border-line px-1 text-xs font-semibold">Print</button>
+          </div>
+        </section>
+
+        <section aria-label="Ledger ki aakhri entries" className="flex min-h-[320px] min-w-0 flex-col rounded-2xl border border-line bg-paper p-4 xl:min-h-0">
+          <div className="mb-2 flex items-center justify-between gap-2"><h2 className="font-display text-lg font-bold">Ledger · {period === "month" ? formatMonth(month + "-01") : periodName}</h2><button type="button" onClick={() => changeTab("ledger")} className="min-h-11 shrink-0 font-semibold text-berseem underline">Poora ledger →</button></div>
+          {periodLedgerQuery.isPending && <p role="status" className="py-3 text-sm text-muted">Khata record load ho raha hai…</p>}
+          {periodLedgerQuery.isError && <p role="alert" className="py-3 text-sm text-udhaar">Ledger nahi khula: {friendlyError(periodLedgerQuery.error)} <button type="button" onClick={() => void periodLedgerQuery.refetch()} className="underline">Dobara koshish</button></p>}
+          {periodLedgerQuery.data && <div className="min-h-0 flex-1 overflow-auto">
+            {!latestPeriodEntries.length && <div className="rounded-xl border border-dashed border-line p-4 text-center">
+              <p className="font-semibold">{formatMonth(month + "-01")} mein abhi ledger entry nahi.</p><Link href="/doodh/" className="mt-2 inline-flex min-h-11 items-center rounded-xl border border-line px-4 font-semibold text-berseem">+ Doodh</Link>
+            </div>}
+            <ul className="divide-y divide-line">
+              {periodSummaryQuery.data && periodSummaryQuery.data.opening_balance !== 0 && <li className="grid grid-cols-[minmax(0,1fr)_auto] gap-x-2 bg-ground/70 py-3 text-sm text-muted"><span className="truncate">{formatDay(periodFrom)} · Shuru ka baqaya</span><strong className="text-right tabular-nums">{money(periodSummaryQuery.data.opening_balance)}</strong><span className="text-xs">Pichli muddat ka balance</span><span className="text-right text-xs">Baqi {money(periodSummaryQuery.data.opening_balance)}</span></li>}
+              {latestPeriodEntries.map((line) => <li key={line.reference_id} className="grid grid-cols-[minmax(0,1fr)_auto] gap-x-2 py-3 text-sm">
+                <span className="truncate font-medium">{formatDay(line.entry_date)} · {line.detail}</span><strong className="text-right tabular-nums">{line.charge ? "+ " + money(line.charge) : line.balance_adjustment ? (line.balance_adjustment > 0 ? "+ " : "− ") + money(Math.abs(line.balance_adjustment)) : line.payment ? "− " + money(line.payment) : line.discount ? "− " + money(line.discount) : line.refund ? money(line.refund) : ""}</strong>
+                <span className="text-xs text-muted">{line.litres == null ? "" : litres(line.litres)}</span><span className="text-right text-xs text-muted">Baqi {money(line.running_balance)}</span>
+              </li>)}
+            </ul>
+          </div>}
+          {periodLedgerQuery.isSuccess && !periodLedgerQuery.data?.length && !monthlyEntries.length && <p className="mt-2 text-sm text-muted">Is muddat mein koi saved entry nahi.</p>}
+        </section>
+
+        <aside className="grid content-start gap-3 xl:min-h-0 xl:overflow-y-auto">
+          <section className="rounded-2xl border border-line bg-paper p-4">
+            <h2 className="mb-3 font-display text-lg font-bold">Jaldi kaam</h2>
+            <div className="grid grid-cols-2 gap-2">
+              {c.kind !== "free" && <button type="button" onClick={() => openDrawer("payment")} className="flex min-h-[74px] flex-col justify-center rounded-xl bg-berseem px-3 text-left font-semibold text-white"><WalletIcon width={20} height={20} />Wusooli likhein<span className="text-xs font-normal text-white/80">Cash, bank, easypaisa</span></button>}
+              {c.kind !== "free" && <button type="button" onClick={() => openDrawer("adjustment")} className="flex min-h-[74px] flex-col justify-center rounded-xl border border-line px-3 text-left font-semibold"><BackIcon width={20} height={20} />Purana khata<span className="text-xs font-normal text-muted">Pehle ka baqaya / advance</span></button>}
+              {c.kind !== "company" && c.kind !== "free" ? <button type="button" onClick={() => openDrawer("rate")} className="flex min-h-[74px] flex-col justify-center rounded-xl border border-line px-3 text-left font-semibold"><ChartIcon width={20} height={20} />Rate badlein<span className="text-xs font-normal text-muted">Agli tareekh se</span></button>
+                : c.kind === "company" ? <button type="button" onClick={() => openDrawer("company-bill")} className="flex min-h-[74px] flex-col justify-center rounded-xl border border-line px-3 text-left font-semibold"><ReportIcon width={20} height={20} />Company bill<span className="text-xs font-normal text-muted">Parchi darj karein</span></button> : null}
+              <button type="button" onClick={() => openDrawer("profile")} className="flex min-h-[74px] flex-col justify-center rounded-xl border border-line px-3 text-left font-semibold"><BookIcon width={20} height={20} />Maloomat<span className="text-xs font-normal text-muted">Naam, phone, roz ka doodh</span></button>
+            </div>
+          </section>
+          {c.kind !== "company" && c.kind !== "free" && <section className="rounded-2xl border border-line bg-paper p-4">
+            <h2 className="font-display text-lg font-bold">Doodh ka rate</h2>
+            <p className="mt-2 text-xl font-extrabold">{money(rate ?? 0)} / L</p>
+            {customerRates.slice(0, 3).map((item) => <p key={item.id} className="mt-1 text-xs text-muted">{formatDay(item.effective_from)}{item.effective_from > data.today ? " · Aane wala" : ""}: <strong>{money(item.rate)}</strong></p>)}
+            {!customerRates.length && <p className="text-sm text-muted">Rate ka record abhi nahi.</p>}
+          </section>}
+          <section className="rounded-2xl border border-line bg-paper px-4 py-2">
+            <button type="button" onClick={() => changeTab("changes")} className="flex min-h-11 w-full items-center justify-between gap-2 text-left text-sm">
+              <span>{meaningfulAudit.length} tabdeeliyan{auditItems[0] ? " · aakhri " + formatDay(new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Karachi", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date(auditItems[0].changed_at))) : ""}</span><span className="font-semibold text-berseem underline">Dekhein</span>
+            </button>
+          </section>
+          {c.active && <p className="px-1 text-xs text-muted">Khata band karein · ⋯ menu mein</p>}
+        </aside>
+      </div>}
+
+      {tab === "ledger" && <div className="grid min-h-[420px] gap-3 xl:h-full xl:min-h-0">
+        <Panel title={"Khata ka ledger · " + periodName} aside={<span className="text-sm text-muted">{periodDates}</span>} className="min-h-0 overflow-hidden">
+          {periodSummaryQuery.data && <dl className="mb-3 grid gap-2 text-sm sm:grid-cols-4">{[["Shuru ka baqaya", money(periodSummaryQuery.data.opening_balance)], ["Kul doodh", litres(periodSummaryQuery.data.litres)], ["Wusooli", money(periodSummaryQuery.data.payments)], ["Aakhir ka baqaya", money(periodSummaryQuery.data.closing_balance)]].map(([label, value]) => <div key={label} className="rounded-xl bg-ground p-2"><dt className="text-muted">{label}</dt><dd className="font-bold">{value}</dd></div>)}</dl>}
+          {!validPeriod && <p role="alert" className="text-udhaar">{rangeStatus}</p>}
+          {periodLedgerQuery.isPending && <p role="status" className="text-muted">Ledger load ho raha hai…</p>}
+          {periodLedgerQuery.isError && <p role="alert" className="text-udhaar">Ledger nahi khula: {friendlyError(periodLedgerQuery.error)} <button type="button" onClick={() => void periodLedgerQuery.refetch()} className="underline">Dobara koshish</button></p>}
+          {periodLedgerQuery.data && <div className="min-h-0 overflow-auto xl:max-h-[calc(100%-120px)]">
+            <table className="w-full min-w-[1050px] text-sm">
+              <thead className="sticky top-0 bg-paper"><tr>{["Tareekh", "Qism", "Tafseel", "Litre", "Doodh / parchi (+)", "Wusooli (−)", "Riayat (−)", "Advance wapas (+)", "Purana Khata (+/−)", "Baqi"].map((label) => <th key={label} className="border-b border-line px-2 py-2 text-left last:text-right">{label}</th>)}</tr></thead>
+              <tbody>
+                {periodSummaryQuery.data && periodSummaryQuery.data.opening_balance !== 0 && <tr className="bg-ground/70 text-muted"><td className="border-b border-line px-2 py-2">{formatDay(periodFrom)}</td><td className="border-b border-line px-2 py-2">Opening</td><td className="border-b border-line px-2 py-2">Shuru ka baqaya</td><td className="border-b border-line px-2 py-2" colSpan={5}></td><td className="border-b border-line px-2 py-2 text-right font-bold">{money(periodSummaryQuery.data.opening_balance)}</td></tr>}
+                {visiblePeriodLedger.map((line) => {
+                const paymentEntry = data.payments.find((item) => item.id === line.reference_id && item.customer_id === c.id);
+                return <tr key={line.reference_id} className="align-top">
+                  <td className="border-b border-line px-2 py-2">{formatDay(line.entry_date)}</td>
+                  <td className="border-b border-line px-2 py-2">{line.entry_kind}</td>
+                  <td className="border-b border-line px-2 py-2">{line.detail}
+                    {paymentEntry && <div className="mt-2 flex flex-wrap gap-2">
+                      {paymentEntry.delivery_id ? <span className="text-xs text-muted">Naqd sale ko Doodh tabdeel karein.</span> : <><button type="button" disabled={busy} onClick={() => { setEditingPaymentId(editingPaymentId === paymentEntry.id ? null : paymentEntry.id); setVoidPaymentId(null); }} className="min-h-10 rounded-lg border border-line px-3 text-xs font-semibold">Durust karein</button><button type="button" disabled={busy} onClick={() => { setVoidPaymentId(voidPaymentId === paymentEntry.id ? null : paymentEntry.id); setEditingPaymentId(null); }} className="min-h-10 rounded-lg border border-udhaar px-3 text-xs font-semibold text-udhaar">Radd karein</button></>}
+                    </div>}
+                    {paymentEntry && editingPaymentId === paymentEntry.id && <form key={paymentEntry.id + "-" + paymentEntry.revision} onSubmit={(event) => onCorrection(event, paymentEntry.id)} className="mt-2 grid gap-2 rounded-xl bg-ground p-3 sm:grid-cols-2">
+                      <label className="text-sm">Tareekh<FormattedDateInput lang="en-GB" name="date" min={c.opening_date} max={data.today} defaultValue={paymentEntry.payment_date} required className={field} /></label>
+                      <label className="text-sm">Raqam<input name="amount" type="number" min="0.01" step="0.01" defaultValue={paymentEntry.amount} required className={field} /></label>
+                      {paymentEntry.kind !== "discount" && <><label className="text-sm">Tareeqa<select name="method" defaultValue={paymentEntry.method ?? "cash"} className={field}><option value="cash">Cash</option><option value="bank">Bank</option><option value="easypaisa">Easypaisa</option><option value="jazzcash">JazzCash</option><option value="cheque">Cheque</option></select></label><label className="text-sm">Account<select name="account" defaultValue={paymentEntry.account_id ?? ""} required className={field}><option value="" disabled>Account chunein</option>{data.accounts.filter((item) => item.active || item.id === paymentEntry.account_id).map((item) => <option key={item.id} value={item.id}>{item.name}{item.active ? "" : " (band)"}</option>)}</select></label></>}
+                      <input name="reason" required placeholder="Correction ki wajah" aria-label="Correction ki wajah" className={field + " sm:col-span-2"} />
+                      <button disabled={busy} className="min-h-11 rounded-xl bg-berseem font-bold text-white sm:col-span-2">Durust entry save karein</button>
+                    </form>}
+                    {paymentEntry && voidPaymentId === paymentEntry.id && <form onSubmit={(event) => onVoid(event, paymentEntry.id)} className="mt-2 grid gap-2 rounded-xl bg-ground p-3">
+                      <p>Radd karne se customer ka baqaya badlega. Purani entry audit mein rahegi.</p><input name="reason" required placeholder="Radd karne ki wajah" aria-label="Radd karne ki wajah" className={field} /><button disabled={busy} className="min-h-11 rounded-xl bg-udhaar font-bold text-white">Entry radd karein</button>
+                    </form>}
+                  </td>
+                  <td className="border-b border-line px-2 py-2">{line.litres == null ? "" : litres(line.litres)}</td>
+                  <td className="border-b border-line px-2 py-2 tabular-nums">{line.charge ? money(line.charge) : ""}</td>
+                  <td className="border-b border-line px-2 py-2 tabular-nums">{line.payment ? money(line.payment) : ""}</td>
+                  <td className="border-b border-line px-2 py-2 tabular-nums">{line.discount ? money(line.discount) : ""}</td>
+                  <td className="border-b border-line px-2 py-2 tabular-nums">{line.refund ? money(line.refund) : ""}</td>
+                  <td className="border-b border-line px-2 py-2 tabular-nums">{line.balance_adjustment ? (line.balance_adjustment > 0 ? "+ " : "− ") + money(Math.abs(line.balance_adjustment)) : ""}</td>
+                  <td className="border-b border-line px-2 py-2 text-right font-bold tabular-nums">{money(line.running_balance)}</td>
+                </tr>;
+              })}</tbody>
+            </table>
+            {!periodLedgerQuery.data.length && <p className="p-4 text-sm text-muted">Is muddat mein koi entry nahi.</p>}
+          </div>}
+          {periodLedgerQuery.data && periodLedgerQuery.data.length > ledgerLimit && <button type="button" onClick={() => setLedgerLimit((limit) => limit + 25)} className="mt-2 min-h-11 w-full rounded-xl border border-line font-semibold">25 aur dikhayein ({periodLedgerQuery.data.length - ledgerLimit} baqi)</button>}
+          {periodLedgerQuery.data && <div className="mt-3 flex flex-wrap gap-2">
+            <button type="button" disabled={pdfBusy} onClick={() => void exportPeriodLedger("download")} className="min-h-11 rounded-xl border border-berseem px-4 font-semibold text-berseem disabled:opacity-50">Khata PDF dekhein / download</button>
+            <button type="button" disabled={pdfBusy} onClick={() => void exportPeriodLedger("share")} className="min-h-11 rounded-xl bg-berseem px-4 font-semibold text-white disabled:opacity-50">Khata PDF share karein</button>
+            <button type="button" onClick={() => window.print()} className="min-h-11 rounded-xl border border-line px-4 font-semibold">Print</button>
+          </div>}
+          {pdfTarget === "period" && pdfStatus && <p role={pdfStatus.startsWith("PDF nahi") ? "alert" : "status"} className="mt-2 text-sm text-berseem-deep">{pdfStatus}</p>}
+        </Panel>
+      </div>}
+
+      {tab === "milk" && <div className="grid min-h-[420px] gap-3 xl:h-full xl:min-h-0">
+        <Panel title={formatMonth(month + "-01") + " ka doodh register"} aside={c.kind === "company" ? <button type="button" onClick={() => openDrawer("company-bill")} className="min-h-11 rounded-xl bg-berseem px-4 font-semibold text-white">Company bill darj karein</button> : undefined} className="min-h-0 overflow-hidden">
+          {reportQuery.isPending && <p role="status" className="text-muted">Doodh register load ho raha hai…</p>}
+          {reportQuery.isError && <p role="alert" className="text-udhaar">Doodh register nahi khula: {friendlyError(reportQuery.error)} <button type="button" onClick={() => void reportQuery.refetch()} className="underline">Dobara koshish</button></p>}
+          <div className="min-h-0 overflow-auto xl:max-h-[calc(100%-56px)]">
+            <table className="w-full min-w-[620px] text-sm">
+              <thead className="sticky top-0 bg-paper"><tr>{["Tareekh", "Tafseel", "Litre", "Raqam"].map((label) => <th key={label} className="border-b border-line px-2 py-2 text-left last:text-right">{label}</th>)}</tr></thead>
+              <tbody>{visibleMonthlyEntries.map((entry) => <tr key={entry.id}><td className="border-b border-line px-2 py-2">{formatDay(entry.date)}</td><td className="border-b border-line px-2 py-2">{entry.detail}</td><td className="border-b border-line px-2 py-2">{entry.litres == null ? "" : litres(entry.litres)}</td><td className="border-b border-line px-2 py-2 text-right">{entry.charge ? money(entry.charge) : entry.credit ? "− " + money(entry.credit) : "—"}</td></tr>)}</tbody>
+            </table>
+            {monthlyEntries.length > milkLimit && <button type="button" onClick={() => setMilkLimit((limit) => limit + 25)} className="mt-2 min-h-11 w-full rounded-xl border border-line font-semibold">25 aur dikhayein ({monthlyEntries.length - milkLimit} baqi)</button>}
+            {!monthlyEntries.length && <div className="p-5 text-center"><p className="text-muted">Is maheene doodh ya parchi ka record nahi.</p><Link href="/doodh/" className="mt-2 inline-flex min-h-11 items-center rounded-xl bg-berseem px-4 font-semibold text-white">+ Doodh</Link></div>}
+          </div>
+          {companyBills.length > 0 && <section className="mt-3 border-t border-line pt-3"><h3 className="font-semibold">Company parchiyan</h3><ul className="divide-y divide-line text-sm">{companyBills.filter((bill) => bill.to_date.slice(0, 7) === month).map((bill) => <li key={bill.id} className="flex min-h-11 items-center justify-between gap-2"><span>{formatDay(bill.from_date)} – {formatDay(bill.to_date)} · {litres(bill.litres)}</span><strong>{money(bill.amount)}</strong></li>)}</ul></section>}
+        </Panel>
+      </div>}
+
+      {tab === "payments" && <div className="grid min-h-[420px] gap-3 xl:h-full xl:min-h-0">
+        <Panel title={"Wusooli aur adjustments · " + periodName} aside={c.kind !== "free" ? <button type="button" onClick={() => openDrawer("payment")} className="min-h-11 rounded-xl bg-berseem px-4 font-semibold text-white">+ Wusooli</button> : undefined} className="min-h-0 overflow-hidden">
+          <div className="mb-3 flex flex-wrap gap-2">
+            {c.kind !== "free" && <button type="button" onClick={() => openDrawer("payment")} className="min-h-11 rounded-xl bg-berseem px-4 font-semibold text-white">Wusooli likhein</button>}
+            {c.active && c.kind !== "free" && <button type="button" onClick={() => openDrawer("discount")} className="min-h-11 rounded-xl border border-line px-4 font-semibold">Riayat dein</button>}
+          </div>
+          {periodLedgerQuery.isPending && <p role="status" className="text-muted">Wusooli register load ho raha hai…</p>}
+          {periodLedgerQuery.isError && <p role="alert" className="text-udhaar">Wusooli register nahi khula: {friendlyError(periodLedgerQuery.error)} <button type="button" onClick={() => void periodLedgerQuery.refetch()} className="underline">Dobara koshish</button></p>}
+          {periodLedgerQuery.data && <div className="overflow-auto xl:max-h-[calc(100%-72px)]">
+            <ul className="divide-y divide-line">{activePaymentEntries.map((line) => <li key={line.reference_id} className="flex flex-wrap items-center gap-2 py-3 text-sm">
+              <span className="min-w-24 text-muted">{formatDay(line.entry_date)}</span><span className="min-w-32 flex-1">{line.detail}</span><strong>{line.payment ? money(line.payment) : line.discount ? "Riayat " + money(line.discount) : line.refund ? "Advance wapas " + money(line.refund) : ""}</strong>
+              {data.payments.find((item) => item.id === line.reference_id)?.kind === "payment" && <div className="flex w-full flex-wrap gap-2">
+                <button type="button" disabled={pdfBusy} onClick={() => void runDocument("receipt", line.reference_id, "download")} className="min-h-11 rounded-lg border border-line px-3 font-semibold">Receipt PDF dekhein</button>
+                <button type="button" disabled={pdfBusy} onClick={() => void runDocument("receipt", line.reference_id, "share")} className="min-h-11 rounded-lg border border-berseem px-3 font-semibold text-berseem">Receipt share karein</button>
+                {whatsappChatUrl(c.phone, receiptMessage(data.settings, c, data.payments.find((item) => item.id === line.reference_id)!)) && <a href={whatsappChatUrl(c.phone, receiptMessage(data.settings, c, data.payments.find((item) => item.id === line.reference_id)!))!} target="_blank" rel="noreferrer" className="inline-flex min-h-11 items-center rounded-lg border border-line px-3 font-semibold">WhatsApp chat</a>}
+              </div>}
+            </li>)}
+            {!activePaymentEntries.length && <li className="py-4 text-muted">Is muddat mein wusooli ya adjustment nahi.</li>}</ul>
+          </div>}
+        </Panel>
+      </div>}
+
+      {tab === "rate" && <div className="grid min-h-[420px] gap-3 xl:h-full xl:min-h-0">
+        <Panel title="Doodh ke rate" aside={c.kind !== "company" && c.kind !== "free" ? <button type="button" onClick={() => openDrawer("rate")} className="min-h-11 rounded-xl bg-berseem px-4 font-semibold text-white">Rate badlein</button> : undefined} className="min-h-0 overflow-auto">
+          {c.kind === "company" || c.kind === "free" ? <p className="text-muted">{c.kind === "company" ? "Company bill parchi ke mutabiq hota hai; doodh ka rate yahan nahi." : "Muft customer ke liye doodh ka rate lagu nahi."}</p> : <><p className="mb-3 text-sm text-muted">Rate ki tareekh chunein. Saved doodh entries ke darmiyan purana rate nahi badal sakte; agle din ka rate pehle se schedule kar sakte hain.</p>
+            <p className="mb-3 text-2xl font-bold">{money(rate ?? 0)} / L</p><button type="button" onClick={() => openDrawer("rate")} className="mb-3 min-h-11 rounded-xl border border-berseem px-4 font-semibold text-berseem">Rate schedule karein</button>
+            <table className="w-full max-w-3xl text-sm"><thead><tr><th className="border-b border-line py-2 text-left">Laagu tareekh</th><th className="border-b border-line py-2 text-right">Rate</th></tr></thead><tbody>{customerRates.map((item) => <tr key={item.id}><td className="border-b border-line py-3">{formatDay(item.effective_from)}{item.effective_from > data.today ? " · Aane wala" : ""}</td><td className="border-b border-line py-3 text-right font-semibold">{money(item.rate)}/L</td></tr>)}</tbody></table>
+            {!customerRates.length && <p className="mt-3 text-muted">Rate ka record abhi nahi.</p>}</>}
+        </Panel>
+      </div>}
+
+      {tab === "changes" && <div className="grid min-h-[420px] gap-3 xl:h-full xl:min-h-0">
+        <Panel title="Wusooli ki tabdeeliyan" aside={<label className="flex min-h-11 items-center gap-2 text-sm"><input type="checkbox" checked={!hideUnchanged} onChange={(event) => setHideUnchanged(!event.target.checked)} />Bina farq wali tabdeeliyan bhi dikhayein</label>} className="min-h-0 overflow-auto">
+          <p className="mb-3 text-sm text-muted">{meaningfulAudit.length} asli amount tabdeeliyan · poori audit history Settings ke data export mein hai.</p>
+          {auditQuery.isPending && <p role="status" className="text-muted">History load ho rahi hai…</p>}
+          {auditQuery.isError && <p role="alert" className="text-udhaar">History nahi khuli: {friendlyError(auditQuery.error)} <button type="button" onClick={() => void auditQuery.refetch()} className="underline">Dobara koshish</button></p>}
+          {auditQuery.data && <ul className="divide-y divide-line">{visibleAudit.map((item) => {
+            const before = item.before_row && typeof item.before_row === "object" && !Array.isArray(item.before_row) ? item.before_row as Record<string, unknown> : {};
+            const after = item.after_row && typeof item.after_row === "object" && !Array.isArray(item.after_row) ? item.after_row as Record<string, unknown> : {};
+            const oldDate = typeof before.payment_date === "string" ? before.payment_date : "";
+            const newDate = typeof after.payment_date === "string" ? after.payment_date : "";
+            const oldAccount = data.accounts.find((account) => account.id === before.account_id)?.name ?? "Account";
+            const newAccount = data.accounts.find((account) => account.id === after.account_id)?.name ?? "Account";
+            const changedAt = new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Karachi", day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" }).format(new Date(item.changed_at));
+            return <li key={item.id} className="py-3 text-sm"><p className="font-semibold">{changedAt} · {item.action === "delete" ? "Radd" : "Durust"} · {money(Number(before.amount ?? 0))}{item.action === "update" ? " → " + money(Number(after.amount ?? 0)) : ""}</p>
+              {item.action === "update" && oldDate !== newDate && <p className="text-muted">Tareekh: {formatDay(oldDate)} → {formatDay(newDate)}</p>}
+              {item.action === "update" && before.account_id !== after.account_id && <p className="text-muted">Account: {oldAccount} → {newAccount}</p>}
+              {item.action === "update" && before.method !== after.method && <p className="text-muted">Tareeqa: {String(before.method ?? "—")} → {String(after.method ?? "—")}</p>}
+              <p className="text-muted">Wajah: {item.reason}</p>
+            </li>;
+          })}
+          {!visibleAudit.length && <li className="py-3 text-sm text-muted">{hideUnchanged && auditItems.length ? "Raqam mein koi tabdeeli nahi. Toggle se baqi audit entries dekhein." : "Abhi koi tabdeeli nahi."}</li>}</ul>}
+        </Panel>
+      </div>}
+    </section>
+
+    {success && <p role="status" className="shrink-0 text-sm text-berseem-deep">{success}{recentReceipt && phone && <button type="button" onClick={() => void runDocument("receipt", recentReceipt.id, "share", recentReceipt)} className="ml-2 min-h-11 rounded-lg px-2 font-semibold underline">Raseed WhatsApp karein</button>}{recentReceipt && !phone && <button type="button" onClick={() => openDrawer("profile")} className="ml-2 min-h-11 rounded-lg px-2 font-semibold underline">Phone darj karein</button>}</p>}
+    {periodLedgerSyncWarning && <p role="status" className="shrink-0 text-sm text-udhaar">{periodLedgerSyncWarning} <button type="button" onClick={() => void periodLedgerQuery.refetch()} className="underline">Dobara load karein</button></p>}
+    {pdfTarget && pdfStatus && <p role={pdfStatus.startsWith("PDF nahi") ? "alert" : "status"} className="shrink-0 text-sm text-berseem-deep">{pdfStatus}</p>}
+
+    {activeDrawer === "payment" && <CustomerActionDrawer title="Wusooli likhein" onClose={() => setActiveDrawer(null)}
+      footer={(close) => drawerFooter("customer-payment-form", "Wusooli save karein", close, !activeAccounts.length)}>
+      <p className="mb-4 text-sm text-muted">{c.name} · Abhi baqi <strong className={balance > 0 ? "text-udhaar" : "text-berseem-deep"}>{money(balance)}</strong></p>
+      <form id="customer-payment-form" onSubmit={onPayment} className="grid gap-4">
+        <label className="text-sm font-semibold">Raqam
+          <div className="mt-1 flex min-h-[62px] items-center rounded-xl border border-berseem px-3"><span className="text-muted">Rs</span><input aria-label="Raqam" name="amount" type="number" min="0.01" max="9999999999.99" step="0.01" required value={paymentAmount} onChange={(event) => setPaymentAmount(event.target.value)} className="min-w-0 flex-1 border-0 bg-transparent px-2 text-2xl font-bold outline-none" /></div>
+        </label>
+        <div className="flex flex-wrap gap-2">
+          <button type="button" onClick={() => setPaymentAmount(Math.max(0, balance).toFixed(2))} disabled={balance <= 0} className="min-h-11 rounded-xl border border-line px-3 text-sm font-semibold disabled:opacity-50">Poora baqaya</button>
+          <button type="button" onClick={() => setPaymentAmount(Math.max(0, report?.balance ?? report?.amount ?? 0).toFixed(2))} disabled={!report} className="min-h-11 rounded-xl border border-line px-3 text-sm font-semibold disabled:opacity-50">Is maheene ka bill</button>
+          <button type="button" onClick={() => { setPaymentAmount(""); document.querySelector<HTMLInputElement>("#customer-payment-form input[name=amount]")?.focus(); }} className="min-h-11 rounded-xl border border-line px-3 text-sm font-semibold">Apni raqam</button>
+        </div>
+        <fieldset><legend className="mb-2 text-sm font-semibold">Tareeqa</legend><div className="flex flex-wrap gap-2">
+          {[["cash", "Cash"], ["bank", "Bank"], ["easypaisa", "Easypaisa"], ["jazzcash", "JazzCash"], ["cheque", "Cheque"]].map(([value, label]) => <button key={value} type="button" aria-pressed={paymentMethod === value} onClick={() => setPaymentMethod(value)} className={"min-h-11 rounded-xl border px-3 text-sm font-semibold " + (paymentMethod === value ? "border-berseem bg-berseem-soft text-berseem-deep" : "border-line")}>{label}</button>)}
+        </div><input type="hidden" name="method" value={paymentMethod} /></fieldset>
+        <div className="grid gap-3 sm:grid-cols-2">
+          <label className="text-sm font-semibold">Kis account mein<select name="account" required defaultValue="" className={field}><option value="" disabled>Account chunein</option>{activeAccounts.map((account) => <option key={account.id} value={account.id}>{account.name}</option>)}</select></label>
+          <label className="text-sm font-semibold">Tareekh<FormattedDateInput lang="en-GB" name="date" min={c.opening_date} max={data.today} defaultValue={data.today} required className={field} /></label>
+        </div>
+        <label className="text-sm font-semibold">Note (marzi)<input name="note" maxLength={500} placeholder="Misal: Nov ka bill" className={field} /></label>
+        <div className="rounded-xl bg-ground p-3 text-sm"><div className="flex justify-between gap-2"><span>Abhi baqi</span><span>{money(balance)}</span></div><div className="flex justify-between gap-2"><span>Wusooli</span><span>− {money(Number(paymentAmount) || 0)}</span></div><div className="mt-2 flex justify-between gap-2 border-t border-line pt-2 font-bold"><span>Save ke baad baqi</span><span className={(balance - (Number(paymentAmount) || 0)) > 0 ? "text-udhaar" : "text-berseem-deep"}>{money(balance - (Number(paymentAmount) || 0))}</span></div></div>
+        {!activeAccounts.length && <p className="text-sm text-udhaar">Pehle Settings mein active account banayein.</p>}
+      </form>
+    </CustomerActionDrawer>}
+
+    {activeDrawer === "adjustment" && <CustomerActionDrawer title="Purana Khata darj karein" onClose={() => setActiveDrawer(null)} footer={(close) => drawerFooter("customer-adjustment-form", "Purana Khata save karein", close)}>
+      <p className="mb-4 text-sm text-muted">Pehle se mojood baqaya ya advance darj karein. Galla ya aamdani nahi badlegi. <span title="Yeh entry har aane wale balance mein shamil rahegi.">ⓘ</span></p>
+      {!c.active ? <p className="text-sm text-muted">Band Khata mein nayi entry se pehle Khata dobara chalu karein.</p> : <form id="customer-adjustment-form" onSubmit={onBalanceAdjustment} className="grid gap-3">
+        <label className="text-sm font-semibold">Kis taraf ka purana hisaab?<select name="direction" defaultValue="due" className={field}><option value="due">Customer se lena hai (baqaya)</option><option value="advance">Customer ka advance dena hai</option></select></label>
+        <label className="text-sm font-semibold">Raqam (Rs)<input name="amount" type="number" min="0.01" max="9999999999.99" step="0.01" required placeholder="Misal: 2500" className={field} /></label>
+        <label className="text-sm font-semibold">Purane hisaab ki tareekh<FormattedDateInput lang="en-GB" name="date" min={c.opening_date} max={data.today} defaultValue={data.today} required className={field} /></label>
+        <label className="text-sm font-semibold">Wajah / tafseel<input name="reason" required minLength={3} maxLength={500} placeholder="Misal: app se pehle ka baqaya" className={field} /></label>
+        {periodLedgerSyncWarning && <p role="status" className="text-sm text-udhaar">{periodLedgerSyncWarning}</p>}
+      </form>}
+    </CustomerActionDrawer>}
+
+    {activeDrawer === "rate" && <CustomerActionDrawer title="Doodh ka rate badlein" onClose={() => setActiveDrawer(null)} footer={(close) => drawerFooter("customer-rate-form", "Rate save karein", close)}>
+      <p className="mb-4 text-sm text-muted">Saved doodh entries ke darmiyan purana rate nahi badal sakte. Agli tareekh se naya rate schedule karein.</p>
+      <form id="customer-rate-form" onSubmit={onRate} className="grid gap-3">
+        <label className="text-sm font-semibold">Naya rate (Rs/L)<input name="rate" type="number" min="0.01" max="99999999.99" step="0.01" defaultValue={rate || data.settings.default_milk_rate} required className={field} /></label>
+        <label className="text-sm font-semibold">Laagu tareekh<FormattedDateInput lang="en-GB" name="date" min={c.opening_date} max={addDays(data.today, 365)} defaultValue={data.today} required className={field} /></label>
+      </form>
+    </CustomerActionDrawer>}
+
+    {activeDrawer === "profile" && <CustomerActionDrawer title="Customer ki maloomat" onClose={() => setActiveDrawer(null)} footer={(close) => drawerFooter("customer-profile-form", "Maloomat save karein", close)}>
+      <form id="customer-profile-form" onSubmit={onProfile} className="grid gap-3">
+        <label className="text-sm font-semibold">Naam<input name="name" required defaultValue={c.name} className={field} /></label>
+        <label className="text-sm font-semibold">Phone<input name="phone" type="tel" defaultValue={c.phone ?? ""} placeholder="03xxxxxxxxx (optional)" className={field} /></label>
+        <div className="grid gap-2 sm:grid-cols-2"><label className="text-sm font-semibold">Subah (L)<input name="morning" type="number" min="0" max="5000" step="0.01" defaultValue={c.default_morning || ""} placeholder="Khali = 0" className={field} /></label>{noonEnabledOn(data.today, data.milkShiftConfig) ? <label className="text-sm font-semibold">Dopehr (L)<input name="noon" type="number" min="0" max="5000" step="0.01" defaultValue={c.default_noon || ""} placeholder="Khali = 0" className={field} /></label> : <input type="hidden" name="noon" value={c.default_noon} />}<label className="text-sm font-semibold">Shaam (L)<input name="evening" type="number" min="0" max="5000" step="0.01" defaultValue={c.default_evening || ""} placeholder="Khali = 0" className={field} /></label></div>
+        {c.kind === "free" && <label className="text-sm font-semibold">Muft doodh ki wajah<select name="freeReason" defaultValue={c.free_reason ?? "other"} required className={field}>{Object.entries(freeReasons).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>}
+        <input name="active" type="hidden" value={c.active ? "on" : ""} />
+        <p className="text-xs text-muted">Qism ya purana baqaya yahan nahi badalta. Khata band karne ka option ⋯ mein hai.</p>
+      </form>
+    </CustomerActionDrawer>}
+
+    {activeDrawer === "discount" && <CustomerActionDrawer title="Riayat dein" onClose={() => setActiveDrawer(null)} footer={(close) => drawerFooter("customer-discount-form", "Riayat save karein", close)}>
+      <p className="mb-4 text-sm text-muted">Riayat customer ka baqaya kam karti hai; galla mein paisa nahi aata.</p>
+      <form id="customer-discount-form" onSubmit={onDiscount} className="grid gap-3">
+        <label className="text-sm font-semibold">Raqam (Rs)<input name="amount" type="number" min="0.01" step="0.01" required className={field} /></label>
+        <label className="text-sm font-semibold">Tareekh<FormattedDateInput lang="en-GB" name="date" min={c.opening_date} max={data.today} defaultValue={data.today} required className={field} /></label>
+        <label className="text-sm font-semibold">Wajah<input name="reason" required minLength={3} maxLength={500} placeholder="Riayat ki wajah" className={field} /></label>
+      </form>
+    </CustomerActionDrawer>}
+
+    {activeDrawer === "company-bill" && <CustomerActionDrawer title="Company bill darj karein" onClose={() => setActiveDrawer(null)} footer={(close) => drawerFooter("customer-company-bill-form", "Bill save karein", close)}>
+      <form id="customer-company-bill-form" onSubmit={onCompanyBill} className="grid gap-3">
+        <label className="text-sm font-semibold">Shuru<FormattedDateInput lang="en-GB" name="from" min={c.opening_date} max={data.today} required defaultValue={c.opening_date > month + "-01" ? c.opening_date : month + "-01"} className={field} /></label>
+        <label className="text-sm font-semibold">Khatam<FormattedDateInput lang="en-GB" name="to" min={c.opening_date} max={data.today} required defaultValue={data.today} className={field} /></label>
+        <label className="text-sm font-semibold">Slip litres<input name="litres" type="number" min="0" step="0.01" required className={field} /></label>
+        <label className="text-sm font-semibold">Bill (Rs)<input name="amount" type="number" min="0" step="0.01" required className={field} /></label>
+      </form>
+    </CustomerActionDrawer>}
+
+    {activeDrawer === "pdf-no-phone" && <CustomerActionDrawer title="Customer ka phone nahi" onClose={() => setActiveDrawer(null)} footer={(close) => <button type="button" onClick={close} className="min-h-11 w-full rounded-xl border border-line font-semibold">Wapas</button>}>
+      <p className="mb-4 text-sm text-muted">Phone darj karein ya bill ki PDF share karein.</p>
+      <div className="grid gap-2">
+        <button type="button" disabled={!report || pdfBusy} onClick={() => { setActiveDrawer(null); void runDocument("bill", null, "share"); }} className="min-h-11 rounded-xl bg-berseem px-4 font-semibold text-white disabled:opacity-50">Bill PDF share karein</button>
+        <button type="button" onClick={() => setActiveDrawer("profile")} className="min-h-11 rounded-xl border border-berseem px-4 font-semibold text-berseem">Phone darj karein</button>
+      </div>
+    </CustomerActionDrawer>}
+
+    {closePending && c.active && <div className="fixed inset-0 z-50 flex items-center justify-center bg-ink/60 p-4">
+      <section role="dialog" aria-modal="true" aria-labelledby="khata-close-title" className="max-h-[90dvh] w-full max-w-lg overflow-y-auto rounded-2xl bg-paper p-5 shadow-2xl">
+        <div className="flex items-start justify-between gap-3"><h2 id="khata-close-title" className="font-display text-xl font-bold">Khata band karein · {closeStep === 1 ? "1/2" : "2/2"}</h2><button type="button" aria-label="Khata band modal band karein" onClick={cancelClosing} className="flex min-h-11 min-w-11 items-center justify-center rounded-xl border border-line"><CloseIcon /></button></div>
+        {closeStep === 1 && <><p className="my-3 text-sm text-muted">Saved ledger ka aakhri hisaab record hoga. Purani doodh aur wusooli entries mehfooz rahengi.</p>
+          <form onSubmit={onCloseKhata} onInput={() => setCloseDirty(true)} onChange={() => setCloseDirty(true)} className="mt-3 grid gap-3 sm:grid-cols-2">
+            {balance > 0 && <label className="text-sm font-semibold">Aakhri tareeqa<select name="action" value={settlementAction} onChange={(event) => { setSettlementAction(event.target.value as "payment" | "discount"); setCloseDirty(true); }} className={field}><option value="payment">Wusooli le kar band karein</option><option value="discount">Riayat likh kar band karein</option></select></label>}
+            {balance < 0 && <p className="rounded-xl bg-ground p-3 text-sm sm:col-span-2">Customer ka {money(-balance)} advance wapas record hoga.</p>}
+            {balance === 0 && <p className="rounded-xl bg-ground p-3 text-sm sm:col-span-2">Hisaab saaf hai; sirf wajah likhein.</p>}
+            {balance !== 0 && <p className="rounded-xl bg-ground p-3 text-sm font-semibold sm:col-span-2">Aakhri raqam: {money(Math.abs(balance))}</p>}
+            {(balance < 0 || (balance > 0 && settlementAction === "payment")) && <><label className="text-sm font-semibold">Tareeqa<select name="method" aria-label="Aakhri tareeqa account" defaultValue="cash" className={field}><option value="cash">Cash</option><option value="bank">Bank</option><option value="easypaisa">Easypaisa</option><option value="jazzcash">JazzCash</option><option value="cheque">Cheque</option></select></label><label className="text-sm font-semibold">Account<select name="account" aria-label="Aakhri account" required defaultValue="" className={field}><option value="" disabled>Account chunein</option>{activeAccounts.map((account) => <option key={account.id} value={account.id}>{account.name}</option>)}</select></label></>}
+            <label className="text-sm font-semibold">Band karne ki tareekh<FormattedDateInput lang="en-GB" name="date" min={c.opening_date} max={data.today} defaultValue={data.today} required className={field} /></label>
+            <label className="text-sm font-semibold">Wajah<input name="reason" required minLength={3} maxLength={500} placeholder="Misal: customer ka Khata mukammal ho gaya" className={field} /></label>
+            <button disabled={busy || ((balance < 0 || (balance > 0 && settlementAction === "payment")) && !activeAccounts.length)} className="min-h-11 rounded-xl bg-udhaar px-4 font-bold text-white disabled:opacity-50 sm:col-span-2">Agay barhein</button>
+          </form>
         </>}
-      </Panel>}
-      {c.kind !== "cash" && c.kind !== "free" && <Panel title="Riayat dein">
-        <p className="mb-2 text-sm text-muted">Riayat customer ka baqaya kam karti hai; galla mein paisa nahi aata.</p>
-        <form onSubmit={onDiscount} className="grid gap-2">
-          <input name="amount" type="number" min="0.01" step="0.01" required placeholder="Riayat Rs" aria-label="Riayat raqam" className={field} />
-          <label className="text-sm text-muted">Riayat ki tareekh<input name="date" type="date" min={c.opening_date} max={data.today} defaultValue={data.today} required className={field} /></label>
-          <input name="reason" required placeholder="Riayat ki wajah" aria-label="Riayat ki wajah" className={field} />
-          <button disabled={busy} className="min-h-11 rounded-xl border border-berseem font-bold text-berseem disabled:opacity-50">Riayat save karein</button>
-        </form>
-      </Panel>}
-      {c.kind !== "company" && c.kind !== "free" && <Panel title="Doodh ka rate">
-        <p className="mb-2 text-sm text-muted">Rate ki tareekh chunein. Saved doodh entries ke darmiyan purana rate nahi badal sakte; agle din ka rate pehle se schedule kar sakte hain.</p>
-        <form onSubmit={onRate} className="grid gap-2">
-          <input key={`${c.id}-${rate}`} name="rate" type="number" min="0.01" step="0.01" defaultValue={rate || data.settings.default_milk_rate} required placeholder="Naya rate Rs/L" aria-label="Naya rate Rs/L" className={field} />
-          <label className="text-sm text-muted">Rate ki tareekh<input name="date" type="date" min={c.opening_date} max={addDays(data.today, 365)} defaultValue={data.today} required className={field} /></label>
-          <button disabled={busy} className="min-h-11 rounded-xl border border-berseem font-bold text-berseem">Rate save karein</button>
-        </form>
-        <div className="mt-3 border-t border-line pt-2 text-sm"><strong>Rate ki tareekhwar list</strong><ul>{data.rates.filter((item) => item.customer_id === c.id).sort((a, b) => b.effective_from.localeCompare(a.effective_from)).map((item) => <li key={item.id} className="flex justify-between gap-2 py-1"><span>{shortDate(item.effective_from)}{item.effective_from > data.today ? " · Aane wala" : ""}</span><span>{money(item.rate)}/L</span></li>)}</ul></div>
-      </Panel>}
-      {c.kind === "company" && <Panel title="Company bill">
-        <form onSubmit={onCompanyBill} className="grid gap-2">
-          <label className="text-sm">Shuru<input name="from" type="date" min={c.opening_date} max={data.today} required defaultValue={c.opening_date > `${data.today.slice(0, 7)}-01` ? c.opening_date : `${data.today.slice(0, 7)}-01`} className={field} /></label>
-          <label className="text-sm">Khatam<input name="to" type="date" min={c.opening_date} max={data.today} required defaultValue={data.today} className={field} /></label>
-          <input name="litres" type="number" min="0" step="0.01" required placeholder="Slip litres" aria-label="Slip litres" className={field} />
-          <input name="amount" type="number" min="0" step="0.01" required placeholder="Bill Rs" aria-label="Bill Rs" className={field} />
-          <button disabled={busy} className="min-h-11 rounded-xl bg-berseem font-bold text-white">Bill save karein</button>
-        </form>
-      </Panel>}
-      <Panel title={`${validMonth ? formatMonth(`${month}-01`) : "Maheene"} ka register`} className="lg:col-span-2"><ul className="divide-y divide-line">
-        {[...ledger].reverse().map((entry) => {
-          const paymentEntry = data.payments.find((item) => item.id === entry.id);
-          const payment = paymentEntry?.kind === "payment" ? paymentEntry : null;
-          const receiptWa = payment ? whatsappChatUrl(c.phone, receiptMessage(data.settings, c, payment)) : null;
-          return <li key={entry.id} className="flex flex-wrap items-center gap-2 py-3 text-sm"><span className="text-muted">{shortDate(entry.date)}</span><span className="min-w-32 flex-1">{entry.detail}{entry.litres != null ? ` · ${entry.litres} L` : ""}</span><strong className={entry.credit ? "text-berseem" : ""}>{entry.credit ? `− ${money(entry.credit)}` : money(entry.charge)}</strong>
-            {payment && <div className="flex w-full flex-wrap gap-2 sm:justify-end"><button type="button" disabled={pdfBusy} onClick={() => void document("receipt", payment.id, "download")} className="min-h-10 rounded-lg border border-line px-3 font-semibold disabled:opacity-50">Receipt PDF</button><button type="button" disabled={pdfBusy} onClick={() => void document("receipt", payment.id, "download")} className="min-h-10 rounded-lg border border-line px-3 font-semibold disabled:opacity-50">View report</button><button type="button" disabled={pdfBusy} onClick={() => void document("receipt", payment.id, "share")} className="min-h-10 rounded-lg border border-berseem px-3 font-semibold text-berseem disabled:opacity-50">Receipt share karein</button>{receiptWa && <a href={receiptWa} target="_blank" rel="noreferrer" className="inline-flex min-h-10 items-center rounded-lg border border-line px-3 font-semibold">WhatsApp chat kholein</a>}</div>}
-            {payment && pdfTarget === `receipt:${payment.id}` && pdfStatus && <p role={pdfStatus.startsWith("PDF nahi") ? "alert" : "status"} className="w-full text-sm text-berseem-deep">{pdfStatus}</p>}
-            {paymentEntry?.delivery_id && <p className="w-full text-xs text-muted">Naqd sale: is entry ko doodh ki shift se durust karein.</p>}
-            {paymentEntry && !paymentEntry.delivery_id && <div className="flex w-full gap-2 sm:justify-end"><button type="button" disabled={busy} onClick={() => { setEditingPaymentId(editingPaymentId === paymentEntry.id ? null : paymentEntry.id); setVoidPaymentId(null); }} className="min-h-10 rounded-lg border border-line px-3 font-semibold">Durust karein</button><button type="button" disabled={busy} onClick={() => { setVoidPaymentId(voidPaymentId === paymentEntry.id ? null : paymentEntry.id); setEditingPaymentId(null); }} className="min-h-10 rounded-lg border border-udhaar px-3 font-semibold text-udhaar">Radd karein</button></div>}
-            {paymentEntry && editingPaymentId === paymentEntry.id && <form key={`${paymentEntry.id}-${paymentEntry.revision}`} onSubmit={(event) => onCorrection(event, paymentEntry.id)} className="grid w-full gap-2 rounded-xl bg-ground p-3 sm:grid-cols-2">
-              <label className="text-sm">Tareekh<input name="date" type="date" min={c.opening_date} max={data.today} defaultValue={paymentEntry.payment_date} required className={field} /></label>
-              <label className="text-sm">Raqam<input name="amount" type="number" min="0.01" step="0.01" defaultValue={paymentEntry.amount} required className={field} /></label>
-              {paymentEntry.kind !== "discount" && <><label className="text-sm">Tareeqa<select name="method" defaultValue={paymentEntry.method ?? "cash"} className={field}><option value="cash">Cash</option><option value="bank">Bank</option><option value="easypaisa">Easypaisa</option><option value="jazzcash">JazzCash</option><option value="cheque">Cheque</option></select></label><label className="text-sm">Account<select name="account" defaultValue={paymentEntry.account_id ?? ""} required className={field}><option value="" disabled>Account chunein</option>{data.accounts.filter((item) => item.active || item.id === paymentEntry.account_id).map((item) => <option key={item.id} value={item.id}>{item.name}{item.active ? "" : " (band)"}</option>)}</select></label></>}
-              <input name="reason" required placeholder="Correction ki wajah" aria-label="Correction ki wajah" className={`${field} sm:col-span-2`} />
-              <button disabled={busy} className="min-h-11 rounded-xl bg-berseem font-bold text-white disabled:opacity-50 sm:col-span-2">Durust entry save karein</button>
-            </form>}
-            {paymentEntry && voidPaymentId === paymentEntry.id && <form onSubmit={(event) => onVoid(event, paymentEntry.id)} className="grid w-full gap-2 rounded-xl bg-ground p-3">
-              <p>Entry radd hone se customer ka baqaya badlega. Purani entry audit mein rahegi.</p>
-              <input name="reason" required placeholder="Radd karne ki wajah" aria-label="Radd karne ki wajah" className={field} />
-              <button disabled={busy} className="min-h-11 rounded-xl bg-udhaar font-bold text-white disabled:opacity-50">Entry radd karein</button>
-            </form>}
-          </li>;
-        })}
-        {!ledger.length && <li className="py-3 text-muted">Abhi koi entry nahi.</li>}
-      </ul></Panel>
-      <Panel title="Aakhri 50 wusooli corrections" className="lg:col-span-2">
-        {auditQuery.isPending && <p role="status" className="text-muted">History load ho rahi hai…</p>}
-        {auditQuery.isError && <p role="alert" className="text-udhaar">History nahi khuli: {friendlyError(auditQuery.error)} <button type="button" onClick={() => void auditQuery.refetch()} className="underline">Dobara koshish</button></p>}
-        {auditQuery.data && <ul className="divide-y divide-line">{auditQuery.data.map((item) => {
-          const before = item.before_row && typeof item.before_row === "object" && !Array.isArray(item.before_row) ? item.before_row : {};
-          const after = item.after_row && typeof item.after_row === "object" && !Array.isArray(item.after_row) ? item.after_row : {};
-          const oldDate = typeof before.payment_date === "string" ? before.payment_date : "";
-          const newDate = typeof after.payment_date === "string" ? after.payment_date : "";
-          const oldAccount = data.accounts.find((account) => account.id === before.account_id)?.name ?? "Account";
-          const newAccount = data.accounts.find((account) => account.id === after.account_id)?.name ?? "Account";
-          const changedAt = new Intl.DateTimeFormat("en-GB", {
-            timeZone: "Asia/Karachi", day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit",
-          }).format(new Date(item.changed_at));
-          return <li key={item.id} className="py-2 text-sm">
-            <span>{changedAt} · {item.action === "delete" ? "Radd" : "Durust"} · {money(Number(before.amount))}{item.action === "update" ? ` → ${money(Number(after.amount))}` : ""}</span>
-            {item.action === "update" && oldDate !== newDate && <p className="text-muted">Tareekh: {shortDate(oldDate)} → {shortDate(newDate)}</p>}
-            {item.action === "update" && before.account_id !== after.account_id && <p className="text-muted">Account: {oldAccount} → {newAccount}</p>}
-            {item.action === "update" && before.method !== after.method && <p className="text-muted">Tareeqa: {String(before.method ?? "—")} → {String(after.method ?? "—")}</p>}
-            <p className="text-muted">Wajah: {item.reason}</p>
-          </li>;
-        })}{!auditQuery.data.length && <li className="py-2 text-muted">Abhi koi correction nahi.</li>}</ul>}
-        {!!auditQuery.data?.length && <p className="mt-2 text-xs text-muted">Poori audit history Settings ke data export mein milti hai.</p>}
-      </Panel>
-      {success && <p role="status" className="text-berseem-deep lg:col-span-2">{success}</p>}
-      {closePending && pendingSettlement && <ConfirmActionDialog title="Aakhri hisaab ke saath Khata band karein?" message={pendingSettlement.action === "payment" ? `${money(balance)} ki wusooli record ho gi aur Khata band ho jayega.` : pendingSettlement.action === "discount" ? `${money(balance)} ki riayat record ho gi; galla mein paisa nahi aayega.` : pendingSettlement.action === "refund" ? `${money(-balance)} customer ko advance wapas record hoga aur galla se niklega.` : "Hisaab saaf hai; Khata band ho jayega."} confirmLabel={pendingSettlement.action === "refund" ? "Advance wapas karke band karein" : "Aakhri hisaab save karke band karein"} busy={busy} onConfirm={closeKhata} onCancel={() => { setClosePending(false); setPendingSettlement(null); }} />}
-    </Body>
-  </>;
+        {closeStep === 2 && pendingSettlement && <div className="mt-4">
+          <p className="text-sm text-muted">{pendingSettlement.action === "payment" ? money(balance) + " wusooli le kar Khata band hoga." : pendingSettlement.action === "discount" ? money(balance) + " ki riayat record hogi; Galla mein paisa nahi aayega." : pendingSettlement.action === "refund" ? money(-balance) + " advance wapas hoga aur Galla se niklega." : "Hisaab saaf hai; Khata band hoga."}</p>
+          <dl className="my-4 divide-y divide-line rounded-xl bg-ground px-3"><div className="flex justify-between gap-3 py-2"><dt>Tareekh</dt><dd>{formatDay(pendingSettlement.date)}</dd></div><div className="flex justify-between gap-3 py-2"><dt>Wajah</dt><dd className="text-right">{pendingSettlement.reason}</dd></div></dl>
+          <label className="flex min-h-11 items-center gap-2 font-semibold"><input type="checkbox" checked={closeAcknowledged} onChange={(event) => setCloseAcknowledged(event.target.checked)} />Main samajhta hoon</label>
+          <div className="mt-4 grid grid-cols-2 gap-2"><button type="button" onClick={() => setCloseStep(1)} className="min-h-11 rounded-xl border border-line font-semibold">Wapas ja kar badlein</button><button type="button" disabled={!closeAcknowledged || busy} onClick={closeKhata} className="min-h-11 rounded-xl bg-udhaar px-2 font-bold text-white disabled:opacity-50">{pendingSettlement.action === "refund" ? "Advance wapas karke band karein" : "Aakhri hisaab save karein"}</button></div>
+        </div>}
+        {closureQuery.data?.length ? <ul className="mt-4 divide-y divide-line border-t border-line text-sm"><li className="py-2 font-semibold">Pichle band Khata records</li>{closureQuery.data.map((closure) => <li key={closure.id} className="py-2">{formatDay(closure.closed_date)} · {closure.settlement_kind === "payment" ? "Wusooli" : closure.settlement_kind === "discount" ? "Riayat" : closure.settlement_kind === "refund" ? "Advance wapas" : "Hisaab saaf"}{closure.amount ? " · " + money(closure.amount) : ""} · {closure.reason}{closure.reopened_at ? " · dobara chalu" : ""}</li>)}</ul> : null}
+      </section>
+    </div>}
+  </div>;
 }
 
 function CustomerList({ data, save, busy, success }: {
@@ -511,7 +1034,7 @@ function CustomerList({ data, save, busy, success }: {
         {noonEnabledOn(data.today, data.milkShiftConfig) && <input name="noon" type="number" min="0" max="5000" step="0.01" placeholder="Dopehr L (khali = 0)" aria-label="Dopehr litres" className={field} />}
         <input name="evening" type="number" min="0" max="5000" step="0.01" placeholder="Shaam L (khali = 0)" aria-label="Shaam litres" className={field} />
         <label className="text-sm text-muted">Pichla baqaya (Rs)<input name="openingBalance" type="number" step="0.01" placeholder="Khali = 0; advance ke liye - raqam" aria-label="Pichla baqaya" disabled={kind === "cash" || kind === "free"} className={field} /><span className="text-xs">Positive = lena hai; negative = customer ka advance.</span></label>
-        <label className="text-sm text-muted">Pichla hisaab kis tareekh se?<input name="openingDate" type="date" max={data.today} defaultValue={data.today} required className={field} /></label>
+        <label className="text-sm text-muted">Pichla hisaab kis tareekh se?<FormattedDateInput name="openingDate" max={data.today} defaultValue={data.today} required className={field} /></label>
         <button disabled={busy} className="min-h-11 rounded-xl bg-berseem font-bold text-white disabled:opacity-50 sm:col-span-2">Customer save karein</button>
       </form></Panel>}
       <section className="rounded-2xl bg-udhaar p-5 text-white"><p className="text-white/80">Kul udhaar jo lena hai</p><p className="font-display text-[40px] font-extrabold">{money(totalDue)}</p></section>
@@ -537,7 +1060,7 @@ export default function FarmCustomers() {
   const [success, setSuccess] = useState("");
   if (!query.data) return <FarmLoading error={query.error} retry={() => void query.refetch()} />;
   const data = query.data;
-  const save: Save = async (action, message) => {
+  const save: Save = async (action, message, refreshLedger = false) => {
     if (busyRef.current) return false;
     busyRef.current = true;
     setBusy(true); setError(""); setSuccess("");
@@ -551,6 +1074,10 @@ export default function FarmCustomers() {
       try {
         await queryClient.invalidateQueries({ queryKey: ["farm-data"] });
         await queryClient.invalidateQueries({ queryKey: ["customer-report"] });
+        if (refreshLedger) {
+          await queryClient.invalidateQueries({ queryKey: ["customer-period-ledger", id] });
+          await queryClient.invalidateQueries({ queryKey: ["customer-period-ledger-summary", id] });
+        }
         await queryClient.invalidateQueries({ queryKey: ["payment-audit"] });
         await queryClient.invalidateQueries({ queryKey: ["galla"] });
         setSuccess(message);
@@ -566,7 +1093,11 @@ export default function FarmCustomers() {
   const customer = data.customers.find((c) => c.id === id);
   return <>
     {customer
-      ? <CustomerDetail data={data} customer={customer} save={save} busy={busy} success={success} initialFrom={searchParams.get("from") ?? undefined} initialTo={searchParams.get("to") ?? undefined} />
+      ? <CustomerDetail data={data} customer={customer} save={save} busy={busy} success={success}
+        initialFrom={searchParams.get("from") ?? undefined} initialTo={searchParams.get("to") ?? undefined}
+        initialTab={(["summary", "ledger", "milk", "payments", "rate", "changes"].includes(searchParams.get("tab") ?? "") ? searchParams.get("tab") : undefined) as CustomerTab | undefined}
+        initialPeriod={(["day", "week", "month", "year", "all"].includes(searchParams.get("period") ?? "") ? searchParams.get("period") : undefined) as CustomerPeriod | undefined}
+        initialMonth={searchParams.get("month") ?? undefined} />
       : <CustomerList data={data} save={save} busy={busy} success={success} />}
     {error && <SaveErrorDialog error={error} onClose={() => setError("")} />}
   </>;

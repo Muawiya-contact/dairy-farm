@@ -9,7 +9,7 @@ export type NewCustomer = {
   rate: number; openingBalance: number; openingDate: string; freeReason: FreeReason | null;
 };
 export type CustomerProfile = { name: string; phone: string; morning: number; noon: number; evening: number; active: boolean; freeReason: FreeReason | null };
-export type CustomerPayment = { date: string; amount: number; method: string; accountId: string };
+export type CustomerPayment = { date: string; amount: number; method: string; accountId: string; note: string };
 export type CustomerBalanceAdjustment = { date: string; balanceChange: number; reason: string };
 export type CustomerCompanyBill = { from: string; to: string; litres: number; amount: number };
 export type CustomerSettlement = { action: "payment" | "discount" | "refund" | "zero"; date: string; method: string | null; accountId: string | null; reason: string };
@@ -91,10 +91,12 @@ export function parseCustomerPayment(form: FormData, today: string, openingDate?
   }
   const date = day(form, "date", "Wusooli ki tareekh", today);
   if (openingDate && date < openingDate) throw new RangeError("Wusooli ki tareekh customer ke pichle hisaab se pehle nahi ho sakti.");
+  const note = text(form, "note");
+  if (note.length > 500) throw new RangeError("Wusooli ka note 500 harf se chhota rakhein.");
   return {
     date,
     amount: decimal(form, "amount", "Wusooli", { required: true, min: 0.01 }),
-    method, accountId,
+    method, accountId, note,
   };
 }
 

@@ -61,7 +61,7 @@ export default function AppShell({ children }: { children: ReactNode }) {
     }, 10_000);
   };
 
-  const contentWidth = sidebarCollapsed ? "max-w-screen-2xl" : "max-w-5xl";
+  const contentWidth = sidebarCollapsed || path.startsWith("/khata") ? "max-w-screen-2xl" : "max-w-5xl";
 
   return (
     <div className="min-h-dvh lg:flex">

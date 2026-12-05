@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useEffect, useRef, useState, type MouseEvent, type ReactNode } from "react";
+import { useEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 import { BackIcon, BookIcon, BoxesIcon, CanIcon, CoinsIcon, CowIcon, HomeIcon, ReportIcon, SettingsIcon, SignOutIcon, WalletIcon } from "./icons";
 import { useQuery } from "@tanstack/react-query";
 import { getSettings } from "@/lib/settings";
@@ -23,11 +23,24 @@ const NAV = [
 ];
 
 const isActive = (path: string, href: string) => (href === "/" ? path === "/" : path.startsWith(href.replace(/\/$/, "")));
+const SIDEBAR_WIDTH_KEY = "dairy-sidebar-width";
+const SIDEBAR_DEFAULT_WIDTH = 288;
+const SIDEBAR_MIN_WIDTH = 224;
+const SIDEBAR_MAX_WIDTH = 420;
+const clampSidebarWidth = (value: number) => Math.max(SIDEBAR_MIN_WIDTH, Math.min(SIDEBAR_MAX_WIDTH, Math.round(value)));
 
 export default function AppShell({ children }: { children: ReactNode }) {
   const path = usePathname() || "/";
   const settings = useQuery({ queryKey: ["settings"], queryFn: getSettings });
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+  const [sidebarWidth, setSidebarWidth] = useState(() => {
+    if (typeof window === "undefined") return SIDEBAR_DEFAULT_WIDTH;
+    try {
+      const stored = window.localStorage.getItem(SIDEBAR_WIDTH_KEY);
+      const saved = stored === null ? Number.NaN : Number(stored);
+      return Number.isFinite(saved) ? clampSidebarWidth(saved) : SIDEBAR_DEFAULT_WIDTH;
+    } catch { return SIDEBAR_DEFAULT_WIDTH; }
+  });
   const [isNavigating, setIsNavigating] = useState(true);
   const [stagingNoticeVisible, setStagingNoticeVisible] = useState(true);
   const navigationTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -44,6 +57,33 @@ export default function AppShell({ children }: { children: ReactNode }) {
       navigationTimer.current = null;
     };
   }, [path]);
+
+  const updateSidebarWidth = (value: number) => {
+    const next = clampSidebarWidth(value);
+    setSidebarWidth(next);
+    try { window.localStorage.setItem(SIDEBAR_WIDTH_KEY, String(next)); }
+    catch { /* Resizing still works for this visit when storage is unavailable. */ }
+  };
+
+  const beginSidebarResize = (startEvent: ReactPointerEvent<HTMLDivElement>) => {
+    if (startEvent.button !== 0) return;
+    startEvent.preventDefault();
+    const onMove = (event: PointerEvent) => updateSidebarWidth(event.clientX);
+    const onEnd = () => {
+      window.removeEventListener("pointermove", onMove);
+      window.removeEventListener("pointerup", onEnd);
+    };
+    window.addEventListener("pointermove", onMove);
+    window.addEventListener("pointerup", onEnd, { once: true });
+  };
+
+  const resizeWithKeyboard = (event: KeyboardEvent<HTMLDivElement>) => {
+    const step = event.shiftKey ? 32 : 16;
+    if (event.key === "ArrowLeft") { event.preventDefault(); updateSidebarWidth(sidebarWidth - step); }
+    if (event.key === "ArrowRight") { event.preventDefault(); updateSidebarWidth(sidebarWidth + step); }
+    if (event.key === "Home") { event.preventDefault(); updateSidebarWidth(SIDEBAR_MIN_WIDTH); }
+    if (event.key === "End") { event.preventDefault(); updateSidebarWidth(SIDEBAR_MAX_WIDTH); }
+  };
 
   const showNavigation = (event: MouseEvent<HTMLAnchorElement>, href: string) => {
     if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.currentTarget.target === "_blank") return;
@@ -67,7 +107,7 @@ export default function AppShell({ children }: { children: ReactNode }) {
   return (
     <div className="min-h-dvh lg:flex">
       {/* Laptop: side menu */}
-      <aside className={`hidden lg:sticky lg:top-0 lg:flex lg:h-dvh lg:shrink-0 lg:flex-col lg:border-r lg:border-line lg:bg-paper lg:py-6 ${sidebarCollapsed ? "lg:w-16 lg:px-2" : "lg:w-72 lg:px-4"}`}>
+      <aside style={{ width: sidebarCollapsed ? 64 : sidebarWidth }} className={`hidden lg:sticky lg:top-0 lg:flex lg:h-dvh lg:shrink-0 lg:flex-col lg:border-r lg:border-line lg:bg-paper lg:py-6 ${sidebarCollapsed ? "lg:px-2" : "lg:px-4"}`}>
         <div className={`flex items-start pb-6 ${sidebarCollapsed ? "justify-center" : "justify-between gap-2 px-3"}`}>
           {!sidebarCollapsed && <div className="flex min-w-0 items-center gap-2">
             <LogoMark size={36} />
@@ -112,6 +152,7 @@ export default function AppShell({ children }: { children: ReactNode }) {
           {process.env.NEXT_PUBLIC_REQUIRE_AUTH === "true" && <button type="button" onClick={() => void getSupabase().auth.signOut()} aria-label="Bahar niklein" title={sidebarCollapsed ? "Bahar niklein" : undefined} className={`flex min-h-10 items-center gap-2 rounded-xl text-sm font-semibold text-berseem hover:bg-berseem-soft ${sidebarCollapsed ? "w-10 justify-center" : "px-2"}`}><SignOutIcon width={19} height={19} />{!sidebarCollapsed && "Bahar niklein"}</button>}
           {!sidebarCollapsed && <p className="text-xs text-muted">Farm ka hisaab</p>}
         </div>
+        {!sidebarCollapsed && <div role="separator" aria-label="Sidebar ki chaudai badlein" aria-orientation="vertical" aria-valuemin={SIDEBAR_MIN_WIDTH} aria-valuemax={SIDEBAR_MAX_WIDTH} aria-valuenow={sidebarWidth} tabIndex={0} onPointerDown={beginSidebarResize} onKeyDown={resizeWithKeyboard} className="absolute inset-y-0 -right-1 z-20 hidden w-2 cursor-col-resize touch-none outline-none after:absolute after:inset-y-0 after:left-1/2 after:w-px after:-translate-x-1/2 after:bg-transparent hover:after:bg-berseem focus-visible:after:bg-berseem lg:block" />}
       </aside>
 
       <main className="min-w-0 flex-1 pb-28 lg:pb-12">

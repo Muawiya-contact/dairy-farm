@@ -6,9 +6,10 @@ export type AnimalExit = "sold" | "dead" | "removed";
 const semenTypeLabels: Record<string, string> = { normal: "Mamooli", sexed: "Jins ke mutabiq", bull: "Saand" };
 const calvingOutcomeLabels: Record<string, string> = { alive: "Zinda", dead: "Wafat", twins: "Joray", normal: "Mamool ke mutabiq", stillborn: "Paidaish par wafat" };
 
-export function matchesAnimalFilter(animal: Pick<Animal, "life_status" | "species" | "milking_status">, filter: string): boolean {
+export function matchesAnimalFilter(animal: Pick<Animal, "life_status" | "species" | "milking_status"> & Partial<Pick<Animal, "category">>, filter: string): boolean {
   if (filter === "all") return true;
   if (filter === "active" || filter === "sold" || filter === "dead" || filter === "removed") return animal.life_status === filter;
+  if (filter === "heifer" || filter === "calf") return animal.life_status === "active" && animal.category === filter;
   return animal.life_status === "active" && (animal.species === filter || animal.milking_status === filter);
 }
 

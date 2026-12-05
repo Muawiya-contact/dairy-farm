@@ -45,7 +45,7 @@ export type AnimalIncomeEntry = Database["public"]["Tables"]["other_income"]["Ro
 export type Customer = { id: string; name: string; phone: string | null; kind: CustomerKind; free_reason: FreeReason | null; default_morning: number; default_noon: number; default_evening: number; opening_balance: number; opening_date: string; active: boolean; is_local: boolean; sort_order: number };
 export type CustomerRate = { id: string; customer_id: string; rate: number; effective_from: string };
 export type MilkShift = { id: string; milk_date: string; shift: MilkShiftName; total_litres: number; mode: "total" | "per_animal"; notes: string | null; created_at?: string; updated_at: string };
-export type MilkDelivery = { id: string; delivery_date: string; shift: MilkShiftName; customer_id: string; litres: number; rate: number | null; amount: number; amount_override: number | null; receipt_account_id: string | null; created_at?: string };
+export type MilkDelivery = { id: string; delivery_date: string; shift: MilkShiftName; customer_id: string; litres: number; rate: number | null; amount: number; amount_override?: number | null; receipt_account_id?: string | null; created_at?: string };
 export type MilkDisposition = MilkDispositionInput & { id: string; milk_date: string; shift_id: string | null; created_by: string | null; created_at: string; updated_at: string };
 export type MilkShiftDistribution = {
   milk_shift: MilkShiftName; opening_litres: number; produced_litres: number; available_litres: number; khata_litres: number; cash_litres: number;
@@ -195,7 +195,7 @@ export async function loadFarmData(scope: FarmScope, id = "", date = farmToday()
       scope === "dashboard" ? monthRows("delivery_date", month) : scope === "milk" ? eq("delivery_date", date) : eq("customer_id", id))),
     only(scope === "milk", () => allRows<MilkDisposition>("milk_dispositions", "id", eq("milk_date", date))),
     only(["dashboard", "milk", "customers"].includes(scope), milkShiftHistory),
-    only(customerDetail, () => allRows<Payment>("payments", "id", eq("customer_id", id))),
+    only(customerDetail || scope === "milk", () => allRows<Payment>("payments", "id", scope === "milk" ? eq("payment_date", date) : eq("customer_id", id))),
     only(["dashboard", "animals", "expenses"].includes(scope), () => allRows<ExpenseCategory>("expense_categories")),
     only(scope === "dashboard" || scope === "expenses", () => allRows<Expense>("expenses", "id", monthRows("expense_date", month))),
     only(["animals", "customers", "expenses", "milk"].includes(scope), () => allRows<Account>("accounts")),
@@ -330,6 +330,20 @@ export async function correctMilkEntry(input: { date: string; shift: MilkShiftNa
   } as never);
   if (error) throw error;
   if (!data) throw new Error("MILK_STALE");
+  return data as string;
+}
+
+export async function editCashSale(input: {
+  entryId: string; expectedLitres: number; expectedRate: number; expectedAmount: number; expectedAccountId: string | null;
+  litres: number; rate: number; amount: number; accountId: string; reason: string;
+}) {
+  const { data, error } = await getSupabase().rpc("edit_cash_sale" as never, {
+    p_entry_id: input.entryId, p_expected_litres: input.expectedLitres, p_expected_rate: input.expectedRate,
+    p_expected_amount: input.expectedAmount, p_expected_account_id: input.expectedAccountId,
+    p_litres: input.litres, p_rate: input.rate, p_amount: input.amount, p_account_id: input.accountId,
+    p_reason: input.reason,
+  } as never);
+  if (error) throw error;
   return data as string;
 }
 

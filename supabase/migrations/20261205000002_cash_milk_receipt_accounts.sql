@@ -23,6 +23,9 @@ begin
       new.rate := coalesce(new.rate, public.rate_on(new.customer_id, new.delivery_date));
     elsif new.delivery_date <> old.delivery_date or new.customer_id <> old.customer_id then
       new.rate := public.rate_on(new.customer_id, new.delivery_date);
+    elsif new.amount_override is not distinct from old.amount_override
+      and (new.litres is distinct from old.litres or new.rate is distinct from old.rate) then
+      new.amount_override := null;
     end if;
     if new.rate is null or new.rate <= 0 then
       raise exception 'RATE_MISSING: is customer ka sahi rate darj nahi (%).', new.delivery_date

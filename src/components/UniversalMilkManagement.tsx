@@ -224,24 +224,26 @@ function AllocationForm({ data, date, shift, summary, version, savedDeliveries, 
   const qc = useQueryClient();
   const existing = data.shifts.find((row) => row.milk_date === date && row.shift === shift);
   const currentDeliveries = data.deliveries.filter((row) => row.delivery_date === date && row.shift === shift);
+  const deliveryTarget = editTarget?.kind === "delivery" ? data.deliveries.find((row) => row.id === editTarget.id) : undefined;
   const cashCustomers = [...milkShiftCustomers(data, date, shift).filter((customer) => customer.kind === "cash"), ...localMilkShiftCustomers(data, date, shift)];
   const cashCustomerFromSaved = currentDeliveries.find((row) => data.customers.find((customer) => customer.id === row.customer_id)?.kind === "cash");
   const defaultCashCustomer = cashCustomers.find((customer) => customer.id === cashCustomerFromSaved?.customer_id) ?? cashCustomers[0];
+  const savedCashDelivery = deliveryTarget && editTarget?.category === "cash"
+    ? deliveryTarget : cashCustomerFromSaved;
   const creditCustomers = milkShiftCustomers(data, date, shift).filter((customer) => customer.kind !== "cash" && customer.kind !== "free");
   const receiptAccounts = data.accounts.filter((account) => ["cash", "bank"].includes(account.kind) && account.active && account.opening_date <= date);
   const farmCash = receiptAccounts.find((account) => account.is_farm_cash);
   const [category, setCategory] = useState<AllocationKind>(editTarget?.category ?? "cash");
-  const deliveryTarget = editTarget?.kind === "delivery" ? data.deliveries.find((row) => row.id === editTarget.id) : undefined;
   const dispositionTarget = editTarget?.kind === "disposition" ? data.dispositions.find((row) => row.id === editTarget.id) : undefined;
   const isLegacyFreeDelivery = category === "free" && !!deliveryTarget && data.customers.find((customer) => customer.id === deliveryTarget.customer_id)?.kind === "free";
   const cashCustomerId = deliveryTarget && data.customers.find((customer) => customer.id === deliveryTarget.customer_id)?.kind === "cash" ? deliveryTarget.customer_id : defaultCashCustomer?.id ?? "";
   const cashCustomer = cashCustomers.find((customer) => customer.id === cashCustomerId) ?? defaultCashCustomer;
-  const [cashQuantity, setCashQuantity] = useState(deliveryTarget && editTarget?.category === "cash" ? String(deliveryTarget.litres) : "");
-  const initialCashRate = deliveryTarget && editTarget?.category === "cash" ? deliveryTarget.rate ?? customerRate(data, cashCustomer?.id ?? "", date) : customerRate(data, cashCustomer?.id ?? "", date);
+  const [cashQuantity, setCashQuantity] = useState(savedCashDelivery ? String(savedCashDelivery.litres) : "");
+  const initialCashRate = savedCashDelivery ? savedCashDelivery.rate ?? customerRate(data, cashCustomer?.id ?? "", date) : customerRate(data, cashCustomer?.id ?? "", date);
   const [cashRateInput, setCashRateInput] = useState(initialCashRate ? String(initialCashRate) : "");
-  const [cashAmountInput, setCashAmountInput] = useState(deliveryTarget && editTarget?.category === "cash" ? String(deliveryTarget.amount.toFixed(2)) : "");
-  const [cashPriceMode, setCashPriceMode] = useState<"rate" | "amount">(deliveryTarget?.amount_override != null ? "amount" : "rate");
-  const [cashReceiptAccountId, setCashReceiptAccountId] = useState(deliveryTarget?.receipt_account_id ?? farmCash?.id ?? receiptAccounts[0]?.id ?? "");
+  const [cashAmountInput, setCashAmountInput] = useState(savedCashDelivery ? String(savedCashDelivery.amount.toFixed(2)) : "");
+  const [cashPriceMode, setCashPriceMode] = useState<"rate" | "amount">(savedCashDelivery?.amount_override != null ? "amount" : "rate");
+  const [cashReceiptAccountId, setCashReceiptAccountId] = useState(savedCashDelivery?.receipt_account_id ?? farmCash?.id ?? receiptAccounts[0]?.id ?? "");
   const [search, setSearch] = useState("");
   const [customerId, setCustomerId] = useState(deliveryTarget && editTarget?.category === "khata" ? deliveryTarget.customer_id : "");
   const [khataQuantity, setKhataQuantity] = useState(deliveryTarget && editTarget?.category === "khata" ? String(deliveryTarget.litres) : "");
@@ -262,7 +264,7 @@ function AllocationForm({ data, date, shift, summary, version, savedDeliveries, 
   const savingRef = useRef(false);
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
-  const [editingDeliveryId, setEditingDeliveryId] = useState(deliveryTarget?.id ?? "");
+  const [editingDeliveryId, setEditingDeliveryId] = useState(deliveryTarget?.id ?? (category === "cash" ? savedCashDelivery?.id : "") ?? "");
   const [editingDispositionId, setEditingDispositionId] = useState(dispositionTarget?.id ?? "");
   const filteredCustomers = creditCustomers.filter((customer) => `${customer.name} ${customer.phone ?? ""} ${customer.id}`.toLocaleLowerCase().includes(search.trim().toLocaleLowerCase())).slice(0, 6);
   const dayRemaining = summary?.remaining_litres ?? 0;
@@ -349,9 +351,9 @@ function AllocationForm({ data, date, shift, summary, version, savedDeliveries, 
     </div>
     <form onSubmit={submit} className="grid min-w-0 items-end gap-2">
       {category === "cash" && <div className="grid min-w-0 items-end gap-2 sm:grid-cols-2 lg:grid-cols-[1fr_1fr_1fr_1.35fr_auto]">
-        <Labeled label="Quantity (Litres)"><input aria-label="Cash sale quantity" type="number" min="0.01" max="3000" step="0.01" inputMode="decimal" value={cashQuantity} onChange={(event) => { const nextQuantity = event.target.value; setCashQuantity(nextQuantity); if (cashPriceMode === "amount" && Number(nextQuantity) > 0) setCashRateInput(String(Number((cashAmount / Number(nextQuantity)).toFixed(6)))); }} className={control} placeholder="0.00" /></Labeled>
+        <Labeled label="Quantity (Litres)"><input aria-label="Cash sale quantity" type="number" min="0.01" max="3000" step="0.01" inputMode="decimal" value={cashQuantity} onChange={(event) => { const nextQuantity = event.target.value; setCashQuantity(nextQuantity); if (cashPriceMode === "amount" && Number(nextQuantity) > 0) setCashRateInput(String(Number((cashAmount / Number(nextQuantity)).toFixed(2)))); }} className={control} placeholder="0.00" /></Labeled>
         <Labeled label="Rate per Litre (Rs.)"><input aria-label="Cash sale rate" type="number" min="0.01" max="1000000" step="0.01" inputMode="decimal" value={cashPriceMode === "amount" ? (cashQuantityNumber > 0 ? shownCashRate : cashRateInput) : cashRateInput} onChange={(event) => { setCashPriceMode("rate"); setCashRateInput(event.target.value); }} className={control} placeholder="Rate darj karein" /></Labeled>
-        <Labeled label="Total Amount (Rs.)"><input aria-label="Cash sale total amount" type="number" min="0.01" max="9999999999" step="0.01" inputMode="decimal" value={cashPriceMode === "amount" ? cashAmountInput : cashQuantity ? cashAmount.toFixed(2) : ""} onChange={(event) => { const nextAmount = event.target.value; setCashAmountInput(nextAmount); setCashPriceMode("amount"); if (cashQuantityNumber > 0 && Number(nextAmount) > 0) setCashRateInput(String(Number((Number(nextAmount) / cashQuantityNumber).toFixed(6)))); }} className={`${control} bg-[#eff6ea] font-bold`} placeholder="0.00" /></Labeled>
+        <Labeled label="Total Amount (Rs.)"><input aria-label="Cash sale total amount" type="number" min="0.01" max="9999999999" step="0.01" inputMode="decimal" value={cashPriceMode === "amount" ? cashAmountInput : cashQuantity ? cashAmount.toFixed(2) : ""} onChange={(event) => { const nextAmount = event.target.value; setCashAmountInput(nextAmount); setCashPriceMode("amount"); if (cashQuantityNumber > 0 && Number(nextAmount) > 0) setCashRateInput(String(Number((Number(nextAmount) / cashQuantityNumber).toFixed(2)))); }} className={`${control} bg-[#eff6ea] font-bold`} placeholder="0.00" /></Labeled>
         <Labeled label="Receiving Account"><select aria-label="Receiving Account" value={cashReceiptAccountId} onChange={(event) => setCashReceiptAccountId(event.target.value)} className={control}><option value="">Account chunein</option>{receiptAccounts.map((account) => <option key={account.id} value={account.id}>{account.name}{account.is_farm_cash ? " (Galla)" : ""}</option>)}</select></Labeled>
         <button type="submit" disabled={busy || !summary} className="min-h-11 rounded-xl bg-berseem px-4 font-bold text-white shadow-sm hover:bg-berseem-deep disabled:opacity-50">{busy ? "Saving…" : "▣  Save Allocation"}</button>
         <p className="text-xs text-muted lg:col-span-4">Rate badlein to amount khud update hoga. Amount khud darj karne par wohi total receipt mein save hoga; account bhi yahan chunein.</p>

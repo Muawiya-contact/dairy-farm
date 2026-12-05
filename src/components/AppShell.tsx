@@ -61,6 +61,8 @@ export default function AppShell({ children }: { children: ReactNode }) {
     }, 10_000);
   };
 
+  const contentWidth = path === "/" && sidebarCollapsed ? "max-w-screen-2xl" : "max-w-5xl";
+
   return (
     <div className="min-h-dvh lg:flex">
       {/* Laptop: side menu */}
@@ -114,7 +116,7 @@ export default function AppShell({ children }: { children: ReactNode }) {
       <main className="min-w-0 flex-1 pb-28 lg:pb-12">
         {process.env.NEXT_PUBLIC_APP_ENV === "staging" && stagingNoticeVisible && <div role="status" className="flex items-center justify-center gap-3 border-b border-amber-300 bg-amber-50 px-4 py-2 text-center text-sm font-semibold text-amber-950"><span>DEMO: yeh asli data nahi. Asli maloomat yahan na likhein.</span><button type="button" aria-label="Demo warning band karein" onClick={() => setStagingNoticeVisible(false)} className="flex min-h-8 min-w-8 shrink-0 items-center justify-center rounded-full text-lg leading-none hover:bg-amber-100">×</button></div>}
         <div className="flex items-center gap-3 px-4 pt-2 lg:hidden"><div className="flex min-w-0 flex-1 items-center gap-2"><LogoMark size={32} /><span className="truncate font-display text-sm font-bold">{settings.data?.farm_name || "Dairy Farm"}</span></div></div>
-        <div className={`mx-auto w-full ${path.startsWith("/doodh") ? "max-w-none" : "max-w-5xl"}`}><SubscriptionNotice><HerdReminders onNavigate={showNavigation} />{children}</SubscriptionNotice></div>
+        <div className={`mx-auto w-full ${path.startsWith("/doodh") ? "max-w-none" : contentWidth} transition-[max-width] duration-300 motion-reduce:transition-none`}><SubscriptionNotice><HerdReminders onNavigate={showNavigation} />{children}</SubscriptionNotice></div>
       </main>
 
       {/* Phone: bottom menu */}

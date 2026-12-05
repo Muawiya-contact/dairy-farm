@@ -1,4 +1,4 @@
-import { screen } from "@testing-library/react";
+import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { expect, it, vi } from "vitest";
 import { fixtures, farmMocks, makeFarmData, renderWithQuery } from "./utils";
@@ -48,4 +48,24 @@ it("shows ten animals per page and resets pagination when searching", async () =
   await user.type(screen.getByPlaceholderText("Tag ya nasal"), "Animal 1");
   expect(animalLinks()).toHaveLength(10);
   expect(screen.getByText("Janwar 1–10 / 11 · Safha 1 / 2")).toBeInTheDocument();
+});
+
+it("shows a newly added animal on its page", async () => {
+  const user = userEvent.setup();
+  let data = makeFarmData({ animals: Array.from({ length: 20 }, (_, index) => ({
+    ...fixtures.cow, id: `animal-${index + 1}`, tag: String(101 + index), name: `Animal ${index + 1}`,
+  })) });
+  farmMocks.useFarmData.mockImplementation(() => ({ data, error: null }));
+  farmMocks.insertRow.mockImplementation(async (_table, value) => {
+    data = { ...data, animals: [...data.animals, { ...fixtures.cow, id: "animal-created", tag: String(value.tag), name: "New animal" }] };
+  });
+  renderWithQuery(<FarmAnimals />);
+
+  await user.click(screen.getByRole("button", { name: "Naya" }));
+  await user.type(screen.getByRole("textbox", { name: "Tag number" }), "Z-CREATED");
+  await user.type(screen.getByLabelText("Farm mein aane ki tareekh"), fixtures.today);
+  await user.click(screen.getByRole("button", { name: "Janwar save karein" }));
+
+  await waitFor(() => expect(screen.getByRole("link", { name: /Z-CREATED/ })).toBeInTheDocument());
+  expect(screen.getByText("Janwar 21–21 / 21 · Safha 3 / 3")).toBeInTheDocument();
 });

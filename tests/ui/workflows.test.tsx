@@ -28,6 +28,7 @@ it("shows the replacement milk workspace, all five allocation choices, summaries
   expect(screen.getByRole("heading", { name: "Milk Production Entry" })).toBeVisible();
   expect(screen.getByRole("heading", { name: "Milk Allocation / Usage" })).toBeVisible();
   expect(screen.getByRole("button", { name: /Save Production/ })).toBeDisabled();
+  expect(screen.getByRole("alert")).toHaveTextContent("Kul doodh likhein");
   for (const label of ["Cash Sale", "Khata Sale", "Free / Khairat", "Farm / Home Use", "Wastage"]) {
     expect(screen.getByRole("button", { name: label })).toBeVisible();
   }
@@ -38,14 +39,21 @@ it("shows the replacement milk workspace, all five allocation choices, summaries
 
 it("saves production through the existing audited milk entry flow", async () => {
   const user = userEvent.setup();
+  let completeSave: ((value: string) => void) | undefined;
+  farmMocks.saveMilkEntry.mockImplementation(() => new Promise((resolve) => { completeSave = resolve; }));
   renderWithQuery(<FarmMilk />);
   await user.click(screen.getByRole("button", { name: /Total/ }));
   await user.type(screen.getByRole("spinbutton", { name: "Total Milk Produced (Litres)" }), "12.5");
   await waitFor(() => expect(screen.getByRole("button", { name: /Save Production/ })).toBeEnabled());
-  fireEvent.submit(screen.getByRole("spinbutton", { name: "Total Milk Produced (Litres)" }).closest("form")!);
+  const productionForm = screen.getByRole("spinbutton", { name: "Total Milk Produced (Litres)" }).closest("form")!;
+  fireEvent.submit(productionForm);
+  fireEvent.submit(productionForm);
   await waitFor(() => expect(farmMocks.saveMilkEntry).toHaveBeenCalledWith(expect.objectContaining({
     date: fixtures.today, shift: "morning", total: 12.5, mode: "total", deliveries: [], dispositions: [],
   })));
+  expect(farmMocks.saveMilkEntry).toHaveBeenCalledOnce();
+  completeSave?.("2026-10-16T12:00:00Z");
+  await waitFor(() => expect(screen.getByRole("spinbutton", { name: "Total Milk Produced (Litres)" })).toHaveValue(12.5));
 });
 
 it("keeps every category inline and saves a free allocation without changing the schema", async () => {
@@ -57,17 +65,66 @@ it("keeps every category inline and saves a free allocation without changing the
   });
   renderWithQuery(<FarmMilk />);
   await user.click(screen.getByRole("button", { name: "Free / Khairat" }));
-  await user.type(screen.getByRole("textbox", { name: "Free recipient" }), "Masjid");
+  await user.type(screen.getByRole("textbox", { name: "Free note" }), "Masjid ki madad");
   await user.type(screen.getByRole("spinbutton", { name: "Free quantity" }), "2.5");
   const save = screen.getByRole("button", { name: /Save Allocation/ });
   await waitFor(() => expect(save).toBeEnabled());
+  fireEvent.submit(save.closest("form")!);
   fireEvent.submit(save.closest("form")!);
   await waitFor(() => expect(farmMocks.saveMilkEntry.mock.calls.length + farmMocks.correctMilkEntry.mock.calls.length).toBe(1));
   const payload = farmMocks.saveMilkEntry.mock.calls[0]?.[0] ?? farmMocks.correctMilkEntry.mock.calls[0]?.[0];
   expect(payload).toEqual(expect.objectContaining({
     date: fixtures.today, shift: "morning", total: 0,
-    dispositions: [expect.objectContaining({ disposition_type: "free", category: "charity", litres: 2.5, recipient: "Masjid" })],
+    dispositions: [expect.objectContaining({ disposition_type: "free", category: "charity", litres: 2.5, recipient: null, note: "Masjid ki madad" })],
   }));
+  expect(farmMocks.saveMilkEntry).toHaveBeenCalledOnce();
+});
+
+it("sums per-animal production in hundredths before saving", async () => {
+  const user = userEvent.setup();
+  const secondCow = { ...fixtures.cow, id: "animal-2", tag: "102", name: "Gaye 102" };
+  farmMocks.useFarmData.mockReturnValue({ data: makeFarmData({ animals: [fixtures.cow, secondCow] }), error: null });
+  renderWithQuery(<FarmMilk />);
+  await user.click(screen.getByRole("button", { name: "Per Animal" }));
+  await user.type(screen.getByRole("spinbutton", { name: "101 litres" }), "3.25");
+  await user.type(screen.getByRole("spinbutton", { name: "102 litres" }), "4.05");
+  const production = screen.getByRole("spinbutton", { name: "101 litres" }).closest("form")!;
+  fireEvent.submit(production);
+  await waitFor(() => expect(farmMocks.saveMilkEntry).toHaveBeenCalledWith(expect.objectContaining({
+    total: 7.3, mode: "per_animal", animals: [
+      { animal_id: fixtures.cow.id, litres: 3.25 }, { animal_id: secondCow.id, litres: 4.05 },
+    ],
+  })));
+});
+
+it("requires an audit reason before correcting saved production", async () => {
+  const user = userEvent.setup();
+  farmMocks.useFarmData.mockReturnValue({ data: makeFarmData({ shifts: [{ id: "shift-1", milk_date: fixtures.today,
+    shift: "morning", total_litres: 10, mode: "total", notes: null, updated_at: "2026-10-16T12:00:00Z" }] }), error: null });
+  renderWithQuery(<FarmMilk />);
+  const total = screen.getByRole("spinbutton", { name: "Total Milk Produced (Litres)" });
+  await user.clear(total);
+  await user.type(total, "11");
+  fireEvent.submit(total.closest("form")!);
+  expect(await screen.findByRole("alert")).toHaveTextContent("wajah likhein");
+  await user.type(screen.getByRole("textbox", { name: "Tabdeeli ki wajah" }), "Dobara naap liya");
+  fireEvent.submit(total.closest("form")!);
+  await waitFor(() => expect(farmMocks.correctMilkEntry).toHaveBeenCalledWith(expect.objectContaining({
+    total: 11, expectedUpdatedAt: "2026-10-16T12:00:00Z", reason: "Dobara naap liya",
+  })));
+  expect(farmMocks.saveMilkEntry).not.toHaveBeenCalled();
+});
+
+it("previews cash sale amounts to cents from the active customer rate", async () => {
+  const user = userEvent.setup();
+  farmMocks.useFarmData.mockReturnValue({ data: makeFarmData({
+    customers: [{ ...fixtures.customer, active: true, opening_date: "2025-01-01" }],
+    rates: [{ id: "rate-1", customer_id: fixtures.customer.id, rate: 150.5, effective_from: "2025-01-01" }],
+  }), error: null });
+  renderWithQuery(<FarmMilk />);
+  await user.type(screen.getByRole("spinbutton", { name: "Cash sale quantity" }), "2");
+  expect(screen.getByRole("spinbutton", { name: "Cash sale rate" })).toHaveValue(150.5);
+  expect(screen.getByRole("textbox", { name: "Cash sale total amount" })).toHaveValue("301.00");
 });
 
 it("confirms an animal sale before writing and refreshes all dependent views", async () => {

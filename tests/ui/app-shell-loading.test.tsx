@@ -64,12 +64,13 @@ it("widens every section when the desktop sidebar is collapsed", () => {
   expect(content).toHaveClass("max-w-none");
 });
 
-it("keeps the desktop sidebar in the farm-green theme on module pages", () => {
+it("keeps the existing light sidebar theme on module pages", () => {
   route.pathname = "/khata";
   const view = renderWithQuery(<AppShell><h1>Khata</h1></AppShell>);
   const sidebar = view.container.querySelector("aside");
-  expect(sidebar).toHaveClass("lg:bg-[#064b2b]", "lg:text-white");
-  expect(screen.getAllByRole("link", { name: "Khata" })[0]).toHaveClass("bg-emerald-500", "text-white");
+  expect(sidebar).toHaveClass("lg:bg-paper");
+  expect(sidebar).not.toHaveClass("lg:bg-[#064b2b]");
+  expect(screen.getAllByRole("link", { name: "Khata" })[0]).toHaveClass("bg-berseem-soft", "text-berseem-deep");
 });
 
 it("keeps notification controls off module pages while retaining mobile settings access", () => {

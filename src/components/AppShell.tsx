@@ -66,13 +66,13 @@ export default function AppShell({ children }: { children: ReactNode }) {
   return (
     <div className="min-h-dvh lg:flex">
       {/* Laptop: side menu */}
-      <aside className={`hidden lg:sticky lg:top-0 lg:flex lg:h-dvh lg:shrink-0 lg:flex-col lg:border-r lg:border-emerald-950 lg:bg-[#064b2b] lg:py-6 lg:text-white ${sidebarCollapsed ? "lg:w-16 lg:px-2" : dashboard ? "lg:w-52 lg:px-3" : "lg:w-72 lg:px-4"}`}>
+      <aside className={`hidden lg:sticky lg:top-0 lg:flex lg:h-dvh lg:shrink-0 lg:flex-col lg:border-r lg:py-6 ${dashboard ? "lg:border-emerald-950 lg:bg-[#064b2b] lg:text-white" : "lg:border-line lg:bg-paper"} ${sidebarCollapsed ? "lg:w-16 lg:px-2" : dashboard ? "lg:w-52 lg:px-3" : "lg:w-72 lg:px-4"}`}>
         <div className={`flex items-start pb-6 ${sidebarCollapsed ? "justify-center" : "justify-between gap-2 px-3"}`}>
           {!sidebarCollapsed && <div className="flex min-w-0 items-center gap-2">
             <LogoMark size={36} />
             <div className="min-w-0">
               <div className="truncate font-display text-base font-bold leading-tight" title={settings.data?.farm_name || "Dairy Farm"}>{settings.data?.farm_name || "Dairy Farm"}</div>
-              <div className="text-xs text-white/70">Hisaab kitaab</div>
+              <div className={`text-xs ${dashboard ? "text-white/70" : "text-muted"}`}>Hisaab kitaab</div>
             </div>
           </div>}
           <button
@@ -82,7 +82,7 @@ export default function AppShell({ children }: { children: ReactNode }) {
             aria-controls="desktop-main-nav"
             title={sidebarCollapsed ? "Menu dikhayein" : "Menu chhupayein"}
             onClick={() => setSidebarCollapsed((value) => !value)}
-            className="flex min-h-10 min-w-10 shrink-0 items-center justify-center rounded-xl border border-white/20 text-white hover:bg-white/10"
+            className={`flex min-h-10 min-w-10 shrink-0 items-center justify-center rounded-xl border hover:bg-berseem-soft ${dashboard ? "border-white/20 text-white" : "border-line text-berseem"}`}
           >
             <BackIcon width={18} height={18} className={sidebarCollapsed ? "rotate-180" : undefined} />
           </button>
@@ -96,7 +96,7 @@ export default function AppShell({ children }: { children: ReactNode }) {
                 href={href}
                 onClick={(event) => showNavigation(event, href)}
                 aria-current={on ? "page" : undefined}
-                className={`flex min-h-11 items-center gap-3 rounded-xl px-3 py-2.5 text-[15px] font-semibold ${on ? "bg-emerald-500 text-white" : "text-white/90 hover:bg-white/10"}`}
+                className={`flex min-h-11 items-center gap-3 rounded-xl px-3 py-2.5 text-[15px] font-semibold ${dashboard ? on ? "bg-emerald-500 text-white" : "text-white/90 hover:bg-white/10" : on ? "bg-berseem-soft text-berseem-deep" : "text-muted hover:bg-ground hover:text-ink"}`}
               >
                 <Icon className="nav-icon" />
                 {label}
@@ -105,11 +105,11 @@ export default function AppShell({ children }: { children: ReactNode }) {
           })}
         </nav>
         <div className={`mt-auto flex flex-col gap-2 ${sidebarCollapsed ? "items-center" : "px-3"}`}>
-          <Link href="/settings/" onClick={(event) => showNavigation(event, "/settings/")} aria-label="Settings" aria-current={isActive(path, "/settings/") ? "page" : undefined} title="Settings" className="flex min-h-10 w-10 items-center justify-center rounded-xl text-white hover:bg-white/10">
+          <Link href="/settings/" onClick={(event) => showNavigation(event, "/settings/")} aria-label="Settings" aria-current={isActive(path, "/settings/") ? "page" : undefined} title="Settings" className={`flex min-h-10 w-10 items-center justify-center rounded-xl hover:bg-berseem-soft ${dashboard ? "text-white" : "text-berseem"}`}>
             <SettingsIcon width={19} height={19} />
           </Link>
-          {process.env.NEXT_PUBLIC_REQUIRE_AUTH === "true" && <button type="button" onClick={() => void getSupabase().auth.signOut()} aria-label="Bahar niklein" title={sidebarCollapsed ? "Bahar niklein" : undefined} className={`flex min-h-10 items-center gap-2 rounded-xl text-sm font-semibold text-white hover:bg-white/10 ${sidebarCollapsed ? "w-10 justify-center" : "px-2"}`}><SignOutIcon width={19} height={19} />{!sidebarCollapsed && "Bahar niklein"}</button>}
-          {!sidebarCollapsed && <p className="text-xs text-white/70">Farm ka hisaab</p>}
+          {process.env.NEXT_PUBLIC_REQUIRE_AUTH === "true" && <button type="button" onClick={() => void getSupabase().auth.signOut()} aria-label="Bahar niklein" title={sidebarCollapsed ? "Bahar niklein" : undefined} className={`flex min-h-10 items-center gap-2 rounded-xl text-sm font-semibold hover:bg-berseem-soft ${dashboard ? "text-white" : "text-berseem"} ${sidebarCollapsed ? "w-10 justify-center" : "px-2"}`}><SignOutIcon width={19} height={19} />{!sidebarCollapsed && "Bahar niklein"}</button>}
+          {!sidebarCollapsed && <p className={`text-xs ${dashboard ? "text-white/70" : "text-muted"}`}>Farm ka hisaab</p>}
         </div>
       </aside>
 

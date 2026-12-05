@@ -30,12 +30,12 @@ const categories: { id: AllocationKind; label: string; icon: string }[] = [
   { id: "wastage", label: "Wastage", icon: "×" },
 ];
 
-function Section({ title, icon, children, className = "" }: { title: string; icon: string; children: React.ReactNode; className?: string }) {
+function Section({ title, icon, children, className = "", bodyClassName = "" }: { title: string; icon: string; children: React.ReactNode; className?: string; bodyClassName?: string }) {
   return <section className={`min-w-0 overflow-hidden rounded-2xl border border-[#d8e5d4] bg-white shadow-sm ${className}`}>
     <div className="flex min-h-9 items-center gap-2 bg-berseem-deep px-3 text-white sm:px-4">
       <span aria-hidden="true" className="text-lg leading-none">{icon}</span><h2 className="font-display text-base font-bold sm:text-[17px]">{title}</h2>
     </div>
-    <div className="p-3 sm:p-3.5">{children}</div>
+    <div className={`p-3 sm:p-3.5 ${bodyClassName}`}>{children}</div>
   </section>;
 }
 
@@ -52,7 +52,7 @@ function MilkDaySummary({ query }: { query: UseQueryResult<MilkDayDistribution, 
   if (!query.data) return <Section title="Milk Stock Summary" icon="▥"><SummaryLoading error={query.error} retry={() => void query.refetch()} /></Section>;
   const row = query.data;
   return <div className="grid min-w-0 gap-2 lg:grid-cols-[1.06fr_.94fr]">
-    <Section title="Milk Stock Summary" icon="▥" className="bg-berseem-deep text-white">
+    <Section title="Milk Stock Summary" icon="▥" className="bg-berseem-deep text-white" bodyClassName="bg-berseem-deep">
       <dl className="grid grid-cols-2 gap-x-3 gap-y-2 text-white sm:grid-cols-5 lg:gap-x-2">
         {[["Previous Chiller Closing", row.opening_litres], ["Today's Production", row.produced_litres], ["Total Available", row.available_litres], ["Total Allocated", row.allocated_litres]].map(([label, value]) => <div key={String(label)} className="min-w-0 border-r border-white/25 pr-1 last:border-0"><dt className="text-[11px] leading-tight text-white/80">{label}</dt><dd className="mt-1 font-display text-lg font-bold leading-none">{litres(Number(value))}</dd></div>)}
         <div className="col-span-2 flex items-center justify-between rounded-lg bg-emerald-50 px-2.5 py-1.5 text-berseem-deep sm:col-span-1 sm:flex-col sm:items-start sm:justify-center"><dt className="text-[11px] font-semibold leading-tight">Remaining Chiller Stock</dt><dd className="font-display text-lg font-bold leading-none">{litres(row.remaining_litres)}</dd></div>

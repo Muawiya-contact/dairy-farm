@@ -52,4 +52,8 @@ it("shows yesterday's carried milk as chiller stock, separate from income", asyn
   const milkSummary = screen.getByRole("region", { name: "Aaj ke doodh ka hisaab" });
   expect(within(milkSummary).getByText("Chiller mein baqi")).toBeVisible();
   expect(within(milkSummary).getAllByText("4,719 L")).toHaveLength(2);
+  expect(within(milkSummary).getByText("+")).toBeInTheDocument();
+  expect(within(milkSummary).getAllByText("=")).toHaveLength(2);
+  expect(within(milkSummary).getByText("−")).toBeInTheDocument();
+  expect(within(milkSummary).getByText("4,219 L + 500 L = 4,719 L, minus 0 L = 4,719 L chiller mein baqi")).toHaveClass("sr-only");
 });

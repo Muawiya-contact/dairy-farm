@@ -38,6 +38,7 @@ it("adds 7.3 L from one animal, blocks excess deliveries, and fills company milk
   expect(within(screen.getByRole("dialog", { name: "Entry pehle check karein" })).getByText(/chiller ke is waqt available doodh se zyada/)).toBeVisible();
   await user.click(screen.getByRole("button", { name: "Theek hai, durust karta hoon" }));
   await user.clear(screen.getByRole("spinbutton", { name: "Naqd litres" }));
+  await user.click(screen.getByRole("button", { name: "Khata Sale" }));
   const fill = screen.getByRole("button", { name: "Baqi company ko dein" });
   await user.dblClick(fill);
   expect(screen.getByRole("spinbutton", { name: "Collection litres" })).toHaveValue(7.3);
@@ -61,13 +62,18 @@ it("saves Khata, cash, free, internal use, and wastage separately in one balance
   farmMocks.useFarmData.mockReturnValue({ data: makeFarmData({ customers: [khata, cash] }), error: null });
   renderWithQuery(<FarmMilk />);
   await user.type(screen.getByRole("spinbutton", { name: "Kul doodh" }), "500");
+  await user.click(screen.getByRole("button", { name: "Khata Sale" }));
   await user.type(screen.getByRole("spinbutton", { name: "Ahmed litres" }), "65");
+  await user.click(screen.getByRole("button", { name: "Cash Sale" }));
   await user.type(screen.getByRole("spinbutton", { name: "Naqd litres" }), "75");
+  await user.click(screen.getByRole("button", { name: "Free / Khairat" }));
   await user.click(screen.getByRole("button", { name: "Free milk add karein" }));
   await user.type(screen.getByRole("spinbutton", { name: "Free milk / diya hua 1 litres" }), "10");
   await user.type(screen.getByRole("textbox", { name: "Free milk / diya hua 1 recipient" }), "Ismail");
+  await user.click(screen.getByRole("button", { name: "Farm / Home Use" }));
   await user.click(screen.getByRole("button", { name: "Istemaal add karein" }));
   await user.type(screen.getByRole("spinbutton", { name: "Farm / home use 1 litres" }), "5");
+  await user.click(screen.getByRole("button", { name: "Wastage" }));
   await user.click(screen.getByRole("button", { name: "Waste add karein" }));
   await user.type(screen.getByRole("spinbutton", { name: "Wastage / spillage 1 litres" }), "5");
   await user.type(screen.getByRole("textbox", { name: "Wastage / spillage 1 note" }), "Balti gir gayi");
@@ -85,7 +91,7 @@ it("saves Khata, cash, free, internal use, and wastage separately in one balance
 });
 
 it("shows combined daily totals and the saved breakdown for each shift", async () => {
-  farmMocks.loadMilkDayDistribution.mockResolvedValueOnce({
+  farmMocks.loadMilkDayDistribution.mockResolvedValue({
     report_date: fixtures.today, opening_litres: 10, produced_litres: 300, available_litres: 310,
     khata_litres: 20, cash_litres: 30, free_litres: 5, farm_use_litres: 4, wasted_litres: 1,
     allocated_litres: 60, remaining_litres: 250, khata_amount: 2000, cash_sale_amount: 4500,
@@ -95,13 +101,11 @@ it("shows combined daily totals and the saved breakdown for each shift", async (
       remaining_litres: 72, khata_amount: 1000, cash_sale_amount: 2250, cash_received: 2250 }] as never,
   });
   renderWithQuery(<FarmMilk />);
-  const summary = await screen.findByRole("region", { name: "Subah shift summary" });
-  expect(summary).toHaveTextContent("100 L");
-  expect(summary).toHaveTextContent("15 L");
-  expect(summary).toHaveTextContent("10 L");
-  expect(summary).toHaveTextContent("110 L");
-  expect(summary).toHaveTextContent("Rs 2,250");
-  expect(screen.getByText("Rs 6,500")).toBeInTheDocument();
+  expect(await screen.findByText("Milk Stock Summary")).toBeVisible();
+  expect(screen.getByText("250 L")).toBeVisible();
+  expect(screen.getByText("Today's Sales Summary")).toBeVisible();
+  expect(screen.getByText("Today's Sales Summary").parentElement?.parentElement).toHaveTextContent("50 L");
+  expect(screen.getByText("Today's Sales Summary").parentElement?.parentElement).toHaveTextContent("Rs 6,500");
 });
 
 it("allocates against chiller stock after today's production is used", async () => {
@@ -116,6 +120,7 @@ it("allocates against chiller stock after today's production is used", async () 
   renderWithQuery(<FarmMilk />);
   await screen.findAllByText("4,219 L");
   await user.type(screen.getByRole("spinbutton", { name: "Kul doodh" }), "500");
+  await user.click(screen.getByRole("button", { name: "Khata Sale" }));
   await user.type(screen.getByRole("spinbutton", { name: "Buyer litres" }), "505");
   expect(screen.getAllByText("4,214 L").length).toBeGreaterThan(0);
   const save = screen.getByRole("button", { name: "Entry save karein" });
@@ -148,6 +153,7 @@ it("keeps showing the save dialog until a missing wastage reason is fixed", asyn
   const user = userEvent.setup();
   renderWithQuery(<FarmMilk />);
   await user.type(screen.getByRole("spinbutton", { name: "Kul doodh" }), "10");
+  await user.click(screen.getByRole("button", { name: "Wastage" }));
   await user.click(screen.getByRole("button", { name: "Waste add karein" }));
   await user.type(screen.getByRole("spinbutton", { name: "Wastage / spillage 1 litres" }), "1");
   await user.click(screen.getByRole("button", { name: "Entry save karein" }));

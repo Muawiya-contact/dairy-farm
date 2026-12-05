@@ -1,7 +1,3 @@
-﻿# Dashboard cow photograph attribution
+﻿# Dashboard cow image
 
-- Image: [Holstein Cow.JPG](https://commons.wikimedia.org/wiki/File:Holstein_Cow.JPG)
-- Creator: Petruss
-- License: [Creative Commons Attribution-ShareAlike 3.0 Unported](https://creativecommons.org/licenses/by-sa/3.0/)
-- Changes: Cropped and resized from the original photograph; converted to WebP for dashboard use.
-- Local optimized asset: `holstein-dashboard.webp`
+The dashboard cow image was supplied by the project owner and converted to WebP without cropping or changing its aspect ratio for faster loading.

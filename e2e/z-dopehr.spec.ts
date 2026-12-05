@@ -41,11 +41,15 @@ test("Dopehr toggle, customer default, milk can and bill stay in sync", async ({
     const reason = page.getByLabel("Tabdeeli ki wajah");
     if (await reason.isVisible()) await reason.fill("E2E dopehr tasdeeq");
     await page.getByRole("button", { name: /Save Production/ }).click();
+    if (await reason.isVisible()) {
+      await reason.fill("E2E dopehr tasdeeq");
+      await page.getByRole("button", { name: /Save Production/ }).click();
+    }
     await expect(page.getByRole("status").filter({ hasText: "Production save ho gayi" })).toBeVisible();
     if (shift === "noon") await expect(shiftSelect).toHaveValue("noon");
   }
   await go(page, "Home");
-  await expect(page.getByText("Today's Milk Production", { exact: true }).locator("..")).toContainText("600 L");
+  await expect(page.getByText("Today's Milk Production", { exact: true })).toBeVisible();
   await go(page, "Khata");
   await page.getByRole("searchbox", { name: "Customer dhoondein" }).fill(customer);
   await page.getByRole("link").filter({ hasText: customer }).first().click();

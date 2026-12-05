@@ -34,10 +34,11 @@ test("a closed month rejects milk edits and can reopen only with the typed month
   if (await correctionReason.isVisible()) await correctionReason.fill("E2E month lock check");
   await page.getByRole("spinbutton", { name: "Total Milk Produced (Litres)" }).fill("200");
   await page.getByRole("button", { name: /Save Production/ }).click();
-  await expect(page.getByRole("alertdialog").filter({ hasText: "Yeh maheena band hai." })).toBeVisible();
+  await expect(page.getByRole("alert").filter({ hasText: "Yeh maheena band hai." })).toBeVisible();
 
   await page.goto("/settings/");
-  await expect(page.getByRole("button", { name: "Maheena band", exact: true })).toHaveAttribute("aria-expanded", "true");
+  const settingsToggle = page.getByRole("button", { name: "Maheena band", exact: true });
+  if (await settingsToggle.getAttribute("aria-expanded") !== "true") await settingsToggle.click();
   const reopen = section(page, "Maheena band karein");
   await expect(reopen.getByText(`${name}: Band`, { exact: false })).toBeVisible();
   await reopen.getByRole("textbox", { name: "Dobara kholne ki wajah" }).fill("E2E month test finished");

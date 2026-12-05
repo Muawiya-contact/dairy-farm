@@ -115,16 +115,27 @@ it("requires an audit reason before correcting saved production", async () => {
   expect(farmMocks.saveMilkEntry).not.toHaveBeenCalled();
 });
 
-it("previews cash sale amounts to cents from the active customer rate", async () => {
+it("allows a manual cash rate and total and selects the receipt account", async () => {
   const user = userEvent.setup();
   farmMocks.useFarmData.mockReturnValue({ data: makeFarmData({
     customers: [{ ...fixtures.customer, active: true, opening_date: "2025-01-01" }],
+    accounts: [fixtures.account, { id: "bank-1", name: "JazzCash", kind: "bank", active: true, is_farm_cash: false, opening_date: "2025-01-01" }],
     rates: [{ id: "rate-1", customer_id: fixtures.customer.id, rate: 150.5, effective_from: "2025-01-01" }],
   }), error: null });
   renderWithQuery(<FarmMilk />);
   await user.type(screen.getByRole("spinbutton", { name: "Cash sale quantity" }), "2");
   expect(screen.getByRole("spinbutton", { name: "Cash sale rate" })).toHaveValue(150.5);
-  expect(screen.getByRole("textbox", { name: "Cash sale total amount" })).toHaveValue("301.00");
+  const rate = screen.getByRole("spinbutton", { name: "Cash sale rate" });
+  const total = screen.getByRole("spinbutton", { name: "Cash sale total amount" });
+  expect(total).toHaveValue(301);
+  await user.clear(rate);
+  await user.type(rate, "175");
+  expect(total).toHaveValue(350);
+  await user.clear(total);
+  await user.type(total, "325.50");
+  expect(rate).toHaveValue(162.75);
+  await user.selectOptions(screen.getByRole("combobox", { name: "Receiving Account" }), "bank-1");
+  expect(screen.getByRole("combobox", { name: "Receiving Account" })).toHaveValue("bank-1");
 });
 
 it("confirms an animal sale before writing and refreshes all dependent views", async () => {

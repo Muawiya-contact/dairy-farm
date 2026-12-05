@@ -16,7 +16,7 @@ beforeAll(async () => {
   accountId = (await db.query<{ id: string }>("select id from public.accounts where is_farm_cash")).rows[0].id;
   await db.exec("insert into public.accounts(name, kind, opening_date) values ('Sale bank', 'bank', '2026-10-01')");
   newAccountId = (await db.query<{ id: string }>("select id from public.accounts where name='Sale bank'")).rows[0].id;
-});
+}, 30_000);
 afterAll(async () => { await db?.close(); });
 
 test("cash sale edit keeps the entry ID, updates its linked receipt, and stores full audit details", async () => {

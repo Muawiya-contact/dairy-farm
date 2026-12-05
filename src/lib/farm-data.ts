@@ -195,7 +195,7 @@ export async function loadFarmData(scope: FarmScope, id = "", date = farmToday()
       scope === "dashboard" ? monthRows("delivery_date", month) : scope === "milk" ? eq("delivery_date", date) : eq("customer_id", id))),
     only(scope === "milk", () => allRows<MilkDisposition>("milk_dispositions", "id", eq("milk_date", date))),
     only(["dashboard", "milk", "customers"].includes(scope), milkShiftHistory),
-    only(customerDetail, () => allRows<Payment>("payments", "id", eq("customer_id", id))),
+    only(customerDetail || scope === "milk", () => allRows<Payment>("payments", "id", scope === "milk" ? eq("payment_date", date) : eq("customer_id", id))),
     only(["dashboard", "animals", "expenses"].includes(scope), () => allRows<ExpenseCategory>("expense_categories")),
     only(scope === "dashboard" || scope === "expenses", () => allRows<Expense>("expenses", "id", monthRows("expense_date", month))),
     only(["animals", "customers", "expenses", "milk"].includes(scope), () => allRows<Account>("accounts")),
@@ -330,6 +330,20 @@ export async function correctMilkEntry(input: { date: string; shift: MilkShiftNa
   } as never);
   if (error) throw error;
   if (!data) throw new Error("MILK_STALE");
+  return data as string;
+}
+
+export async function editCashSale(input: {
+  entryId: string; expectedLitres: number; expectedRate: number; expectedAmount: number; expectedAccountId: string | null;
+  litres: number; rate: number; amount: number; accountId: string; reason: string;
+}) {
+  const { data, error } = await getSupabase().rpc("edit_cash_sale" as never, {
+    p_entry_id: input.entryId, p_expected_litres: input.expectedLitres, p_expected_rate: input.expectedRate,
+    p_expected_amount: input.expectedAmount, p_expected_account_id: input.expectedAccountId,
+    p_litres: input.litres, p_rate: input.rate, p_amount: input.amount, p_account_id: input.accountId,
+    p_reason: input.reason,
+  } as never);
+  if (error) throw error;
   return data as string;
 }
 

@@ -27,12 +27,17 @@ test("customer payment updates the balance and downloads a real PDF receipt", as
       detailBottom: detail?.bottom ?? Infinity,
       tabWidth: tabs?.clientWidth ?? 0,
       tabScrollWidth: tabs?.scrollWidth ?? 0,
+      summaryFits: (() => {
+        const summary = document.querySelector<HTMLElement>('[aria-label="Maheene ka hisaab"] .overflow-y-auto');
+        return !!summary && summary.scrollHeight <= summary.clientHeight + 1;
+      })(),
     };
   });
   expect(desktopLayout.documentWidth).toBeLessThanOrEqual(desktopLayout.viewportWidth);
   expect(desktopLayout.documentHeight).toBeLessThanOrEqual(desktopLayout.viewportHeight);
   expect(desktopLayout.detailBottom).toBeLessThanOrEqual(desktopLayout.viewportHeight);
   expect(desktopLayout.tabScrollWidth).toBeLessThanOrEqual(desktopLayout.tabWidth);
+  expect(desktopLayout.summaryFits).toBe(true);
   await page.getByRole("button", { name: "Wusooli", exact: true }).first().click();
   const payment = page.getByRole("dialog", { name: "Wusooli likhein" });
   await payment.getByRole("spinbutton", { name: "Raqam" }).fill("100");

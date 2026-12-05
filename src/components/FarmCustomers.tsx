@@ -662,13 +662,13 @@ function CustomerDetail({ data, customer, save, busy, success, initialFrom, init
               ["Wusooli", -periodSummaryQuery.data.payments, ""],
               ["Riayat", -periodSummaryQuery.data.discounts, ""],
               ["Advance wapas", periodSummaryQuery.data.refunds, ""],
-            ].map(([label, value, note]) => <div key={String(label)} className={"flex min-h-10 items-center justify-between gap-2 py-2 " + (Number(value) === 0 ? "text-muted/60" : "")}>
+            ].map(([label, value, note]) => <div key={String(label)} className={"flex min-h-[30px] items-center justify-between gap-2 py-1 " + (Number(value) === 0 ? "text-muted/60" : "")}>
               <dt className="min-w-0">{label}{note ? <span className="ml-1 text-xs">({note})</span> : null}</dt><dd className="shrink-0 font-semibold tabular-nums">{money(Number(value))}</dd>
             </div>)}
-            <div className={"flex min-h-12 items-center justify-between gap-2 border-t-2 border-berseem py-2 text-base font-extrabold " + (periodSummaryQuery.data.closing_balance > 0 ? "text-udhaar" : "text-berseem-deep")}>
+            <div className={"flex min-h-10 items-center justify-between gap-2 border-t-2 border-berseem py-1 text-base font-extrabold " + (periodSummaryQuery.data.closing_balance > 0 ? "text-udhaar" : "text-berseem-deep")}>
               <dt>Aakhir mein baqi</dt><dd className="shrink-0 tabular-nums">{money(periodSummaryQuery.data.closing_balance)}</dd>
             </div>
-            <p className="py-2 text-xs text-muted">Sirf saved entries se. Company parchi ki litres register aur PDF mein hain.</p>
+            <p className="py-1 text-xs text-muted"><span tabIndex={0} title="Company parchi ki litres register aur PDF mein hain." className="cursor-help underline decoration-dotted">Sirf saved entries se</span></p>
           </div>}
           {periodSummaryQuery.isSuccess && !periodSummaryQuery.data && <p className="mt-3 text-sm text-muted">Is muddat ka record abhi nahi.</p>}
           <div className="mt-auto grid shrink-0 grid-cols-3 gap-2 border-t border-line pt-3">

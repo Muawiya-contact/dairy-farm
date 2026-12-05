@@ -1,4 +1,5 @@
 import { screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { expect, it, vi } from "vitest";
 import { fixtures, farmMocks, makeFarmData, renderWithQuery } from "./utils";
 import FarmAnimals from "@/components/FarmAnimals";
@@ -22,4 +23,29 @@ it("orders numeric tags before text tags and uses category when name is missing"
   expect(links[1]).toHaveTextContent("Gaye");
   expect(links[3]).toHaveTextContent("Bacha");
   expect(links[2].textContent?.match(/Holstein/g)).toHaveLength(1);
+});
+
+it("shows ten animals per page and resets pagination when searching", async () => {
+  const user = userEvent.setup();
+  farmMocks.useFarmData.mockReturnValue({ data: makeFarmData({ animals: Array.from({ length: 21 }, (_, index) => ({
+    ...fixtures.cow, id: `animal-${index + 1}`, tag: String(101 + index), name: `Animal ${index + 1}`,
+  })) }), error: null });
+  renderWithQuery(<FarmAnimals />);
+
+  const animalLinks = () => screen.getAllByRole("link").filter((element) => element.getAttribute("href")?.startsWith("/janwar?id="));
+  expect(animalLinks()).toHaveLength(10);
+  expect(screen.getByText("Janwar 1–10 / 21 · Safha 1 / 3")).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Pichhla safha" })).toBeDisabled();
+
+  await user.click(screen.getByRole("button", { name: "Agla safha" }));
+  expect(animalLinks()).toHaveLength(10);
+  expect(animalLinks()[0]).toHaveTextContent("Animal 11");
+  await user.click(screen.getByRole("button", { name: "Agla safha" }));
+  expect(animalLinks()).toHaveLength(1);
+  expect(animalLinks()[0]).toHaveTextContent("Animal 21");
+  expect(screen.getByRole("button", { name: "Agla safha" })).toBeDisabled();
+
+  await user.type(screen.getByPlaceholderText("Tag ya nasal"), "Animal 1");
+  expect(animalLinks()).toHaveLength(10);
+  expect(screen.getByText("Janwar 1–10 / 11 · Safha 1 / 2")).toBeInTheDocument();
 });

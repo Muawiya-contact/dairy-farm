@@ -45,6 +45,26 @@ it("does not show the loader when opening a navigation item in a new tab", () =>
   expect(screen.queryByText("Page khul raha hai…")).not.toBeInTheDocument();
 });
 
+it("widens every section when the desktop sidebar is collapsed", () => {
+  route.pathname = "/janwar";
+  const view = renderWithQuery(<AppShell><h1>Janwar</h1></AppShell>);
+  const content = view.container.querySelector("main > .mx-auto");
+  expect(content).toHaveClass("max-w-5xl");
+
+  fireEvent.click(screen.getByRole("button", { name: "Menu chhupayein" }));
+  expect(content).toHaveClass("max-w-screen-2xl");
+
+  for (const pathname of ["/", "/khata", "/galla", "/kharcha", "/inventory", "/reports/"]) {
+    route.pathname = pathname;
+    view.rerender(<AppShell><h1>{pathname}</h1></AppShell>);
+    expect(content).toHaveClass("max-w-screen-2xl");
+  }
+
+  route.pathname = "/doodh/";
+  view.rerender(<AppShell><h1>Doodh</h1></AppShell>);
+  expect(content).toHaveClass("max-w-none");
+});
+
 it("lets staging users dismiss the demo data notice", () => {
   const previousEnvironment = process.env.NEXT_PUBLIC_APP_ENV;
   process.env.NEXT_PUBLIC_APP_ENV = "staging";

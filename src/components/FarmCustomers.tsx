@@ -33,6 +33,9 @@ import { BackIcon, BookIcon, CalendarIcon, CanIcon, ChartIcon, CloseIcon, CoinsI
 import { SaveErrorDialog } from "./SaveErrorDialog";
 
 const field = "min-h-11 w-full rounded-xl border border-line bg-paper px-3";
+const formSnapshot = (form: HTMLFormElement) => JSON.stringify([...new FormData(form).entries()].map(([name, value]) => [
+  name, typeof value === "string" ? value : `${value.name}:${value.size}:${value.lastModified}`,
+]));
 function FormattedDateInput({ className = field, value, defaultValue, onChange, ...props }: Omit<InputHTMLAttributes<HTMLInputElement>, "type">) {
   const [internalDate, setInternalDate] = useState(String(defaultValue ?? ""));
   const date = value === undefined ? internalDate : String(value ?? "");
@@ -58,9 +61,15 @@ function CustomerActionDrawer({ title, onClose, children, footer }: {
   const titleId = useId();
   const panelRef = useRef<HTMLElement>(null);
   const closeRef = useRef(onClose);
+  const initialFormSnapshot = useRef<string | null>(null);
   const [isDirty, setIsDirty] = useState(false);
 
   useEffect(() => { closeRef.current = onClose; }, [onClose]);
+
+  useEffect(() => {
+    const form = panelRef.current?.querySelector<HTMLFormElement>("form");
+    if (form) initialFormSnapshot.current = formSnapshot(form);
+  }, []);
 
   useEffect(() => {
     const previousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
@@ -96,13 +105,30 @@ function CustomerActionDrawer({ title, onClose, children, footer }: {
     if (!isDirty || window.confirm("Tabdeeliyan save nahi hui. Band karein?")) onClose();
   };
 
+  const checkFormDirty = (form: HTMLFormElement) => {
+    window.setTimeout(() => {
+      const initial = initialFormSnapshot.current;
+      if (form.isConnected && initial !== null) setIsDirty(formSnapshot(form) !== initial);
+    }, 0);
+  };
+
   return <div className="fixed inset-0 z-50 bg-ink/35" onMouseDown={(event) => {
     if (event.target === event.currentTarget) requestClose();
   }}>
     <section ref={panelRef} role="dialog" aria-modal="true" aria-labelledby={titleId}
-      onInputCapture={() => setIsDirty(true)}
-      onChangeCapture={() => setIsDirty(true)}
-      onClickCapture={(event) => { if ((event.target as HTMLElement).closest("form button")) setIsDirty(true); }}
+      onInputCapture={(event) => {
+        const form = (event.target as HTMLElement).closest<HTMLFormElement>("form");
+        if (form) checkFormDirty(form);
+      }}
+      onChangeCapture={(event) => {
+        const form = (event.target as HTMLElement).closest<HTMLFormElement>("form");
+        if (form) checkFormDirty(form);
+      }}
+      onClickCapture={(event) => {
+        const form = (event.target as HTMLElement).closest<HTMLFormElement>("form");
+        if (!form || !(event.target as HTMLElement).closest("button")) return;
+        checkFormDirty(form);
+      }}
       className="fixed inset-x-0 bottom-0 top-0 flex min-h-0 flex-col rounded-t-2xl bg-paper shadow-2xl md:inset-y-0 md:left-auto md:right-0 md:w-[min(440px,100vw)] md:rounded-none">
       <header className="flex min-h-16 shrink-0 items-center justify-between gap-3 border-b border-line px-4 py-3 sm:px-6">
         <h2 id={titleId} className="font-display text-xl font-bold">{title}</h2>

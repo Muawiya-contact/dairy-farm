@@ -63,7 +63,7 @@ export type ExpenseCategory = { id: string; name: string; is_farm_cost: boolean;
 export type Expense = { id: string; expense_date: string; category_id: string; amount: number; account_id: string; note: string | null; received_by: string | null; salary_period_id: string | null; revision: number };
 export type Account = { id: string; name: string; kind: string; is_farm_cash: boolean; active: boolean; opening_date: string };
 export type CompanyBill = { id: string; customer_id: string; from_date: string; to_date: string; litres: number; amount: number };
-export type OtherIncome = { id: string; income_date: string; amount: number };
+export type OtherIncome = { id: string; income_date: string; amount: number; kind: string; note: string | null; animal_id: string | null };
 export type CustomerReport = { customer_id: string; name: string; kind: string; litres: number; amount: number; previous_balance: number; paid: number; discount: number; refund: number; balance_adjustment: number; balance: number };
 export type CustomerClosure = { id: string; closed_date: string; settlement_kind: "payment" | "discount" | "refund" | "zero"; amount: number; reason: string; payment_id: string | null; reopened_at: string | null };
 export type CustomerBalance = { customer_id: string; balance: number };
@@ -184,7 +184,7 @@ export async function loadFarmData(scope: FarmScope, id = "", date = farmToday()
     only(detail || scope === "expenses", () => allRows<HealthEvent>("health_events", "id", detail ? eq("animal_id", id) : monthRows("event_date", month))),
     only(detail || scope === "breeding", () => allRows<Insemination>("inseminations", "id", detail ? eq("animal_id", id) : [])),
     only(detail, () => allRows<Calving>("calvings", "id", eq("animal_id", id))),
-    only(scope === "milk" || scope === "customers", () => allRows<Customer>("customers")),
+    only(scope === "milk" || scope === "customers" || scope === "dashboard", () => allRows<Customer>("customers")),
     only(scope === "milk" || customerDetail, () => allRows<CustomerRate>("customer_rates", "id", customerDetail ? eq("customer_id", id) : [])),
     only(scope === "dashboard" || scope === "milk" || detail, () => allRows<MilkShift>("milk_shifts", "id",
       detail ? [
@@ -195,10 +195,11 @@ export async function loadFarmData(scope: FarmScope, id = "", date = farmToday()
       scope === "dashboard" ? monthRows("delivery_date", month) : scope === "milk" ? eq("delivery_date", date) : eq("customer_id", id))),
     only(scope === "milk", () => allRows<MilkDisposition>("milk_dispositions", "id", eq("milk_date", date))),
     only(["dashboard", "milk", "customers"].includes(scope), milkShiftHistory),
-    only(customerDetail || scope === "milk", () => allRows<Payment>("payments", "id", scope === "milk" ? eq("payment_date", date) : eq("customer_id", id))),
+    only(customerDetail || scope === "milk" || scope === "dashboard", () => allRows<Payment>("payments", "id",
+      scope === "milk" ? eq("payment_date", date) : scope === "dashboard" ? monthRows("payment_date", month) : eq("customer_id", id))),
     only(["dashboard", "animals", "expenses"].includes(scope), () => allRows<ExpenseCategory>("expense_categories")),
     only(scope === "dashboard" || scope === "expenses", () => allRows<Expense>("expenses", "id", monthRows("expense_date", month))),
-    only(["animals", "customers", "expenses", "milk"].includes(scope), () => allRows<Account>("accounts")),
+    only(["animals", "customers", "expenses", "milk", "dashboard"].includes(scope), () => allRows<Account>("accounts")),
     only(scope === "dashboard" || customerDetail, () => allRows<CompanyBill>("company_bills", "to_date",
       customerDetail ? eq("customer_id", id) : monthRows("to_date", month))),
     only(scope === "dashboard", () => allRows<OtherIncome>("other_income", "id", monthRows("income_date", month))),

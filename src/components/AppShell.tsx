@@ -61,18 +61,19 @@ export default function AppShell({ children }: { children: ReactNode }) {
     }, 10_000);
   };
 
-  const contentWidth = sidebarCollapsed || path.startsWith("/khata") ? "max-w-screen-2xl" : "max-w-5xl";
+  const dashboard = path === "/";
+  const contentWidth = dashboard || sidebarCollapsed || path.startsWith("/khata") ? "max-w-screen-2xl" : "max-w-5xl";
 
   return (
     <div className="min-h-dvh lg:flex">
       {/* Laptop: side menu */}
-      <aside className={`hidden lg:sticky lg:top-0 lg:flex lg:h-dvh lg:shrink-0 lg:flex-col lg:border-r lg:border-line lg:bg-paper lg:py-6 ${sidebarCollapsed ? "lg:w-16 lg:px-2" : "lg:w-72 lg:px-4"}`}>
+      <aside className={`hidden lg:sticky lg:top-0 lg:flex lg:h-dvh lg:shrink-0 lg:flex-col lg:border-r lg:py-6 ${dashboard ? "lg:border-emerald-950 lg:bg-[#064b2b] lg:text-white" : "lg:border-line lg:bg-paper"} ${sidebarCollapsed ? "lg:w-16 lg:px-2" : dashboard ? "lg:w-52 lg:px-3" : "lg:w-72 lg:px-4"}`}>
         <div className={`flex items-start pb-6 ${sidebarCollapsed ? "justify-center" : "justify-between gap-2 px-3"}`}>
           {!sidebarCollapsed && <div className="flex min-w-0 items-center gap-2">
             <LogoMark size={36} />
             <div className="min-w-0">
               <div className="truncate font-display text-base font-bold leading-tight" title={settings.data?.farm_name || "Dairy Farm"}>{settings.data?.farm_name || "Dairy Farm"}</div>
-              <div className="text-xs text-muted">Hisaab kitaab</div>
+              <div className={`text-xs ${dashboard ? "text-white/70" : "text-muted"}`}>Hisaab kitaab</div>
             </div>
           </div>}
           <button
@@ -82,7 +83,7 @@ export default function AppShell({ children }: { children: ReactNode }) {
             aria-controls="desktop-main-nav"
             title={sidebarCollapsed ? "Menu dikhayein" : "Menu chhupayein"}
             onClick={() => setSidebarCollapsed((value) => !value)}
-            className="flex min-h-10 min-w-10 shrink-0 items-center justify-center rounded-xl border border-line text-berseem hover:bg-berseem-soft"
+            className={`flex min-h-10 min-w-10 shrink-0 items-center justify-center rounded-xl border hover:bg-berseem-soft ${dashboard ? "border-white/20 text-white" : "border-line text-berseem"}`}
           >
             <BackIcon width={18} height={18} className={sidebarCollapsed ? "rotate-180" : undefined} />
           </button>
@@ -96,7 +97,7 @@ export default function AppShell({ children }: { children: ReactNode }) {
                 href={href}
                 onClick={(event) => showNavigation(event, href)}
                 aria-current={on ? "page" : undefined}
-                className={`flex items-center gap-3 rounded-xl px-3 py-2.5 text-[15px] font-semibold ${on ? "bg-berseem-soft text-berseem-deep" : "text-muted hover:bg-ground hover:text-ink"}`}
+                className={`flex min-h-11 items-center gap-3 rounded-xl px-3 py-2.5 text-[15px] font-semibold ${dashboard ? on ? "bg-emerald-500 text-white" : "text-white/90 hover:bg-white/10" : on ? "bg-berseem-soft text-berseem-deep" : "text-muted hover:bg-ground hover:text-ink"}`}
               >
                 <Icon className="nav-icon" />
                 {label}
@@ -105,18 +106,18 @@ export default function AppShell({ children }: { children: ReactNode }) {
           })}
         </nav>
         <div className={`mt-auto flex flex-col gap-2 ${sidebarCollapsed ? "items-center" : "px-3"}`}>
-          <Link href="/settings/" onClick={(event) => showNavigation(event, "/settings/")} aria-label="Settings" aria-current={isActive(path, "/settings/") ? "page" : undefined} title="Settings" className="flex min-h-10 w-10 items-center justify-center rounded-xl text-berseem hover:bg-berseem-soft">
+          <Link href="/settings/" onClick={(event) => showNavigation(event, "/settings/")} aria-label="Settings" aria-current={isActive(path, "/settings/") ? "page" : undefined} title="Settings" className={`flex min-h-10 w-10 items-center justify-center rounded-xl hover:bg-berseem-soft ${dashboard ? "text-white" : "text-berseem"}`}>
             <SettingsIcon width={19} height={19} />
           </Link>
-          {process.env.NEXT_PUBLIC_REQUIRE_AUTH === "true" && <button type="button" onClick={() => void getSupabase().auth.signOut()} aria-label="Bahar niklein" title={sidebarCollapsed ? "Bahar niklein" : undefined} className={`flex min-h-10 items-center gap-2 rounded-xl text-sm font-semibold text-berseem hover:bg-berseem-soft ${sidebarCollapsed ? "w-10 justify-center" : "px-2"}`}><SignOutIcon width={19} height={19} />{!sidebarCollapsed && "Bahar niklein"}</button>}
-          {!sidebarCollapsed && <p className="text-xs text-muted">Farm ka hisaab</p>}
+          {process.env.NEXT_PUBLIC_REQUIRE_AUTH === "true" && <button type="button" onClick={() => void getSupabase().auth.signOut()} aria-label="Bahar niklein" title={sidebarCollapsed ? "Bahar niklein" : undefined} className={`flex min-h-10 items-center gap-2 rounded-xl text-sm font-semibold hover:bg-berseem-soft ${dashboard ? "text-white" : "text-berseem"} ${sidebarCollapsed ? "w-10 justify-center" : "px-2"}`}><SignOutIcon width={19} height={19} />{!sidebarCollapsed && "Bahar niklein"}</button>}
+          {!sidebarCollapsed && <p className={`text-xs ${dashboard ? "text-white/70" : "text-muted"}`}>Farm ka hisaab</p>}
         </div>
       </aside>
 
       <main className="min-w-0 flex-1 pb-28 lg:pb-12">
         {process.env.NEXT_PUBLIC_APP_ENV === "staging" && stagingNoticeVisible && <div role="status" className="flex items-center justify-center gap-3 border-b border-amber-300 bg-amber-50 px-4 py-2 text-center text-sm font-semibold text-amber-950"><span>DEMO: yeh asli data nahi. Asli maloomat yahan na likhein.</span><button type="button" aria-label="Demo warning band karein" onClick={() => setStagingNoticeVisible(false)} className="flex min-h-8 min-w-8 shrink-0 items-center justify-center rounded-full text-lg leading-none hover:bg-amber-100">×</button></div>}
         <div className="flex items-center gap-3 px-4 pt-2 lg:hidden"><div className="flex min-w-0 flex-1 items-center gap-2"><LogoMark size={32} /><span className="truncate font-display text-sm font-bold">{settings.data?.farm_name || "Dairy Farm"}</span></div></div>
-        <div className={`mx-auto w-full ${path.startsWith("/doodh") ? "max-w-none" : contentWidth} transition-[max-width] duration-300 motion-reduce:transition-none`}><SubscriptionNotice><HerdReminders onNavigate={showNavigation} />{children}</SubscriptionNotice></div>
+        <div className={`mx-auto w-full ${path.startsWith("/doodh") ? "max-w-none" : contentWidth} transition-[max-width] duration-300 motion-reduce:transition-none`}><SubscriptionNotice>{!dashboard && <HerdReminders onNavigate={showNavigation} />}{children}</SubscriptionNotice></div>
       </main>
 
       {/* Phone: bottom menu */}

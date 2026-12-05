@@ -4,7 +4,10 @@ import { farmMocks, makeFarmData, renderWithQuery } from "./utils";
 import FarmDashboard from "@/components/FarmDashboard";
 
 vi.mock("@/components/FarmObservances", () => ({ FarmObservances: () => null }));
-vi.mock("@/components/ProfitChart", () => ({ default: () => null }));
+vi.mock("@/lib/farm-inventory", () => ({ getInventoryStock: vi.fn(() => Promise.resolve([])) }));
+vi.mock("@/lib/farm-dashboard", () => ({ loadDashboardTransactions: vi.fn(() => Promise.resolve([])) }));
+vi.mock("@/lib/reporting", () => ({ loadMilkReportDistributionDaily: vi.fn(() => Promise.resolve([])) }));
+vi.mock("@/lib/financial-report", () => ({ loadFinancialTrends: vi.fn(() => Promise.resolve([])) }));
 vi.mock("@/lib/month-close", async (original) => ({ ...(await original<typeof import("@/lib/month-close")>()),
   shouldRemindCloseMonth: () => false,
 }));
@@ -12,17 +15,17 @@ vi.mock("@/lib/month-close", async (original) => ({ ...(await original<typeof im
 const base = { settings: { owner_name: "Maalik", go_live_date: "2026-10-01" }, alerts: [],
   monthlyPnl: [], expenses: [], categories: [], companyBills: [], otherIncome: [], deliveries: [], animalStatus: [] };
 
-it("shows a milk entry link instead of comparing an unentered shift with yesterday", () => {
+it("shows expected milk entries as pending when today's records are missing", () => {
   farmMocks.useFarmData.mockReturnValue({ data: makeFarmData({ ...base, shifts: [
     { id: "yesterday", milk_date: "2026-10-15", shift: "morning", total_litres: 10 },
   ] }), error: null });
   renderWithQuery(<FarmDashboard />);
   expect(screen.getByText("Aaj ka doodh abhi nahi likha")).toBeInTheDocument();
-  expect(screen.getByRole("link", { name: "Doodh likhein" })).toHaveAttribute("href", "/doodh");
-  expect(screen.queryByText(/Kal se/)).not.toBeInTheDocument();
+  expect(screen.getAllByRole("link", { name: "Doodh likhein" })[0]).toHaveAttribute("href", "/doodh");
+  expect(screen.getByText("Today's Pending Tasks")).toBeInTheDocument();
 });
 
-it("compares only two complete days, including real zero entries", () => {
+it("marks configured milk shifts complete when zero litre entries were recorded", () => {
   farmMocks.useFarmData.mockReturnValue({ data: makeFarmData({ ...base, milkShiftConfig: [{ effective_from: "2026-10-16", noon_enabled: false }], shifts: [
     { id: "morning", milk_date: "2026-10-16", shift: "morning", total_litres: 0 },
     { id: "evening", milk_date: "2026-10-16", shift: "evening", total_litres: 0 },
@@ -30,7 +33,7 @@ it("compares only two complete days, including real zero entries", () => {
     { id: "yesterday-evening", milk_date: "2026-10-15", shift: "evening", total_litres: 0 },
   ] }), error: null });
   renderWithQuery(<FarmDashboard />);
-  expect(screen.getByText(/Kal se 10 L kam/)).toBeInTheDocument();
+  expect(screen.getByText("Aaj ki tamam expected milk entries darj hain.")).toBeInTheDocument();
   expect(screen.queryByText("Aaj ka doodh abhi nahi likha")).not.toBeInTheDocument();
 });
 
@@ -48,5 +51,5 @@ it("shows yesterday's carried milk as chiller stock, separate from income", asyn
   expect(screen.getByText("4,219 L")).toBeVisible();
   const milkSummary = screen.getByRole("region", { name: "Aaj ke doodh ka hisaab" });
   expect(within(milkSummary).getByText("Chiller mein baqi")).toBeVisible();
-  expect(within(milkSummary).getByText("4,719 L")).toBeVisible();
+  expect(within(milkSummary).getAllByText("4,719 L")).toHaveLength(2);
 });

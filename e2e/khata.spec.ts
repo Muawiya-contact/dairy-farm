@@ -47,6 +47,7 @@ test("customer payment updates the balance and downloads a real PDF receipt", as
   await expect(page.getByRole("region", { name: "Customer ka khulasa" })).toContainText("Rs 400");
 
   await page.getByRole("tab", { name: "Wusooli" }).click();
+  await expect(page.getByRole("tabpanel")).toContainText("Rs 100");
   const receipt = page.getByRole("button", { name: "Receipt PDF dekhein" }).first();
   const download = await downloadFromPdfPreview(page, receipt);
   expect(download.suggestedFilename()).toMatch(/\.pdf$/i);

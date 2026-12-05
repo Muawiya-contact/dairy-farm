@@ -36,7 +36,7 @@ const field = "min-h-11 w-full rounded-xl border border-line bg-paper px-3";
 const freeReasons = {
   owner: "Ghar / malik", staff: "Mulazim", charity: "Khairat", calves: "Bachhre", other: "Dusri wajah",
 } as const;
-type Save = (action: () => Promise<void>, message: string) => Promise<boolean>;
+type Save = (action: () => Promise<void>, message: string, refreshLedger?: boolean) => Promise<boolean>;
 type PdfAction = "download" | "share";
 type CustomerTab = "summary" | "ledger" | "milk" | "payments" | "rate" | "changes";
 type CustomerPeriod = "day" | "week" | "month" | "year" | "all";
@@ -263,11 +263,11 @@ function CustomerDetail({ data, customer, save, busy, success, initialFrom, init
   const closeKhata = () => {
     if (!pendingSettlement) return;
     void save(() => finalizeCustomerKhata({ customerId: c.id, ...pendingSettlement }),
-      pendingSettlement.action === "refund" ? "Advance wapas kar ke Khata band ho gaya." : "Aakhri hisaab record ho gaya aur Khata band ho gaya.")
+      pendingSettlement.action === "refund" ? "Advance wapas kar ke Khata band ho gaya." : "Aakhri hisaab record ho gaya aur Khata band ho gaya.", true)
       .then((saved) => { if (saved) { setClosePending(false); setPendingSettlement(null); setCloseAcknowledged(false); setCloseDirty(false); void closureQuery.refetch(); } });
   };
   const reopenKhata = () => {
-    void save(() => reopenCustomerKhata(c.id), "Khata dobara Chalu ho gaya. Ab aakhri settlement bhi zarurat par durust ho sakta hai.")
+    void save(() => reopenCustomerKhata(c.id), "Khata dobara Chalu ho gaya. Ab aakhri settlement bhi zarurat par durust ho sakta hai.", true)
       .then((saved) => { if (saved) void closureQuery.refetch(); });
   };
   const onCloseKhata = (event: FormEvent<HTMLFormElement>) => {
@@ -291,7 +291,7 @@ function CustomerDetail({ data, customer, save, busy, success, initialFrom, init
       await recordCustomerPayment(c.id, input, paymentId);
       submittedPayment = { id: paymentId, customer_id: c.id, payment_date: input.date, amount: input.amount, kind: "payment", method: input.method, account_id: input.accountId, delivery_id: null, note: input.note || null, revision: 1 };
       paymentPending.current = null; form.reset();
-    }, "Wusooli save ho gayi.").then((saved) => { if (saved) { setActiveDrawer(null); setRecentReceipt(submittedPayment); } });
+    }, "Wusooli save ho gayi.", true).then((saved) => { if (saved) { setActiveDrawer(null); setRecentReceipt(submittedPayment); } });
   };
   const onBalanceAdjustment = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -347,7 +347,7 @@ function CustomerDetail({ data, customer, save, busy, success, initialFrom, init
       if (discountPending.current?.signature !== signature) discountPending.current = { id: crypto.randomUUID(), signature };
       await recordDiscount(discountPending.current.id, c.id, input);
       discountPending.current = null; form.reset();
-    }, "Riayat save ho gayi. Customer ka baqaya kam hua; galla mein paisa nahi aaya.").then((saved) => { if (saved) setActiveDrawer(null); });
+    }, "Riayat save ho gayi. Customer ka baqaya kam hua; galla mein paisa nahi aaya.", true).then((saved) => { if (saved) setActiveDrawer(null); });
   };
   const onCorrection = (event: FormEvent<HTMLFormElement>, paymentId: string) => {
     event.preventDefault();
@@ -356,7 +356,7 @@ function CustomerDetail({ data, customer, save, busy, success, initialFrom, init
     const values = new FormData(event.currentTarget);
     void save(() => correctPayment(payment.id, payment.revision,
       parsePaymentCorrection(values, data.today, payment.kind, data.accounts, c.opening_date)),
-    "Entry durust ho gayi. Purani raqam audit mein mehfooz hai.").then((saved) => { if (saved) setEditingPaymentId(null); });
+    "Entry durust ho gayi. Purani raqam audit mein mehfooz hai.", true).then((saved) => { if (saved) setEditingPaymentId(null); });
   };
   const onVoid = (event: FormEvent<HTMLFormElement>, paymentId: string) => {
     event.preventDefault();
@@ -366,7 +366,7 @@ function CustomerDetail({ data, customer, save, busy, success, initialFrom, init
     try { reason = parseVoidReason(new FormData(event.currentTarget)); }
     catch (issue) { void save(async () => { throw issue; }, ""); return; }
     if (!window.confirm(`${payment.kind === "discount" ? "Riayat" : "Wusooli"} ${money(payment.amount)} radd karein? Customer ka baqaya badlega.`)) return;
-    void save(() => voidPayment(payment.id, payment.revision, reason), "Entry radd ho gayi. Wajah audit mein mehfooz hai.")
+    void save(() => voidPayment(payment.id, payment.revision, reason), "Entry radd ho gayi. Wajah audit mein mehfooz hai.", true)
       .then((saved) => { if (saved) setVoidPaymentId(null); });
   };
   const onRate = (event: FormEvent<HTMLFormElement>) => {
@@ -388,7 +388,7 @@ function CustomerDetail({ data, customer, save, busy, success, initialFrom, init
         litres: input.litres, amount: input.amount,
       });
       form.reset();
-    }, "Company bill save ho gaya.").then((saved) => { if (saved) setActiveDrawer(null); });
+    }, "Company bill save ho gaya.", true).then((saved) => { if (saved) setActiveDrawer(null); });
   };
 
   const runDocument = async (kind: "bill" | "receipt", paymentId: string | null, action: PdfAction, paymentFallback?: Payment | null) => {
@@ -1024,7 +1024,7 @@ export default function FarmCustomers() {
   const [success, setSuccess] = useState("");
   if (!query.data) return <FarmLoading error={query.error} retry={() => void query.refetch()} />;
   const data = query.data;
-  const save: Save = async (action, message) => {
+  const save: Save = async (action, message, refreshLedger = false) => {
     if (busyRef.current) return false;
     busyRef.current = true;
     setBusy(true); setError(""); setSuccess("");
@@ -1038,6 +1038,10 @@ export default function FarmCustomers() {
       try {
         await queryClient.invalidateQueries({ queryKey: ["farm-data"] });
         await queryClient.invalidateQueries({ queryKey: ["customer-report"] });
+        if (refreshLedger) {
+          await queryClient.invalidateQueries({ queryKey: ["customer-period-ledger", id] });
+          await queryClient.invalidateQueries({ queryKey: ["customer-period-ledger-summary", id] });
+        }
         await queryClient.invalidateQueries({ queryKey: ["payment-audit"] });
         await queryClient.invalidateQueries({ queryKey: ["galla"] });
         setSuccess(message);

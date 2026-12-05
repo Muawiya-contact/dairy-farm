@@ -1163,6 +1163,8 @@ export type Database = {
       milk_deliveries: {
         Row: {
           amount: number
+          amount_override: number | null
+          receipt_account_id: string | null
           created_at: string
           customer_id: string
           delivery_date: string
@@ -1173,6 +1175,8 @@ export type Database = {
         }
         Insert: {
           amount?: number
+          amount_override?: number | null
+          receipt_account_id?: string | null
           created_at?: string
           customer_id: string
           delivery_date: string
@@ -1183,6 +1187,8 @@ export type Database = {
         }
         Update: {
           amount?: number
+          amount_override?: number | null
+          receipt_account_id?: string | null
           created_at?: string
           customer_id?: string
           delivery_date?: string

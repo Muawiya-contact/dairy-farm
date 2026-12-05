@@ -77,6 +77,15 @@ export async function loadFinancialReport(from: string, to: string): Promise<Fin
   };
 }
 
+/** Daily or monthly buckets from the existing accounting trend RPC. */
+export async function loadFinancialTrends(from: string, to: string): Promise<FinancialTrend[]> {
+  const rows = await loadPagedReportRows<FinancialTrend>("financial_report_trends", { p_from: from, p_to: to });
+  return normalizeNumbers(rows as unknown as Record<string, unknown>[], [
+    "milk_income", "other_income", "customer_collections", "farm_expenses", "home_expenses",
+    "total_income", "net_profit", "cash_received", "cash_paid",
+  ] as (keyof Record<string, unknown>)[]) as unknown as FinancialTrend[];
+}
+
 export async function loadFinancialAccountLedger(
   accountId: string, from: string, to: string, account: FinancialCashAccount,
 ): Promise<FinancialLedgerEntry[]> {

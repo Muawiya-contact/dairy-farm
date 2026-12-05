@@ -16,6 +16,7 @@ vi.mock("@/components/SubscriptionNotice", () => ({ default: ({ children }: { ch
 beforeEach(() => {
   vi.useFakeTimers();
   route.pathname = "/";
+  window.localStorage.removeItem("dairy-sidebar-width");
 });
 
 afterEach(() => vi.useRealTimers());
@@ -44,22 +45,26 @@ it("does not show the loader when opening a navigation item in a new tab", () =>
   expect(screen.queryByText("Page khul raha hai…")).not.toBeInTheDocument();
 });
 
-it("keeps the expanded layout stable on every route and widens it only when the user collapses the sidebar", () => {
+it("keeps the expanded layout stable on every route and lets the user resize or collapse the sidebar", () => {
   route.pathname = "/";
   const view = renderWithQuery(<AppShell><h1>Home</h1></AppShell>);
   const content = view.container.querySelector("main > .mx-auto");
   const sidebar = view.container.querySelector("aside");
   expect(content).toHaveClass("max-w-5xl");
-  expect(sidebar).toHaveClass("lg:w-72");
+  expect(sidebar).toHaveStyle({ width: "288px" });
 
   route.pathname = "/janwar";
   view.rerender(<AppShell><h1>Janwar</h1></AppShell>);
   expect(content).toHaveClass("max-w-5xl");
-  expect(sidebar).toHaveClass("lg:w-72");
+  expect(sidebar).toHaveStyle({ width: "288px" });
+
+  const resize = screen.getByRole("separator", { name: "Sidebar ki chaudai badlein" });
+  fireEvent.keyDown(resize, { key: "ArrowRight" });
+  expect(sidebar).toHaveStyle({ width: "304px" });
 
   fireEvent.click(screen.getByRole("button", { name: "Menu chhupayein" }));
   expect(content).toHaveClass("max-w-screen-2xl");
-  expect(sidebar).toHaveClass("lg:w-16");
+  expect(sidebar).toHaveStyle({ width: "64px" });
 
   for (const pathname of ["/", "/khata", "/galla", "/kharcha", "/inventory", "/reports/"]) {
     route.pathname = pathname;

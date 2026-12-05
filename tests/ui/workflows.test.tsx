@@ -138,6 +138,61 @@ it("allows a manual cash rate and total and selects the receipt account", async 
   expect(screen.getByRole("combobox", { name: "Receiving Account" })).toHaveValue("bank-1");
 });
 
+it("saves an added cash sale against an existing shift without asking for an audit reason", async () => {
+  const user = userEvent.setup();
+  const updatedAt = "2026-10-16T12:00:00Z";
+  farmMocks.useFarmData.mockReturnValue({ data: makeFarmData({
+    customers: [{ ...fixtures.customer, active: true, opening_date: "2025-01-01" }],
+    rates: [{ id: "rate-1", customer_id: fixtures.customer.id, rate: 200, effective_from: "2025-01-01" }],
+    shifts: [{ id: "shift-1", milk_date: fixtures.today, shift: "morning", total_litres: 257, mode: "total", notes: null, updated_at: updatedAt }],
+    deliveries: [{ id: "delivery-1", delivery_date: fixtures.today, shift: "morning", customer_id: fixtures.customer.id, litres: 10, rate: 200, amount: 200, amount_override: null, receipt_account_id: fixtures.account.id }],
+  }), error: null });
+  farmMocks.loadMilkDayDistribution.mockResolvedValue({
+    report_date: fixtures.today, opening_litres: 0, produced_litres: 257, available_litres: 257,
+    khata_litres: 0, cash_litres: 10, free_litres: 0, farm_use_litres: 0, wasted_litres: 0,
+    allocated_litres: 10, remaining_litres: 247, khata_amount: 0, cash_sale_amount: 200, cash_received: 200, shifts: [],
+  });
+  renderWithQuery(<FarmMilk />);
+  await screen.findByRole("heading", { name: "Milk Stock Summary" });
+  const quantity = await screen.findByRole("spinbutton", { name: "Cash sale quantity" });
+  expect(quantity).toHaveValue(null);
+  expect(screen.queryByRole("textbox", { name: "Allocation correction reason" })).not.toBeInTheDocument();
+  await user.type(quantity, "30");
+  expect(screen.getByRole("spinbutton", { name: "Cash sale total amount" })).toHaveValue(6000);
+  const save = screen.getByRole("button", { name: /Save Allocation/ });
+  await waitFor(() => expect(save).toBeEnabled());
+  fireEvent.submit(save.closest("form")!);
+  await waitFor(() => expect(farmMocks.saveMilkEntry).toHaveBeenCalledWith(expect.objectContaining({
+    expectedUpdatedAt: updatedAt,
+    deliveries: [expect.objectContaining({ customer_id: fixtures.customer.id, litres: 40, rate: 155, amount_override: 6200 })],
+  })));
+  expect(farmMocks.correctMilkEntry).not.toHaveBeenCalled();
+  await user.click(screen.getByRole("button", { name: "Khata Sale" }));
+  expect(screen.queryByRole("textbox", { name: "Allocation correction reason" })).not.toBeInTheDocument();
+});
+
+it("blocks a cash sale above the remaining chiller stock with a clear error", async () => {
+  const user = userEvent.setup();
+  farmMocks.useFarmData.mockReturnValue({ data: makeFarmData({
+    customers: [{ ...fixtures.customer, active: true, opening_date: "2025-01-01" }],
+    rates: [{ id: "rate-1", customer_id: fixtures.customer.id, rate: 200, effective_from: "2025-01-01" }],
+    shifts: [{ id: "shift-1", milk_date: fixtures.today, shift: "morning", total_litres: 247, mode: "total", notes: null, updated_at: "2026-10-16T12:00:00Z" }],
+  }), error: null });
+  farmMocks.loadMilkDayDistribution.mockResolvedValue({
+    report_date: fixtures.today, opening_litres: 0, produced_litres: 247, available_litres: 247,
+    khata_litres: 0, cash_litres: 0, free_litres: 0, farm_use_litres: 0, wasted_litres: 0,
+    allocated_litres: 0, remaining_litres: 247, khata_amount: 0, cash_sale_amount: 0, cash_received: 0, shifts: [],
+  });
+  renderWithQuery(<FarmMilk />);
+  await screen.findByRole("heading", { name: "Milk Stock Summary" });
+  await user.type(await screen.findByRole("spinbutton", { name: "Cash sale quantity" }), "300");
+  const save = screen.getByRole("button", { name: /Save Allocation/ });
+  await waitFor(() => expect(save).toBeEnabled());
+  fireEvent.submit(save.closest("form")!);
+  expect(await screen.findByText("Dastiyab chiller stock se zyada doodh sell ya allocate nahi kar sakte.")).toBeVisible();
+  expect(farmMocks.saveMilkEntry).not.toHaveBeenCalled();
+});
+
 it("confirms an animal sale before writing and refreshes all dependent views", async () => {
   const user = userEvent.setup();
   const { client } = renderWithQuery(<AnimalManagement animal={fixtures.cow as never} animals={[fixtures.cow] as never} accounts={[fixtures.account] as never} today={fixtures.today} />);

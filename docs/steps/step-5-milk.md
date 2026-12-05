@@ -77,6 +77,7 @@ The project-wide [definition of done](../DOCUMENTATION.md#definition-of-done-for
 - Cash Sale accepts a one-off rate per litre and an optional manual total. Editing the rate recalculates the total; entering a total saves that amount and previews its equivalent per-litre rate. PostgreSQL stores the rate snapshot, amount override, and selected receipt account with the delivery, then updates the linked receipt in the same milk-entry transaction.
 - The receiving-account list includes active cash and bank accounts available on the selected date, including configured JazzCash and EasyPaisa accounts. The legacy Farm Galla destination remains the default for old clients and historical deliveries. Existing receipt accounts are backfilled from linked cash-sale payments.
 - Migrations 20261205000001_cash_sale_edits.sql through 20261205000004_sync_cash_sale_edit_account.sql extend cash-sale editing and preserve account selection. Tests cover manual amount persistence, selected-account receipts, correction without duplicate payments, and invalid/inactive accounts.
+- New allocations use the existing shift's expected version and do not ask for a correction reason. The form checks entered litres against remaining chiller stock before saving; explicit edits keep the correction audit record with a system-generated reason.
 
 ## Chiller carry-forward (2026-11-23)
 

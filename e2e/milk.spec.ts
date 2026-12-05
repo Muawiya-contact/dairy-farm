@@ -2,8 +2,8 @@ import { expect, test } from "@playwright/test";
 import { accountBalance, go, signIn } from "./helpers";
 
 const heroMilk = async (page: import("@playwright/test").Page) => {
-  const text = (await page.getByText("Aaj ka doodh", { exact: true }).locator("..").textContent()) ?? "";
-  const match = text.match(/Aaj ka doodh\s*([\d,.]+)\s*litre/);
+  const text = (await page.getByText("Today's Milk Production", { exact: true }).locator("..").textContent()) ?? "";
+  const match = text.match(/Today's Milk Production\s*([\d,.]+)\s*L/);
   if (!match) throw new Error(`Today's milk is missing: ${text}`);
   return Number(match[1].replaceAll(",", ""));
 };

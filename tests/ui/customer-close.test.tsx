@@ -47,6 +47,8 @@ it("lets a customer khata add a dated prior advance without calling it a payment
     expect(customerMocks.loadCustomerPeriodLedgerSummary).toHaveBeenCalledTimes(1);
   });
   await user.click(screen.getByRole("button", { name: /Purana khata/ }));
+  expect(screen.getByText("16 Oct 2026")).toBeVisible();
+  expect(screen.getByLabelText(/Purane hisaab ki tareekh/)).toHaveAttribute("type", "date");
   await user.selectOptions(screen.getByLabelText("Kis taraf ka purana hisaab?"), "advance");
   await user.type(screen.getByLabelText("Raqam (Rs)"), "250");
   await user.type(screen.getByLabelText("Wajah / tafseel"), "App se pehle ka advance");

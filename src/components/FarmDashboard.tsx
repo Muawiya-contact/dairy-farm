@@ -17,6 +17,7 @@ import { CanIcon, ChartIcon, CowIcon, WalletIcon, BoxesIcon, CheckIcon, ReportIc
 import { Body } from "./ui";
 import { FarmObservances } from "./FarmObservances";
 import { signedAnimalPhotoUrl } from "@/lib/animal-photos";
+import { HerdReminders } from "./HerdReminders";
 
 export function FarmLoading({ error, retry }: { error?: Error | null; retry?: () => void }) {
   return <Body className="py-8"><div role={error ? "alert" : "status"} className="rounded-2xl border border-line bg-paper p-5 text-muted">
@@ -100,7 +101,7 @@ export default function FarmDashboard() {
   return <div className="min-h-screen bg-[#f3f8f5] text-ink">
     <header className="flex flex-wrap items-center justify-between gap-2 px-3 pb-1 pt-2 sm:px-5 lg:px-6">
       <div className="min-w-0"><p className="text-xs font-semibold text-berseem">Dairy farm dashboard</p><h1 className="font-display text-xl font-extrabold leading-tight sm:text-2xl">Assalam-o-Alaikum, {d.settings.owner_name || "Farm Owner"}!</h1><p className="text-xs text-muted sm:text-sm">Aaj aap ke farm mein kya ho raha hai · {dateLabel}</p></div>
-      <Link href="/reports/" className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-line bg-white px-3 text-sm font-semibold shadow-sm"><span aria-hidden="true">▦</span>{dateLabel}</Link>
+      <div className="flex shrink-0 items-center gap-2"><HerdReminders /><Link href="/reports/" className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-line bg-white px-3 text-sm font-semibold shadow-sm"><span aria-hidden="true">▦</span>{dateLabel}</Link></div>
     </header>
     <Body className="mt-1 grid gap-2 px-3 pb-4 sm:px-5 lg:grid-cols-12 lg:gap-2 lg:px-6">
       <FarmObservances today={d.today} settings={d.settings} className="lg:col-span-12" />

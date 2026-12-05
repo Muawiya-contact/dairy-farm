@@ -2,61 +2,88 @@
 
 import { useState, useSyncExternalStore, type MouseEvent } from "react";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
 import { useQuery } from "@tanstack/react-query";
-import { BellIcon, SettingsIcon } from "./icons";
+import { BellIcon } from "./icons";
 import { todayPK } from "@/lib/dates";
-import { alertId, bannerCounts, readDismissed, sortedAlerts, writeDismissed } from "@/lib/reminders";
-import { loadHerdAlerts } from "@/lib/farm-data";
+import { loadHerdAlerts, longDate, type HerdAlert } from "@/lib/farm-data";
+import { alertId, readDismissed, sortedAlerts, writeDismissed } from "@/lib/reminders";
 
-const severityLabel = { overdue: "Late", today: "Aaj", soon: "Jald", upcoming: "Aane wala" };
-const severityClass = { overdue: "text-udhaar", today: "text-[#8a5b00]", soon: "text-berseem", upcoming: "text-muted" };
+const severityLabel: Record<HerdAlert["severity"], string> = { overdue: "Late", today: "Aaj", soon: "Jald", upcoming: "Aane wala" };
+const severityClass: Record<HerdAlert["severity"], string> = {
+  overdue: "border-rose-200 bg-rose-50 text-rose-800",
+  today: "border-amber-200 bg-amber-50 text-amber-900",
+  soon: "border-emerald-200 bg-emerald-50 text-emerald-800",
+  upcoming: "border-emerald-200 bg-emerald-50 text-emerald-800",
+};
+const alertTitle = (kind: string) => {
+  if (kind === "calving") return "Bachay ki paidaish";
+  if (kind === "ultrasound") return "Ultrasound check";
+  if (kind === "checkup") return "Pregnancy check-up";
+  if (kind === "dry_off") return "Khushk karne ka reminder";
+  if (kind.startsWith("care_task_")) return "Janwar ka follow-up";
+  if (kind.startsWith("milk_drop")) return "Doodh mein kami";
+  return "Farm reminder";
+};
 const subscribeHydration = () => () => {};
 const clientSnapshot = () => true;
 const serverSnapshot = () => false;
 
 export function HerdReminders({ onNavigate }: { onNavigate?: (event: MouseEvent<HTMLAnchorElement>, href: string) => void }) {
   const date = todayPK();
-  const pathname = usePathname() || "/";
-  const [openPath, setOpenPath] = useState<string | null>(null);
-  const open = openPath === pathname;
+  const [open, setOpen] = useState(false);
   const ready = useSyncExternalStore(subscribeHydration, clientSnapshot, serverSnapshot);
-  const [localDismissal, setLocalDismissal] = useState<{ date: string; ids: string[] } | null>(null);
+  const [localRead, setLocalRead] = useState<{ date: string; ids: string[] } | null>(null);
   const query = useQuery({ queryKey: ["herd-alerts", date], queryFn: () => loadHerdAlerts(date), staleTime: 15_000 });
   let savedIds: string[] = [];
   if (ready) {
     try { savedIds = readDismissed(date, window.localStorage); }
     catch { /* Storage can be blocked before its methods are available. */ }
   }
-  const dismissed = localDismissal?.date === date ? localDismissal.ids : savedIds;
+  const readIds = localRead?.date === date ? localRead.ids : savedIds;
   const alerts = sortedAlerts(query.data ?? []);
-  const counts = ready ? bannerCounts(alerts, dismissed) : null;
-  const dismiss = () => {
-    const ids = alerts.filter((alert) => alert.severity !== "upcoming").map(alertId);
-    setLocalDismissal({ date, ids });
-    try { writeDismissed(date, ids, window.localStorage); }
-    catch { /* The current visit can still dismiss the banner. */ }
+  const unreadCount = ready ? alerts.filter((alert) => !readIds.includes(alertId(alert))).length : 0;
+  const setReadIds = (ids: string[]) => {
+    const uniqueIds = [...new Set(ids)];
+    setLocalRead({ date, ids: uniqueIds });
+    try { writeDismissed(date, uniqueIds, window.localStorage); }
+    catch { /* The current visit can still update the unread count. */ }
   };
-  return <div className="px-4 pt-2 lg:px-8"><div className="flex justify-end"><div className="relative flex items-center gap-2">
-      <button type="button" aria-label={`${alerts.length} yaad-dihaniyan`} aria-expanded={open} aria-controls="herd-reminder-list"
-        onClick={() => setOpenPath(open ? null : pathname)} className="relative flex min-h-11 min-w-11 items-center justify-center rounded-full border border-line bg-paper text-berseem">
-        <BellIcon />{alerts.length > 0 && <span className="absolute -right-1 -top-1 flex h-5 min-w-5 items-center justify-center rounded-full bg-udhaar px-1 text-[11px] font-bold text-white">{alerts.length}</span>}
-      </button>
-      <Link href="/settings/" onClick={(event) => onNavigate?.(event, "/settings/")} aria-label="Settings kholein" title="Settings kholein" className="flex min-h-11 min-w-11 items-center justify-center rounded-full border border-line bg-paper text-berseem lg:hidden"><SettingsIcon width={21} height={21} /></Link>
-      {open && <section id="herd-reminder-list" className="absolute right-0 top-full z-30 mt-2 max-h-96 w-[min(22rem,calc(100vw-2rem))] overflow-auto rounded-xl border border-line bg-paper p-4 shadow-lg" aria-label="Nasl aur sehat ki yaad-dihaniyan">
-        <h2 className="font-semibold">Yaad-dihaniyan ({alerts.length})</h2>
-        {query.isError && <p role="alert" className="mt-2 text-sm text-udhaar">Yaad-dihaniyan nahi khulein. <button onClick={() => void query.refetch()} className="underline">Dobara koshish</button></p>}
-        {!query.isError && alerts.length === 0 && <p className="mt-2 text-sm text-muted">Abhi koi kaam yaad dilane ke liye nahi.</p>}
-        <ul className="mt-2 divide-y divide-line">{alerts.map((alert) => {
-          const href = `/janwar/?id=${alert.animal_id}`;
-          return <li key={alertId(alert)}><Link href={href} onClick={(event) => { onNavigate?.(event, href); setOpenPath(null); }} className="block py-2 text-sm"><strong className={severityClass[alert.severity]}>{severityLabel[alert.severity]}: </strong>{alert.message}</Link></li>;
-        })}</ul>
-      </section>}
-    </div></div>
-    {counts && !open && <aside role="status" className="mt-3 flex flex-wrap items-center gap-3 rounded-xl border border-haldi bg-paper p-3 text-sm">
-      <strong>Aaj ke kaam: {counts.overdue} late, {counts.today} aaj, {counts.soon} jald</strong>
-      <button type="button" onClick={() => setOpenPath(pathname)} className="font-semibold text-berseem underline">Dekhein</button>
-      <button type="button" onClick={dismiss} className="ml-auto rounded-lg border border-line px-3 py-2 font-semibold">Theek hai</button>
-    </aside>}
+  const markRead = (id: string) => setReadIds([...readIds, id]);
+  const markAllRead = () => setReadIds([...readIds, ...alerts.map(alertId)]);
+
+  return <div className="relative shrink-0">
+    <button type="button" aria-label={unreadCount ? `${unreadCount} unread notifications` : "Notifications"} aria-expanded={open} aria-controls="herd-reminder-list"
+      onClick={() => setOpen((current) => !current)} className="relative flex min-h-11 min-w-11 items-center justify-center rounded-full border border-line bg-white text-berseem shadow-sm hover:bg-berseem-soft">
+      <BellIcon width={20} height={20} />
+      {unreadCount > 0 && <span aria-label={`${unreadCount} unread`} className="absolute -right-1 -top-1 flex h-5 min-w-5 items-center justify-center rounded-full bg-udhaar px-1 text-[11px] font-bold text-white">{unreadCount}</span>}
+    </button>
+    {open && <section id="herd-reminder-list" className="absolute right-0 top-full z-40 mt-2 max-h-[min(28rem,70dvh)] w-[min(23rem,calc(100vw-1.5rem))] overflow-auto rounded-xl border border-line bg-white p-3 shadow-xl sm:p-4" aria-label="Farm notifications">
+      <header className="flex items-start justify-between gap-2 border-b border-line pb-3">
+        <div><h2 className="font-semibold">Farm notifications</h2><p className="text-xs text-muted">{unreadCount ? `${unreadCount} unread` : "Sab notifications parh li gayi hain"}</p></div>
+        {unreadCount > 0 && <button type="button" onClick={markAllRead} className="min-h-11 shrink-0 rounded-lg px-2 text-xs font-semibold text-berseem underline">Sab parh liya</button>}
+      </header>
+      {query.isPending && <p role="status" className="py-4 text-sm text-muted">Notifications load ho rahi hain…</p>}
+      {query.isError && <p role="alert" className="py-3 text-sm text-udhaar">Notifications nahi khulein. <button onClick={() => void query.refetch()} className="underline">Dobara koshish</button></p>}
+      {!query.isPending && !query.isError && alerts.length === 0 && <p className="py-4 text-sm text-muted">Abhi koi farm notification nahi.</p>}
+      <ul className="divide-y divide-line">{alerts.map((alert) => {
+        const id = alertId(alert);
+        const isRead = readIds.includes(id);
+        const href = `/janwar/?id=${alert.animal_id}`;
+        return <li key={id} className="flex items-start gap-2 py-3">
+          <span aria-hidden="true" className={`mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-full border text-xs font-bold ${severityClass[alert.severity]}`}>{alert.severity === "overdue" ? "!" : alert.severity === "today" ? "•" : "i"}</span>
+          <div className="min-w-0 flex-1">
+            <Link href={href} onClick={(event) => { if (!isRead) markRead(id); onNavigate?.(event, href); setOpen(false); }} className="block rounded-md text-sm hover:text-berseem">
+              <strong className="block">{alertTitle(alert.alert_kind)} · {alert.tag}</strong>
+              <span className="mt-0.5 block text-xs text-muted">{alert.message}</span>
+              <time dateTime={alert.due_date} className="mt-1 block text-[11px] text-muted">{longDate(alert.due_date)} · {severityLabel[alert.severity]}</time>
+            </Link>
+            <div className="mt-1 flex items-center gap-2">
+              <span className={`text-[11px] font-semibold ${isRead ? "text-muted" : "text-berseem"}`}>{isRead ? "Parh liya" : "Naya"}</span>
+              {!isRead && <button type="button" onClick={() => markRead(id)} className="min-h-11 rounded px-2 text-xs font-semibold text-berseem underline">Parh liya</button>}
+            </div>
+          </div>
+        </li>;
+      })}</ul>
+    </section>}
   </div>;
 }

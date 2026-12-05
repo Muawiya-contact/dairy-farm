@@ -27,6 +27,7 @@ const farmMocks = vi.hoisted(() => ({
   closeAnimal: vi.fn(),
   updateAnimal: vi.fn(),
   recordHealthEvent: vi.fn(),
+  loadHerdAlerts: vi.fn(() => Promise.resolve([])),
 }));
 const supabaseMocks = vi.hoisted(() => ({ getSupabase: vi.fn() }));
 export { fixtures, farmMocks, supabaseMocks };

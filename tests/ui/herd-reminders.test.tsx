@@ -1,96 +1,57 @@
-import { screen } from "@testing-library/react";
-import userEvent from "@testing-library/user-event";
-import { beforeEach, expect, it, vi } from "vitest";
-import { renderWithQuery, supabaseMocks } from "./utils";
+import { fireEvent, screen, waitFor } from "@testing-library/react";
+import type { AnchorHTMLAttributes, ReactNode } from "react";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { farmMocks, renderWithQuery } from "./utils";
 import { HerdReminders } from "@/components/HerdReminders";
+import { todayPK } from "@/lib/dates";
+import type { HerdAlert } from "@/lib/farm-data";
 
-const route = vi.hoisted(() => ({ pathname: "/doodh/" }));
+vi.mock("next/link", () => ({
+  default: ({ href, children, ...props }: AnchorHTMLAttributes<HTMLAnchorElement> & { href: string; children: ReactNode }) => <a href={href} {...props}>{children}</a>,
+}));
 
-vi.mock("next/navigation", () => ({ usePathname: () => route.pathname }));
+const alerts: HerdAlert[] = [
+  { alert_kind: "calving", severity: "overdue", due_date: "2026-10-14", animal_id: "animal-1", tag: "C-101", message: "C-101: bachay ki paidaish — 2 din late", days_left: -2 },
+  { alert_kind: "care_task_vet", severity: "today", due_date: "2026-10-16", animal_id: "animal-2", tag: "C-102", message: "C-102: Vet check — Aaj", days_left: 0 },
+];
 
 beforeEach(() => {
-  route.pathname = "/doodh/";
-  localStorage.clear();
-  supabaseMocks.getSupabase.mockReturnValue({ rpc: vi.fn(async (name: string) => ({
-    data: name === "animal_breeding_alerts" ? [{ animal_id: "cow-1", alert_kind: "ultrasound", due_date: "2026-10-20",
-      tag: "101", message: "101: ultrasound — 2 din baad", days_left: 2, severity: "soon" }] : [], error: null,
-  })) });
+  window.localStorage.clear();
+  farmMocks.loadHerdAlerts.mockResolvedValue([...alerts] as never);
 });
 
-it("keeps the mobile Settings control beside the reminder bell", async () => {
+afterEach(() => window.localStorage.clear());
+
+it("shows live alerts and updates unread state for individual and bulk reads", async () => {
   renderWithQuery(<HerdReminders />);
-
-  const bell = await screen.findByRole("button", { name: "1 yaad-dihaniyan" });
-  const settings = screen.getByRole("link", { name: "Settings kholein" });
-  expect(bell.parentElement).toContainElement(settings);
-  expect(bell.parentElement).toHaveClass("flex", "items-center", "gap-2");
+  const bell = await screen.findByRole("button", { name: "2 unread notifications" });
+  fireEvent.click(bell);
+  expect(await screen.findByRole("region", { name: "Farm notifications" })).toBeInTheDocument();
+  expect(screen.getByText("Bachay ki paidaish · C-101")).toBeInTheDocument();
+  expect(screen.getByText("C-102: Vet check — Aaj")).toBeInTheDocument();
+  fireEvent.click(screen.getAllByRole("button", { name: "Parh liya" })[0]);
+  await waitFor(() => expect(screen.getByRole("button", { name: "1 unread notifications" })).toBeInTheDocument());
+  fireEvent.click(screen.getByRole("button", { name: "Sab parh liya" }));
+  expect(screen.getByRole("button", { name: "Notifications" })).toBeInTheDocument();
+  expect(screen.queryByLabelText("2 unread")).not.toBeInTheDocument();
+  expect(screen.getAllByText("Parh liya")).toHaveLength(2);
+  expect(JSON.parse(window.localStorage.getItem("farm-herd-reminders") ?? "null")).toEqual({ date: todayPK(), ids: expect.any(Array) });
 });
 
-it("starts navigation feedback when an alert link opens its animal", async () => {
-  const user = userEvent.setup();
+it("marks a notification read when its animal link is opened", async () => {
   const onNavigate = vi.fn();
   renderWithQuery(<HerdReminders onNavigate={onNavigate} />);
-
-  await user.click(await screen.findByRole("button", { name: "1 yaad-dihaniyan" }));
-  await user.click(screen.getByRole("link", { name: /101: ultrasound/ }));
-
-  expect(onNavigate).toHaveBeenCalledWith(expect.anything(), "/janwar/?id=cow-1");
-  expect(screen.queryByRole("region", { name: "Nasl aur sehat ki yaad-dihaniyan" })).not.toBeInTheDocument();
+  fireEvent.click(await screen.findByRole("button", { name: "2 unread notifications" }));
+  fireEvent.click(await screen.findByRole("link", { name: /Bachay ki paidaish · C-101/ }));
+  expect(onNavigate).toHaveBeenCalledWith(expect.anything(), "/janwar/?id=animal-1");
+  expect(screen.queryByRole("region", { name: "Farm notifications" })).not.toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "1 unread notifications" })).toBeInTheDocument();
 });
 
-it("closes the reminder list when the owner opens another page", async () => {
-  const user = userEvent.setup();
-  const { rerender } = renderWithQuery(<HerdReminders />);
-
-  await user.click(await screen.findByRole("button", { name: "1 yaad-dihaniyan" }));
-  expect(screen.getByRole("region", { name: "Nasl aur sehat ki yaad-dihaniyan" })).toBeVisible();
-
-  route.pathname = "/galla/";
-  rerender(<HerdReminders />);
-
-  expect(screen.queryByRole("region", { name: "Nasl aur sehat ki yaad-dihaniyan" })).not.toBeInTheDocument();
-});
-
-it("moves the reminder banner aside while the list is open and restores it for dismissal", async () => {
-  const user = userEvent.setup();
+it("shows one bell without a red unread badge when there are no alerts", async () => {
+  farmMocks.loadHerdAlerts.mockResolvedValueOnce([]);
   renderWithQuery(<HerdReminders />);
-  const banner = await screen.findByRole("status");
-  expect(banner).toHaveTextContent("Aaj ke kaam");
-
-  await user.click(screen.getByRole("button", { name: "Dekhein" }));
-  expect(screen.getByRole("region", { name: "Nasl aur sehat ki yaad-dihaniyan" })).toBeVisible();
-  expect(screen.queryByRole("status")).not.toBeInTheDocument();
-
-  await user.click(screen.getByRole("button", { name: "1 yaad-dihaniyan" }));
-  expect(screen.getByRole("status")).toHaveTextContent("Aaj ke kaam");
-  await user.click(screen.getByRole("button", { name: "Theek hai" }));
-  expect(screen.queryByRole("status")).not.toBeInTheDocument();
-});
-
-it("shows and locally acknowledges a production-drop alert without a milk write", async () => {
-  const user = userEvent.setup();
-  const rpc = vi.fn().mockResolvedValue({
-    data: [{ animal_id: "cow-1", alert_kind: "milk_drop_morning", due_date: "2026-10-20",
-      tag: "101", message: "101: subah ka doodh 7 din ke ausat se kam — ausat 10.00 L, aaj 8.00 L; 2.00 L (20.0%) kam — 20 Oct",
-      days_left: 0, severity: "today" }],
-    error: null,
-  });
-  rpc.mockImplementation(async (name: string) => ({
-    data: name === "herd_alerts" ? [{ animal_id: "cow-1", alert_kind: "milk_drop_morning", due_date: "2026-10-20",
-      tag: "101", message: "101: subah ka doodh 7 din ke ausat se kam — ausat 10.00 L, aaj 8.00 L; 2.00 L (20.0%) kam — 20 Oct",
-      days_left: 0, severity: "today" }] : [], error: null,
-  }));
-  supabaseMocks.getSupabase.mockReturnValue({ rpc });
-  renderWithQuery(<HerdReminders />);
-
-  expect(await screen.findByRole("status")).toHaveTextContent("1 aaj");
-  await user.click(screen.getByRole("button", { name: "Dekhein" }));
-  expect(screen.getByRole("region", { name: "Nasl aur sehat ki yaad-dihaniyan" }))
-    .toHaveTextContent("ausat 10.00 L, aaj 8.00 L; 2.00 L (20.0%) kam");
-  await user.click(screen.getByRole("button", { name: "1 yaad-dihaniyan" }));
-  await user.click(screen.getByRole("button", { name: "Theek hai" }));
-
-  expect(screen.queryByRole("status")).not.toBeInTheDocument();
-  expect(rpc).toHaveBeenCalledTimes(3);
-  expect(rpc).toHaveBeenCalledWith("herd_alerts", { p_today: expect.any(String) });
+  expect(await screen.findByRole("button", { name: "Notifications" })).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "Notifications" }));
+  expect(await screen.findByText("Abhi koi farm notification nahi.")).toBeInTheDocument();
 });

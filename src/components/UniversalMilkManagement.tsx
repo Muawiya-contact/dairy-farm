@@ -15,7 +15,7 @@ import { SHIFT_LABELS, noonEnabledOn, visibleShifts, type MilkShiftName } from "
 
 type AllocationKind = "cash" | "khata" | "free" | "internal" | "wastage";
 type EditTarget = { kind: "production" | "delivery" | "disposition"; id: string; category?: AllocationKind };
-type SavedDelivery = Pick<MilkDelivery, "id" | "customer_id" | "litres" | "rate" | "amount">;
+type SavedDelivery = Pick<MilkDelivery, "id" | "customer_id" | "litres" | "rate" | "amount" | "amount_override" | "receipt_account_id">;
 type MilkActivity = {
   id: string; date: string; at: string | null; shift: MilkShiftName | null; category: string;
   details: string; quantity: number; amount: number | null; edit: EditTarget | null;
@@ -228,7 +228,8 @@ function AllocationForm({ data, date, shift, summary, version, savedDeliveries, 
   const cashCustomerFromSaved = currentDeliveries.find((row) => data.customers.find((customer) => customer.id === row.customer_id)?.kind === "cash");
   const defaultCashCustomer = cashCustomers.find((customer) => customer.id === cashCustomerFromSaved?.customer_id) ?? cashCustomers[0];
   const creditCustomers = milkShiftCustomers(data, date, shift).filter((customer) => customer.kind !== "cash" && customer.kind !== "free");
-  const farmCash = data.accounts.find((account) => account.is_farm_cash && account.active && account.opening_date <= date);
+  const receiptAccounts = data.accounts.filter((account) => ["cash", "bank"].includes(account.kind) && account.active && account.opening_date <= date);
+  const farmCash = receiptAccounts.find((account) => account.is_farm_cash);
   const [category, setCategory] = useState<AllocationKind>(editTarget?.category ?? "cash");
   const deliveryTarget = editTarget?.kind === "delivery" ? data.deliveries.find((row) => row.id === editTarget.id) : undefined;
   const dispositionTarget = editTarget?.kind === "disposition" ? data.dispositions.find((row) => row.id === editTarget.id) : undefined;
@@ -236,7 +237,11 @@ function AllocationForm({ data, date, shift, summary, version, savedDeliveries, 
   const cashCustomerId = deliveryTarget && data.customers.find((customer) => customer.id === deliveryTarget.customer_id)?.kind === "cash" ? deliveryTarget.customer_id : defaultCashCustomer?.id ?? "";
   const cashCustomer = cashCustomers.find((customer) => customer.id === cashCustomerId) ?? defaultCashCustomer;
   const [cashQuantity, setCashQuantity] = useState(deliveryTarget && editTarget?.category === "cash" ? String(deliveryTarget.litres) : "");
-  const cashRate = deliveryTarget && editTarget?.category === "cash" ? deliveryTarget.rate ?? customerRate(data, cashCustomer?.id ?? "", date) : customerRate(data, cashCustomer?.id ?? "", date);
+  const initialCashRate = deliveryTarget && editTarget?.category === "cash" ? deliveryTarget.rate ?? customerRate(data, cashCustomer?.id ?? "", date) : customerRate(data, cashCustomer?.id ?? "", date);
+  const [cashRateInput, setCashRateInput] = useState(initialCashRate ? String(initialCashRate) : "");
+  const [cashAmountInput, setCashAmountInput] = useState(deliveryTarget && editTarget?.category === "cash" ? String(deliveryTarget.amount.toFixed(2)) : "");
+  const [cashPriceMode, setCashPriceMode] = useState<"rate" | "amount">(deliveryTarget?.amount_override != null ? "amount" : "rate");
+  const [cashReceiptAccountId, setCashReceiptAccountId] = useState(deliveryTarget?.receipt_account_id ?? farmCash?.id ?? receiptAccounts[0]?.id ?? "");
   const [search, setSearch] = useState("");
   const [customerId, setCustomerId] = useState(deliveryTarget && editTarget?.category === "khata" ? deliveryTarget.customer_id : "");
   const [khataQuantity, setKhataQuantity] = useState(deliveryTarget && editTarget?.category === "khata" ? String(deliveryTarget.litres) : "");
@@ -270,11 +275,17 @@ function AllocationForm({ data, date, shift, summary, version, savedDeliveries, 
     return milkLitres(wasteQuantity, 5000);
   };
 
-  const addDelivery = (rows: SavedDelivery[], customer: string, quantity: number, rate: number, editId: string): SavedDelivery[] => {
-    if (editId) return rows.map((row) => row.id === editId ? { ...row, litres: quantity, amount: Math.round(quantity * rate * 100) / 100, rate } : row);
+  const cashRate = Number(cashRateInput) || 0;
+  const cashQuantityNumber = Number(cashQuantity) || 0;
+  const cashAmount = cashPriceMode === "amount" ? Number(cashAmountInput) || 0 : Math.round(cashQuantityNumber * cashRate * 100) / 100;
+  const shownCashRate = cashPriceMode === "amount" && cashQuantityNumber > 0
+    ? Number((cashAmount / cashQuantityNumber).toFixed(2)) : cashRate;
+  const addDelivery = (rows: SavedDelivery[], customer: string, quantity: number, rate: number, editId: string, receiptAccountId: string | null = null, manualAmount: number | null = null): SavedDelivery[] => {
+    const deliveryAmount = manualAmount ?? Math.round(quantity * rate * 100) / 100;
+    if (editId) return rows.map((row) => row.id === editId ? { ...row, litres: quantity, amount: deliveryAmount, rate, amount_override: manualAmount, receipt_account_id: receiptAccountId ?? row.receipt_account_id } : row);
     const index = rows.findIndex((row) => row.customer_id === customer);
-    if (index < 0) return [...rows, { id: `pending-delivery-${date}-${shift}-${rows.length}`, customer_id: customer, litres: quantity, rate, amount: Math.round(quantity * rate * 100) / 100 }];
-    return rows.map((row, i) => i === index ? { ...row, litres: sumMilkLitres([row.litres, quantity]), amount: Math.round(sumMilkLitres([row.litres, quantity]) * rate * 100) / 100, rate } : row);
+    if (index < 0) return [...rows, { id: `pending-delivery-${date}-${shift}-${rows.length}`, customer_id: customer, litres: quantity, rate, amount: deliveryAmount, amount_override: manualAmount, receipt_account_id: receiptAccountId }];
+    return rows.map((row, i) => i === index ? { ...row, litres: sumMilkLitres([row.litres, quantity]), amount: manualAmount ?? Math.round(sumMilkLitres([row.litres, quantity]) * rate * 100) / 100, rate, amount_override: manualAmount, receipt_account_id: receiptAccountId ?? row.receipt_account_id } : row);
   };
 
   const submit = async (event: FormEvent<HTMLFormElement>) => {
@@ -286,14 +297,16 @@ function AllocationForm({ data, date, shift, summary, version, savedDeliveries, 
     catch (problem) { setError(friendlyError(problem)); return; }
     if (quantity <= 0) { setError("Doodh ki miktar 0 se zyada likhein."); return; }
     if (!version && quantity > dayRemaining) { setError("Allocation available chiller stock se zyada nahi ho sakti."); return; }
-    if (category === "cash" && (!cashCustomer || !cashRate)) { setError("Mojood Naqd customer aur rate darj nahi mila. Pehle Khata mein Naqd customer setup karein."); return; }
+    if (category === "cash" && (!cashCustomer || !cashRate || !Number.isFinite(cashRate) || cashRate > 1000000)) { setError("Naqd sale ka sahi rate darj karein."); return; }
+    if (category === "cash" && (!cashAmount || !Number.isFinite(cashAmount) || cashAmount > 9999999999 || !cashReceiptAccountId)) { setError("Kul raqam aur receiving account check karein."); return; }
+    if (category === "cash" && !receiptAccounts.some((account) => account.id === cashReceiptAccountId)) { setError("Chalu cash ya bank receiving account chunein."); return; }
     if (category === "khata" && (!selectedCustomer || !khataRate)) { setError("Khata customer chunein; us customer ka rate hona zaroori hai."); return; }
     if (category === "free" && freeRecipient.trim().length < 3 && freeNote.trim().length < 3) { setError("Recipient ya note mein kam az kam 3 harf likhein."); return; }
     if (category === "wastage" && wasteReason.trim().length < 3) { setError("Wastage ki wajah kam az kam 3 harf likhein."); return; }
     if (freeNote.length > 500 || usageNote.length > 500 || wasteNote.length > 500 || (category === "wastage" && wasteReason.trim().length + wasteNote.trim().length + 3 > 500)) { setError("Note 500 harf tak likhein."); return; }
     const nextDeliveries = [...savedDeliveries];
     const nextDispositions = [...savedDispositions];
-    if (category === "cash") nextDeliveries.splice(0, nextDeliveries.length, ...addDelivery(nextDeliveries, cashCustomer!.id, quantity, cashRate, editingDeliveryId));
+    if (category === "cash") nextDeliveries.splice(0, nextDeliveries.length, ...addDelivery(nextDeliveries, cashCustomer!.id, quantity, cashRate, editingDeliveryId, cashReceiptAccountId, cashPriceMode === "amount" ? cashAmount : null));
     if (category === "khata") nextDeliveries.splice(0, nextDeliveries.length, ...addDelivery(nextDeliveries, selectedCustomer!.id, quantity, khataRate, editingDeliveryId));
     if (isLegacyFreeDelivery) nextDeliveries.splice(0, nextDeliveries.length, ...addDelivery(nextDeliveries, deliveryTarget!.customer_id, quantity, 0, editingDeliveryId));
     const newDisposition: MilkDispositionInput | null = category === "free" ? { disposition_type: "free", category: "charity", litres: quantity, recipient: freeRecipient.trim() || null, note: freeNote.trim() || null }
@@ -314,7 +327,7 @@ function AllocationForm({ data, date, shift, summary, version, savedDeliveries, 
     try {
       const payload = { date, shift, total: amount(stockShift?.total_litres), mode: stockShift?.mode ?? "total" as const,
         animals: stockShift?.mode === "per_animal" ? animalRows : [],
-        deliveries: nextDeliveries.map(({ customer_id, litres: value }) => ({ customer_id, litres: value })),
+        deliveries: nextDeliveries.map(({ customer_id, litres: value, rate, amount_override, receipt_account_id }) => ({ customer_id, litres: value, rate, amount_override, receipt_account_id })),
         dispositions: nextDispositions.map(({ disposition_type, category: type, litres: value, recipient, note: detail }) => ({ disposition_type, category: type, litres: value, recipient, note: detail })),
         expectedUpdatedAt: version, notes: stockShift?.notes ?? "" };
       const updatedAt = version
@@ -329,20 +342,19 @@ function AllocationForm({ data, date, shift, summary, version, savedDeliveries, 
     finally { savingRef.current = false; setBusy(false); }
   };
 
-  const fieldAmount = (raw: string, rate: number) => new Intl.NumberFormat("en-PK", { minimumFractionDigits: 2, maximumFractionDigits: 2 })
-    .format(Math.round((Number(raw) || 0) * rate * 100) / 100);
+  const fieldAmount = (value: number) => new Intl.NumberFormat("en-PK", { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(value);
   return <Section title="Milk Allocation / Usage" icon="◷" className="shadow-md">
     <div role="group" aria-label="Allocation category" className="mb-2 grid grid-cols-2 gap-1.5 sm:grid-cols-3 lg:grid-cols-5">
       {categories.map((item) => <button key={item.id} type="button" aria-pressed={category === item.id} onClick={() => { if (category !== item.id) { setEditingDeliveryId(""); setEditingDispositionId(""); } setCategory(item.id); setError(""); setMessage(""); }} className={`flex min-h-10 items-center justify-center gap-2 rounded-xl border px-2 text-sm font-bold transition-colors ${category === item.id ? "border-berseem-deep bg-berseem-deep text-white shadow-sm" : "border-line bg-white text-ink hover:bg-berseem-soft"}`}><span aria-hidden="true" className={`text-lg leading-none ${item.id === "wastage" ? "text-red-500" : ""}`}>{item.icon}</span>{item.label}</button>)}
     </div>
     <form onSubmit={submit} className="grid min-w-0 items-end gap-2">
       {category === "cash" && <div className="grid min-w-0 items-end gap-2 sm:grid-cols-2 lg:grid-cols-[1fr_1fr_1fr_1.35fr_auto]">
-        <Labeled label="Quantity (Litres)"><input aria-label="Cash sale quantity" type="number" min="0.01" max="3000" step="0.01" inputMode="decimal" value={cashQuantity} onChange={(event) => setCashQuantity(event.target.value)} className={control} placeholder="0.00" /></Labeled>
-        <Labeled label="Rate per Litre (Rs.)"><input aria-label="Cash sale rate" type="number" value={cashRate ? cashRate.toFixed(2) : ""} readOnly className={`${control} bg-ground`} placeholder="Rate set nahi" /></Labeled>
-        <Labeled label="Total Amount (Rs.)"><input aria-label="Cash sale total amount" value={fieldAmount(cashQuantity, cashRate)} readOnly className={`${control} bg-[#eff6ea] font-bold`} placeholder="0.00" /></Labeled>
-        <Labeled label="Receiving Account"><select aria-label="Receiving Account" value={farmCash?.id ?? ""} disabled className={control}><option value={farmCash?.id ?? ""}>{farmCash?.name ?? "Cash / Galla set nahi"}</option></select></Labeled>
+        <Labeled label="Quantity (Litres)"><input aria-label="Cash sale quantity" type="number" min="0.01" max="3000" step="0.01" inputMode="decimal" value={cashQuantity} onChange={(event) => { const nextQuantity = event.target.value; setCashQuantity(nextQuantity); if (cashPriceMode === "amount" && Number(nextQuantity) > 0) setCashRateInput(String(Number((cashAmount / Number(nextQuantity)).toFixed(6)))); }} className={control} placeholder="0.00" /></Labeled>
+        <Labeled label="Rate per Litre (Rs.)"><input aria-label="Cash sale rate" type="number" min="0.01" max="1000000" step="0.01" inputMode="decimal" value={cashPriceMode === "amount" ? (cashQuantityNumber > 0 ? shownCashRate : cashRateInput) : cashRateInput} onChange={(event) => { setCashPriceMode("rate"); setCashRateInput(event.target.value); }} className={control} placeholder="Rate darj karein" /></Labeled>
+        <Labeled label="Total Amount (Rs.)"><input aria-label="Cash sale total amount" type="number" min="0.01" max="9999999999" step="0.01" inputMode="decimal" value={cashPriceMode === "amount" ? cashAmountInput : cashQuantity ? cashAmount.toFixed(2) : ""} onChange={(event) => { const nextAmount = event.target.value; setCashAmountInput(nextAmount); setCashPriceMode("amount"); if (cashQuantityNumber > 0 && Number(nextAmount) > 0) setCashRateInput(String(Number((Number(nextAmount) / cashQuantityNumber).toFixed(6)))); }} className={`${control} bg-[#eff6ea] font-bold`} placeholder="0.00" /></Labeled>
+        <Labeled label="Receiving Account"><select aria-label="Receiving Account" value={cashReceiptAccountId} onChange={(event) => setCashReceiptAccountId(event.target.value)} className={control}><option value="">Account chunein</option>{receiptAccounts.map((account) => <option key={account.id} value={account.id}>{account.name}{account.is_farm_cash ? " (Galla)" : ""}</option>)}</select></Labeled>
         <button type="submit" disabled={busy || !summary} className="min-h-11 rounded-xl bg-berseem px-4 font-bold text-white shadow-sm hover:bg-berseem-deep disabled:opacity-50">{busy ? "Saving…" : "▣  Save Allocation"}</button>
-        <p className="text-xs text-muted lg:col-span-4">Cash sale ka linked receipt mojooda rule ke mutabiq Farm Galla mein record hota hai.</p>
+        <p className="text-xs text-muted lg:col-span-4">Rate badlein to amount khud update hoga. Amount khud darj karne par wohi total receipt mein save hoga; account bhi yahan chunein.</p>
       </div>}
       {category === "khata" && <div className="grid min-w-0 items-end gap-2 sm:grid-cols-2 lg:grid-cols-[minmax(240px,2fr)_1fr_1fr_1fr_auto]">
         <div className="min-w-0">
@@ -354,7 +366,7 @@ function AllocationForm({ data, date, shift, summary, version, savedDeliveries, 
         </div>
         <Labeled label="Quantity (Litres)"><input aria-label="Khata quantity" type="number" min="0.01" max="3000" step="0.01" inputMode="decimal" value={khataQuantity} onChange={(event) => setKhataQuantity(event.target.value)} className={control} placeholder="0.00" /></Labeled>
         <Labeled label="Customer Rate (Rs/L)"><input aria-label="Customer Rate" type="number" value={khataRate ? khataRate.toFixed(2) : ""} readOnly className={`${control} bg-ground`} placeholder="Rate set nahi" /></Labeled>
-        <Labeled label="Total Amount (Rs.)"><input aria-label="Khata total amount" value={fieldAmount(khataQuantity, khataRate)} readOnly className={`${control} bg-[#eff6ea] font-bold`} placeholder="0.00" /></Labeled>
+        <Labeled label="Total Amount (Rs.)"><input aria-label="Khata total amount" value={fieldAmount(Math.round((Number(khataQuantity) || 0) * khataRate * 100) / 100)} readOnly className={`${control} bg-[#eff6ea] font-bold`} placeholder="0.00" /></Labeled>
         <button type="submit" disabled={busy || !summary} className="min-h-11 rounded-xl bg-berseem px-4 font-bold text-white shadow-sm hover:bg-berseem-deep disabled:opacity-50">{busy ? "Saving…" : "▣  Save Allocation"}</button>
       </div>}
       {category === "free" && <div className="grid min-w-0 items-end gap-2 sm:grid-cols-2 lg:grid-cols-[1.4fr_1fr_1.5fr_auto]">

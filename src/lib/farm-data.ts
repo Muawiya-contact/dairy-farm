@@ -45,7 +45,7 @@ export type AnimalIncomeEntry = Database["public"]["Tables"]["other_income"]["Ro
 export type Customer = { id: string; name: string; phone: string | null; kind: CustomerKind; free_reason: FreeReason | null; default_morning: number; default_noon: number; default_evening: number; opening_balance: number; opening_date: string; active: boolean; is_local: boolean; sort_order: number };
 export type CustomerRate = { id: string; customer_id: string; rate: number; effective_from: string };
 export type MilkShift = { id: string; milk_date: string; shift: MilkShiftName; total_litres: number; mode: "total" | "per_animal"; notes: string | null; created_at?: string; updated_at: string };
-export type MilkDelivery = { id: string; delivery_date: string; shift: MilkShiftName; customer_id: string; litres: number; rate: number | null; amount: number; created_at?: string };
+export type MilkDelivery = { id: string; delivery_date: string; shift: MilkShiftName; customer_id: string; litres: number; rate: number | null; amount: number; amount_override: number | null; receipt_account_id: string | null; created_at?: string };
 export type MilkDisposition = MilkDispositionInput & { id: string; milk_date: string; shift_id: string | null; created_by: string | null; created_at: string; updated_at: string };
 export type MilkShiftDistribution = {
   milk_shift: MilkShiftName; opening_litres: number; produced_litres: number; available_litres: number; khata_litres: number; cash_litres: number;
@@ -311,7 +311,7 @@ export function milkShiftAnimals(data: Pick<FarmData, "animals" | "animalMilk">,
   });
 }
 
-export async function saveMilkEntry(input: { date: string; shift: MilkShiftName; total: number; mode: "total" | "per_animal"; animals: { animal_id: string; litres: number }[]; deliveries: { customer_id: string; litres: number }[]; dispositions: MilkDispositionInput[]; expectedUpdatedAt: string | null; notes: string }) {
+export async function saveMilkEntry(input: { date: string; shift: MilkShiftName; total: number; mode: "total" | "per_animal"; animals: { animal_id: string; litres: number }[]; deliveries: { customer_id: string; litres: number; rate?: number | null; amount_override?: number | null; receipt_account_id?: string | null }[]; dispositions: MilkDispositionInput[]; expectedUpdatedAt: string | null; notes: string }) {
   const { data, error } = await getSupabase().rpc("save_milk_entry_with_dispositions" as never, {
     p_date: input.date, p_shift: input.shift, p_total: input.total, p_mode: input.mode,
     p_animals: input.animals, p_deliveries: input.deliveries, p_dispositions: input.dispositions,
@@ -322,7 +322,7 @@ export async function saveMilkEntry(input: { date: string; shift: MilkShiftName;
   return data;
 }
 
-export async function correctMilkEntry(input: { date: string; shift: MilkShiftName; total: number; mode: "total" | "per_animal"; animals: { animal_id: string; litres: number }[]; deliveries: { customer_id: string; litres: number }[]; dispositions: MilkDispositionInput[]; expectedUpdatedAt: string; notes: string; reason: string }) {
+export async function correctMilkEntry(input: { date: string; shift: MilkShiftName; total: number; mode: "total" | "per_animal"; animals: { animal_id: string; litres: number }[]; deliveries: { customer_id: string; litres: number; rate?: number | null; amount_override?: number | null; receipt_account_id?: string | null }[]; dispositions: MilkDispositionInput[]; expectedUpdatedAt: string; notes: string; reason: string }) {
   const { data, error } = await getSupabase().rpc("correct_milk_entry_with_dispositions" as never, {
     p_date: input.date, p_shift: input.shift, p_total: input.total, p_mode: input.mode,
     p_animals: input.animals, p_deliveries: input.deliveries, p_dispositions: input.dispositions,

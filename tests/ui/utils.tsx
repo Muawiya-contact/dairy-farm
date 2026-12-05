@@ -8,7 +8,7 @@ const fixtures = vi.hoisted(() => ({
   cow: { id: "animal-1", tag: "101", name: "Gaye 101", species: "cow", sex: "female",
     category: "cow", milking_status: "milking", life_status: "active", source: "purchased",
     arrival_date: "2025-01-01", birth_date: "2023-01-01", updated_at: "2026-10-15T12:00:00Z" },
-  account: { id: "account-1", name: "Farm galla", active: true, is_farm_cash: true },
+  account: { id: "account-1", name: "Farm galla", kind: "cash", active: true, is_farm_cash: true, opening_date: "2025-01-01" },
   customer: { id: "customer-1", name: "Naqd", kind: "cash", default_morning: 0, default_noon: 0, default_evening: 0 },
 }));
 

@@ -16,6 +16,23 @@ test("customer payment updates the balance and downloads a real PDF receipt", as
   await page.getByRole("searchbox", { name: "Customer dhoondein" }).fill(name);
   await page.getByRole("link").filter({ hasText: name }).first().click();
   await expect(page.getByRole("region", { name: "Customer ka khulasa" })).toContainText("Rs 500");
+  const desktopLayout = await page.evaluate(() => {
+    const detail = document.querySelector(".customer-detail-shell")?.getBoundingClientRect();
+    const tabs = document.querySelector<HTMLElement>("[role=tablist]");
+    return {
+      viewportWidth: document.documentElement.clientWidth,
+      viewportHeight: window.innerHeight,
+      documentWidth: document.documentElement.scrollWidth,
+      documentHeight: document.documentElement.scrollHeight,
+      detailBottom: detail?.bottom ?? Infinity,
+      tabWidth: tabs?.clientWidth ?? 0,
+      tabScrollWidth: tabs?.scrollWidth ?? 0,
+    };
+  });
+  expect(desktopLayout.documentWidth).toBeLessThanOrEqual(desktopLayout.viewportWidth);
+  expect(desktopLayout.documentHeight).toBeLessThanOrEqual(desktopLayout.viewportHeight);
+  expect(desktopLayout.detailBottom).toBeLessThanOrEqual(desktopLayout.viewportHeight);
+  expect(desktopLayout.tabScrollWidth).toBeLessThanOrEqual(desktopLayout.tabWidth);
   await page.getByRole("button", { name: "Wusooli", exact: true }).first().click();
   const payment = page.getByRole("dialog", { name: "Wusooli likhein" });
   await payment.getByRole("spinbutton", { name: "Raqam" }).fill("100");
@@ -32,6 +49,10 @@ test("customer payment updates the balance and downloads a real PDF receipt", as
   await expect(page.getByRole("region", { name: "Customer ke jaldi actions" })).toBeVisible();
   const mobileWidth = await page.evaluate(() => ({ viewport: document.documentElement.clientWidth, content: document.documentElement.scrollWidth }));
   expect(mobileWidth.content).toBeLessThanOrEqual(mobileWidth.viewport);
+  const mobileBalanceBottom = await page.getByRole("region", { name: "Customer ka khulasa" }).evaluate((element) => element.getBoundingClientRect().bottom);
+  const mobileActionsBottom = await page.getByRole("region", { name: "Customer ke jaldi actions" }).evaluate((element) => element.getBoundingClientRect().bottom);
+  expect(mobileBalanceBottom).toBeLessThanOrEqual(844);
+  expect(mobileActionsBottom).toBeLessThanOrEqual(844);
   await page.setViewportSize({ width: 1440, height: 900 });
   await khulasaTab.click();
   await page.getByRole("button", { name: "Mazeed options" }).click();

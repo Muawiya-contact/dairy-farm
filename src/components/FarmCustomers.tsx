@@ -530,7 +530,7 @@ function CustomerDetail({ data, customer, save, busy, success, initialFrom, init
   const rangeStatus = !validPeriod ? "Muddat ki tareekhein durust chunein." : "";
   useEffect(() => { setLedgerLimit(25); setMilkLimit(25); setAuditLimit(25); }, [periodFrom, periodTo, month, hideUnchanged]);
 
-  return <div className="customer-detail-shell flex min-w-0 flex-col gap-2 px-3 pb-4 sm:px-5 lg:px-7 xl:h-[calc(100dvh-170px)] xl:min-h-[650px] xl:gap-2 xl:overflow-hidden">
+  return <div className="customer-detail-shell flex min-w-0 flex-col gap-2 px-3 pb-4 sm:px-5 lg:px-7 xl:h-[calc(100dvh-230px)] xl:min-h-[650px] xl:gap-2 xl:overflow-hidden">
     <header className="relative flex shrink-0 flex-wrap items-center gap-2 border-b border-line pb-2 xl:min-h-[66px] xl:flex-nowrap xl:pb-0">
       <Link href="/khata/" aria-label="Wapas" className="flex min-h-11 min-w-11 items-center justify-center rounded-xl border border-line"><BackIcon /></Link>
       <span aria-hidden="true" className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-berseem-soft font-display text-lg font-bold text-berseem-deep">{c.name.slice(0, 2).toLocaleUpperCase()}</span>
@@ -609,7 +609,7 @@ function CustomerDetail({ data, customer, save, busy, success, initialFrom, init
     </section>
 
     <div className="grid shrink-0 gap-2 border-b border-line xl:grid-cols-[minmax(0,1fr)_auto] xl:items-center">
-          <div role="tablist" aria-label="Customer ka hisaab" className="-mx-1 flex min-w-0 gap-1 overflow-x-auto px-1">
+          <div role="tablist" aria-label="Customer ka hisaab" className="-mx-1 flex min-w-0 gap-1 overflow-x-auto px-1 xl:gap-0 xl:overflow-visible">
         {commonTabs.map(({ id: tabId, label, Icon, count }) => <button key={tabId} type="button" role="tab" id={"khata-tab-" + tabId}
           aria-selected={tab === tabId} aria-controls="khata-tabpanel" tabIndex={tab === tabId ? 0 : -1} onClick={() => changeTab(tabId)}
           onKeyDown={(event) => {
@@ -622,7 +622,7 @@ function CustomerDetail({ data, customer, save, busy, success, initialFrom, init
             changeTab(nextTab.id);
             document.getElementById("khata-tab-" + nextTab.id)?.focus();
           }}
-          className={"flex min-h-11 shrink-0 items-center gap-1.5 border-b-2 px-2.5 text-sm font-semibold " + (tab === tabId ? "border-berseem text-berseem-deep" : "border-transparent text-muted")}>
+          className={"flex min-h-11 shrink-0 items-center gap-1 border-b-2 px-2 text-sm font-semibold xl:px-1.5 " + (tab === tabId ? "border-berseem text-berseem-deep" : "border-transparent text-muted")}>
           <Icon width={18} height={18} /><span>{label}</span>{count !== undefined && <span className="rounded-full bg-ground px-1.5 text-xs">{count}</span>}
         </button>)}
       </div>

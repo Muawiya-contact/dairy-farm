@@ -60,13 +60,14 @@ export default function AppShell({ children }: { children: ReactNode }) {
     }, 10_000);
   };
 
-  const dashboard = path === "/";
-  const contentWidth = dashboard || sidebarCollapsed ? "max-w-screen-2xl" : "max-w-5xl";
+  // Keep page geometry stable while navigating. The user can only change it with
+  // the menu toggle; routes must not change the sidebar or content width.
+  const contentWidth = sidebarCollapsed ? "max-w-screen-2xl" : "max-w-5xl";
 
   return (
     <div className="min-h-dvh lg:flex">
       {/* Laptop: side menu */}
-      <aside className={`hidden lg:sticky lg:top-0 lg:flex lg:h-dvh lg:shrink-0 lg:flex-col lg:border-r lg:border-line lg:bg-paper lg:py-6 ${sidebarCollapsed ? "lg:w-16 lg:px-2" : dashboard ? "lg:w-52 lg:px-3" : "lg:w-72 lg:px-4"}`}>
+      <aside className={`hidden lg:sticky lg:top-0 lg:flex lg:h-dvh lg:shrink-0 lg:flex-col lg:border-r lg:border-line lg:bg-paper lg:py-6 ${sidebarCollapsed ? "lg:w-16 lg:px-2" : "lg:w-72 lg:px-4"}`}>
         <div className={`flex items-start pb-6 ${sidebarCollapsed ? "justify-center" : "justify-between gap-2 px-3"}`}>
           {!sidebarCollapsed && <div className="flex min-w-0 items-center gap-2">
             <LogoMark size={36} />

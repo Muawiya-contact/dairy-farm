@@ -1,7 +1,7 @@
 import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { expect, it, vi } from "vitest";
-import { fixtures, farmMocks, makeFarmData, renderWithQuery } from "./utils";
+import { fixtures, farmMocks, makeFarmData, renderWithQuery, supabaseMocks } from "./utils";
 import FarmAnimals from "@/components/FarmAnimals";
 
 vi.mock("next/navigation", () => ({ useSearchParams: () => new URLSearchParams() }));
@@ -56,9 +56,14 @@ it("shows a newly added animal on its page", async () => {
     ...fixtures.cow, id: `animal-${index + 1}`, tag: String(101 + index), name: `Animal ${index + 1}`,
   })) });
   farmMocks.useFarmData.mockImplementation(() => ({ data, error: null }));
-  farmMocks.insertRow.mockImplementation(async (_table, value) => {
-    data = { ...data, animals: [...data.animals, { ...fixtures.cow, id: "animal-created", tag: String(value.tag), name: "New animal" }] };
-  });
+  supabaseMocks.getSupabase.mockImplementation(() => ({
+    from: () => ({
+      insert: async (value: { tag: string }) => {
+        data = { ...data, animals: [...data.animals, { ...fixtures.cow, id: "animal-created", tag: value.tag, name: "New animal" }] };
+        return { error: null };
+      },
+    }),
+  }) as never);
   renderWithQuery(<FarmAnimals />);
 
   await user.click(screen.getByRole("button", { name: "Naya" }));

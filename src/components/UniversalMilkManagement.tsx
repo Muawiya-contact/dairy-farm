@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState, type FormEvent } from "react";
+import { useMemo, useRef, useState, type FormEvent } from "react";
 import { useQuery, useQueryClient, type UseQueryResult } from "@tanstack/react-query";
 import { FarmLoading } from "./FarmDashboard";
 import { FarmObservances } from "./FarmObservances";
@@ -83,7 +83,7 @@ function activityRows(data: FarmData, date: string): MilkActivity[] {
   const rows: MilkActivity[] = [];
   const shifts = new Map(data.shifts.map((row) => [row.id, row]));
   for (const row of data.shifts.filter((entry) => entry.milk_date === date)) rows.push({
-    id: row.id, date, at: row.created_at ?? row.updated_at ?? null, shift: row.shift, category: "Production",
+    id: row.id, date, at: row.updated_at ?? row.created_at ?? null, shift: row.shift, category: "Production",
     details: row.mode === "per_animal" ? "Har janwar ki production" : "Kul milk production", quantity: row.total_litres, amount: null,
     edit: { kind: "production", id: row.id },
   });
@@ -98,7 +98,7 @@ function activityRows(data: FarmData, date: string): MilkActivity[] {
   for (const row of data.dispositions.filter((entry) => entry.milk_date === date)) {
     const shift = row.shift_id ? shifts.get(row.shift_id)?.shift ?? null : null;
     const category: AllocationKind = row.disposition_type;
-    rows.push({ id: row.id, date, at: row.created_at ?? null, shift,
+    rows.push({ id: row.id, date, at: row.updated_at ?? row.created_at ?? null, shift,
       category: row.disposition_type === "free" ? "Free / Khairat" : row.disposition_type === "internal" ? "Farm / Home Use" : "Wastage",
       details: row.recipient || row.note || row.category, quantity: -row.litres, amount: null,
       edit: shift ? { kind: "disposition", id: row.id, category } : null });
@@ -155,6 +155,7 @@ function ShiftProduction({ data, date, shift, summary, savedDeliveries, savedDis
   const [reason, setReason] = useState("");
   const [needReason, setNeedReason] = useState(false);
   const [busy, setBusy] = useState(false);
+  const savingRef = useRef(false);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
   const parsedAnimals = useMemo(() => {
@@ -171,6 +172,8 @@ function ShiftProduction({ data, date, shift, summary, savedDeliveries, savedDis
     if ((existing || version) && reason.trim().length < 3) { setNeedReason(true); setError("Is saved shift ki tabdeeli ke liye wajah likhein."); return; }
     if (parsedAnimals.error) { setError(parsedAnimals.error); return; }
     if (note.length > 500) { setError("Shift note 500 harf tak rakhein."); return; }
+    if (savingRef.current) return;
+    savingRef.current = true;
     setBusy(true);
     try {
       const input = { date, shift, total: parsedAnimals.total, mode, animals: parsedAnimals.rows,
@@ -181,11 +184,13 @@ function ShiftProduction({ data, date, shift, summary, savedDeliveries, savedDis
         ? await correctMilkEntry({ ...input, expectedUpdatedAt: version ?? existing?.updated_at ?? "", reason: reason.trim() })
         : await saveMilkEntry(input);
       onVersion(String(updatedAt));
-      setTotal(""); setAnimalValues({}); setNote(""); setReason(""); setNeedReason(false);
+      setTotal(String(parsedAnimals.total));
+      setAnimalValues(Object.fromEntries(parsedAnimals.rows.map((row) => [row.animal_id, String(row.litres)])));
+      setNote(note.trim()); setReason(""); setNeedReason(false);
       setMessage("Production save ho gayi; saved allocations aur chiller stock mehfooz hain.");
       await onSaved();
     } catch (problem) { setError(friendlyError(problem)); }
-    finally { setBusy(false); }
+    finally { savingRef.current = false; setBusy(false); }
   };
 
   return <Section title="Milk Production Entry" icon="▣">
@@ -200,6 +205,7 @@ function ShiftProduction({ data, date, shift, summary, savedDeliveries, savedDis
         <div className="self-end"><button type="submit" disabled={!canSave} className="min-h-11 w-full rounded-xl bg-berseem px-4 font-bold text-white shadow-sm hover:bg-berseem-deep disabled:opacity-50 sm:w-auto">{busy ? "Save ho raha hai…" : "▣  Save Production"}</button></div>
       </div>
       {mode === "per_animal" && <div className="max-h-36 overflow-auto rounded-xl border border-line bg-ground/60 p-2"><ul className="grid gap-1 sm:grid-cols-2 lg:grid-cols-3">{animals.map((animal) => <li key={animal.id} className="flex min-h-10 items-center gap-2 rounded-lg bg-white px-2"><span className="min-w-0 flex-1 truncate text-sm font-semibold">{animal.tag} · {animal.name || animal.breed || "Janwar"}</span><button type="button" aria-label={`${animal.tag} kam`} onClick={() => setAnimalValues((current) => ({ ...current, [animal.id]: String(Math.max(0, Math.round(((Number(current[animal.id]) || 0) - 0.5) * 100) / 100)) }))} className="flex h-9 w-9 items-center justify-center rounded-lg border border-line"><MinusIcon width={16} height={16} /></button><input aria-label={`${animal.tag} litres`} type="number" min="0" max="60" step="0.01" inputMode="decimal" value={animalValues[animal.id] ?? ""} onChange={(event) => setAnimalValues((current) => ({ ...current, [animal.id]: event.target.value }))} className="h-9 w-20 rounded-lg border border-line px-1 text-center text-sm font-bold" placeholder="0.00" /><button type="button" aria-label={`${animal.tag} zyada`} onClick={() => setAnimalValues((current) => ({ ...current, [animal.id]: String(Math.min(60, Math.round(((Number(current[animal.id]) || 0) + 0.5) * 100) / 100)) }))} className="flex h-9 w-9 items-center justify-center rounded-lg border border-line"><PlusIcon width={16} height={16} /></button></li>)}</ul>{!animals.length && <p className="text-sm text-muted">Is tareekh ke liye doodh dene walay janwar nahi mile.</p>}</div>}
+      {parsedAnimals.error && <p role="alert" className="text-xs text-udhaar">{parsedAnimals.error}</p>}
       {needReason && <Labeled label="Tabdeeli ki wajah (audit ke liye zaroori)"><input aria-label="Tabdeeli ki wajah" value={reason} minLength={3} maxLength={500} onChange={(event) => setReason(event.target.value)} className={control} placeholder="Misal: dobara naap kar durust kiya" /></Labeled>}
       {error && <p role="alert" className="text-sm font-semibold text-udhaar">{error}</p>}{message && <p role="status" className="text-sm font-semibold text-berseem-deep">{message}</p>}
       {summary && <dl className="grid grid-cols-2 gap-2 rounded-xl bg-[#eff6ea] px-3 py-2 sm:grid-cols-4">
@@ -231,7 +237,6 @@ function AllocationForm({ data, date, shift, summary, version, savedDeliveries, 
   const cashCustomer = cashCustomers.find((customer) => customer.id === cashCustomerId) ?? defaultCashCustomer;
   const [cashQuantity, setCashQuantity] = useState(deliveryTarget && editTarget?.category === "cash" ? String(deliveryTarget.litres) : "");
   const cashRate = deliveryTarget && editTarget?.category === "cash" ? deliveryTarget.rate ?? customerRate(data, cashCustomer?.id ?? "", date) : customerRate(data, cashCustomer?.id ?? "", date);
-  const [cashAmount, setCashAmount] = useState(deliveryTarget && editTarget?.category === "cash" ? String(deliveryTarget.amount) : "");
   const [search, setSearch] = useState("");
   const [customerId, setCustomerId] = useState(deliveryTarget && editTarget?.category === "khata" ? deliveryTarget.customer_id : "");
   const [khataQuantity, setKhataQuantity] = useState(deliveryTarget && editTarget?.category === "khata" ? String(deliveryTarget.litres) : "");
@@ -249,6 +254,7 @@ function AllocationForm({ data, date, shift, summary, version, savedDeliveries, 
   const [reason, setReason] = useState("");
   const [needReason, setNeedReason] = useState(false);
   const [busy, setBusy] = useState(false);
+  const savingRef = useRef(false);
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
   const [editingDeliveryId, setEditingDeliveryId] = useState(deliveryTarget?.id ?? "");
@@ -267,7 +273,7 @@ function AllocationForm({ data, date, shift, summary, version, savedDeliveries, 
   const addDelivery = (rows: SavedDelivery[], customer: string, quantity: number, rate: number, editId: string): SavedDelivery[] => {
     if (editId) return rows.map((row) => row.id === editId ? { ...row, litres: quantity, amount: Math.round(quantity * rate * 100) / 100, rate } : row);
     const index = rows.findIndex((row) => row.customer_id === customer);
-    if (index < 0) return [...rows, { id: crypto.randomUUID(), customer_id: customer, litres: quantity, rate, amount: Math.round(quantity * rate * 100) / 100 }];
+    if (index < 0) return [...rows, { id: `pending-delivery-${date}-${shift}-${rows.length}`, customer_id: customer, litres: quantity, rate, amount: Math.round(quantity * rate * 100) / 100 }];
     return rows.map((row, i) => i === index ? { ...row, litres: sumMilkLitres([row.litres, quantity]), amount: Math.round(sumMilkLitres([row.litres, quantity]) * rate * 100) / 100, rate } : row);
   };
 
@@ -282,7 +288,7 @@ function AllocationForm({ data, date, shift, summary, version, savedDeliveries, 
     if (!version && quantity > dayRemaining) { setError("Allocation available chiller stock se zyada nahi ho sakti."); return; }
     if (category === "cash" && (!cashCustomer || !cashRate)) { setError("Mojood Naqd customer aur rate darj nahi mila. Pehle Khata mein Naqd customer setup karein."); return; }
     if (category === "khata" && (!selectedCustomer || !khataRate)) { setError("Khata customer chunein; us customer ka rate hona zaroori hai."); return; }
-    if (category === "free" && freeRecipient.trim().length < 3) { setError("Recipient ya relevant details kam az kam 3 harf likhein."); return; }
+    if (category === "free" && freeRecipient.trim().length < 3 && freeNote.trim().length < 3) { setError("Recipient ya note mein kam az kam 3 harf likhein."); return; }
     if (category === "wastage" && wasteReason.trim().length < 3) { setError("Wastage ki wajah kam az kam 3 harf likhein."); return; }
     if (freeNote.length > 500 || usageNote.length > 500 || wasteNote.length > 500 || (category === "wastage" && wasteReason.trim().length + wasteNote.trim().length + 3 > 500)) { setError("Note 500 harf tak likhein."); return; }
     const nextDeliveries = [...savedDeliveries];
@@ -290,7 +296,7 @@ function AllocationForm({ data, date, shift, summary, version, savedDeliveries, 
     if (category === "cash") nextDeliveries.splice(0, nextDeliveries.length, ...addDelivery(nextDeliveries, cashCustomer!.id, quantity, cashRate, editingDeliveryId));
     if (category === "khata") nextDeliveries.splice(0, nextDeliveries.length, ...addDelivery(nextDeliveries, selectedCustomer!.id, quantity, khataRate, editingDeliveryId));
     if (isLegacyFreeDelivery) nextDeliveries.splice(0, nextDeliveries.length, ...addDelivery(nextDeliveries, deliveryTarget!.customer_id, quantity, 0, editingDeliveryId));
-    const newDisposition: MilkDispositionInput | null = category === "free" ? { disposition_type: "free", category: "charity", litres: quantity, recipient: freeRecipient.trim(), note: freeNote.trim() || null }
+    const newDisposition: MilkDispositionInput | null = category === "free" ? { disposition_type: "free", category: "charity", litres: quantity, recipient: freeRecipient.trim() || null, note: freeNote.trim() || null }
       : category === "internal" ? { disposition_type: "internal", category: usageType, litres: quantity, recipient: null, note: usageNote.trim() || null }
       : category === "wastage" ? { disposition_type: "wastage", category: "other", litres: quantity, recipient: null, note: [wasteReason.trim(), wasteNote.trim()].filter(Boolean).join(" — ") }
       : null;
@@ -302,6 +308,8 @@ function AllocationForm({ data, date, shift, summary, version, savedDeliveries, 
     }
     const stockShift = data.shifts.find((row) => row.milk_date === date && row.shift === shift);
     const animalRows = data.animalMilk.filter((row) => row.shift_id === stockShift?.id).map((row) => ({ animal_id: row.animal_id, litres: row.litres }));
+    if (savingRef.current) return;
+    savingRef.current = true;
     setBusy(true);
     try {
       const payload = { date, shift, total: amount(stockShift?.total_litres), mode: stockShift?.mode ?? "total" as const,
@@ -313,24 +321,25 @@ function AllocationForm({ data, date, shift, summary, version, savedDeliveries, 
         ? await correctMilkEntry({ ...payload, expectedUpdatedAt: version, reason: reason.trim() })
         : await saveMilkEntry(payload);
       onVersion(String(updatedAt));
-      setCashQuantity(""); setCashAmount(""); setKhataQuantity(""); setFreeRecipient(""); setFreeQuantity(""); setFreeNote(""); setUsageQuantity(""); setUsageNote(""); setWasteReason(""); setWasteQuantity(""); setWasteNote(""); setEditingDeliveryId(""); setEditingDispositionId(""); setReason(""); setNeedReason(false);
+      setCashQuantity(""); setKhataQuantity(""); setFreeRecipient(""); setFreeQuantity(""); setFreeNote(""); setUsageQuantity(""); setUsageNote(""); setWasteReason(""); setWasteQuantity(""); setWasteNote(""); setEditingDeliveryId(""); setEditingDispositionId(""); setReason(""); setNeedReason(false);
       setMessage("Allocation save ho gayi; stock aur sales summary refresh ho rahi hai.");
       onSave(nextDeliveries, nextDispositions, String(updatedAt));
       await Promise.all([refreshFarmViews(qc, "milk"), qc.invalidateQueries({ queryKey: ["milk-day-distribution", date] }, { throwOnError: true })]);
     } catch (problem) { setError(friendlyError(problem)); }
-    finally { setBusy(false); }
+    finally { savingRef.current = false; setBusy(false); }
   };
 
-  const fieldAmount = (raw: string, rate: number) => money((Number(raw) || 0) * rate);
+  const fieldAmount = (raw: string, rate: number) => new Intl.NumberFormat("en-PK", { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+    .format(Math.round((Number(raw) || 0) * rate * 100) / 100);
   return <Section title="Milk Allocation / Usage" icon="◷" className="shadow-md">
     <div role="group" aria-label="Allocation category" className="mb-2 grid grid-cols-2 gap-1.5 sm:grid-cols-3 lg:grid-cols-5">
       {categories.map((item) => <button key={item.id} type="button" aria-pressed={category === item.id} onClick={() => { if (category !== item.id) { setEditingDeliveryId(""); setEditingDispositionId(""); } setCategory(item.id); setError(""); setMessage(""); }} className={`flex min-h-10 items-center justify-center gap-2 rounded-xl border px-2 text-sm font-bold transition-colors ${category === item.id ? "border-berseem-deep bg-berseem-deep text-white shadow-sm" : "border-line bg-white text-ink hover:bg-berseem-soft"}`}><span aria-hidden="true" className={`text-lg leading-none ${item.id === "wastage" ? "text-red-500" : ""}`}>{item.icon}</span>{item.label}</button>)}
     </div>
     <form onSubmit={submit} className="grid min-w-0 items-end gap-2">
       {category === "cash" && <div className="grid min-w-0 items-end gap-2 sm:grid-cols-2 lg:grid-cols-[1fr_1fr_1fr_1.35fr_auto]">
-        <Labeled label="Quantity (Litres)"><input aria-label="Cash sale quantity" type="number" min="0.01" max="3000" step="0.01" inputMode="decimal" value={cashQuantity} onChange={(event) => { setCashQuantity(event.target.value); setCashAmount(fieldAmount(event.target.value, cashRate)); }} className={control} placeholder="0.00" /></Labeled>
-        <Labeled label="Rate per Litre (Rs.)"><input aria-label="Cash sale rate" type="number" value={cashRate || ""} readOnly className={`${control} bg-ground`} placeholder="Rate set nahi" /></Labeled>
-        <Labeled label="Total Amount (Rs.)"><input aria-label="Cash sale total amount" value={cashAmount || fieldAmount(cashQuantity, cashRate)} readOnly className={`${control} bg-[#eff6ea] font-bold`} placeholder="0.00" /></Labeled>
+        <Labeled label="Quantity (Litres)"><input aria-label="Cash sale quantity" type="number" min="0.01" max="3000" step="0.01" inputMode="decimal" value={cashQuantity} onChange={(event) => setCashQuantity(event.target.value)} className={control} placeholder="0.00" /></Labeled>
+        <Labeled label="Rate per Litre (Rs.)"><input aria-label="Cash sale rate" type="number" value={cashRate ? cashRate.toFixed(2) : ""} readOnly className={`${control} bg-ground`} placeholder="Rate set nahi" /></Labeled>
+        <Labeled label="Total Amount (Rs.)"><input aria-label="Cash sale total amount" value={fieldAmount(cashQuantity, cashRate)} readOnly className={`${control} bg-[#eff6ea] font-bold`} placeholder="0.00" /></Labeled>
         <Labeled label="Receiving Account"><select aria-label="Receiving Account" value={farmCash?.id ?? ""} disabled className={control}><option value={farmCash?.id ?? ""}>{farmCash?.name ?? "Cash / Galla set nahi"}</option></select></Labeled>
         <button type="submit" disabled={busy || !summary} className="min-h-11 rounded-xl bg-berseem px-4 font-bold text-white shadow-sm hover:bg-berseem-deep disabled:opacity-50">{busy ? "Saving…" : "▣  Save Allocation"}</button>
         <p className="text-xs text-muted lg:col-span-4">Cash sale ka linked receipt mojooda rule ke mutabiq Farm Galla mein record hota hai.</p>
@@ -344,7 +353,7 @@ function AllocationForm({ data, date, shift, summary, version, savedDeliveries, 
           </div>
         </div>
         <Labeled label="Quantity (Litres)"><input aria-label="Khata quantity" type="number" min="0.01" max="3000" step="0.01" inputMode="decimal" value={khataQuantity} onChange={(event) => setKhataQuantity(event.target.value)} className={control} placeholder="0.00" /></Labeled>
-        <Labeled label="Customer Rate (Rs/L)"><input aria-label="Customer Rate" type="number" value={khataRate || ""} readOnly className={`${control} bg-ground`} placeholder="Rate set nahi" /></Labeled>
+        <Labeled label="Customer Rate (Rs/L)"><input aria-label="Customer Rate" type="number" value={khataRate ? khataRate.toFixed(2) : ""} readOnly className={`${control} bg-ground`} placeholder="Rate set nahi" /></Labeled>
         <Labeled label="Total Amount (Rs.)"><input aria-label="Khata total amount" value={fieldAmount(khataQuantity, khataRate)} readOnly className={`${control} bg-[#eff6ea] font-bold`} placeholder="0.00" /></Labeled>
         <button type="submit" disabled={busy || !summary} className="min-h-11 rounded-xl bg-berseem px-4 font-bold text-white shadow-sm hover:bg-berseem-deep disabled:opacity-50">{busy ? "Saving…" : "▣  Save Allocation"}</button>
       </div>}

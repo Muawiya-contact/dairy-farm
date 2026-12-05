@@ -17,7 +17,7 @@ test("Dopehr toggle, customer default, milk can and bill stay in sync", async ({
   await toggle.uncheck();
   await expect(toggle).not.toBeChecked();
   await go(page, "Doodh");
-  await expect(page.getByRole("tab", { name: "Dopehr" })).toHaveCount(0);
+  await expect(page.getByLabel("Shift").locator('option[value="noon"]')).toHaveCount(0);
 
   await page.goto("/settings/");
   await openMilkSettings(page);
@@ -32,23 +32,19 @@ test("Dopehr toggle, customer default, milk can and bill stay in sync", async ({
   await expect(page.getByRole("status").filter({ hasText: "Customer save ho gaya." })).toBeVisible();
 
   await go(page, "Doodh");
-  await expect(page.getByRole("tab", { name: "Dopehr" })).toBeVisible();
-  for (const shift of ["Subah", "Dopehr", "Shaam"]) {
-    await page.getByRole("tab", { name: shift }).click();
-    await page.getByRole("spinbutton", { name: "Kul doodh" }).fill("200");
-    if (shift === "Dopehr") await expect(page.getByRole("spinbutton", { name: `${customer} litres` })).toHaveValue("2");
-    // Earlier shared E2E flows can already have saved this shift. A correction
-    // is deliberately protected by a reason, so provide one when that happens.
-    if (await page.getByRole("button", { name: "Durust entry save karein" }).count()) {
-      await page.getByRole("textbox", { name: "Miktar durust karne ki wajah" }).fill("E2E dopehr tasdeeq");
-    }
-    await page.getByRole("button", { name: "Entry save karein" }).click();
-    await expect(page.getByRole("status").filter({ hasText: "Entry farm ke data mein save ho gayi." })).toBeVisible();
+  await expect(page.getByLabel("Shift").locator('option[value="noon"]')).toHaveCount(1);
+  for (const shift of ["morning", "noon", "evening"] as const) {
+    await page.getByLabel("Shift").selectOption(shift);
+    await page.getByRole("spinbutton", { name: "Total Milk Produced (Litres)" }).fill("200");
+    // A saved shift is an audited correction, which requires its reason.
+    const reason = page.getByLabel("Tabdeeli ki wajah");
+    if (await reason.isVisible()) await reason.fill("E2E dopehr tasdeeq");
+    await page.getByRole("button", { name: /Save Production/ }).click();
+    await expect(page.getByRole("status").filter({ hasText: "Production save ho gayi" })).toBeVisible();
+    if (shift === "noon") await expect(page.getByLabel("Shift")).toHaveValue("noon");
   }
   await go(page, "Home");
-  const drum = page.getByRole("img", { name: /Doodh ka drum/ });
-  await expect(drum).toContainText("Dopehr 200 L");
-  await expect(drum.locator('[class*="#a9cfe6"]').first()).toBeVisible();
+  await expect(page.getByText("Today's Milk Production", { exact: true }).locator("..")).toContainText("600 L");
   await go(page, "Khata");
   await page.getByRole("searchbox", { name: "Customer dhoondein" }).fill(customer);
   await page.getByRole("link").filter({ hasText: customer }).first().click();

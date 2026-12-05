@@ -16,7 +16,7 @@ test("a Naqd shift refreshes Home, Khata and Galla through client navigation", a
   const beforeCash = await accountBalance(page, "Farm galla");
   await go(page, "Doodh");
   const morning = info.project.name === "mobile";
-  await page.getByRole("tab", { name: morning ? "Subah" : "Shaam" }).click();
+  await page.getByLabel("Shift").selectOption(morning ? "morning" : "evening");
   if (morning) {
     const layout = await page.evaluate(() => ({
       width: window.innerWidth,

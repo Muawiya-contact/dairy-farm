@@ -113,9 +113,11 @@ test("animal profile keeps statuses independent, manages private photos, and exp
   await health.getByRole("button", { name: "Vaccines" }).click();
   await expect(health.locator("ol")).toContainText("E2E FMD vaccine");
   await expect(health.locator("ol")).not.toContainText("E2E hoof treatment");
-  await page.getByRole("button", { name: /yaad-dihaniyan/ }).click();
-  await expect(page.getByRole("region", { name: "Nasl aur sehat ki yaad-dihaniyan" })).toContainText(`${tag}: E2E FMD vaccine — 2 din baad`);
-  await page.getByRole("button", { name: /yaad-dihaniyan/ }).click();
+  await go(page, "Home");
+  await page.getByRole("button", { name: /notifications/ }).click();
+  await expect(page.getByRole("region", { name: "Farm notifications" })).toContainText(`${tag}: E2E FMD vaccine — 2 din baad`);
+  await go(page, "Janwar");
+  await page.getByRole("link").filter({ hasText: tag }).click();
 
   const photo = section(page, "Janwar ki tasveer");
   const tinyPng = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADUlEQVR4nGP4z8AAAAMBAQDJ/pLvAAAAAElFTkSuQmCC", "base64");

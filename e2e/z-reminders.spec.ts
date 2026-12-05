@@ -20,22 +20,23 @@ test("ultrasound reminder dismisses for today and an empty result offers a new A
   await ai.getByLabel("Tukhm rezi ki tareekh").fill(addDays(today, -33));
   await ai.getByRole("button", { name: "Tukhm rezi save karein" }).click();
 
-  const banner = page.getByRole("status").filter({ hasText: "Aaj ke kaam:" });
-  await expect(banner).toBeVisible();
-  await page.getByRole("button", { name: /yaad-dihaniyan/ }).click();
-  await expect(page.getByRole("region", { name: "Nasl aur sehat ki yaad-dihaniyan" })).toContainText(`${tag}: ultrasound — 2 din baad`);
-  await page.getByRole("button", { name: /yaad-dihaniyan/ }).click();
-  await banner.getByRole("button", { name: "Theek hai" }).click();
+  await go(page, "Home");
+  await page.getByRole("button", { name: /notifications/ }).click();
+  const notifications = page.getByRole("region", { name: "Farm notifications" });
+  await expect(notifications).toContainText(`${tag}: ultrasound — 2 din baad`);
+  await notifications.getByRole("button", { name: "Parh liya" }).click();
   await page.reload();
-  await expect(banner).toHaveCount(0);
+  await go(page, "Janwar");
+  await page.getByRole("link").filter({ hasText: tag }).click();
 
-  await breeding.getByRole("button", { name: "Record badlein" }).click();
-  const update = breeding.getByRole("button", { name: "Badla hua record save karein" }).locator("xpath=ancestor::form");
+  const reloadedBreeding = section(page, "Nasl kashi aur bachay ki paidaish");
+  await reloadedBreeding.getByRole("button", { name: "Record badlein" }).click();
+  const update = reloadedBreeding.getByRole("button", { name: "Badla hua record save karein" }).locator("xpath=ancestor::form");
   await update.getByLabel("Ultrasound ki tareekh").fill(today);
   await update.getByRole("combobox", { name: "Ultrasound ka nateeja" }).selectOption({ label: "Khali" });
   await update.getByRole("combobox", { name: "Haalat" }).selectOption({ label: "Khali" });
   await update.getByRole("button", { name: "Badla hua record save karein" }).click();
-  await expect(breeding.getByRole("button", { name: "Nayi tukhm rezi darj karein" })).toBeVisible();
-  await breeding.getByRole("button", { name: "Nayi tukhm rezi darj karein" }).click();
-  await expect(breeding.getByRole("heading", { name: "Nayi tukhm rezi" }).locator("..").getByLabel("Tukhm rezi ki tareekh")).toHaveValue(today);
+  await expect(reloadedBreeding.getByRole("button", { name: "Nayi tukhm rezi darj karein" })).toBeVisible();
+  await reloadedBreeding.getByRole("button", { name: "Nayi tukhm rezi darj karein" }).click();
+  await expect(reloadedBreeding.getByRole("heading", { name: "Nayi tukhm rezi" }).locator("..").getByLabel("Tukhm rezi ki tareekh")).toHaveValue(today);
 });

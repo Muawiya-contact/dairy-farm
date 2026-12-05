@@ -102,7 +102,7 @@ function CustomerActionDrawer({ title, onClose, children, footer }: {
     <section ref={panelRef} role="dialog" aria-modal="true" aria-labelledby={titleId}
       onInputCapture={() => setIsDirty(true)}
       onChangeCapture={() => setIsDirty(true)}
-      onClickCapture={(event) => { if ((event.target as HTMLElement).closest("form")) setIsDirty(true); }}
+      onClickCapture={(event) => { if ((event.target as HTMLElement).closest("form button")) setIsDirty(true); }}
       className="fixed inset-x-0 bottom-0 top-0 flex min-h-0 flex-col rounded-t-2xl bg-paper shadow-2xl md:inset-y-0 md:left-auto md:right-0 md:w-[min(440px,100vw)] md:rounded-none">
       <header className="flex min-h-16 shrink-0 items-center justify-between gap-3 border-b border-line px-4 py-3 sm:px-6">
         <h2 id={titleId} className="font-display text-xl font-bold">{title}</h2>

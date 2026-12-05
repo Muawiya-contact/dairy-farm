@@ -132,15 +132,32 @@ it("offers the saved receipt as an immediate WhatsApp share action", async () =>
 
 it("focuses the first drawer field and restores focus when Escape closes it", async () => {
   const user = userEvent.setup();
+  const confirm = vi.fn(() => false);
+  vi.stubGlobal("confirm", confirm);
   renderWithQuery(<FarmCustomers />);
 
   const trigger = screen.getAllByRole("button", { name: "Wusooli" })[0];
   await user.click(trigger);
   const amount = screen.getByRole("spinbutton", { name: "Raqam" });
   expect(amount).toHaveFocus();
+  await user.click(document.querySelector('#customer-payment-form input[type="date"]')!);
   await user.keyboard("{Escape}");
+  expect(confirm).not.toHaveBeenCalled();
   expect(screen.queryByRole("dialog", { name: "Wusooli likhein" })).not.toBeInTheDocument();
   expect(trigger).toHaveFocus();
+});
+
+it("asks before closing a drawer after form values change", async () => {
+  const user = userEvent.setup();
+  const confirm = vi.fn(() => false);
+  vi.stubGlobal("confirm", confirm);
+  renderWithQuery(<FarmCustomers />);
+
+  await user.click(screen.getAllByRole("button", { name: "Wusooli" })[0]);
+  await user.type(screen.getByRole("spinbutton", { name: "Raqam" }), "100");
+  await user.keyboard("{Escape}");
+  expect(confirm).toHaveBeenCalledWith("Tabdeeliyan save nahi hui. Band karein?");
+  expect(screen.getByRole("dialog", { name: "Wusooli likhein" })).toBeVisible();
 });
 
 it("shows a focused dialog when a payment cannot be saved", async () => {

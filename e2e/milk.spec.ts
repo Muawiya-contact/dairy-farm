@@ -41,6 +41,15 @@ test("a Naqd shift refreshes Home, Khata and Galla through client navigation", a
   await page.getByRole("textbox", { name: "Wastage / spillage 1 note" }).fill("Spill during transfer");
   await page.getByRole("button", { name: "Entry save karein" }).click();
   await expect(page.getByRole("status").filter({ hasText: "Entry farm ke data mein save ho gayi." })).toBeVisible();
+  await page.getByRole("button", { name: "Edit Karein" }).click();
+  const cashSaleEdit = page.getByRole("dialog", { name: "Cash Sale durust karein" });
+  await expect(cashSaleEdit.getByText(/Asal entry:/)).toBeVisible();
+  await cashSaleEdit.getByRole("spinbutton", { name: "Rate (Rs / litre)" }).fill("160");
+  await cashSaleEdit.getByRole("button", { name: "Tabdeeli save karein" }).click();
+  await expect(cashSaleEdit).toBeVisible();
+  await cashSaleEdit.getByRole("textbox", { name: "Tabdeeli ki Wajah" }).fill("Rate ki durusti");
+  await cashSaleEdit.getByRole("button", { name: "Tabdeeli save karein" }).click();
+  await expect(cashSaleEdit).toBeHidden();
   const shiftSummary = page.getByRole("region", { name: `${morning ? "Subah" : "Shaam"} shift summary` });
   await expect(shiftSummary).toContainText("200 L");
   await expect(shiftSummary).toContainText("2 L");

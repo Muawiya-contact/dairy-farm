@@ -45,3 +45,23 @@ These steps apply to every agent and every PR, including UI-only and documentati
 7. Repeat the migration review, staging apply/parity check, affected database tests, and staging E2E checks whenever a migration or its behavior changes during PR review. Put each correction in a new migration if the earlier one has been applied. Update the PR's migration checklist and evidence after each repeat; do not rely on the earlier run.
 
 Every PR description must state whether it adds migrations, the staging project used, whether staging migration history matches the PR branch, what database/E2E and browser checks ran, and that production was not changed. Keep a PR in draft/not-ready status whenever migration parity, access, tests, or staging verification is blocked. A green unit-test or CI badge alone is not proof that shared staging is synchronized.
+
+### Required migration operator and authorization record
+
+Whenever any agent or contributor applies a migration to staging, record the operation in the PR description. Include the migration version(s), the staging project, the UTC time, and the migration-history/dry-run verification. Identify people and accounts accurately: record the owner who authorized the operation separately from the person or agent who executed it and the verified Supabase account used. For owner-authorized work, name the owner as **Muawiya Amir (`@Muawiya-contact`)**; do not imply that he personally ran the CLI when an agent did. Never include access tokens, passwords, or connection strings.
+
+Use this block in each PR description and update it after every later staging migration:
+
+```text
+### Staging migration audit
+- Migration versions applied: <version(s), or None>
+- Staging project: dairy-staging (`dlirssfoazlxzyamsltv`)
+- Authorized by: <owner name and GitHub identity, or N/A>
+- Executed by: <human or named agent, or N/A>
+- Supabase account used: <verified account, or N/A>
+- Applied at (UTC): <timestamp, or N/A>
+- Verification: <local/remote migration counts, parity, and dry-run result>
+- Production changed: No
+```
+
+For a PR that needs no database write, explicitly say that no migration was applied, record the person/agent who checked parity, and include the parity result; do not leave the audit fields blank. Missing or unverified attribution is a blocker for marking a migration-bearing PR ready. If the operator or Supabase identity cannot be verified, stop and report that fact instead of guessing.

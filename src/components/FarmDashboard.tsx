@@ -33,7 +33,7 @@ function MonthCloseReminder({ today, goLiveDate }: { today: string; goLiveDate: 
 }
 
 function CardTitle({ children, icon }: { children: React.ReactNode; icon?: React.ReactNode }) {
-  return <div className="flex min-h-10 items-center gap-2 rounded-t-2xl bg-berseem-deep px-3 py-2 text-sm font-bold text-white">{icon}{children}</div>;
+  return <div className="flex min-h-10 items-center gap-2 rounded-t-2xl border-b border-line bg-ground px-3 py-2 text-sm font-bold text-ink">{icon}{children}</div>;
 }
 
 function AnimalAlertPhoto({ animal }: { animal?: Animal }) {
@@ -109,7 +109,7 @@ export default function FarmDashboard() {
       {kpis.map(({ label, value, Icon, tone }) => <section key={label} className={`relative min-w-0 overflow-hidden rounded-xl border bg-white p-2 shadow-sm lg:col-span-2 ${tone === "green" ? "border-emerald-200" : tone === "blue" ? "border-sky-200" : tone === "amber" ? "border-amber-200" : "border-rose-200"}`}>
         <div className="flex items-center gap-1.5"><span className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg ${tone === "green" ? "bg-emerald-50 text-emerald-700" : tone === "blue" ? "bg-sky-50 text-sky-700" : tone === "amber" ? "bg-amber-50 text-amber-700" : "bg-rose-50 text-rose-700"}`}><Icon width={18} height={18} /></span><div className="min-w-0"><p className="truncate text-[10px] font-semibold text-muted">{label}</p><p className="font-display text-lg font-extrabold leading-tight sm:text-xl">{value}</p></div></div>
       </section>)}
-      <section className="rounded-xl bg-berseem-deep p-2 text-white shadow-sm lg:col-span-2"><div className="flex items-center gap-1.5"><CowIcon width={20} height={20} /><h2 className="text-xs font-bold">Herd Overview</h2></div><p className="font-display text-xl font-extrabold">Total: {active.length}</p><p className="text-[10px] leading-tight text-white/85">Milking: {active.filter((a) => a.milking_status === "milking").length} · Heifers: {active.filter((a) => a.category === "heifer").length} · Calves: {active.filter((a) => a.category === "calf").length}</p><Link href="/janwar/" className="text-[10px] font-bold underline">Herd dekhein →</Link></section>
+      <section className="rounded-xl border border-line bg-white p-2 shadow-sm lg:col-span-2"><div className="flex items-center gap-1.5 text-berseem"><CowIcon width={20} height={20} /><h2 className="text-xs font-bold text-ink">Herd Overview</h2></div><p className="font-display text-xl font-extrabold">Total: {active.length}</p><p className="text-[10px] leading-tight text-muted">Milking: {active.filter((a) => a.milking_status === "milking").length} · Heifers: {active.filter((a) => a.category === "heifer").length} · Calves: {active.filter((a) => a.category === "calf").length}</p><Link href="/janwar/" className="text-[10px] font-bold text-berseem underline">Herd dekhein →</Link></section>
 
       <div className="lg:col-span-7"><DashboardMilkTrend today={d.today} /></div>
       <div className="lg:col-span-5"><HerdDonut animals={d.animals} /></div>

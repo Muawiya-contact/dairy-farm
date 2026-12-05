@@ -31,10 +31,10 @@ export default function DashboardMilkTrend({ today }: { today: string }) {
   const labelStep = Math.max(1, Math.ceil(rows.length / (days === 7 ? 7 : 6)));
 
   return <section aria-labelledby="dashboard-milk-trend-title" className="min-w-0 rounded-2xl border border-line bg-white shadow-sm xl:col-span-7">
-    <div className="flex min-h-10 flex-wrap items-center justify-between gap-2 rounded-t-2xl bg-berseem-deep px-3 py-1.5 text-white sm:px-4">
+    <div className="flex min-h-10 flex-wrap items-center justify-between gap-2 rounded-t-2xl border-b border-line bg-ground px-3 py-1.5 text-ink sm:px-4">
       <h2 id="dashboard-milk-trend-title" className="flex items-center gap-2 font-display text-sm font-bold sm:text-base"><ChartIcon width={19} height={19} />Milk Production Trend</h2>
-      <div role="group" aria-label="Milk trend period" className="flex items-center gap-0.5 rounded-full bg-black/15 p-0.5">
-        {periods.map((period) => <button key={period.days} type="button" aria-pressed={days === period.days} onClick={() => setDays(period.days)} className={`min-h-10 rounded-full px-2 text-[11px] font-bold sm:min-h-8 sm:px-2.5 ${days === period.days ? "bg-emerald-500 text-white" : "text-white/80 hover:bg-white/10"}`}>{period.label}</button>)}
+      <div role="group" aria-label="Milk trend period" className="flex items-center gap-0.5 rounded-full border border-line bg-white p-0.5">
+        {periods.map((period) => <button key={period.days} type="button" aria-pressed={days === period.days} onClick={() => setDays(period.days)} className={`min-h-10 rounded-full px-2 text-[11px] font-bold sm:min-h-8 sm:px-2.5 ${days === period.days ? "bg-berseem text-white" : "text-muted hover:bg-berseem-soft hover:text-berseem-deep"}`}>{period.label}</button>)}
       </div>
     </div>
     <div className="px-2 py-2 sm:px-3">

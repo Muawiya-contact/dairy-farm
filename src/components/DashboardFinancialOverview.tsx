@@ -48,7 +48,7 @@ export default function DashboardFinancialOverview({ today, monthlyPnl }: { toda
     </div>
     <div className="px-2 py-2 sm:px-3">
       <div className="mb-1 flex items-center justify-center gap-4 text-[11px] font-semibold">
-        <span className="flex items-center gap-1.5"><i className="h-2.5 w-2.5 rounded-full bg-emerald-500" />Income</span>
+        <span className="flex items-center gap-1.5"><i className="h-2.5 w-2.5 rounded-full bg-berseem" />Income</span>
         <span className="flex items-center gap-1.5"><i className="h-2.5 w-2.5 rounded-full bg-amber-400" />Expenses</span>
       </div>
       {loading ? <p role="status" className="flex h-36 items-center justify-center text-sm text-muted">Financial data load ho raha hai…</p>
@@ -66,7 +66,7 @@ export default function DashboardFinancialOverview({ today, monthlyPnl }: { toda
                 const incomeHeight = row.income / max * plotHeight;
                 const expenseHeight = row.expenses / max * plotHeight;
                 return <g key={`${row.label}-${index}`}>
-                  <rect x={x} y={chart.top + plotHeight - incomeHeight} width={barWidth} height={incomeHeight} rx="2" fill="#28b652"><title>{row.description} · Income {formatPKR(row.income)}</title></rect>
+                  <rect x={x} y={chart.top + plotHeight - incomeHeight} width={barWidth} height={incomeHeight} rx="2" fill="#2d6a39"><title>{row.description} · Income {formatPKR(row.income)}</title></rect>
                   <rect x={x + barWidth + 3} y={chart.top + plotHeight - expenseHeight} width={barWidth} height={expenseHeight} rx="2" fill="#f5b21d"><title>{row.description} · Expenses {formatPKR(row.expenses)}</title></rect>
                   {(index % Math.max(1, Math.ceil(rows.length / 6)) === 0 || index === rows.length - 1) && <text x={chart.left + index * groupWidth + groupWidth / 2} y={chart.height - 10} textAnchor="middle" fill="#536058" fontSize="9">{row.label}</text>}
                 </g>;

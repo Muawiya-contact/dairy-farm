@@ -256,8 +256,6 @@ function AllocationForm({ data, date, shift, summary, version, savedDeliveries, 
   const [wasteReason, setWasteReason] = useState(dispositionTarget?.disposition_type === "wastage" ? dispositionTarget.note ?? "" : "");
   const [wasteQuantity, setWasteQuantity] = useState(dispositionTarget?.disposition_type === "wastage" ? String(dispositionTarget.litres) : "");
   const [wasteNote, setWasteNote] = useState("");
-  const [reason, setReason] = useState("");
-  const [needReason, setNeedReason] = useState(false);
   const [busy, setBusy] = useState(false);
   const savingRef = useRef(false);
   const [error, setError] = useState("");
@@ -285,18 +283,25 @@ function AllocationForm({ data, date, shift, summary, version, savedDeliveries, 
     if (editId) return rows.map((row) => row.id === editId ? { ...row, litres: quantity, amount: deliveryAmount, rate, amount_override: manualAmount, receipt_account_id: receiptAccountId ?? row.receipt_account_id } : row);
     const index = rows.findIndex((row) => row.customer_id === customer);
     if (index < 0) return [...rows, { id: `pending-delivery-${date}-${shift}-${rows.length}`, customer_id: customer, litres: quantity, rate, amount: deliveryAmount, amount_override: manualAmount, receipt_account_id: receiptAccountId }];
-    return rows.map((row, i) => i === index ? { ...row, litres: sumMilkLitres([row.litres, quantity]), amount: manualAmount ?? Math.round(sumMilkLitres([row.litres, quantity]) * rate * 100) / 100, rate, amount_override: manualAmount, receipt_account_id: receiptAccountId ?? row.receipt_account_id } : row);
+    return rows.map((row, i) => {
+      if (i !== index) return row;
+      const totalLitres = sumMilkLitres([row.litres, quantity]);
+      const isCash = data.customers.find((entry) => entry.id === customer)?.kind === "cash";
+      const totalAmount = isCash ? Math.round((row.amount + deliveryAmount) * 100) / 100 : manualAmount ?? Math.round(totalLitres * rate * 100) / 100;
+      const blendedRate = isCash ? Number((totalAmount / totalLitres).toFixed(2)) : rate;
+      return { ...row, litres: totalLitres, amount: totalAmount, rate: blendedRate, amount_override: isCash ? totalAmount : manualAmount, receipt_account_id: receiptAccountId ?? row.receipt_account_id };
+    });
   };
 
   const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault(); setError(""); setMessage("");
     if (!summary) { setError("Milk stock ka saved hisaab load hone dein."); return; }
-    if ((existing || version) && reason.trim().length < 3) { setNeedReason(true); setError("Saved shift ki allocation ke liye tabdeeli ki wajah likhein."); return; }
     let quantity: number;
     try { quantity = quantityFor(); }
     catch (problem) { setError(friendlyError(problem)); return; }
     if (quantity <= 0) { setError("Doodh ki miktar 0 se zyada likhein."); return; }
-    if (!version && quantity > dayRemaining) { setError("Allocation available chiller stock se zyada nahi ho sakti."); return; }
+    const editCredit = editTarget?.category === category ? deliveryTarget?.litres ?? dispositionTarget?.litres ?? 0 : 0;
+    if (quantity > dayRemaining + editCredit) { setError("Dastiyab chiller stock se zyada doodh sell ya allocate nahi kar sakte."); return; }
     if (category === "cash" && (!cashCustomer || !cashRate || !Number.isFinite(cashRate) || cashRate > 1000000)) { setError("Naqd sale ka sahi rate darj karein."); return; }
     if (category === "cash" && (!cashAmount || !Number.isFinite(cashAmount) || cashAmount > 9999999999 || !cashReceiptAccountId)) { setError("Kul raqam aur receiving account check karein."); return; }
     if (category === "cash" && !receiptAccounts.some((account) => account.id === cashReceiptAccountId)) { setError("Chalu cash ya bank receiving account chunein."); return; }
@@ -330,11 +335,13 @@ function AllocationForm({ data, date, shift, summary, version, savedDeliveries, 
         deliveries: nextDeliveries.map(({ customer_id, litres: value, rate, amount_override, receipt_account_id }) => ({ customer_id, litres: value, rate, amount_override, receipt_account_id })),
         dispositions: nextDispositions.map(({ disposition_type, category: type, litres: value, recipient, note: detail }) => ({ disposition_type, category: type, litres: value, recipient, note: detail })),
         expectedUpdatedAt: version, notes: stockShift?.notes ?? "" };
-      const updatedAt = version
-        ? await correctMilkEntry({ ...payload, expectedUpdatedAt: version, reason: reason.trim() })
-        : await saveMilkEntry(payload);
+      const expectedUpdatedAt = version ?? existing?.updated_at ?? null;
+      const isExplicitCorrection = Boolean(editTarget && category === editTarget.category);
+      const updatedAt = isExplicitCorrection && expectedUpdatedAt
+        ? await correctMilkEntry({ ...payload, expectedUpdatedAt, reason: "Milk allocation updated from Milk Entry" })
+        : await saveMilkEntry({ ...payload, expectedUpdatedAt });
       onVersion(String(updatedAt));
-      setCashQuantity(""); setKhataQuantity(""); setFreeRecipient(""); setFreeQuantity(""); setFreeNote(""); setUsageQuantity(""); setUsageNote(""); setWasteReason(""); setWasteQuantity(""); setWasteNote(""); setEditingDeliveryId(""); setEditingDispositionId(""); setReason(""); setNeedReason(false);
+      setCashQuantity(""); setKhataQuantity(""); setFreeRecipient(""); setFreeQuantity(""); setFreeNote(""); setUsageQuantity(""); setUsageNote(""); setWasteReason(""); setWasteQuantity(""); setWasteNote(""); setEditingDeliveryId(""); setEditingDispositionId("");
       setMessage("Allocation save ho gayi; stock aur sales summary refresh ho rahi hai.");
       onSave(nextDeliveries, nextDispositions, String(updatedAt));
       await Promise.all([refreshFarmViews(qc, "milk"), qc.invalidateQueries({ queryKey: ["milk-day-distribution", date] }, { throwOnError: true })]);
@@ -387,7 +394,6 @@ function AllocationForm({ data, date, shift, summary, version, savedDeliveries, 
         <Labeled label="Optional Note"><input aria-label="Wastage note" value={wasteNote} onChange={(event) => setWasteNote(event.target.value)} maxLength={200} className={control} placeholder="Mazeed tafseel" /></Labeled>
         <button type="submit" disabled={busy || !summary} className="min-h-11 rounded-xl bg-berseem px-4 font-bold text-white shadow-sm hover:bg-berseem-deep disabled:opacity-50">{busy ? "Saving…" : "▣  Save Allocation"}</button>
       </div>}
-      {needReason && <Labeled label="Tabdeeli ki wajah (audit ke liye zaroori)"><input aria-label="Allocation correction reason" value={reason} minLength={3} maxLength={500} onChange={(event) => setReason(event.target.value)} className={control} placeholder="Misal: litres dobara gin liye" /></Labeled>}
       {error && <p role="alert" className="text-sm font-semibold text-udhaar">{error}</p>}{message && <p role="status" className="text-sm font-semibold text-berseem-deep">{message}</p>}
       <p className="flex items-center gap-1.5 text-xs text-muted"><span aria-hidden="true" className="text-berseem">●</span>Saved allocation total: <strong className="text-ink">{summary ? litres(allocated) : "—"}</strong> · Chiller mein baqi: <strong className="text-ink">{summary ? litres(dayRemaining) : "—"}</strong></p>
     </form>

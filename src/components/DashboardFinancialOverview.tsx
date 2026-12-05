@@ -40,10 +40,10 @@ export default function DashboardFinancialOverview({ today, monthlyPnl }: { toda
   const error = view === "monthly" ? month.error : null;
 
   return <section aria-labelledby="dashboard-financial-title" className="min-w-0 rounded-2xl border border-line bg-white shadow-sm">
-    <div className="flex min-h-10 items-center justify-between gap-2 rounded-t-2xl bg-berseem-deep px-3 py-1.5 text-white sm:px-4">
+    <div className="flex min-h-10 items-center justify-between gap-2 rounded-t-2xl border-b border-line bg-ground px-3 py-1.5 text-ink sm:px-4">
       <h2 id="dashboard-financial-title" className="flex items-center gap-2 font-display text-sm font-bold sm:text-base"><ChartIcon width={18} height={18} />Financial Overview</h2>
-      <div role="group" aria-label="Financial overview period" className="flex gap-0.5 rounded-full bg-black/15 p-0.5">
-        {(["monthly", "yearly"] as const).map((key) => <button key={key} type="button" aria-pressed={view === key} onClick={() => setView(key)} className={`min-h-8 rounded-full px-2.5 text-[11px] font-bold capitalize ${view === key ? "bg-emerald-500 text-white" : "text-white/80 hover:bg-white/10"}`}>{key === "monthly" ? "Monthly" : "Yearly"}</button>)}
+      <div role="group" aria-label="Financial overview period" className="flex gap-0.5 rounded-full border border-line bg-white p-0.5">
+        {(["monthly", "yearly"] as const).map((key) => <button key={key} type="button" aria-pressed={view === key} onClick={() => setView(key)} className={`min-h-8 rounded-full px-2.5 text-[11px] font-bold capitalize ${view === key ? "bg-berseem text-white" : "text-muted hover:bg-berseem-soft hover:text-berseem-deep"}`}>{key === "monthly" ? "Monthly" : "Yearly"}</button>)}
       </div>
     </div>
     <div className="px-2 py-2 sm:px-3">

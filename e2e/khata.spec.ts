@@ -3,6 +3,7 @@ import { expect, test } from "@playwright/test";
 import { downloadFromPdfPreview, go, section, signIn, testId } from "./helpers";
 
 test("customer payment updates the balance and downloads a real PDF receipt", async ({ page }, info) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
   const name = testId(info, "Khata test");
   await signIn(page);
   await go(page, "Khata");
@@ -14,22 +15,38 @@ test("customer payment updates the balance and downloads a real PDF receipt", as
   await expect(page.getByRole("status").filter({ hasText: "Customer save ho gaya." })).toBeVisible();
   await page.getByRole("searchbox", { name: "Customer dhoondein" }).fill(name);
   await page.getByRole("link").filter({ hasText: name }).first().click();
-  await expect(page.getByText("Baqi raqam").locator("..")).toContainText("Rs 500");
-  const reportPreview = page.getByRole("button", { name: "View report" }).first();
-  await expect(reportPreview).toBeVisible();
-  await reportPreview.click();
-  const previewDialog = page.getByRole("dialog", { name: "PDF preview" });
-  await expect(previewDialog.locator("iframe")).toHaveAttribute("src", /^blob:/);
-  await previewDialog.getByRole("button", { name: "PDF preview band karein" }).click();
-
-  const payment = section(page, "Wusooli likhein");
+  await expect(page.getByRole("region", { name: "Customer ka khulasa" })).toContainText("Rs 500");
+  await page.getByRole("button", { name: "Wusooli", exact: true }).first().click();
+  const payment = page.getByRole("dialog", { name: "Wusooli likhein" });
   await payment.getByRole("spinbutton", { name: "Raqam" }).fill("100");
-  await payment.getByRole("combobox", { name: "Account" }).selectOption({ label: "Farm galla" });
+  await payment.getByRole("combobox", { name: "Kis account mein" }).selectOption({ label: "Farm galla" });
   await payment.getByRole("button", { name: "Wusooli save karein" }).click();
   await expect(page.getByRole("status").filter({ hasText: "Wusooli save ho gayi." })).toBeVisible();
-  await expect(page.getByText("Baqi raqam").locator("..")).toContainText("Rs 400");
+  await expect(page.getByRole("region", { name: "Customer ka khulasa" })).toContainText("Rs 400");
 
-  const receipt = section(page, /ka register/).getByRole("button", { name: "Receipt PDF" });
+  const khulasaTab = page.getByRole("tab", { name: "Khulasa" });
+  await page.getByRole("tab", { name: "Ledger" }).click();
+  await expect(page).toHaveURL(/tab=ledger/);
+  await expect(page.getByRole("tabpanel")).toContainText("Wusooli (−)");
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(page.getByRole("region", { name: "Customer ke jaldi actions" })).toBeVisible();
+  const mobileWidth = await page.evaluate(() => ({ viewport: document.documentElement.clientWidth, content: document.documentElement.scrollWidth }));
+  expect(mobileWidth.content).toBeLessThanOrEqual(mobileWidth.viewport);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await khulasaTab.click();
+  await page.getByRole("button", { name: "Mazeed options" }).click();
+  await page.getByRole("menuitem", { name: "Khata band karein" }).click();
+  const closeDialog = page.getByRole("dialog", { name: /Khata band karein/ });
+  await closeDialog.getByRole("combobox", { name: "Aakhri account" }).selectOption({ label: "Farm galla" });
+  await closeDialog.getByLabel("Wajah").fill("E2E final settlement");
+  await closeDialog.getByRole("button", { name: "Agay barhein" }).click();
+  await expect(closeDialog.getByRole("button", { name: /Aakhri hisaab save/ })).toBeDisabled();
+  await closeDialog.getByRole("checkbox", { name: "Main samajhta hoon" }).check();
+  await closeDialog.getByRole("button", { name: /Aakhri hisaab save/ }).click();
+  await expect(page.getByRole("status").filter({ hasText: "Aakhri hisaab record ho gaya" })).toBeVisible();
+
+  await page.getByRole("tab", { name: "Wusooli" }).click();
+  const receipt = page.getByRole("button", { name: "Receipt PDF dekhein" }).first();
   const download = await downloadFromPdfPreview(page, receipt);
   expect(download.suggestedFilename()).toMatch(/\.pdf$/i);
   const bytes = readFileSync(await download.path());

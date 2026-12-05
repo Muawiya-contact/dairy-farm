@@ -39,9 +39,9 @@ test("a Naqd shift refreshes Home, Khata and Galla through client navigation", a
   const rate = page.getByRole("spinbutton", { name: "Cash sale rate" });
   const amount = page.getByRole("spinbutton", { name: "Cash sale total amount" });
   await rate.fill("160");
-  await expect(amount).toHaveValue(quantity * 160);
+  await expect(amount).toHaveValue((quantity * 160).toFixed(2));
   await amount.fill(String(cashAmount));
-  await expect(rate).toHaveValue(Number((cashAmount / quantity).toFixed(2)));
+  await expect(rate).toHaveValue((cashAmount / quantity).toFixed(2));
   await page.getByRole("combobox", { name: "Receiving Account" }).selectOption({ label: "Farm galla (Galla)" });
   await page.getByRole("button", { name: /Save Allocation/ }).click();
   await page.getByRole("textbox", { name: "Allocation correction reason" }).fill("E2E cash allocation check");

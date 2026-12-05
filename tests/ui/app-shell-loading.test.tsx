@@ -12,7 +12,6 @@ vi.mock("next/link", () => ({
 }));
 vi.mock("@/lib/settings", () => ({ getSettings: vi.fn(() => Promise.resolve({ farm_name: "Test Farm" })) }));
 vi.mock("@/components/SubscriptionNotice", () => ({ default: ({ children }: { children: ReactNode }) => <>{children}</> }));
-vi.mock("@/components/HerdReminders", () => ({ HerdReminders: () => null }));
 
 beforeEach(() => {
   vi.useFakeTimers();
@@ -63,6 +62,17 @@ it("widens every section when the desktop sidebar is collapsed", () => {
   route.pathname = "/doodh/";
   view.rerender(<AppShell><h1>Doodh</h1></AppShell>);
   expect(content).toHaveClass("max-w-none");
+});
+
+it("keeps notification controls off module pages while retaining mobile settings access", () => {
+  const view = renderWithQuery(<AppShell><h1>Module</h1></AppShell>);
+  expect(screen.getByRole("link", { name: "Settings kholein" })).toHaveAttribute("href", "/settings/");
+  for (const path of ["/janwar", "/doodh", "/khata", "/galla", "/kharcha", "/inventory", "/reports"]) {
+    route.pathname = path;
+    view.rerender(<AppShell><h1>Module</h1></AppShell>);
+    expect(screen.queryByRole("button", { name: /notifications|yaad-dihaniyan/i })).not.toBeInTheDocument();
+    expect(screen.queryByText(/Aaj ke kaam:/)).not.toBeInTheDocument();
+  }
 });
 
 it("lets staging users dismiss the demo data notice", () => {

@@ -36,7 +36,7 @@ test("shows a shift-specific production drop in the reminder bell and dismisses 
   const notifications = page.getByRole("region", { name: "Farm notifications" });
   await expect(notifications)
     .toContainText("ausat 10.00 L, aaj 8.00 L; 2.00 L (20.0%) kam");
-  await notifications.getByRole("button", { name: "Parh liya" }).click();
+  await notifications.getByRole("listitem").filter({ hasText: "ausat 10.00 L, aaj 8.00 L; 2.00 L (20.0%) kam" }).getByRole("button", { name: "Parh liya", exact: true }).click();
   await expect(trigger).toHaveAccessibleName("Notifications");
   expect(writes).toEqual([]);
 

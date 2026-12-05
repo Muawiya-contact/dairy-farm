@@ -17,7 +17,7 @@ test("Dopehr toggle, customer default, milk can and bill stay in sync", async ({
   await toggle.uncheck();
   await expect(toggle).not.toBeChecked();
   await go(page, "Doodh");
-  await expect(page.getByLabel("Shift").locator('option[value="noon"]')).toHaveCount(0);
+  await expect(page.getByLabel("Shift", { exact: true }).locator('option[value="noon"]')).toHaveCount(0);
 
   await page.goto("/settings/");
   await openMilkSettings(page);
@@ -32,16 +32,17 @@ test("Dopehr toggle, customer default, milk can and bill stay in sync", async ({
   await expect(page.getByRole("status").filter({ hasText: "Customer save ho gaya." })).toBeVisible();
 
   await go(page, "Doodh");
-  await expect(page.getByLabel("Shift").locator('option[value="noon"]')).toHaveCount(1);
+  const shiftSelect = page.getByLabel("Shift", { exact: true });
+  await expect(shiftSelect.locator('option[value="noon"]')).toHaveCount(1);
   for (const shift of ["morning", "noon", "evening"] as const) {
-    await page.getByLabel("Shift").selectOption(shift);
+    await shiftSelect.selectOption(shift);
     await page.getByRole("spinbutton", { name: "Total Milk Produced (Litres)" }).fill("200");
     // A saved shift is an audited correction, which requires its reason.
     const reason = page.getByLabel("Tabdeeli ki wajah");
     if (await reason.isVisible()) await reason.fill("E2E dopehr tasdeeq");
     await page.getByRole("button", { name: /Save Production/ }).click();
     await expect(page.getByRole("status").filter({ hasText: "Production save ho gayi" })).toBeVisible();
-    if (shift === "noon") await expect(page.getByLabel("Shift")).toHaveValue("noon");
+    if (shift === "noon") await expect(shiftSelect).toHaveValue("noon");
   }
   await go(page, "Home");
   await expect(page.getByText("Today's Milk Production", { exact: true }).locator("..")).toContainText("600 L");

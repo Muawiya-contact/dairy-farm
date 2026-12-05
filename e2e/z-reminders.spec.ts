@@ -24,7 +24,7 @@ test("ultrasound reminder dismisses for today and an empty result offers a new A
   await page.getByRole("button", { name: /notifications/ }).click();
   const notifications = page.getByRole("region", { name: "Farm notifications" });
   await expect(notifications).toContainText(`${tag}: ultrasound — 2 din baad`);
-  await notifications.getByRole("button", { name: "Parh liya" }).click();
+  await notifications.getByRole("listitem").filter({ hasText: `${tag}: ultrasound — 2 din baad` }).getByRole("button", { name: "Parh liya", exact: true }).click();
   await page.reload();
   await go(page, "Janwar");
   await page.getByRole("link").filter({ hasText: tag }).click();

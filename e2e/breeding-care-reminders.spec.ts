@@ -42,7 +42,7 @@ test("manual breeding dates and care reminders survive dismissal until completed
   await page.getByRole("button", { name: /notifications/ }).click();
   const notifications = page.getByRole("region", { name: "Farm notifications" });
   await expect(notifications).toContainText("E2E FMD vaccine");
-  await notifications.getByRole("button", { name: "Parh liya" }).click();
+  await notifications.getByRole("listitem").filter({ hasText: "E2E FMD vaccine" }).getByRole("button", { name: "Parh liya", exact: true }).click();
   await page.reload();
   await go(page, "Janwar");
   await page.getByRole("link").filter({ hasText: tag }).click();

@@ -57,7 +57,7 @@ export function HerdReminders({ onNavigate }: { onNavigate?: (event: MouseEvent<
       <BellIcon width={20} height={20} />
       {unreadCount > 0 && <span aria-label={`${unreadCount} unread`} className="absolute -right-1 -top-1 flex h-5 min-w-5 items-center justify-center rounded-full bg-udhaar px-1 text-[11px] font-bold text-white">{unreadCount}</span>}
     </button>
-    {open && <section id="herd-reminder-list" className="absolute right-0 top-full z-40 mt-2 max-h-[min(28rem,70dvh)] w-[min(23rem,calc(100vw-1.5rem))] overflow-auto rounded-xl border border-line bg-white p-3 shadow-xl sm:p-4" aria-label="Farm notifications">
+    {open && <section id="herd-reminder-list" className="absolute left-0 right-auto top-full z-40 mt-2 max-h-[min(28rem,70dvh)] w-[min(23rem,calc(100vw-1.5rem))] overflow-auto rounded-xl border border-line bg-white p-3 shadow-xl sm:left-auto sm:right-0 sm:p-4" aria-label="Farm notifications">
       <header className="flex items-start justify-between gap-2 border-b border-line pb-3">
         <div><h2 className="font-semibold">Farm notifications</h2><p className="text-xs text-muted">{unreadCount ? `${unreadCount} unread` : "Sab notifications parh li gayi hain"}</p></div>
         {unreadCount > 0 && <button type="button" onClick={markAllRead} className="min-h-11 shrink-0 rounded-lg px-2 text-xs font-semibold text-berseem underline">Sab parh liya</button>}

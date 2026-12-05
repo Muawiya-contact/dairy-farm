@@ -59,9 +59,10 @@ Use this block in each PR description and update it after every later staging mi
 - Authorized by: <owner name and GitHub identity, or N/A>
 - Executed by: <human or named agent, or N/A>
 - Supabase account used: <verified account, or N/A>
+- Parity checked by: <human or named agent and verified account>
 - Applied at (UTC): <timestamp, or N/A>
 - Verification: <local/remote migration counts, parity, and dry-run result>
 - Production changed: No
 ```
 
-For a PR that needs no database write, explicitly say that no migration was applied, record the person/agent who checked parity, and include the parity result; do not leave the audit fields blank. Missing or unverified attribution is a blocker for marking a migration-bearing PR ready. If the operator or Supabase identity cannot be verified, stop and report that fact instead of guessing.
+For a PR that needs no database write, explicitly say that no migration was applied, record who checked parity and the verified account used for that check, and include the parity result; do not leave the audit fields blank. Missing or unverified attribution is a blocker for marking a migration-bearing PR ready. If the operator or Supabase identity cannot be verified, stop and report that fact instead of guessing.

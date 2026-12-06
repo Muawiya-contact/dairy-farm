@@ -119,7 +119,7 @@ it("offers the saved receipt as an immediate WhatsApp share action", async () =>
   renderWithQuery(<FarmCustomers />);
 
   await user.click(screen.getAllByRole("button", { name: "Wusooli" })[0]);
-  await user.type(screen.getByRole("spinbutton", { name: "Raqam" }), "100");
+  await user.type(screen.getByRole("textbox", { name: "Raqam" }), "100");
   await user.selectOptions(screen.getByLabelText("Kis account mein"), "account-1");
   fireEvent.submit(document.getElementById("customer-payment-form")!);
   await user.click(await screen.findByRole("button", { name: "Raseed WhatsApp karein" }));
@@ -135,7 +135,7 @@ it("shows a clear amount validation and does not save an over-limit payment", as
   renderWithQuery(<FarmCustomers />);
 
   await user.click(screen.getAllByRole("button", { name: "Wusooli" })[0]);
-  const amount = screen.getByRole("spinbutton", { name: "Raqam" });
+  const amount = screen.getByRole("textbox", { name: "Raqam" });
   await user.type(amount, "10000000000");
   await user.selectOptions(screen.getByLabelText("Kis account mein"), "account-1");
   await user.click(screen.getByRole("button", { name: "Wusooli save karein" }));
@@ -152,27 +152,27 @@ it("shows a clear amount validation and does not save an over-limit payment", as
   expect(farmMocks.recordCustomerPayment).not.toHaveBeenCalled();
 });
 
-it("shows the amount error as soon as a number input receives invalid text", async () => {
+it("shows the amount error as soon as invalid text is entered and blocks saving", async () => {
   const user = userEvent.setup();
   renderWithQuery(<FarmCustomers />);
 
   await user.click(screen.getAllByRole("button", { name: "Wusooli" })[0]);
-  const amount = screen.getByRole("spinbutton", { name: "Raqam" });
-  await user.type(amount, "1");
-  Object.defineProperty(amount, "validity", {
-    configurable: true,
-    value: { badInput: true, valueMissing: false, rangeUnderflow: false, rangeOverflow: false, stepMismatch: false },
-  });
-  fireEvent.change(amount, { target: { value: "" } });
+  const amount = screen.getByRole("textbox", { name: "Raqam" });
+  expect(amount).toHaveAttribute("inputmode", "decimal");
+  await user.type(amount, "jidifef");
 
   expect(screen.getByRole("alert")).toHaveTextContent("Raqam mein sirf theek digits likhein.");
   expect(amount).toHaveAttribute("aria-invalid", "true");
   expect(amount).toHaveAttribute("aria-describedby", "customer-payment-amount-error");
   expect(farmMocks.recordCustomerPayment).not.toHaveBeenCalled();
 
-  Reflect.deleteProperty(amount, "validity");
   await user.click(screen.getByRole("button", { name: "Wusooli save karein" }));
+  expect(await screen.findByRole("alert")).toHaveTextContent("Raqam mein sirf theek digits likhein.");
   expect(farmMocks.recordCustomerPayment).not.toHaveBeenCalled();
+
+  await user.clear(amount);
+  await user.type(amount, "100");
+  expect(screen.queryByRole("alert")).not.toBeInTheDocument();
 });
 
 it("focuses the first drawer field and restores focus when Escape closes it", async () => {
@@ -183,7 +183,7 @@ it("focuses the first drawer field and restores focus when Escape closes it", as
 
   const trigger = screen.getAllByRole("button", { name: "Wusooli" })[0];
   await user.click(trigger);
-  const amount = screen.getByRole("spinbutton", { name: "Raqam" });
+  const amount = screen.getByRole("textbox", { name: "Raqam" });
   expect(amount).toHaveFocus();
   await user.click(document.querySelector('#customer-payment-form input[type="date"]')!);
   await user.keyboard("{Escape}");
@@ -228,7 +228,7 @@ it("does not warn when a payment amount is restored to its opening value", async
   renderWithQuery(<FarmCustomers />);
 
   await user.click(screen.getAllByRole("button", { name: "Wusooli" })[0]);
-  const amount = screen.getByRole("spinbutton", { name: "Raqam" });
+  const amount = screen.getByRole("textbox", { name: "Raqam" });
   await user.type(amount, "100");
   await user.clear(amount);
   await user.keyboard("{Escape}");

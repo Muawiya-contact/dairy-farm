@@ -34,13 +34,13 @@ import { SaveErrorDialog } from "./SaveErrorDialog";
 
 const field = "min-h-11 w-full rounded-xl border border-line bg-paper px-3";
 function customerPaymentAmountError(input: HTMLInputElement): string {
-  const validity = input.validity;
-  if (validity.badInput) return "Raqam mein sirf theek digits likhein.";
-  if (validity.valueMissing) return "Wusooli ki raqam zaroor likhein.";
-  if (validity.rangeUnderflow) return "Raqam kam az kam Rs 0.01 honi chahiye.";
-  if (validity.rangeOverflow) return "Raqam Rs 9,999,999,999.99 se zyada nahi ho sakti.";
-  if (validity.stepMismatch) return "Raqam zyada se zyada 2 decimal tak likhein.";
-  return "Sahi raqam likhein.";
+  const value = input.value.trim();
+  if (input.validity.badInput || (value && !/^\d+(?:\.\d{0,2})?$/.test(value))) return "Raqam mein sirf theek digits likhein.";
+  if (!value) return "Wusooli ki raqam zaroor likhein.";
+  const parsed = Number(value);
+  if (parsed < 0.01) return "Raqam kam az kam Rs 0.01 honi chahiye.";
+  if (parsed > CUSTOMER_MONEY_MAX) return "Raqam Rs 9,999,999,999.99 se zyada nahi ho sakti.";
+  return "";
 }
 const formSnapshot = (form: HTMLFormElement) => JSON.stringify([...new FormData(form).entries()].map(([name, value]) => [
   name, typeof value === "string" ? value : `${value.name}:${value.size}:${value.lastModified}`,
@@ -327,6 +327,15 @@ function CustomerDetail({ data, customer, save, busy, success, initialFrom, init
   const onPayment = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const form = event.currentTarget;
+    const amountInput = form.querySelector<HTMLInputElement>("#customer-payment-amount");
+    if (!amountInput) return;
+    const amountError = customerPaymentAmountError(amountInput);
+    if (amountError) {
+      setPaymentAmountError(amountError);
+      amountInput.focus();
+      return;
+    }
+    setPaymentAmountError("");
     const values = new FormData(form);
     let submittedPayment: Payment | null = null;
     void save(async () => {
@@ -906,12 +915,12 @@ function CustomerDetail({ data, customer, save, busy, success, initialFrom, init
           <label htmlFor="customer-payment-amount" className="text-sm font-semibold">Raqam</label>
           <div className={`flex min-h-[62px] items-center rounded-xl border px-3 transition focus-within:border-berseem-deep focus-within:ring-2 focus-within:ring-berseem/20 ${paymentAmountError ? "border-udhaar" : "border-berseem"}`}>
             <span aria-hidden="true" className="text-muted">Rs</span>
-            <input id="customer-payment-amount" name="amount" type="number" min="0.01" max={CUSTOMER_MONEY_MAX} step="0.01" required value={paymentAmount}
+            <input id="customer-payment-amount" name="amount" type="text" inputMode="decimal" pattern="[0-9]+([.][0-9]{0,2})?" required value={paymentAmount}
               aria-invalid={paymentAmountError ? "true" : undefined} aria-describedby={paymentAmountError ? "customer-payment-amount-error" : undefined}
               onInvalid={(event) => { event.preventDefault(); setPaymentAmountError(customerPaymentAmountError(event.currentTarget)); }}
               onChange={(event) => {
                 setPaymentAmount(event.currentTarget.value);
-                setPaymentAmountError(event.currentTarget.validity.badInput
+                setPaymentAmountError(event.currentTarget.value
                   ? customerPaymentAmountError(event.currentTarget)
                   : "");
               }}

@@ -911,7 +911,9 @@ function CustomerDetail({ data, customer, save, busy, success, initialFrom, init
               onInvalid={(event) => { event.preventDefault(); setPaymentAmountError(customerPaymentAmountError(event.currentTarget)); }}
               onChange={(event) => {
                 setPaymentAmount(event.currentTarget.value);
-                if (paymentAmountError) setPaymentAmountError("");
+                setPaymentAmountError(event.currentTarget.validity.badInput
+                  ? customerPaymentAmountError(event.currentTarget)
+                  : "");
               }}
               className="min-w-0 flex-1 border-0 bg-transparent px-2 text-2xl font-bold outline-none focus-visible:outline-none focus-visible:outline-offset-0" />
           </div>

@@ -152,6 +152,29 @@ it("shows a clear amount validation and does not save an over-limit payment", as
   expect(farmMocks.recordCustomerPayment).not.toHaveBeenCalled();
 });
 
+it("shows the amount error as soon as a number input receives invalid text", async () => {
+  const user = userEvent.setup();
+  renderWithQuery(<FarmCustomers />);
+
+  await user.click(screen.getAllByRole("button", { name: "Wusooli" })[0]);
+  const amount = screen.getByRole("spinbutton", { name: "Raqam" });
+  await user.type(amount, "1");
+  Object.defineProperty(amount, "validity", {
+    configurable: true,
+    value: { badInput: true, valueMissing: false, rangeUnderflow: false, rangeOverflow: false, stepMismatch: false },
+  });
+  fireEvent.change(amount, { target: { value: "" } });
+
+  expect(screen.getByRole("alert")).toHaveTextContent("Raqam mein sirf theek digits likhein.");
+  expect(amount).toHaveAttribute("aria-invalid", "true");
+  expect(amount).toHaveAttribute("aria-describedby", "customer-payment-amount-error");
+  expect(farmMocks.recordCustomerPayment).not.toHaveBeenCalled();
+
+  Reflect.deleteProperty(amount, "validity");
+  await user.click(screen.getByRole("button", { name: "Wusooli save karein" }));
+  expect(farmMocks.recordCustomerPayment).not.toHaveBeenCalled();
+});
+
 it("focuses the first drawer field and restores focus when Escape closes it", async () => {
   const user = userEvent.setup();
   const confirm = vi.fn(() => false);

@@ -1,4 +1,4 @@
-﻿.workspace {
+.workspace {
   --green: #16834a;
   --deep: #10583a;
   --soft: #e8f5ed;
@@ -161,29 +161,33 @@
 }
 
 @media (min-width: 1101px) and (max-height: 850px) {
-  .workspace { padding-block: 12px; }
+  .workspace { padding-block: 10px; }
   .heading { margin-bottom: 10px; }
   .heading h1 { font-size: 34px; }
-  .stats { margin-bottom: 10px; }
+  .stats { margin-bottom: 8px; }
   .stat { min-height: 64px; }
   .statIcon { width: 43px; }
   .filters { padding-block: 5px; }
   .panel { padding: 8px; }
   .entry { gap: 4px 8px; }
+  .tabs > * { min-height: 40px; }
   .entry label { font-size: 12px; }
-  .entry input, .entry select { min-height: 30px; }
+  .entry input, .entry select { min-height: 29px; }
   .entryTabs button, .entry .primary { min-height: 33px; }
-  .activity { padding: 0; }
+  .activity { margin-top: 7px; padding: 0; }
 }
 @media (pointer: coarse) {
   .entry input, .entry select, .entry .primary, .entryTabs button, .entry summary, .filters input, .filters select, .more, .pagination button { min-height: 44px; }
 }
 
 @media (max-width: 700px) {
-  .filters:has(.search) .date { flex: 1; min-width: 0; }
+  .filters:has(.search) { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 6px; }
+  .filters:has(.search) :is(.search, select) { grid-column: span 3; min-width: 0; }
+  .filters:has(.search) .date { grid-column: span 4; min-width: 0; white-space: nowrap; font-size: 12px; }
   .filters:has(.search) .date input { flex: 1; }
   .filters:has(.search) .date svg { display: none; }
-  .filters:has(.search) .refresh { padding-inline: 8px; }
+  .filters:has(.search) .outline { grid-column: span 2; }
+  .filters:has(.search) .refresh { padding-inline: 4px; justify-self: end; }
   .tableWrap tr { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 52px; }
   .tableWrap th[scope="row"] { grid-column: 1 / -1; grid-row: 1; padding-right: 53px; }
   .tableWrap td[data-label]:nth-of-type(odd) { grid-column: 1; }

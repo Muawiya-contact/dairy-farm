@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore, type KeyboardEvent, type MouseEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 import { BackIcon, BookIcon, ChartIcon, PeopleIcon, BoxesIcon, CanIcon, CoinsIcon, CowIcon, HomeIcon, ReportIcon, SettingsIcon, SignOutIcon, WalletIcon } from "./icons";
 import { useQuery } from "@tanstack/react-query";
 import { getSettings } from "@/lib/settings";
@@ -32,8 +32,13 @@ const SIDEBAR_MIN_WIDTH = 224;
 const SIDEBAR_MAX_WIDTH = 420;
 const clampSidebarWidth = (value: number) => Math.max(SIDEBAR_MIN_WIDTH, Math.min(SIDEBAR_MAX_WIDTH, Math.round(value)));
 
+const subscribeHydration = () => () => {};
+const clientHydrated = () => true;
+const serverHydrated = () => false;
+
 export default function AppShell({ children }: { children: ReactNode }) {
   const path = usePathname() || "/";
+  const hydrated = useSyncExternalStore(subscribeHydration, clientHydrated, serverHydrated);
   const settings = useQuery({ queryKey: ["settings"], queryFn: getSettings });
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [inventorySidebarCollapsed, setInventorySidebarCollapsed] = useState(false);
@@ -177,7 +182,7 @@ export default function AppShell({ children }: { children: ReactNode }) {
         {inventory && <header className="hidden h-[54px] items-center justify-between border-b border-[#e1e7e9] bg-[#edf1f3] px-[1.6vw] text-sm text-[#10241c] lg:flex">
           <button type="button" aria-label={collapsed ? "Menu dikhayein" : "Menu chhupayein"} aria-controls="desktop-main-nav" aria-expanded={!collapsed} onClick={() => setInventorySidebarCollapsed((value) => !value)} className="grid min-h-11 min-w-11 cursor-pointer place-items-center rounded-lg text-[#10563b] hover:bg-white"><MenuIcon /></button>
           <div className="flex items-center gap-4">
-            <span className="flex items-center gap-2"><CalendarIcon width={19} height={19} />{formatDay(todayPK())}</span>
+            <span className="flex items-center gap-2"><CalendarIcon width={19} height={19} />{hydrated && formatDay(todayPK())}</span>
             <details className="relative border-l border-[#d4dce1] pl-3">
               <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2 font-semibold"><span className="grid size-8 place-items-center rounded-full bg-[#11613f] text-white"><PeopleIcon width={18} height={18} /></span> Farm khata <BackIcon width={14} height={14} className="-rotate-90" /></summary>
               <div className="absolute right-0 z-10 grid min-w-40 rounded-lg border border-line bg-paper p-1 shadow-lg">

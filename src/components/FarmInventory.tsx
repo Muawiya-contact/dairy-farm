@@ -121,7 +121,7 @@ export default function FarmInventory() {
     (categoryFilter === "all" || item.category_id === categoryFilter) &&
     (!search.trim() || item.item_name.toLocaleLowerCase().includes(search.trim().toLocaleLowerCase()))),
   [stockRows, categoryFilter, search]);
-  const lowCount = (currentStock.data ?? []).filter((item) => item.active && (item.low_stock || item.out_of_stock)).length;
+  const lowCount = (currentStock.data ?? []).filter((item) => item.active && item.low_stock).length;
   const todayTotal = dailyPurchases.data?.reduce((cents, row) => cents + Math.round(Number(row.purchase_amount) * 100), 0);
   const canPurchase = activeAccounts.length > 0 && farmExpenseCategories.length > 0;
   const entryUnavailable = !activeItems.length ? "Pehle naya item add karein." : entryMode === "purchase" && !canPurchase ? "Kharidari ke liye chalu Galla khata aur farm kharcha ki qism chahiye." : "";
@@ -468,7 +468,7 @@ export default function FarmInventory() {
             <label className="text-sm">Kam stock ki had (stock ki unit)<input name="minimum" type="number" min="0" step="0.000001" required defaultValue={editingItem.minimum_stock} className={field} /></label>
             <label className="flex min-h-11 items-center gap-2 self-end rounded-xl border border-line px-3 text-sm"><input name="active" type="checkbox" defaultChecked={editingItem.active} className="h-5 w-5" />Samaan chalu hai</label>
             <button disabled={busy} className="min-h-11 rounded-xl bg-berseem font-bold text-white disabled:opacity-50">Samaan mehfooz karein</button>
-            <button type="button" disabled={busy} onClick={() => setOperation(null)} className="min-h-11 rounded-xl border border-line font-semibold">Radd karein</button>
+            <button type="button" disabled={busy} onClick={() => { setOperation(null); setError(""); }} className="min-h-11 rounded-xl border border-line font-semibold">Radd karein</button>
             <p className="text-xs text-muted sm:col-span-2">Stock ki entry darj hone ke baad stock ki unit nahi badal sakte. Baqi stock ho to saman band nahi kar sakte.</p>
           </form> : <form onSubmit={onCreateItem} className="grid gap-3 sm:grid-cols-2">
             <label className="text-sm">Samaan ka naam<input name="name" required maxLength={120} placeholder="Misal: Wanda" className={field} /></label>

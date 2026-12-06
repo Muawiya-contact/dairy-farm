@@ -45,7 +45,7 @@ it("does not show the loader when opening a navigation item in a new tab", () =>
   expect(screen.queryByText("Page khul raha hai…")).not.toBeInTheDocument();
 });
 
-it("keeps the expanded layout stable on every route and lets the user resize or collapse the sidebar", () => {
+it("keeps the shared layout stable and gives Inventory its own sidebar toggle", () => {
   route.pathname = "/";
   const view = renderWithQuery(<AppShell><h1>Home</h1></AppShell>);
   const content = view.container.querySelector("main > .mx-auto");
@@ -66,11 +66,19 @@ it("keeps the expanded layout stable on every route and lets the user resize or 
   expect(content).toHaveClass("max-w-screen-2xl");
   expect(sidebar).toHaveStyle({ width: "64px" });
 
-  for (const pathname of ["/", "/khata", "/galla", "/kharcha", "/inventory", "/reports/"]) {
+  for (const pathname of ["/", "/khata", "/galla", "/kharcha", "/reports/"]) {
     route.pathname = pathname;
     view.rerender(<AppShell><h1>{pathname}</h1></AppShell>);
     expect(content).toHaveClass("max-w-screen-2xl");
   }
+
+  route.pathname = "/inventory/";
+  view.rerender(<AppShell><h1>Inventory</h1></AppShell>);
+  expect(content).toHaveClass("max-w-none");
+  expect(screen.getAllByRole("link", { current: "page" })[0]).toHaveClass("bg-[#45966a]");
+  expect(screen.queryByRole("separator", { name: "Sidebar ki chaudai badlein" })).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "Menu chhupayein" }));
+  expect(screen.getByRole("button", { name: "Menu dikhayein" })).toHaveAttribute("aria-expanded", "false");
 
   route.pathname = "/doodh/";
   view.rerender(<AppShell><h1>Doodh</h1></AppShell>);

@@ -121,7 +121,7 @@ export default function FarmInventory() {
     (categoryFilter === "all" || item.category_id === categoryFilter) &&
     (!search.trim() || item.item_name.toLocaleLowerCase().includes(search.trim().toLocaleLowerCase()))),
   [stockRows, categoryFilter, search]);
-  const lowCount = (currentStock.data ?? []).filter((item) => item.low_stock || item.out_of_stock).length;
+  const lowCount = (currentStock.data ?? []).filter((item) => item.active && (item.low_stock || item.out_of_stock)).length;
   const todayTotal = dailyPurchases.data?.reduce((cents, row) => cents + Math.round(Number(row.purchase_amount) * 100), 0);
   const canPurchase = activeAccounts.length > 0 && farmExpenseCategories.length > 0;
   const entryUnavailable = !activeItems.length ? "Pehle naya item add karein." : entryMode === "purchase" && !canPurchase ? "Kharidari ke liye chalu Galla khata aur farm kharcha ki qism chahiye." : "";
@@ -325,7 +325,7 @@ export default function FarmInventory() {
     <section className={styles.stats} aria-label="Stock ka khulasa">
       {[
         { name: "Kul Items", value: activeItems.length, Icon: BoxesIcon },
-        { name: "Stock Value", value: "—", Icon: ChartIcon, hint: "Stock ki maali qeemat dastiyab nahi." },
+        { name: "Stock Value", value: "—", Icon: ValueIcon, hint: "Stock ki maali qeemat dastiyab nahi." },
         { name: "Low Stock", value: lowCount, Icon: WarningIcon, warning: true },
         { name: "Aaj ki Kharid", value: todayTotal === undefined ? "—" : money(todayTotal / 100), Icon: CartIcon, hint: dailyPurchases.error ? friendlyError(dailyPurchases.error) : undefined },
       ].map(({ name, value, Icon, hint, warning }) => <div key={name} className={`${styles.stat} ${warning ? styles.alertStat : ""}`} title={hint}>
@@ -416,12 +416,12 @@ export default function FarmInventory() {
             <label>Unit ka rate (Rs)<input name="rate" required type="number" min="0.0001" step="0.0001" /></label>
             <label>Kul raqam (Rs)<input name="total" readOnly value={total} placeholder="0.00" /></label>
             <label>Galla khata<select name="account" required defaultValue=""><option value="" disabled>Galla khata chunein</option>{activeAccounts.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
-            <label className={styles.full}>Kharcha ki qism<select name="expense_category" required defaultValue=""><option value="" disabled>Farm kharcha ki qism chunein</option>{farmExpenseCategories.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
+            <label>Kharcha ki qism<select name="expense_category" required defaultValue=""><option value="" disabled>Farm kharcha ki qism chunein</option>{farmExpenseCategories.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
           </> : <>
             <label>Maqsad<input name="purpose" required minLength={2} maxLength={300} /></label>
-            <label className={styles.full}>Kis ko diya<select name="staff" defaultValue=""><option value="">Farm ka aam istemal</option>{staff.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
+            <label>Kis ko diya<select name="staff" defaultValue=""><option value="">Farm ka aam istemal</option>{staff.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
           </>}
-          <label className={styles.full}>Note (ikhtiyari)<input name="note" maxLength={1000} placeholder="Koi note likhein..." /></label>
+          <label>Note (ikhtiyari)<input name="note" maxLength={1000} placeholder="Koi note likhein..." /></label>
           {entryMode === "purchase" && <details className={styles.full}>
             <summary>Bill, dukandaar aur batch</summary>
             <div className={styles.entry}>

@@ -159,3 +159,37 @@
   .tableWrap th[scope="row"] { grid-column: 1 / -1; background: #e1f0e8; }
   .rowActions { justify-self: end; }
 }
+
+@media (min-width: 1101px) and (max-height: 850px) {
+  .workspace { padding-block: 12px; }
+  .heading { margin-bottom: 10px; }
+  .heading h1 { font-size: 34px; }
+  .stats { margin-bottom: 10px; }
+  .stat { min-height: 64px; }
+  .statIcon { width: 43px; }
+  .filters { padding-block: 5px; }
+  .panel { padding: 8px; }
+  .entry { gap: 4px 8px; }
+  .entry label { font-size: 12px; }
+  .entry input, .entry select { min-height: 30px; }
+  .entryTabs button, .entry .primary { min-height: 33px; }
+  .activity { padding: 0; }
+}
+@media (pointer: coarse) {
+  .entry input, .entry select, .entry .primary, .entryTabs button, .entry summary, .filters input, .filters select, .more, .pagination button { min-height: 44px; }
+}
+
+@media (max-width: 700px) {
+  .filters:has(.search) .date { flex: 1; min-width: 0; }
+  .filters:has(.search) .date input { flex: 1; }
+  .filters:has(.search) .date svg { display: none; }
+  .filters:has(.search) .refresh { padding-inline: 8px; }
+  .tableWrap tr { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 52px; }
+  .tableWrap th[scope="row"] { grid-column: 1 / -1; grid-row: 1; padding-right: 53px; }
+  .tableWrap td[data-label]:nth-of-type(odd) { grid-column: 1; }
+  .tableWrap td[data-label]:nth-of-type(even) { grid-column: 2 / -1; }
+  .tableWrap td.rowActions { grid-column: 3; grid-row: 1; align-self: center; padding: 0 3px; }
+  .tableWrap td.rowActions .more { background: #fff; }
+  .activity header h2 { white-space: nowrap; font-size: 16px; }
+  .activity header button { font-size: 12px; text-align: right; }
+}

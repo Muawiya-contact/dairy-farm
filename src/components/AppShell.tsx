@@ -126,10 +126,10 @@ export default function AppShell({ children }: { children: ReactNode }) {
       {/* Laptop: side menu */}
       <aside style={inventory ? undefined : { width: sidebarCollapsed ? 64 : sidebarWidth }} className={`hidden lg:sticky lg:top-0 lg:h-dvh lg:shrink-0 lg:flex-col lg:border-r lg:py-6 ${inventory ? "lg:border-[#0f513d] lg:bg-[linear-gradient(155deg,#135941,#0d4a37_68%,#206c4b)] lg:text-white lg:w-[clamp(172px,12.65vw,240px)] lg:px-2.5" : "lg:border-line lg:bg-paper"} ${inventory && collapsed ? "lg:hidden" : "lg:flex"} ${!inventory && (sidebarCollapsed ? "lg:px-2" : "lg:px-4")}`}>
         <div className={`flex items-start pb-6 ${inventory ? "justify-center border-b border-white/25 px-2" : sidebarCollapsed ? "justify-center" : "justify-between gap-2 px-3"}`}>
-          {!collapsed && <div className={`flex min-w-0 items-center gap-2 ${inventory ? "flex-col text-center" : ""}`}>
+          {!collapsed && <div className={`flex min-w-0 items-center gap-2 ${inventory ? "w-full flex-col text-center" : ""}`}>
             <LogoMark size={inventory ? 65 : 36} />
-            <div className="min-w-0">
-              <div className={`truncate font-display font-bold leading-tight ${inventory ? "text-xl uppercase" : "text-base"}`} title={settings.data?.farm_name || "Dairy Farm"}>{settings.data?.farm_name || "Dairy Farm"}</div>
+            <div className="min-w-0 max-w-full">
+              <div className={`truncate font-display font-bold leading-tight ${inventory ? "text-[clamp(14px,1.15vw,22px)] uppercase" : "text-base"}`} title={settings.data?.farm_name || "Dairy Farm"}>{settings.data?.farm_name || "Dairy Farm"}</div>
               <div className={`text-xs ${inventory ? "text-white/70" : "text-muted"}`}>Hisaab kitaab</div>
             </div>
           </div>}
@@ -179,7 +179,7 @@ export default function AppShell({ children }: { children: ReactNode }) {
           <div className="flex items-center gap-4">
             <span className="flex items-center gap-2"><CalendarIcon width={19} height={19} />{formatDay(todayPK())}</span>
             <details className="relative border-l border-[#d4dce1] pl-3">
-              <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2 font-semibold"><span className="grid size-8 place-items-center rounded-full bg-[#11613f] text-white"><PeopleIcon width={18} height={18} /></span> Farm khata <span aria-hidden="true">?</span></summary>
+              <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2 font-semibold"><span className="grid size-8 place-items-center rounded-full bg-[#11613f] text-white"><PeopleIcon width={18} height={18} /></span> Farm khata <BackIcon width={14} height={14} className="-rotate-90" /></summary>
               <div className="absolute right-0 z-10 grid min-w-40 rounded-lg border border-line bg-paper p-1 shadow-lg">
                 <Link href="/galla/" className="p-3" onClick={(event) => showNavigation(event, "/galla/")}>Galla</Link>
                 <Link href="/kharcha/" className="p-3" onClick={(event) => showNavigation(event, "/kharcha/")}>Kharcha</Link>

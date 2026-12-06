@@ -35,7 +35,7 @@ import { SaveErrorDialog } from "./SaveErrorDialog";
 const field = "min-h-11 w-full rounded-xl border border-line bg-paper px-3";
 function customerPaymentAmountError(input: HTMLInputElement): string {
   const validity = input.validity;
-  if (validity.badInput) return "Raqam mein sirf valid number likhein.";
+  if (validity.badInput) return "Raqam mein sirf theek digits likhein.";
   if (validity.valueMissing) return "Wusooli ki raqam zaroor likhein.";
   if (validity.rangeUnderflow) return "Raqam kam az kam Rs 0.01 honi chahiye.";
   if (validity.rangeOverflow) return "Raqam Rs 9,999,999,999.99 se zyada nahi ho sakti.";

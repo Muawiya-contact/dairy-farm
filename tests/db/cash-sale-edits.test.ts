@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, expect, test } from "vitest";
+﻿import { afterAll, beforeAll, expect, test } from "vitest";
 import type { PGlite } from "@electric-sql/pglite";
 import { freshFarmDb } from "./db-fixture";
 
@@ -50,4 +50,30 @@ test("cash sale edit rejects missing reasons and stale values without changing t
     .toEqual([{ litres: "2.25" }]);
   expect((await db.query("select count(*)::int as count from private.cash_sale_edit_audit where entry_id=$1", [entryId])).rows)
     .toEqual([{ count: 2 }]);
+});
+
+test("anonymous staging can add Khata milk to a shift with an existing cash receipt", async () => {
+  await db.exec("insert into public.customers(name, kind, opening_date) values ('Credit buyer', 'regular', '2026-10-01')");
+  await db.exec("insert into public.customer_rates(customer_id, rate, effective_from) select id, 180, '2026-10-01' from public.customers where name = 'Credit buyer'");
+  const { rows: [{ id: customerId }] } = await db.query<{ id: string }>("select id from customers where name = 'Credit buyer'");
+  const { rows: [{ version }] } = await db.query<{ version: string }>("select updated_at::text as version from milk_shifts where milk_date = '2026-10-20' and shift = 'morning'");
+  const { rows: [receipt] } = await db.query("select id, amount, account_id from payments where delivery_id = $1", [entryId]);
+
+  await db.exec("set role anon");
+  try {
+    await expect(db.query("select 1 from public.customer_closures")).rejects.toThrow("permission denied");
+    await db.query(`select public.save_milk_entry_with_dispositions(
+      '2026-10-20', 'morning', 10, 'total', '[]',
+      (select jsonb_agg(jsonb_build_object('customer_id', customer_id, 'litres', litres, 'rate', rate,
+        'amount_override', amount_override, 'receipt_account_id', receipt_account_id))
+        from milk_deliveries where delivery_date = '2026-10-20' and shift = 'morning')
+        || jsonb_build_array(jsonb_build_object('customer_id', $1::uuid, 'litres', 2)),
+      '[]', $2, '')`, [customerId, version]);
+  } finally {
+    await db.exec("reset role");
+  }
+  expect((await db.query("select litres::text, amount::text from milk_deliveries where customer_id = $1", [customerId])).rows)
+    .toEqual([{ litres: "2.00", amount: "360.00" }]);
+  expect((await db.query("select id, amount, account_id from payments where delivery_id = $1", [entryId])).rows)
+    .toEqual([receipt]);
 });

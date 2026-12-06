@@ -378,19 +378,19 @@ function AllocationForm({ data, date, shift, summary, version, savedDeliveries, 
       </div>}
       {category === "free" && <div className="grid min-w-0 items-end gap-2 sm:grid-cols-2 lg:grid-cols-[1.4fr_1fr_1.5fr_auto]">
         <Labeled label="Recipient / Relevant Details"><input aria-label="Free recipient" value={freeRecipient} onChange={(event) => setFreeRecipient(event.target.value)} maxLength={200} readOnly={!!isLegacyFreeDelivery} className={`${control} ${isLegacyFreeDelivery ? "bg-ground" : ""}`} placeholder="Kis ko doodh diya?" /></Labeled>
-        <Labeled label="Quantity (Litres)"><input aria-label="Free quantity" type="number" min="0.01" max="5000" step="0.01" value={freeQuantity} onChange={(event) => setFreeQuantity(event.target.value)} className={control} placeholder="0.00" /></Labeled>
+        <Labeled label="Quantity (Litres)"><input aria-label="Free quantity" type="number" min="0.01" max="5000" step="0.01" inputMode="decimal" value={freeQuantity} onChange={(event) => setFreeQuantity(event.target.value)} className={control} placeholder="0.00" /></Labeled>
         <Labeled label="Optional Note"><input aria-label="Free note" value={freeNote} onChange={(event) => setFreeNote(event.target.value)} maxLength={500} readOnly={!!isLegacyFreeDelivery} className={`${control} ${isLegacyFreeDelivery ? "bg-ground" : ""}`} placeholder="Mukhtasar tafseel" /></Labeled>
         <button type="submit" disabled={busy || !summary} className="min-h-11 rounded-xl bg-berseem px-4 font-bold text-white shadow-sm hover:bg-berseem-deep disabled:opacity-50">{busy ? "Saving…" : "▣  Save Allocation"}</button>
       </div>}
       {category === "internal" && <div className="grid min-w-0 items-end gap-2 sm:grid-cols-2 lg:grid-cols-[1fr_1fr_1.5fr_auto]">
         <Labeled label="Usage Type"><select aria-label="Usage Type" value={usageType} onChange={(event) => setUsageType(event.target.value as "owner_home" | "farm_use")} className={control}><option value="owner_home">Ghar / Khandan</option><option value="farm_use">Farm ka istemal</option></select></Labeled>
-        <Labeled label="Quantity (Litres)"><input aria-label="Home use quantity" type="number" min="0.01" max="5000" step="0.01" value={usageQuantity} onChange={(event) => setUsageQuantity(event.target.value)} className={control} placeholder="0.00" /></Labeled>
+        <Labeled label="Quantity (Litres)"><input aria-label="Home use quantity" type="number" min="0.01" max="5000" step="0.01" inputMode="decimal" value={usageQuantity} onChange={(event) => setUsageQuantity(event.target.value)} className={control} placeholder="0.00" /></Labeled>
         <Labeled label="Optional Note"><input aria-label="Home use note" value={usageNote} onChange={(event) => setUsageNote(event.target.value)} maxLength={500} className={control} placeholder="Mukhtasar tafseel" /></Labeled>
         <button type="submit" disabled={busy || !summary} className="min-h-11 rounded-xl bg-berseem px-4 font-bold text-white shadow-sm hover:bg-berseem-deep disabled:opacity-50">{busy ? "Saving…" : "▣  Save Allocation"}</button>
       </div>}
       {category === "wastage" && <div className="grid min-w-0 items-end gap-2 sm:grid-cols-2 lg:grid-cols-[1.2fr_1fr_1.5fr_auto]">
         <Labeled label="Wastage Reason"><input aria-label="Wastage Reason" value={wasteReason} onChange={(event) => setWasteReason(event.target.value)} maxLength={300} className={control} placeholder="Doodh zaya hone ki wajah" /></Labeled>
-        <Labeled label="Quantity (Litres)"><input aria-label="Wastage quantity" type="number" min="0.01" max="5000" step="0.01" value={wasteQuantity} onChange={(event) => setWasteQuantity(event.target.value)} className={control} placeholder="0.00" /></Labeled>
+        <Labeled label="Quantity (Litres)"><input aria-label="Wastage quantity" type="number" min="0.01" max="5000" step="0.01" inputMode="decimal" value={wasteQuantity} onChange={(event) => setWasteQuantity(event.target.value)} className={control} placeholder="0.00" /></Labeled>
         <Labeled label="Optional Note"><input aria-label="Wastage note" value={wasteNote} onChange={(event) => setWasteNote(event.target.value)} maxLength={200} className={control} placeholder="Mazeed tafseel" /></Labeled>
         <button type="submit" disabled={busy || !summary} className="min-h-11 rounded-xl bg-berseem px-4 font-bold text-white shadow-sm hover:bg-berseem-deep disabled:opacity-50">{busy ? "Saving…" : "▣  Save Allocation"}</button>
       </div>}

@@ -80,6 +80,22 @@ it("keeps every category inline and saves a free allocation without changing the
   expect(farmMocks.saveMilkEntry).toHaveBeenCalledOnce();
 });
 
+it("uses decimal number inputs for every non-sale milk quantity", async () => {
+  const user = userEvent.setup();
+  renderWithQuery(<FarmMilk />);
+  for (const [category, quantity] of [
+    ["Free / Khairat", "Free quantity"],
+    ["Farm / Home Use", "Home use quantity"],
+    ["Wastage", "Wastage quantity"],
+  ] as const) {
+    await user.click(screen.getByRole("button", { name: category }));
+    const input = screen.getByRole("spinbutton", { name: quantity });
+    expect(input).toHaveAttribute("type", "number");
+    expect(input).toHaveAttribute("inputmode", "decimal");
+    expect(input).toHaveAttribute("min", "0.01");
+  }
+});
+
 it("sums per-animal production in hundredths before saving", async () => {
   const user = userEvent.setup();
   const secondCow = { ...fixtures.cow, id: "animal-2", tag: "102", name: "Gaye 102" };

@@ -5,12 +5,12 @@ import { downloadFromPdfPreview, signIn, testId, todayPK } from "./helpers";
 test("Inventory Report shows ledger balances, usage attribution, filters, and exports", async ({ page }, info) => {
   await signIn(page);
   await page.goto("/inventory/");
-  await expect(page.getByRole("heading", { name: "Farm ka Stock", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Inventory", exact: true })).toBeVisible();
 
   const today = todayPK();
   const itemName = testId(info, "inventory-report-feed");
-  await page.getByRole("button", { name: "Samaan add karein", exact: true }).first().click();
-  const itemForm = page.locator("form").last();
+  await page.getByRole("button", { name: "Naya Item", exact: true }).click();
+  const itemForm = page.getByRole("dialog").locator("form");
   await itemForm.getByLabel("Samaan ka naam").fill(itemName);
   await itemForm.locator('select[name="category"]').selectOption({ label: "Janwaron ka chara" });
   await itemForm.locator('select[name="unit"]').selectOption("bag");
@@ -19,13 +19,13 @@ test("Inventory Report shows ledger balances, usage attribution, filters, and ex
   await page.getByRole("button", { name: "Samaan add karein", exact: true }).last().click();
   await expect(page.getByText("Samaan add ho gaya.", { exact: true })).toBeVisible();
 
-  await page.getByRole("button", { name: "Stock jari karein", exact: true }).click();
-  const usageForm = page.locator("form").filter({ has: page.getByRole("heading", { name: "Stock jari / istemal darj karein" }) });
+  await page.getByRole("button", { name: "Istemaal", exact: true }).click();
+  const usageForm = page.getByRole("form", { name: "Istemaal ki entry" });
   const itemId = await usageForm.locator('select[name="item"] option').filter({ hasText: itemName }).getAttribute("value");
   expect(itemId).toBeTruthy();
   await usageForm.locator('select[name="item"]').selectOption(itemId!);
-  await usageForm.getByLabel("Stock jari karne ki tareekh").fill(today);
-  await usageForm.getByLabel("Miktar").fill("1");
+  await usageForm.getByLabel("Tareekh").fill(today);
+  await usageForm.getByLabel("Miqdar").fill("1");
   await usageForm.locator('select[name="unit"]').selectOption("bag");
   await usageForm.locator('select[name="staff"]').selectOption("");
   await usageForm.getByLabel("Maqsad").fill("E2E report general farm use");

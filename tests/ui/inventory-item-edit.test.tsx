@@ -50,7 +50,8 @@ it("preserves an item's inactive category while editing another field", async ()
   const user = userEvent.setup();
   renderWithQuery(<FarmInventory />);
 
-  await user.click(await screen.findByRole("button", { name: "Old feed badlein" }));
+  await user.click(await screen.findByRole("button", { name: "Old feed ke kaam" }));
+  await user.click(screen.getByRole("button", { name: "Old feed badlein" }));
   const editForm = screen.getByRole("button", { name: "Samaan mehfooz karein" }).closest("form")!;
   const categorySelect = within(editForm).getByRole("combobox", { name: "Qism" });
   expect(categorySelect).toHaveValue("category-archived");

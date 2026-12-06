@@ -1,17 +1,22 @@
 "use client";
 
+import Link from "next/link";
 import { useMemo, useRef, useState, type ChangeEvent, type FormEvent } from "react";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
 import { amount, farmToday, money, shortDate } from "@/lib/farm-data";
 import {
   createInventoryCategory, createInventoryItem, getInventoryHistory, getInventoryStock,
-  getInventoryItems, INVENTORY_UNITS, INVENTORY_UNIT_LABEL, loadInventorySetup,
+  getInventoryItems, getInventoryReportSummary, getInventoryActivity, INVENTORY_UNITS, INVENTORY_UNIT_LABEL, loadInventorySetup,
   recordInventoryAdjustment, recordInventoryPurchase, recordInventoryUsage,
   updateInventoryCategory, updateInventoryItem,
   type InventoryCategory, type InventoryItem, type InventoryStock, type InventoryUnit,
 } from "@/lib/farm-inventory";
 import { friendlyError } from "@/lib/errors";
-import { Body, PageHeader, Panel } from "./ui";
+import { addDays } from "@/lib/dates";
+import { Panel } from "./ui";
+import { BoxesIcon, ChartIcon, PlusIcon, SearchIcon } from "./icons";
+import { CalendarIcon, CartIcon, ClockIcon, EditIcon, GridIcon, RefreshIcon, SwapIcon, WarningIcon, MoreIcon, ValueIcon } from "./InventoryIcons";
+import styles from "./FarmInventory.module.css";
 import { FarmLoading } from "./FarmDashboard";
 import { SaveErrorDialog } from "./SaveErrorDialog";
 
@@ -25,37 +30,44 @@ const defaultCategoryLabels: Record<string, string> = {
 };
 const categoryLabel = (name: string) => defaultCategoryLabels[name] ?? name;
 const quantity = (value: number | string | null | undefined) => (Number(value) || 0).toLocaleString(undefined, { maximumFractionDigits: 6 });
-const stockTone = (item: InventoryStock) => item.out_of_stock ? "text-udhaar" : item.low_stock ? "text-haldi-ink" : "text-berseem-deep";
 const monthStart = (today: string) => `${today.slice(0, 7)}-01`;
-
-type Operation = "item" | "purchase" | "usage" | "adjustment" | "categories" | null;
+const tabs = [
+  { id: "overview", label: "Overview", Icon: GridIcon },
+  { id: "items", label: "Items", Icon: BoxesIcon },
+  { id: "purchases", label: "Kharidari", Icon: CartIcon },
+  { id: "history", label: "Stock History", Icon: ClockIcon },
+] as const;
+const movementLabels: Record<string, string> = {
+  opening: "Shuru ka stock", purchase: "Khareed", usage: "Istemal / jari", wastage: "Zaya", adjustment: "Durustgi",
+};
+type Operation = "item" | "adjustment" | "categories" | null;
 type PendingRequest = { id: string; signature: string };
 
 function StockStatus({ item }: { item: InventoryStock }) {
-  if (item.out_of_stock) return <span className="rounded-full bg-udhaar-soft px-2.5 py-1 text-xs font-semibold text-udhaar">Stock khatam</span>;
-  if (item.low_stock) return <span className="rounded-full bg-haldi-soft px-2.5 py-1 text-xs font-semibold text-haldi-ink">Stock kam</span>;
-  return <span className="rounded-full bg-berseem-soft px-2.5 py-1 text-xs font-semibold text-berseem-deep">Stock mojood</span>;
+  const tone = item.out_of_stock ? styles.out : item.low_stock ? styles.low : styles.available;
+  return <span className={`${styles.badge} ${tone}`}>{item.out_of_stock ? "Stock khatam" : item.low_stock ? "Stock kam" : "Theek"}</span>;
 }
 
-function InventoryActions({ operation, setOperation, busy }: { operation: Operation; setOperation: (value: Operation) => void; busy: boolean }) {
-  const actions: { key: Operation; label: string }[] = [
-    { key: "item", label: "Samaan add karein" }, { key: "purchase", label: "Stock andar karein" },
-    { key: "usage", label: "Stock jari karein" }, { key: "adjustment", label: "Stock durust karein" },
-    { key: "categories", label: "Qismein" },
-  ];
-  return <div className="flex flex-wrap gap-2" role="group" aria-label="Stock ke kaam">
-    {actions.map((action) => <button key={action.key} type="button" disabled={busy} aria-pressed={operation === action.key}
-      onClick={() => setOperation(operation === action.key ? null : action.key)}
-      className={`min-h-11 rounded-xl border px-3 text-sm font-semibold ${operation === action.key ? "border-berseem bg-berseem-soft text-berseem-deep" : "border-line text-ink"}`}>
-      {action.label}
-    </button>)}
-  </div>;
+function purchaseTotal(form: HTMLFormElement) {
+  const data = new FormData(form);
+  const quantity = Math.round(Number(data.get("quantity")) * 1e6);
+  const rate = Math.round(Number(data.get("rate")) * 1e4);
+  if (!Number.isSafeInteger(quantity) || !Number.isSafeInteger(rate) || quantity <= 0 || rate <= 0) return "";
+  // Match PostgreSQL's positive numeric rounding at the paisa boundary.
+  return (Number((BigInt(quantity) * BigInt(rate) + BigInt(50_000_000)) / BigInt(100_000_000)) / 100).toFixed(2);
 }
 
 export default function FarmInventory() {
   const today = farmToday();
   const qc = useQueryClient();
-  const [asOf, setAsOf] = useState(today);
+  const [asOf, setAsOf] = useState("");
+  const [tab, setTab] = useState<(typeof tabs)[number]["id"]>("overview");
+  const [entryMode, setEntryMode] = useState<"purchase" | "usage">("purchase");
+  const [entryItem, setEntryItem] = useState("");
+  const [total, setTotal] = useState("");
+  const [page, setPage] = useState(0);
+  const [actionItem, setActionItem] = useState("");
+  const entryPanel = useRef<HTMLElement>(null);
   const [from, setFrom] = useState(monthStart(today));
   const [to, setTo] = useState(today);
   const [selectedItemId, setSelectedItemId] = useState("");
@@ -70,7 +82,7 @@ export default function FarmInventory() {
   const pending = useRef(new Map<string, PendingRequest>());
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
-  const stock = useQuery({ queryKey: ["inventory", "stock", asOf], queryFn: () => getInventoryStock(asOf) });
+  const stock = useQuery({ queryKey: ["inventory", "stock", asOf || today], queryFn: () => getInventoryStock(asOf || today), placeholderData: keepPreviousData });
   const currentStock = useQuery({ queryKey: ["inventory", "stock", today], queryFn: () => getInventoryStock(today) });
   const items = useQuery({ queryKey: ["inventory", "items"], queryFn: getInventoryItems });
   const setup = useQuery({ queryKey: ["inventory", "setup"], queryFn: loadInventorySetup });
@@ -80,6 +92,19 @@ export default function FarmInventory() {
     enabled: !!selectedItemId && !!from && !!to && from <= to && to <= today,
   });
 
+  const dailyPurchases = useQuery({
+    queryKey: ["inventory", "daily-purchases", today],
+    queryFn: () => getInventoryReportSummary(today, today, null, null),
+  });
+  const activity = useQuery({
+    queryKey: ["inventory", "activity", today],
+    queryFn: () => getInventoryActivity({ to: today, limit: 2 }),
+  });
+  const movements = useQuery({
+    queryKey: ["inventory", "movements", tab, from, to, page],
+    queryFn: () => getInventoryActivity({ from, to, purchases: tab === "purchases", limit: 15, offset: page * 15 }),
+    enabled: (tab === "purchases" || (tab === "history" && !selectedItemId)) && !!from && from <= to && to <= today,
+  });
   const stockRows = useMemo(() => stock.data ?? [], [stock.data]);
   const categories = setup.data?.categories ?? [];
   const activeCategories = categories.filter((item) => item.active);
@@ -96,8 +121,11 @@ export default function FarmInventory() {
     (categoryFilter === "all" || item.category_id === categoryFilter) &&
     (!search.trim() || item.item_name.toLocaleLowerCase().includes(search.trim().toLocaleLowerCase()))),
   [stockRows, categoryFilter, search]);
-  const lowCount = stockRows.filter((item) => item.low_stock).length;
-  const outCount = stockRows.filter((item) => item.out_of_stock).length;
+  const lowCount = (currentStock.data ?? []).filter((item) => item.low_stock || item.out_of_stock).length;
+  const todayTotal = dailyPurchases.data?.reduce((cents, row) => cents + Math.round(Number(row.purchase_amount) * 100), 0);
+  const canPurchase = activeAccounts.length > 0 && farmExpenseCategories.length > 0;
+  const entryUnavailable = !activeItems.length ? "Pehle naya item add karein." : entryMode === "purchase" && !canPurchase ? "Kharidari ke liye chalu Galla khata aur farm kharcha ki qism chahiye." : "";
+  const visibleStock = tab === "overview" ? filteredStock.slice(page * 4, page * 4 + 4) : filteredStock;
 
   if (stock.isLoading || currentStock.isLoading || items.isLoading || setup.isLoading) {
     return <FarmLoading error={stock.error ?? currentStock.error ?? items.error ?? setup.error} retry={() => { void stock.refetch(); void currentStock.refetch(); void items.refetch(); void setup.refetch(); }} />;
@@ -136,6 +164,8 @@ export default function FarmInventory() {
           setSuccess("Record mehfooz ho gaya. Naya stock na dikhe to page dobara kholein.");
         }
         form.reset();
+        if (action === "purchase") setTotal("");
+        if (action === "adjustment" || action === "item.update") setOperation(null);
         if (action === "item.create") setOperation(null);
         if (action === "adjustment") setAdjustmentType("adjustment");
         if (action === "item.update") setEditingItem(null);
@@ -180,7 +210,7 @@ export default function FarmInventory() {
     const input = {
       itemId: String(form.get("item") ?? ""), quantity: Number(form.get("quantity")),
       unit: String(form.get("unit") ?? "kg") as InventoryUnit, rate: Number(form.get("rate")),
-      total: Number(form.get("total")), date: String(form.get("date") || today),
+      total: Number(purchaseTotal(event.currentTarget)), date: String(form.get("date") || today),
       accountId: String(form.get("account") ?? ""), expenseCategoryId: String(form.get("expense_category") ?? ""),
       supplier: String(form.get("supplier") ?? "").trim(), reference: String(form.get("reference") ?? "").trim(),
       note: String(form.get("note") ?? "").trim(), batch: String(form.get("batch") ?? "").trim(),
@@ -233,9 +263,9 @@ export default function FarmInventory() {
 
   const resetItemSelection = (id: string) => {
     setSelectedItemId(id);
-    setFrom(monthStart(today)); setTo(today);
+    setFrom(monthStart(today)); setTo(today); setPage(0); setTab("history");
   };
-  const availableFor = (id: string) => stockRows.find((row) => row.item_id === id);
+  const availableFor = (id: string) => currentStock.data?.find((row) => row.item_id === id);
   const baseUnitFor = (id: string): InventoryUnit => (items.data ?? []).find((item) => item.id === id)?.base_unit as InventoryUnit
     ?? activeItems[0]?.base_unit as InventoryUnit ?? "kg";
   const updateUnitFromItem = (event: ChangeEvent<HTMLSelectElement>) => {
@@ -243,42 +273,192 @@ export default function FarmInventory() {
     if (unit instanceof HTMLSelectElement) unit.value = baseUnitFor(event.currentTarget.value);
   };
 
-  return <>
-    <PageHeader title="Farm ka Stock" sub="Stock, khareed, istemal aur saman ka tareekh-war record." />
-    <Body className="grid gap-4">
-      {success && <p role="status" className="rounded-xl bg-berseem-soft px-4 py-3 text-sm font-semibold text-berseem-deep">{success}</p>}
+  const chooseTab = (next: typeof tab) => {
+    if (next !== tab) setTotal("");
+    setTab(next);
+    setPage(0);
+    setSelectedItemId("");
+    setActionItem("");
+  };
+  const quickEntry = (mode: typeof entryMode, item = entryItem) => {
+    setEntryMode(mode);
+    setEntryItem(item);
+    if (mode !== entryMode || item !== entryItem || tab !== "overview") setTotal("");
+    chooseTab("overview");
+    requestAnimationFrame(() => {
+      entryPanel.current?.scrollIntoView({ block: "nearest" });
+      entryPanel.current?.querySelector("select")?.focus({ preventScroll: true });
+    });
+  };
+  const refresh = () => {
+    void stock.refetch(); void currentStock.refetch(); void items.refetch(); void setup.refetch();
+    void dailyPurchases.refetch(); void activity.refetch();
+    if (history.isEnabled) void history.refetch();
+    if (movements.isEnabled) void movements.refetch();
+  };
+  const movementList = (query: typeof activity, recent = false) => {
+    if (query.isLoading) return <p role="status" className={styles.message}>Record load ho raha hai…</p>;
+    if (query.error) return <p role="alert" className={styles.message}>{friendlyError(query.error)} <button type="button" onClick={() => void query.refetch()}>Dobara koshish karein</button></p>;
+    if (!query.data?.length) return <p className={styles.message}>Koi stock entry nahi mili.</p>;
+    return <ul className={recent ? styles.activityList : styles.movementList}>{query.data.map((movement) => {
+      const Icon = movement.movement_type === "purchase" ? CartIcon : SwapIcon;
+      return <li key={movement.id}>
+        <span className={styles.activityIcon}><Icon /></span>
+        <span><strong>{movement.inventory_items?.name ?? "Samaan"}</strong> · {movementLabels[movement.movement_type]} · {quantity(movement.entered_quantity)} {unitLabel(movement.entered_unit)}{movement.total_amount !== null && ` · ${money(movement.total_amount)}`}
+          {!recent && movement.note && <small>{movement.note}</small>}
+        </span>
+        <time dateTime={movement.movement_date}>{shortDate(movement.movement_date)}</time>
+      </li>;
+    })}</ul>;
+  };
 
-      <section className="grid grid-cols-3 overflow-hidden rounded-2xl border border-line bg-paper">
-        <div className="border-r border-line p-3 sm:p-4"><p className="text-xs text-muted sm:text-sm">Mojood saman</p><strong className="font-display text-xl">{activeItems.length}</strong></div>
-        <div className="border-r border-line p-3 sm:p-4"><p className="text-xs text-muted sm:text-sm">Stock kam</p><strong className="font-display text-xl text-haldi-ink">{lowCount}</strong></div>
-        <div className="p-3 sm:p-4"><p className="text-xs text-muted sm:text-sm">Stock khatam</p><strong className="font-display text-xl text-udhaar">{outCount}</strong></div>
-      </section>
+  return <div className={styles.workspace}>
+    <header className={styles.heading}>
+      <BoxesIcon className={styles.heroIcon} />
+      <div><h1>Inventory</h1><p>Farm ka tamam saman aur stock aik jagah</p></div>
+      <div className={styles.headingActions}>
+        <button className={styles.outline} disabled={busy} onClick={() => { setEditingItem(null); setOperation("item"); }}><PlusIcon /> Naya Item</button>
+        <button className={styles.primary} disabled={busy} onClick={() => quickEntry("purchase")}><CartIcon /> Kharidari Darj Karein</button>
+      </div>
+    </header>
 
-      <Panel title="Tareekh ke mutabiq stock">
-        <div className="grid gap-3 sm:grid-cols-[1fr_1fr_1.3fr]">
-          <label className="text-sm">Is tareekh tak<input type="date" value={asOf} max={today} onChange={(event) => setAsOf(event.target.value)} className={field} /></label>
-          <label className="text-sm">Qism<select value={categoryFilter} onChange={(event) => setCategoryFilter(event.target.value)} className={field}>
-            <option value="all">Tamam qismein</option>{activeCategories.map((item) => <option key={item.id} value={item.id}>{categoryLabel(item.name)}</option>)}
-          </select></label>
-          <label className="text-sm">Samaan dhoondein<input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Wanda, dawa, zaroori saman…" className={field} /></label>
+    <section className={styles.stats} aria-label="Stock ka khulasa">
+      {[
+        { name: "Kul Items", value: activeItems.length, Icon: BoxesIcon },
+        { name: "Stock Value", value: "—", Icon: ChartIcon, hint: "Stock ki maali qeemat dastiyab nahi." },
+        { name: "Low Stock", value: lowCount, Icon: WarningIcon, warning: true },
+        { name: "Aaj ki Kharid", value: todayTotal === undefined ? "—" : money(todayTotal / 100), Icon: CartIcon, hint: dailyPurchases.error ? friendlyError(dailyPurchases.error) : undefined },
+      ].map(({ name, value, Icon, hint, warning }) => <div key={name} className={`${styles.stat} ${warning ? styles.alertStat : ""}`} title={hint}>
+        <span className={styles.statIcon}><Icon /></span><div><p>{name}</p><strong>{value}</strong>{hint && <span className="sr-only">{hint}</span>}</div>
+      </div>)}
+    </section>
+
+    <nav className={styles.tabs} aria-label="Inventory ke hisse">
+      {tabs.map(({ id, label, Icon }) => <button key={id} type="button" disabled={busy} aria-pressed={tab === id} onClick={() => chooseTab(id)}><Icon /> {label}</button>)}
+      <Link href="/reports/inventory/"><ChartIcon /> Reports</Link>
+    </nav>
+
+    <div className={styles.filters}>
+      {(tab === "overview" || tab === "items") ? <>
+        <label className={styles.search}><SearchIcon /><input type="search" aria-label="Item ka naam" placeholder="Item ka naam..." value={search} onChange={(event) => { setSearch(event.target.value); setPage(0); }} /></label>
+        <select aria-label="Qism" value={categoryFilter} onChange={(event) => { setCategoryFilter(event.target.value); setPage(0); }}>
+          <option value="all">Qism: Tamam</option>{categories.map((item) => <option key={item.id} value={item.id}>{categoryLabel(item.name)}</option>)}
+        </select>
+        <label className={styles.date}><CalendarIcon />{asOf ? "Stock ki tareekh" : "Aaj ka stock"}<input aria-label="Stock ki tareekh" type="date" max={today} value={asOf || today} onChange={(event) => { setAsOf(event.target.value); setPage(0); }} /></label>
+        {asOf && <button className={styles.outline} onClick={() => { setAsOf(""); setPage(0); }}>Aaj</button>}
+        {tab === "items" && <button className={styles.outline} disabled={busy} onClick={() => setOperation("categories")}>Qismein</button>}
+      </> : <>
+        {tab === "history" && <select aria-label="History ka item" value={selectedItemId} onChange={(event) => { setSelectedItemId(event.target.value); setPage(0); }}>
+          <option value="">Tamam items</option>{items.data?.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
+        </select>}
+        {!(tab === "history" && selectedCurrentStock) && <>
+          <label className={styles.date}>Shuru<input type="date" value={from} max={to || today} onChange={(event) => { setFrom(event.target.value); setPage(0); }} /></label>
+          <label className={styles.date}>Aakhir<input type="date" value={to} min={from} max={today} onChange={(event) => { setTo(event.target.value); setPage(0); }} /></label>
+        </>}
+      </>}
+      <button className={`${styles.outline} ${styles.refresh}`} disabled={busy || stock.isFetching || activity.isFetching} onClick={refresh}><RefreshIcon /> Refresh</button>
+    </div>
+
+    {(tab === "overview" || tab === "items") && <div className={tab === "overview" ? styles.columns : undefined}>
+      <section className={styles.panel}>
+        <h2><BoxesIcon /> {tab === "overview" ? "Maujooda Stock" : "Items"}</h2>
+        {stock.isPlaceholderData && <p role="status" className={styles.message}>Stock update ho raha hai?</p>}
+        <div className={styles.tableWrap} aria-busy={stock.isFetching}>
+          <table>
+            <thead><tr><th>Item</th><th>Qism</th><th>Miqdar</th><th>Kam stock ki had</th><th>Haalat</th><th>Kaam</th></tr></thead>
+            <tbody>{visibleStock.map((item) => <tr key={item.item_id}>
+              <th scope="row"><button className={styles.itemName} disabled={busy} onClick={() => resetItemSelection(item.item_id)}>{item.item_name}</button></th>
+              <td data-label="Qism">{categoryLabel(item.category_name)}</td>
+              <td data-label="Miqdar">{quantity(item.current_stock)} {unitLabel(item.base_unit)}</td>
+              <td data-label="Kam stock ki had">{quantity(item.minimum_stock)} {unitLabel(item.base_unit)}</td>
+              <td data-label="Haalat"><StockStatus item={item} /></td>
+              <td className={styles.rowActions}>
+                <button className={styles.more} type="button" disabled={busy} aria-label={`${item.item_name} ke kaam`} aria-expanded={actionItem === item.item_id} onClick={() => setActionItem(actionItem === item.item_id ? "" : item.item_id)}><MoreIcon /></button>
+                {actionItem === item.item_id && <div className={styles.actionMenu}>
+                  <button type="button" aria-label={`${item.item_name} badlein`} onClick={() => {
+                    const record = items.data?.find((entry) => entry.id === item.item_id);
+                    if (record) { setEditingItem(record); setOperation("item"); setActionItem(""); }
+                  }}>Badlein</button>
+                  <button type="button" onClick={() => quickEntry("purchase", item.item_id)}>Kharidari</button>
+                  <button type="button" onClick={() => quickEntry("usage", item.item_id)}>Istemaal</button>
+                  <button type="button" onClick={() => { setSelectedItemId(item.item_id); setAdjustmentType("adjustment"); setOperation("adjustment"); setActionItem(""); }}>Stock durust karein</button>
+                  <button type="button" onClick={() => { resetItemSelection(item.item_id); setActionItem(""); }}>Stock History</button>
+                </div>}
+              </td>
+            </tr>)}</tbody>
+          </table>
         </div>
-        {stock.isFetching && <p role="status" className="mt-2 text-xs text-muted">Stock update ho raha hai…</p>}
-        <ul className="mt-3 divide-y divide-line">
-          {filteredStock.map((item) => <li key={item.item_id} className="grid gap-2 py-3 sm:grid-cols-[minmax(0,1fr)_auto_auto] sm:items-center">
-            <button type="button" onClick={() => resetItemSelection(item.item_id)} aria-pressed={selectedItemId === item.item_id}
-              className="min-h-11 min-w-0 rounded-lg text-left sm:px-2">
-              <strong className="block truncate">{item.item_name}</strong><span className="block text-xs text-muted">{categoryLabel(item.category_name)} · {item.item_type === "durable" ? "Dairpa saman" : "Istemaali saman"}</span>
-            </button>
-            <div className="flex items-center justify-between gap-3 sm:justify-end"><span className={`font-semibold ${stockTone(item)}`}>{quantity(item.current_stock)} {unitLabel(item.base_unit)}</span><StockStatus item={item} /></div>
-            <button type="button" aria-label={`${item.item_name} badlein`} onClick={() => { setEditingItem((items.data ?? []).find((entry) => entry.id === item.item_id) ?? null); setOperation("item"); }}
-              className="min-h-11 rounded-xl border border-line px-3 text-sm font-semibold">Badlein</button>
-          </li>)}
-          {!filteredStock.length && <li className="py-4 text-sm text-muted">In filters mein koi saman nahi mila.</li>}
-        </ul>
-      </Panel>
+        {!visibleStock.length && <p className={styles.message}>{stock.isFetching ? "Stock load ho raha hai…" : "Koi saman nahi mila."}</p>}
+        {tab === "overview" && filteredStock.length > 4 && <div className={styles.pagination}>
+          <button disabled={page === 0} onClick={() => setPage(page - 1)}>Pichla</button>
+          <span>{page * 4 + 1}–{Math.min(page * 4 + 4, filteredStock.length)} / {filteredStock.length}</span>
+          <button disabled={(page + 1) * 4 >= filteredStock.length} onClick={() => setPage(page + 1)}>Agla</button>
+        </div>}
+      </section>
+      {tab === "overview" && <section ref={entryPanel} className={styles.panel}>
+        <h2><EditIcon /> Asaan Entry</h2>
+        <div className={styles.entryTabs}>
+          <button type="button" aria-pressed={entryMode === "purchase"} disabled={busy} onClick={() => { setEntryMode("purchase"); if (entryMode !== "purchase") setTotal(""); }}><CartIcon /> Kharidari</button>
+          <button type="button" aria-pressed={entryMode === "usage"} disabled={busy} onClick={() => setEntryMode("usage")}><SwapIcon /> Istemaal</button>
+        </div>
+        {entryUnavailable && <p className={styles.message}>{entryUnavailable}</p>}
+        <form key={`${entryMode}-${entryItem}`} className={styles.entry} aria-label={entryMode === "purchase" ? "Kharidari ki entry" : "Istemaal ki entry"} onSubmit={entryMode === "purchase" ? onPurchase : onUsage}
+          onChange={(event) => { if (entryMode === "purchase") setTotal(purchaseTotal(event.currentTarget)); }}>
+          <label>Item <select name="item" required defaultValue={activeItems.some((item) => item.id === entryItem) ? entryItem : ""} onChange={updateUnitFromItem}>
+            <option value="" disabled>Samaan chunein</option>{activeItems.map((item) => <option key={item.id} value={item.id}>{item.name}{entryMode === "usage" && ` · ${quantity(availableFor(item.id)?.current_stock)} ${unitLabel(item.base_unit)}`}</option>)}
+          </select></label>
+          <label>Tareekh<input name="date" required type="date" max={today} defaultValue={today} /></label>
+          <div className={styles.quantityFields}>
+            <label>Miqdar<input name="quantity" required type="number" min="0.000001" step="0.000001" /></label>
+            <label>Unit<select name="unit" defaultValue={baseUnitFor(entryItem)}>{INVENTORY_UNITS.map((unit) => <option key={unit} value={unit}>{unitLabel(unit)}</option>)}</select></label>
+          </div>
+          {entryMode === "purchase" ? <>
+            <label>Unit ka rate (Rs)<input name="rate" required type="number" min="0.0001" step="0.0001" /></label>
+            <label>Kul raqam (Rs)<input name="total" readOnly value={total} placeholder="0.00" /></label>
+            <label>Galla khata<select name="account" required defaultValue=""><option value="" disabled>Galla khata chunein</option>{activeAccounts.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
+            <label className={styles.full}>Kharcha ki qism<select name="expense_category" required defaultValue=""><option value="" disabled>Farm kharcha ki qism chunein</option>{farmExpenseCategories.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
+          </> : <>
+            <label>Maqsad<input name="purpose" required minLength={2} maxLength={300} /></label>
+            <label className={styles.full}>Kis ko diya<select name="staff" defaultValue=""><option value="">Farm ka aam istemal</option>{staff.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
+          </>}
+          <label className={styles.full}>Note (ikhtiyari)<input name="note" maxLength={1000} placeholder="Koi note likhein..." /></label>
+          {entryMode === "purchase" && <details className={styles.full}>
+            <summary>Bill, dukandaar aur batch</summary>
+            <div className={styles.entry}>
+              <label>Dukandaar<input name="supplier" maxLength={160} /></label>
+              <label>Bill / hawala<input name="reference" maxLength={160} /></label>
+              <label>Batch ka code<input name="batch" maxLength={100} /></label>
+              <label>Miyaad ki tareekh<input name="expiry" type="date" /></label>
+            </div>
+          </details>}
+          <button className={styles.primary} disabled={busy || !!entryUnavailable || (entryMode === "purchase" && Number(total) <= 0)}>{entryMode === "purchase" ? "Khareed mehfooz karein" : "Stock jari karein"}</button>
+          <small>{entryMode === "purchase" ? "Raqam chune hue Galla khate se kategi." : "Istemal se stock kam hoga."}</small>
+        </form>
+      </section>}
+    </div>}
 
-      <Panel title="Stock ke kaam"><InventoryActions operation={operation} setOperation={(value) => { setOperation(value); if (value !== "item") setEditingItem(null); if (value !== "categories") setEditingCategory(null); }} busy={busy} />
-        {operation === "item" && <div className="mt-4 border-t border-line pt-4">
+    {tab === "overview" && <section className={`${styles.panel} ${styles.activity}`}>
+      <header><h2><ClockIcon /> Haliya Activity</h2><button onClick={() => chooseTab("history")} disabled={busy}>Mukammal History Dekhein →</button></header>
+      {movementList(activity, true)}
+    </section>}
+    {success && <p role="status" className={styles.success}>{success}</p>}
+
+    {(tab === "purchases" || (tab === "history" && !selectedCurrentStock)) && <section className={styles.panel}>
+      <h2>{tab === "purchases" ? "Kharidari ka record" : "Stock ka record"}</h2>
+      {!from || !to || from > to || to > today ? <p role="alert" className={styles.message}>Tareekh ki durust muddat chunein.</p> : movementList(movements)}
+      {(page > 0 || movements.data?.length === 15) && <div className={styles.pagination}>
+        <button disabled={page === 0 || movements.isFetching} onClick={() => setPage(page - 1)}>Pichla</button>
+        <span>Safha {page + 1}</span>
+        <button disabled={movements.data?.length !== 15 || movements.isFetching} onClick={() => setPage(page + 1)}>Agla</button>
+      </div>}
+    </section>}
+
+    {operation && <dialog className={styles.dialog} ref={(dialog) => { if (dialog && !dialog.open) dialog.showModal(); }}
+      aria-labelledby="inventory-dialog-title" onCancel={(event) => { event.preventDefault(); if (!busy) { setOperation(null); setEditingCategory(null); setError(""); } }}>
+      <header><h2 id="inventory-dialog-title">{operation === "item" ? (editingItem ? "Item badlein" : "Naya Item") : operation === "adjustment" ? "Stock durust karein" : "Qismein"}</h2>
+        <button type="button" className={styles.outline} disabled={busy} onClick={() => { setOperation(null); setEditingCategory(null); setError(""); }}>Band karein</button>
+      </header>
+        {operation === "item" && <div className="mt-3">
           <h3 className="mb-3 font-semibold">{editingItem ? "Samaan badlein" : "Naya saman add karein"}</h3>
           {editingItem ? <form key={`edit-${editingItem.id}`} onSubmit={onUpdateItem} className="grid gap-3 sm:grid-cols-2">
             <label className="text-sm">Samaan ka naam<input name="name" required maxLength={120} defaultValue={editingItem.name} className={field} /></label>
@@ -288,7 +468,7 @@ export default function FarmInventory() {
             <label className="text-sm">Kam stock ki had (stock ki unit)<input name="minimum" type="number" min="0" step="0.000001" required defaultValue={editingItem.minimum_stock} className={field} /></label>
             <label className="flex min-h-11 items-center gap-2 self-end rounded-xl border border-line px-3 text-sm"><input name="active" type="checkbox" defaultChecked={editingItem.active} className="h-5 w-5" />Samaan chalu hai</label>
             <button disabled={busy} className="min-h-11 rounded-xl bg-berseem font-bold text-white disabled:opacity-50">Samaan mehfooz karein</button>
-            <button type="button" disabled={busy} onClick={() => setEditingItem(null)} className="min-h-11 rounded-xl border border-line font-semibold">Radd karein</button>
+            <button type="button" disabled={busy} onClick={() => setOperation(null)} className="min-h-11 rounded-xl border border-line font-semibold">Radd karein</button>
             <p className="text-xs text-muted sm:col-span-2">Stock ki entry darj hone ke baad stock ki unit nahi badal sakte. Baqi stock ho to saman band nahi kar sakte.</p>
           </form> : <form onSubmit={onCreateItem} className="grid gap-3 sm:grid-cols-2">
             <label className="text-sm">Samaan ka naam<input name="name" required maxLength={120} placeholder="Misal: Wanda" className={field} /></label>
@@ -303,39 +483,7 @@ export default function FarmInventory() {
           </form>}
         </div>}
 
-        {operation === "purchase" && <form onSubmit={onPurchase} className="mt-4 grid gap-3 border-t border-line pt-4 sm:grid-cols-2">
-          <h3 className="font-semibold sm:col-span-2">Khareed / stock andar</h3>
-          <label className="text-sm">Samaan<select name="item" required defaultValue={selectedItemId && activeItems.some((item) => item.id === selectedItemId) ? selectedItemId : ""} onChange={updateUnitFromItem} className={field}><option value="" disabled>Samaan chunein</option>{activeItems.map((item) => <option key={item.id} value={item.id}>{item.name} · {unitLabel(item.base_unit)}</option>)}</select></label>
-          <label className="text-sm">Khareed ki tareekh<input name="date" type="date" required max={today} defaultValue={today} className={field} /></label>
-          <label className="text-sm">Miktar<input name="quantity" type="number" min="0.000001" step="0.000001" required className={field} /></label>
-          <label className="text-sm">Miqdar ki unit<select name="unit" defaultValue={baseUnitFor(selectedItemId)} className={field}>{INVENTORY_UNITS.map((unit) => <option key={unit} value={unit}>{unitLabel(unit)}</option>)}</select></label>
-          <label className="text-sm">Chuni hui unit ka rate (Rs)<input name="rate" type="number" min="0.0001" step="0.0001" required className={field} /></label>
-          <label className="text-sm">Ada ki gayi kul raqam (Rs)<input name="total" type="number" min="0.01" step="0.01" required className={field} /></label>
-          <label className="text-sm">Farm Galla se ada karein<select name="account" required defaultValue="" className={field}><option value="" disabled>Galla khata chunein</option>{activeAccounts.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
-          <label className="text-sm">Kharcha ki qism<select name="expense_category" required defaultValue="" className={field}><option value="" disabled>Farm kharcha ki qism chunein</option>{farmExpenseCategories.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
-          <label className="text-sm">Dukandaar (ikhtiyari)<input name="supplier" maxLength={160} className={field} /></label>
-          <label className="text-sm">Bill / hawala (ikhtiyari)<input name="reference" maxLength={160} className={field} /></label>
-          <label className="text-sm">Batch ka code (ikhtiyari)<input name="batch" maxLength={100} className={field} /></label>
-          <label className="text-sm">Miyaad ki tareekh (ikhtiyari)<input name="expiry" type="date" className={field} /></label>
-          <label className="text-sm sm:col-span-2">Mazeed tafseel (ikhtiyari)<input name="note" maxLength={1000} className={field} /></label>
-          <p className="text-xs text-muted sm:col-span-2">Kul raqam = miktar × unit rate. Is se stock ki aik entry aur Kharcha darj hoga, aur chune hue Galla account se aik hi transaction mein raqam kategi.</p>
-          <button disabled={busy || !activeItems.length || !activeAccounts.length || !farmExpenseCategories.length} className="min-h-11 rounded-xl bg-berseem font-bold text-white disabled:opacity-50 sm:col-span-2">Khareed mehfooz karein</button>
-        </form>}
-
-        {operation === "usage" && <form onSubmit={onUsage} className="mt-4 grid gap-3 border-t border-line pt-4 sm:grid-cols-2">
-          <h3 className="font-semibold sm:col-span-2">Stock jari / istemal darj karein</h3>
-          <label className="text-sm">Samaan<select name="item" required defaultValue={selectedItemId && activeItems.some((item) => item.id === selectedItemId) ? selectedItemId : ""} onChange={updateUnitFromItem} className={field}><option value="" disabled>Samaan chunein</option>{activeItems.map((item) => { const row = availableFor(item.id); return <option key={item.id} value={item.id}>{item.name} — {quantity(row?.current_stock)} {unitLabel(item.base_unit)} dastiyab</option>; })}</select></label>
-          <label className="text-sm">Stock jari karne ki tareekh<input name="date" type="date" required max={today} defaultValue={today} className={field} /></label>
-          <label className="text-sm">Miktar<input name="quantity" type="number" min="0.000001" step="0.000001" required className={field} /></label>
-          <label className="text-sm">Miqdar ki unit<select name="unit" defaultValue={baseUnitFor(selectedItemId)} className={field}>{INVENTORY_UNITS.map((unit) => <option key={unit} value={unit}>{unitLabel(unit)}</option>)}</select></label>
-          <label className="text-sm">Kis ko diya (ikhtiyari)<select name="staff" defaultValue="" className={field}><option value="">Farm ka aam istemal</option>{staff.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
-          <label className="text-sm">Maqsad<input name="purpose" required minLength={2} maxLength={300} placeholder="Janwar ka chara, ilaaj, marammat…" className={field} /></label>
-          <label className="text-sm sm:col-span-2">Mazeed tafseel (ikhtiyari)<input name="note" maxLength={1000} className={field} /></label>
-          <p className="text-xs text-muted sm:col-span-2">Stock jari karne se sirf stock kam hota hai. Naya Kharcha darj nahi hota aur Galla se raqam nahi kat-ti.</p>
-          <button disabled={busy || !activeItems.length} className="min-h-11 rounded-xl bg-berseem font-bold text-white disabled:opacity-50 sm:col-span-2">Stock jari karein</button>
-        </form>}
-
-        {operation === "adjustment" && <form onSubmit={onAdjustment} className="mt-4 grid gap-3 border-t border-line pt-4 sm:grid-cols-2">
+        {operation === "adjustment" && <form onSubmit={onAdjustment} className="grid gap-3 sm:grid-cols-2">
           <h3 className="font-semibold sm:col-span-2">Stock ki durustgi / zaya</h3>
           <label className="text-sm">Samaan<select name="item" required defaultValue={selectedItemId && activeItems.some((item) => item.id === selectedItemId) ? selectedItemId : ""} onChange={updateUnitFromItem} className={field}><option value="" disabled>Samaan chunein</option>{activeItems.map((item) => <option key={item.id} value={item.id}>{item.name} · {unitLabel(item.base_unit)}</option>)}</select></label>
           <label className="text-sm">Tareekh<input name="date" type="date" required max={today} defaultValue={today} className={field} /></label>
@@ -349,7 +497,7 @@ export default function FarmInventory() {
           <button disabled={busy || !activeItems.length} className="min-h-11 rounded-xl bg-berseem font-bold text-white disabled:opacity-50 sm:col-span-2">Durustgi mehfooz karein</button>
         </form>}
 
-        {operation === "categories" && <div className="mt-4 grid gap-4 border-t border-line pt-4 lg:grid-cols-2">
+        {operation === "categories" && <div className="grid gap-4 sm:grid-cols-2">
           <form onSubmit={onCreateCategory} className="grid content-start gap-3">
             <h3 className="font-semibold">Nayi qism add karein</h3>
             <label className="text-sm">Naam<input name="name" required maxLength={100} className={field} /></label>
@@ -369,9 +517,9 @@ export default function FarmInventory() {
             </form>}
           </div>
         </div>}
-      </Panel>
-
-      {selectedCurrentStock && <Panel title="Stock ka tareekh-war record">
+      {error && <p role="alert" className="mt-3 text-sm text-udhaar">{error}</p>}
+    </dialog>}
+      {tab === "history" && selectedCurrentStock && <Panel title="Stock ka tareekh-war record">
         <p className="mb-3 text-sm"><strong>{selectedCurrentStock.item_name}</strong> · Abhi dastiyab: {quantity(selectedCurrentStock.current_stock)} {unitLabel(selectedCurrentStock.base_unit)}</p>
         <div className="grid gap-3 sm:grid-cols-2">
           <label className="text-sm">Shuru<input type="date" value={from} max={to || today} onChange={(event) => setFrom(event.target.value)} className={field} /></label>
@@ -397,8 +545,6 @@ export default function FarmInventory() {
         })}</ol> : !history.isLoading && !history.error && <p className="mt-3 text-sm text-muted">Is tareekh ki muddat mein koi movement nahi.</p>}
         {history.isFetching && !history.isLoading && <p role="status" className="mt-2 text-xs text-muted">Record update ho raha hai…</p>}
       </Panel>}
-      {!stockRows.length && <Panel title="Shuru karein"><p className="text-sm text-muted">Chara, dawa, auzaar aur farm ke dusre saman ka stock dekhne ke liye pehla saman add karein.</p><button type="button" onClick={() => setOperation("item")} className="mt-3 min-h-11 rounded-xl bg-berseem px-4 font-bold text-white">Pehla saman add karein</button></Panel>}
-    </Body>
-    {error && <SaveErrorDialog error={error} onClose={() => setError("")} />}
-  </>;
+    {error && !operation && <SaveErrorDialog error={error} onClose={() => setError("")} />}
+  </div>;
 }

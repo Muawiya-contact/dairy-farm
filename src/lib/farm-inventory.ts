@@ -167,3 +167,20 @@ export async function recordInventoryAdjustment(input: {
   });
   if (error) throw error;
 }
+
+export async function getInventoryActivity(input: {
+  from?: string; to: string; purchases?: boolean; limit: number; offset?: number;
+}) {
+  const offset = input.offset ?? 0;
+  let query = getSupabase().from("inventory_movements")
+    .select("id, item_id, movement_date, movement_type, entered_quantity, entered_unit, total_amount, note, inventory_items(name)")
+    .lte("movement_date", input.to)
+    .order("movement_date", { ascending: false })
+    .order("movement_seq", { ascending: false })
+    .range(offset, offset + input.limit - 1);
+  if (input.from) query = query.gte("movement_date", input.from);
+  if (input.purchases) query = query.eq("movement_type", "purchase");
+  const { data, error } = await query;
+  if (error) throw error;
+  return data ?? [];
+}

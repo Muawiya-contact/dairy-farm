@@ -3,10 +3,12 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
-import { BackIcon, BookIcon, BoxesIcon, CanIcon, CoinsIcon, CowIcon, HomeIcon, ReportIcon, SettingsIcon, SignOutIcon, WalletIcon } from "./icons";
+import { BackIcon, BookIcon, ChartIcon, PeopleIcon, BoxesIcon, CanIcon, CoinsIcon, CowIcon, HomeIcon, ReportIcon, SettingsIcon, SignOutIcon, WalletIcon } from "./icons";
 import { useQuery } from "@tanstack/react-query";
 import { getSettings } from "@/lib/settings";
 import { getSupabase } from "@/lib/supabase";
+import { formatDay, todayPK } from "@/lib/dates";
+import { CalendarIcon, MenuIcon } from "./InventoryIcons";
 import LogoMark from "./LogoMark";
 import SubscriptionNotice from "./SubscriptionNotice";
 import PdfPreviewHost from "./PdfPreviewHost";
@@ -23,6 +25,7 @@ const NAV = [
 ];
 
 const isActive = (path: string, href: string) => (href === "/" ? path === "/" : path.startsWith(href.replace(/\/$/, "")));
+
 const SIDEBAR_WIDTH_KEY = "dairy-sidebar-width";
 const SIDEBAR_DEFAULT_WIDTH = 288;
 const SIDEBAR_MIN_WIDTH = 224;
@@ -33,6 +36,7 @@ export default function AppShell({ children }: { children: ReactNode }) {
   const path = usePathname() || "/";
   const settings = useQuery({ queryKey: ["settings"], queryFn: getSettings });
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+  const [inventorySidebarCollapsed, setInventorySidebarCollapsed] = useState(false);
   // Start with the server-safe width, then restore the user's saved preference
   // after hydration. Reading storage during initial render makes Next retain the
   // server default on a full reload.
@@ -106,23 +110,30 @@ export default function AppShell({ children }: { children: ReactNode }) {
     }, 10_000);
   };
 
-  // Keep page geometry stable while navigating. The user can only change it with
-  // the menu toggle; routes must not change the sidebar or content width.
-  const contentWidth = sidebarCollapsed ? "max-w-screen-2xl" : "max-w-5xl";
+  const inventory = path.replace(/\/$/, "") === "/inventory";
+  const collapsed = inventory ? inventorySidebarCollapsed : sidebarCollapsed;
+  const desktopNav = inventory ? [
+    ...NAV.filter(({ href }) => href !== "/galla/" && href !== "/kharcha/").map((item) =>
+      item.href === "/" ? { ...item, label: "Dashboard" } :
+      item.href === "/khata/" ? { ...item, Icon: WalletIcon } :
+      item.href === "/reports/" ? { ...item, Icon: ChartIcon } : item),
+    { href: "/settings/", label: "Settings", Icon: SettingsIcon },
+  ] : NAV;
+  const contentWidth = inventory ? "max-w-none" : sidebarCollapsed ? "max-w-screen-2xl" : "max-w-5xl";
 
   return (
     <div className="min-h-dvh lg:flex">
       {/* Laptop: side menu */}
-      <aside style={{ width: sidebarCollapsed ? 64 : sidebarWidth }} className={`hidden lg:sticky lg:top-0 lg:flex lg:h-dvh lg:shrink-0 lg:flex-col lg:border-r lg:border-line lg:bg-paper lg:py-6 ${sidebarCollapsed ? "lg:px-2" : "lg:px-4"}`}>
-        <div className={`flex items-start pb-6 ${sidebarCollapsed ? "justify-center" : "justify-between gap-2 px-3"}`}>
-          {!sidebarCollapsed && <div className="flex min-w-0 items-center gap-2">
-            <LogoMark size={36} />
+      <aside style={inventory ? undefined : { width: sidebarCollapsed ? 64 : sidebarWidth }} className={`hidden lg:sticky lg:top-0 lg:h-dvh lg:shrink-0 lg:flex-col lg:border-r lg:py-6 ${inventory ? "lg:border-[#0f513d] lg:bg-[linear-gradient(155deg,#135941,#0d4a37_68%,#206c4b)] lg:text-white lg:w-[clamp(172px,12.65vw,240px)] lg:px-2.5" : "lg:border-line lg:bg-paper"} ${inventory && collapsed ? "lg:hidden" : "lg:flex"} ${!inventory && (sidebarCollapsed ? "lg:px-2" : "lg:px-4")}`}>
+        <div className={`flex items-start pb-6 ${inventory ? "justify-center border-b border-white/25 px-2" : sidebarCollapsed ? "justify-center" : "justify-between gap-2 px-3"}`}>
+          {!collapsed && <div className={`flex min-w-0 items-center gap-2 ${inventory ? "flex-col text-center" : ""}`}>
+            <LogoMark size={inventory ? 65 : 36} />
             <div className="min-w-0">
-              <div className="truncate font-display text-base font-bold leading-tight" title={settings.data?.farm_name || "Dairy Farm"}>{settings.data?.farm_name || "Dairy Farm"}</div>
-              <div className="text-xs text-muted">Hisaab kitaab</div>
+              <div className={`truncate font-display font-bold leading-tight ${inventory ? "text-xl uppercase" : "text-base"}`} title={settings.data?.farm_name || "Dairy Farm"}>{settings.data?.farm_name || "Dairy Farm"}</div>
+              <div className={`text-xs ${inventory ? "text-white/70" : "text-muted"}`}>Hisaab kitaab</div>
             </div>
           </div>}
-          <button
+          {!inventory && <button
             type="button"
             aria-label={sidebarCollapsed ? "Menu dikhayein" : "Menu chhupayein"}
             aria-expanded={!sidebarCollapsed}
@@ -132,10 +143,10 @@ export default function AppShell({ children }: { children: ReactNode }) {
             className="flex min-h-10 min-w-10 shrink-0 items-center justify-center rounded-xl border border-line text-berseem hover:bg-berseem-soft"
           >
             <BackIcon width={18} height={18} className={sidebarCollapsed ? "rotate-180" : undefined} />
-          </button>
+          </button>}
         </div>
-        <nav id="desktop-main-nav" aria-label="Main" className={sidebarCollapsed ? "hidden" : "flex flex-col gap-1"}>
-          {NAV.map(({ href, label, Icon }) => {
+        <nav id="desktop-main-nav" aria-label="Main" className={collapsed ? "hidden" : `flex flex-col gap-1 ${inventory ? "mt-3" : ""}`}>
+          {desktopNav.map(({ href, label, Icon }) => {
             const on = isActive(path, href);
             return (
               <Link
@@ -143,7 +154,7 @@ export default function AppShell({ children }: { children: ReactNode }) {
                 href={href}
                 onClick={(event) => showNavigation(event, href)}
                 aria-current={on ? "page" : undefined}
-                className={`flex min-h-11 items-center gap-3 rounded-xl px-3 py-2.5 text-[15px] font-semibold ${on ? "bg-berseem-soft text-berseem-deep" : "text-muted hover:bg-ground hover:text-ink"}`}
+                className={`flex min-h-11 items-center gap-3 rounded-xl px-3 py-2.5 text-[15px] font-semibold ${inventory ? (on ? "bg-[#45966a] text-white" : "text-white/90 hover:bg-white/10") : on ? "bg-berseem-soft text-berseem-deep" : "text-muted hover:bg-ground hover:text-ink"}`}
               >
                 <Icon className="nav-icon" />
                 {label}
@@ -151,17 +162,32 @@ export default function AppShell({ children }: { children: ReactNode }) {
             );
           })}
         </nav>
-        <div className={`mt-auto flex flex-col gap-2 ${sidebarCollapsed ? "items-center" : "px-3"}`}>
+        {!inventory && <div className={`mt-auto flex flex-col gap-2 ${sidebarCollapsed ? "items-center" : "px-3"}`}>
           <Link href="/settings/" onClick={(event) => showNavigation(event, "/settings/")} aria-label="Settings" aria-current={isActive(path, "/settings/") ? "page" : undefined} title="Settings" className="flex min-h-10 w-10 items-center justify-center rounded-xl text-berseem hover:bg-berseem-soft">
             <SettingsIcon width={19} height={19} />
           </Link>
           {process.env.NEXT_PUBLIC_REQUIRE_AUTH === "true" && <button type="button" onClick={() => void getSupabase().auth.signOut()} aria-label="Bahar niklein" title={sidebarCollapsed ? "Bahar niklein" : undefined} className={`flex min-h-10 items-center gap-2 rounded-xl text-sm font-semibold text-berseem hover:bg-berseem-soft ${sidebarCollapsed ? "w-10 justify-center" : "px-2"}`}><SignOutIcon width={19} height={19} />{!sidebarCollapsed && "Bahar niklein"}</button>}
           {!sidebarCollapsed && <p className="text-xs text-muted">Farm ka hisaab</p>}
-        </div>
-        {!sidebarCollapsed && <div role="separator" aria-label="Sidebar ki chaudai badlein" aria-orientation="vertical" aria-valuemin={SIDEBAR_MIN_WIDTH} aria-valuemax={SIDEBAR_MAX_WIDTH} aria-valuenow={sidebarWidth} tabIndex={0} onPointerDown={beginSidebarResize} onKeyDown={resizeWithKeyboard} className="absolute inset-y-0 -right-1 z-20 hidden w-2 cursor-col-resize touch-none outline-none after:absolute after:inset-y-0 after:left-1/2 after:w-px after:-translate-x-1/2 after:bg-transparent hover:after:bg-berseem focus-visible:after:bg-berseem lg:block" />}
+        </div>}
+        {!inventory && !sidebarCollapsed && <div role="separator" aria-label="Sidebar ki chaudai badlein" aria-orientation="vertical" aria-valuemin={SIDEBAR_MIN_WIDTH} aria-valuemax={SIDEBAR_MAX_WIDTH} aria-valuenow={sidebarWidth} tabIndex={0} onPointerDown={beginSidebarResize} onKeyDown={resizeWithKeyboard} className="absolute inset-y-0 -right-1 z-20 hidden w-2 cursor-col-resize touch-none outline-none after:absolute after:inset-y-0 after:left-1/2 after:w-px after:-translate-x-1/2 after:bg-transparent hover:after:bg-berseem focus-visible:after:bg-berseem lg:block" />}
+        {inventory && <div className="mt-auto border-t border-white/20 px-2 pt-4 text-center text-sm text-white/75">Farm ka hisaab kitaab</div>}
       </aside>
 
-      <main className="min-w-0 flex-1 pb-28 lg:pb-12">
+      <main className={`min-w-0 flex-1 pb-28 ${inventory ? "bg-[#f7f9f8] lg:pb-0" : "lg:pb-12"}`}>
+        {inventory && <header className="hidden h-[54px] items-center justify-between border-b border-[#e1e7e9] bg-[#edf1f3] px-[1.6vw] text-sm text-[#10241c] lg:flex">
+          <button type="button" aria-label={collapsed ? "Menu dikhayein" : "Menu chhupayein"} aria-controls="desktop-main-nav" aria-expanded={!collapsed} onClick={() => setInventorySidebarCollapsed((value) => !value)} className="grid min-h-11 min-w-11 cursor-pointer place-items-center rounded-lg text-[#10563b] hover:bg-white"><MenuIcon /></button>
+          <div className="flex items-center gap-4">
+            <span className="flex items-center gap-2"><CalendarIcon width={19} height={19} />{formatDay(todayPK())}</span>
+            <details className="relative border-l border-[#d4dce1] pl-3">
+              <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2 font-semibold"><span className="grid size-8 place-items-center rounded-full bg-[#11613f] text-white"><PeopleIcon width={18} height={18} /></span> Farm khata <span aria-hidden="true">?</span></summary>
+              <div className="absolute right-0 z-10 grid min-w-40 rounded-lg border border-line bg-paper p-1 shadow-lg">
+                <Link href="/galla/" className="p-3" onClick={(event) => showNavigation(event, "/galla/")}>Galla</Link>
+                <Link href="/kharcha/" className="p-3" onClick={(event) => showNavigation(event, "/kharcha/")}>Kharcha</Link>
+                {process.env.NEXT_PUBLIC_REQUIRE_AUTH === "true" && <button type="button" onClick={() => void getSupabase().auth.signOut()} className="min-h-11 p-3 text-left">Bahar niklein</button>}
+              </div>
+            </details>
+          </div>
+        </header>}
         {process.env.NEXT_PUBLIC_APP_ENV === "staging" && stagingNoticeVisible && <div role="status" className="flex items-center justify-center gap-3 border-b border-amber-300 bg-amber-50 px-4 py-2 text-center text-sm font-semibold text-amber-950"><span>DEMO: yeh asli data nahi. Asli maloomat yahan na likhein.</span><button type="button" aria-label="Demo warning band karein" onClick={() => setStagingNoticeVisible(false)} className="flex min-h-8 min-w-8 shrink-0 items-center justify-center rounded-full text-lg leading-none hover:bg-amber-100">×</button></div>}
         <div className="flex items-center gap-3 px-4 pt-2 lg:hidden"><div className="flex min-w-0 flex-1 items-center gap-2"><LogoMark size={32} /><span className="truncate font-display text-sm font-bold">{settings.data?.farm_name || "Dairy Farm"}</span></div><Link href="/settings/" onClick={(event) => showNavigation(event, "/settings/")} aria-label="Settings kholein" className="flex min-h-11 min-w-11 items-center justify-center rounded-full border border-line bg-paper text-berseem"><SettingsIcon width={21} height={21} /></Link></div>
         <div className={`mx-auto w-full ${path.startsWith("/doodh") ? "max-w-none" : contentWidth} transition-[max-width] duration-300 motion-reduce:transition-none`}><SubscriptionNotice>{children}</SubscriptionNotice></div>

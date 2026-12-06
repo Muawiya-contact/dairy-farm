@@ -12,7 +12,6 @@ import {
   type InventoryCategory, type InventoryItem, type InventoryStock, type InventoryUnit,
 } from "@/lib/farm-inventory";
 import { friendlyError } from "@/lib/errors";
-import { addDays } from "@/lib/dates";
 import { Panel } from "./ui";
 import { BoxesIcon, ChartIcon, PlusIcon, SearchIcon } from "./icons";
 import { CalendarIcon, CartIcon, ClockIcon, EditIcon, GridIcon, RefreshIcon, SwapIcon, WarningIcon, MoreIcon, ValueIcon } from "./InventoryIcons";

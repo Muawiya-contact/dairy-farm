@@ -33,14 +33,20 @@ export default function AppShell({ children }: { children: ReactNode }) {
   const path = usePathname() || "/";
   const settings = useQuery({ queryKey: ["settings"], queryFn: getSettings });
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
-  const [sidebarWidth, setSidebarWidth] = useState(() => {
-    if (typeof window === "undefined") return SIDEBAR_DEFAULT_WIDTH;
-    try {
-      const stored = window.localStorage.getItem(SIDEBAR_WIDTH_KEY);
-      const saved = stored === null ? Number.NaN : Number(stored);
-      return Number.isFinite(saved) ? clampSidebarWidth(saved) : SIDEBAR_DEFAULT_WIDTH;
-    } catch { return SIDEBAR_DEFAULT_WIDTH; }
-  });
+  // Start with the server-safe width, then restore the user's saved preference
+  // after hydration. Reading storage during initial render makes Next retain the
+  // server default on a full reload.
+  const [sidebarWidth, setSidebarWidth] = useState(SIDEBAR_DEFAULT_WIDTH);
+  useEffect(() => {
+    const restore = window.setTimeout(() => {
+      try {
+        const stored = window.localStorage.getItem(SIDEBAR_WIDTH_KEY);
+        const saved = stored === null ? Number.NaN : Number(stored);
+        if (Number.isFinite(saved)) setSidebarWidth(clampSidebarWidth(saved));
+      } catch { /* The default width remains available when storage is unavailable. */ }
+    }, 0);
+    return () => window.clearTimeout(restore);
+  }, []);
   const [isNavigating, setIsNavigating] = useState(true);
   const [stagingNoticeVisible, setStagingNoticeVisible] = useState(true);
   const navigationTimer = useRef<ReturnType<typeof setTimeout> | null>(null);

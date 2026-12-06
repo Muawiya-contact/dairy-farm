@@ -77,6 +77,13 @@ it("keeps the expanded layout stable on every route and lets the user resize or 
   expect(content).toHaveClass("max-w-none");
 });
 
+it("restores the saved sidebar width after a full reload", async () => {
+  window.localStorage.setItem("dairy-sidebar-width", "380");
+  const view = renderWithQuery(<AppShell><h1>Home</h1></AppShell>);
+  await act(async () => { await vi.advanceTimersByTimeAsync(0); });
+  expect(view.container.querySelector("aside")).toHaveStyle({ width: "380px" });
+});
+
 it("keeps the existing light sidebar theme on dashboard and module pages", () => {
   route.pathname = "/";
   const view = renderWithQuery(<AppShell><h1>Home</h1></AppShell>);

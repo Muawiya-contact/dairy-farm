@@ -130,6 +130,28 @@ it("offers the saved receipt as an immediate WhatsApp share action", async () =>
   expect(customerDocMocks.shareCustomerPdf).toHaveBeenCalled();
 });
 
+it("shows a clear amount validation and does not save an over-limit payment", async () => {
+  const user = userEvent.setup();
+  renderWithQuery(<FarmCustomers />);
+
+  await user.click(screen.getAllByRole("button", { name: "Wusooli" })[0]);
+  const amount = screen.getByRole("spinbutton", { name: "Raqam" });
+  await user.type(amount, "10000000000");
+  await user.selectOptions(screen.getByLabelText("Kis account mein"), "account-1");
+  await user.click(screen.getByRole("button", { name: "Wusooli save karein" }));
+
+  expect(await screen.findByRole("alert")).toHaveTextContent("Raqam Rs 9,999,999,999.99 se zyada nahi ho sakti.");
+  expect(amount).toHaveAttribute("aria-invalid", "true");
+  expect(amount).toHaveAttribute("aria-describedby", "customer-payment-amount-error");
+  expect(farmMocks.recordCustomerPayment).not.toHaveBeenCalled();
+
+  await user.clear(amount);
+  await user.type(amount, "100");
+  expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  expect(amount).not.toHaveAttribute("aria-invalid", "true");
+  expect(farmMocks.recordCustomerPayment).not.toHaveBeenCalled();
+});
+
 it("focuses the first drawer field and restores focus when Escape closes it", async () => {
   const user = userEvent.setup();
   const confirm = vi.fn(() => false);

@@ -14,8 +14,10 @@ export type CustomerBalanceAdjustment = { date: string; balanceChange: number; r
 export type CustomerCompanyBill = { from: string; to: string; litres: number; amount: number };
 export type CustomerSettlement = { action: "payment" | "discount" | "refund" | "zero"; date: string; method: string | null; accountId: string | null; reason: string };
 
-const MONEY_MAX = 9_999_999_999.99;
-const RATE_MAX = 99_999_999.99;
+export const CUSTOMER_MONEY_MAX = 9_999_999_999.99;
+export const CUSTOMER_RATE_MAX = 99_999_999.99;
+const MONEY_MAX = CUSTOMER_MONEY_MAX;
+const RATE_MAX = CUSTOMER_RATE_MAX;
 
 function text(form: FormData, key: string): string {
   const value = form.get(key);
@@ -95,7 +97,7 @@ export function parseCustomerPayment(form: FormData, today: string, openingDate?
   if (note.length > 500) throw new RangeError("Wusooli ka note 500 harf se chhota rakhein.");
   return {
     date,
-    amount: decimal(form, "amount", "Wusooli", { required: true, min: 0.01 }),
+    amount: decimal(form, "amount", "Wusooli", { required: true, min: 0.01, max: CUSTOMER_MONEY_MAX }),
     method, accountId, note,
   };
 }

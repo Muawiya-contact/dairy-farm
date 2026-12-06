@@ -100,15 +100,9 @@ export default function AppShell({ children }: { children: ReactNode }) {
     }, 10_000);
   };
 
-<<<<<<< HEAD
   // Keep page geometry stable while navigating. The user can only change it with
   // the menu toggle; routes must not change the sidebar or content width.
   const contentWidth = sidebarCollapsed ? "max-w-screen-2xl" : "max-w-5xl";
-=======
-  // Keep page geometry stable while navigating. The user can only change it with
-  // the menu toggle; routes must not change the sidebar or content width.
-  const contentWidth = sidebarCollapsed ? "max-w-screen-2xl" : "max-w-5xl";
->>>>>>> 6a4aa877 (fix: keep navigation layout stable across routes)
 
   return (
     <div className="min-h-dvh lg:flex">

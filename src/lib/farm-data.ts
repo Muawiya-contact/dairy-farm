@@ -44,8 +44,8 @@ export type AnimalFeedRecord = AnimalFeedEntry & {
 export type AnimalIncomeEntry = Database["public"]["Tables"]["other_income"]["Row"];
 export type Customer = { id: string; name: string; phone: string | null; kind: CustomerKind; free_reason: FreeReason | null; default_morning: number; default_noon: number; default_evening: number; opening_balance: number; opening_date: string; active: boolean; is_local: boolean; sort_order: number };
 export type CustomerRate = { id: string; customer_id: string; rate: number; effective_from: string };
-export type MilkShift = { id: string; milk_date: string; shift: MilkShiftName; total_litres: number; mode: "total" | "per_animal"; notes: string | null; updated_at: string };
-export type MilkDelivery = { id: string; delivery_date: string; shift: MilkShiftName; customer_id: string; litres: number; rate: number | null; amount: number };
+export type MilkShift = { id: string; milk_date: string; shift: MilkShiftName; total_litres: number; mode: "total" | "per_animal"; notes: string | null; created_at?: string; updated_at: string };
+export type MilkDelivery = { id: string; delivery_date: string; shift: MilkShiftName; customer_id: string; litres: number; rate: number | null; amount: number; amount_override?: number | null; receipt_account_id?: string | null; created_at?: string };
 export type MilkDisposition = MilkDispositionInput & { id: string; milk_date: string; shift_id: string | null; created_by: string | null; created_at: string; updated_at: string };
 export type MilkShiftDistribution = {
   milk_shift: MilkShiftName; opening_litres: number; produced_litres: number; available_litres: number; khata_litres: number; cash_litres: number;
@@ -63,7 +63,7 @@ export type ExpenseCategory = { id: string; name: string; is_farm_cost: boolean;
 export type Expense = { id: string; expense_date: string; category_id: string; amount: number; account_id: string; note: string | null; received_by: string | null; salary_period_id: string | null; revision: number };
 export type Account = { id: string; name: string; kind: string; is_farm_cash: boolean; active: boolean; opening_date: string };
 export type CompanyBill = { id: string; customer_id: string; from_date: string; to_date: string; litres: number; amount: number };
-export type OtherIncome = { id: string; income_date: string; amount: number };
+export type OtherIncome = { id: string; income_date: string; amount: number; kind: string; note: string | null; animal_id: string | null };
 export type CustomerReport = { customer_id: string; name: string; kind: string; litres: number; amount: number; previous_balance: number; paid: number; discount: number; refund: number; balance_adjustment: number; balance: number };
 export type CustomerClosure = { id: string; closed_date: string; settlement_kind: "payment" | "discount" | "refund" | "zero"; amount: number; reason: string; payment_id: string | null; reopened_at: string | null };
 export type CustomerBalance = { customer_id: string; balance: number };
@@ -184,7 +184,7 @@ export async function loadFarmData(scope: FarmScope, id = "", date = farmToday()
     only(detail || scope === "expenses", () => allRows<HealthEvent>("health_events", "id", detail ? eq("animal_id", id) : monthRows("event_date", month))),
     only(detail || scope === "breeding", () => allRows<Insemination>("inseminations", "id", detail ? eq("animal_id", id) : [])),
     only(detail, () => allRows<Calving>("calvings", "id", eq("animal_id", id))),
-    only(scope === "milk" || scope === "customers", () => allRows<Customer>("customers")),
+    only(scope === "milk" || scope === "customers" || scope === "dashboard", () => allRows<Customer>("customers")),
     only(scope === "milk" || customerDetail, () => allRows<CustomerRate>("customer_rates", "id", customerDetail ? eq("customer_id", id) : [])),
     only(scope === "dashboard" || scope === "milk" || detail, () => allRows<MilkShift>("milk_shifts", "id",
       detail ? [
@@ -195,10 +195,11 @@ export async function loadFarmData(scope: FarmScope, id = "", date = farmToday()
       scope === "dashboard" ? monthRows("delivery_date", month) : scope === "milk" ? eq("delivery_date", date) : eq("customer_id", id))),
     only(scope === "milk", () => allRows<MilkDisposition>("milk_dispositions", "id", eq("milk_date", date))),
     only(["dashboard", "milk", "customers"].includes(scope), milkShiftHistory),
-    only(customerDetail, () => allRows<Payment>("payments", "id", eq("customer_id", id))),
+    only(customerDetail || scope === "milk" || scope === "dashboard", () => allRows<Payment>("payments", "id",
+      scope === "milk" ? eq("payment_date", date) : scope === "dashboard" ? monthRows("payment_date", month) : eq("customer_id", id))),
     only(["dashboard", "animals", "expenses"].includes(scope), () => allRows<ExpenseCategory>("expense_categories")),
     only(scope === "dashboard" || scope === "expenses", () => allRows<Expense>("expenses", "id", monthRows("expense_date", month))),
-    only(["animals", "customers", "expenses"].includes(scope), () => allRows<Account>("accounts")),
+    only(["animals", "customers", "expenses", "milk", "dashboard"].includes(scope), () => allRows<Account>("accounts")),
     only(scope === "dashboard" || customerDetail, () => allRows<CompanyBill>("company_bills", "to_date",
       customerDetail ? eq("customer_id", id) : monthRows("to_date", month))),
     only(scope === "dashboard", () => allRows<OtherIncome>("other_income", "id", monthRows("income_date", month))),
@@ -312,7 +313,7 @@ export function milkShiftAnimals(data: Pick<FarmData, "animals" | "animalMilk">,
   });
 }
 
-export async function saveMilkEntry(input: { date: string; shift: MilkShiftName; total: number; mode: "total" | "per_animal"; animals: { animal_id: string; litres: number }[]; deliveries: { customer_id: string; litres: number }[]; dispositions: MilkDispositionInput[]; expectedUpdatedAt: string | null; notes: string }) {
+export async function saveMilkEntry(input: { date: string; shift: MilkShiftName; total: number; mode: "total" | "per_animal"; animals: { animal_id: string; litres: number }[]; deliveries: { customer_id: string; litres: number; rate?: number | null; amount_override?: number | null; receipt_account_id?: string | null }[]; dispositions: MilkDispositionInput[]; expectedUpdatedAt: string | null; notes: string }) {
   const { data, error } = await getSupabase().rpc("save_milk_entry_with_dispositions" as never, {
     p_date: input.date, p_shift: input.shift, p_total: input.total, p_mode: input.mode,
     p_animals: input.animals, p_deliveries: input.deliveries, p_dispositions: input.dispositions,
@@ -323,7 +324,7 @@ export async function saveMilkEntry(input: { date: string; shift: MilkShiftName;
   return data;
 }
 
-export async function correctMilkEntry(input: { date: string; shift: MilkShiftName; total: number; mode: "total" | "per_animal"; animals: { animal_id: string; litres: number }[]; deliveries: { customer_id: string; litres: number }[]; dispositions: MilkDispositionInput[]; expectedUpdatedAt: string; notes: string; reason: string }) {
+export async function correctMilkEntry(input: { date: string; shift: MilkShiftName; total: number; mode: "total" | "per_animal"; animals: { animal_id: string; litres: number }[]; deliveries: { customer_id: string; litres: number; rate?: number | null; amount_override?: number | null; receipt_account_id?: string | null }[]; dispositions: MilkDispositionInput[]; expectedUpdatedAt: string; notes: string; reason: string }) {
   const { data, error } = await getSupabase().rpc("correct_milk_entry_with_dispositions" as never, {
     p_date: input.date, p_shift: input.shift, p_total: input.total, p_mode: input.mode,
     p_animals: input.animals, p_deliveries: input.deliveries, p_dispositions: input.dispositions,
@@ -331,6 +332,20 @@ export async function correctMilkEntry(input: { date: string; shift: MilkShiftNa
   } as never);
   if (error) throw error;
   if (!data) throw new Error("MILK_STALE");
+  return data as string;
+}
+
+export async function editCashSale(input: {
+  entryId: string; expectedLitres: number; expectedRate: number; expectedAmount: number; expectedAccountId: string | null;
+  litres: number; rate: number; amount: number; accountId: string; reason: string;
+}) {
+  const { data, error } = await getSupabase().rpc("edit_cash_sale" as never, {
+    p_entry_id: input.entryId, p_expected_litres: input.expectedLitres, p_expected_rate: input.expectedRate,
+    p_expected_amount: input.expectedAmount, p_expected_account_id: input.expectedAccountId,
+    p_litres: input.litres, p_rate: input.rate, p_amount: input.amount, p_account_id: input.accountId,
+    p_reason: input.reason,
+  } as never);
+  if (error) throw error;
   return data as string;
 }
 

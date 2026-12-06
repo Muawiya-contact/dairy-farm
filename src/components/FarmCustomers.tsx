@@ -645,7 +645,7 @@ function CustomerDetail({ data, customer, save, busy, success, initialFrom, init
     </section>
 
     <div className="grid shrink-0 gap-2 border-b border-line xl:grid-cols-[minmax(0,1fr)_auto] xl:items-center">
-          <div role="tablist" aria-label="Customer ka hisaab" className="-mx-1 flex min-w-0 gap-1 overflow-x-auto px-1 xl:gap-0 xl:overflow-visible">
+          <div role="tablist" aria-label="Customer ka hisaab" className="-mx-1 flex min-w-0 gap-0 overflow-hidden px-1">
         {commonTabs.map(({ id: tabId, label, Icon, count }) => <button key={tabId} type="button" role="tab" id={"khata-tab-" + tabId}
           aria-selected={tab === tabId} aria-controls="khata-tabpanel" tabIndex={tab === tabId ? 0 : -1} onClick={() => changeTab(tabId)}
           onKeyDown={(event) => {
@@ -658,8 +658,8 @@ function CustomerDetail({ data, customer, save, busy, success, initialFrom, init
             changeTab(nextTab.id);
             document.getElementById("khata-tab-" + nextTab.id)?.focus();
           }}
-          className={"flex min-h-11 shrink-0 items-center gap-1 border-b-2 px-2 text-sm font-semibold xl:px-1.5 " + (tab === tabId ? "border-berseem text-berseem-deep" : "border-transparent text-muted")}>
-          <Icon width={18} height={18} /><span>{label}</span>{count !== undefined && <span className="rounded-full bg-ground px-1.5 text-xs">{count}</span>}
+          className={"flex min-h-11 min-w-0 flex-1 items-center justify-center gap-1 border-b-2 px-1 text-xs font-semibold sm:text-sm " + (tab === tabId ? "border-berseem text-berseem-deep" : "border-transparent text-muted")}>
+          <Icon width={16} height={16} className="shrink-0" /><span className="truncate">{label}</span>{count !== undefined && <span className="shrink-0 rounded-full bg-ground px-1 text-[10px] sm:px-1.5 sm:text-xs">{count}</span>}
         </button>)}
       </div>
       <div className="flex min-w-0 flex-wrap items-center justify-between gap-2 pb-2 xl:justify-end xl:pb-0">

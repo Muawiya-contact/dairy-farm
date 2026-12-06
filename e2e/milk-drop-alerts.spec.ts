@@ -30,15 +30,14 @@ test("shows a shift-specific production drop in the reminder bell and dismisses 
   }
 
   await signIn(page);
-  const banner = page.getByRole("status").filter({ hasText: "Aaj ke kaam" });
-  await expect(banner).toContainText("1 aaj");
-  await banner.getByRole("button", { name: "Dekhein" }).click();
-  await expect(page.getByRole("region", { name: "Nasl aur sehat ki yaad-dihaniyan" }))
+  const trigger = page.getByRole("button", { name: /notifications/ });
+  await expect(trigger).toHaveAccessibleName(/1 unread notifications/);
+  await trigger.click();
+  const notifications = page.getByRole("region", { name: "Farm notifications" });
+  await expect(notifications)
     .toContainText("ausat 10.00 L, aaj 8.00 L; 2.00 L (20.0%) kam");
-
-  await page.getByRole("button", { name: "1 yaad-dihaniyan" }).click();
-  await banner.getByRole("button", { name: "Theek hai" }).click();
-  await expect(banner).toHaveCount(0);
+  await notifications.getByRole("listitem").filter({ hasText: "ausat 10.00 L, aaj 8.00 L; 2.00 L (20.0%) kam" }).getByRole("button", { name: "Parh liya", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Notifications", exact: true })).toBeVisible();
   expect(writes).toEqual([]);
 
   const tag = testId(info, "MILK-DROP-PROFILE");

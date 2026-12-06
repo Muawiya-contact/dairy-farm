@@ -12,11 +12,11 @@ vi.mock("next/link", () => ({
 }));
 vi.mock("@/lib/settings", () => ({ getSettings: vi.fn(() => Promise.resolve({ farm_name: "Test Farm" })) }));
 vi.mock("@/components/SubscriptionNotice", () => ({ default: ({ children }: { children: ReactNode }) => <>{children}</> }));
-vi.mock("@/components/HerdReminders", () => ({ HerdReminders: () => null }));
 
 beforeEach(() => {
   vi.useFakeTimers();
   route.pathname = "/";
+  window.localStorage.removeItem("dairy-sidebar-width");
 });
 
 afterEach(() => vi.useRealTimers());
@@ -45,14 +45,26 @@ it("does not show the loader when opening a navigation item in a new tab", () =>
   expect(screen.queryByText("Page khul raha hai…")).not.toBeInTheDocument();
 });
 
-it("widens every section when the desktop sidebar is collapsed", () => {
-  route.pathname = "/janwar";
-  const view = renderWithQuery(<AppShell><h1>Janwar</h1></AppShell>);
+it("keeps the expanded layout stable on every route and lets the user resize or collapse the sidebar", () => {
+  route.pathname = "/";
+  const view = renderWithQuery(<AppShell><h1>Home</h1></AppShell>);
   const content = view.container.querySelector("main > .mx-auto");
+  const sidebar = view.container.querySelector("aside");
   expect(content).toHaveClass("max-w-5xl");
+  expect(sidebar).toHaveStyle({ width: "288px" });
+
+  route.pathname = "/janwar";
+  view.rerender(<AppShell><h1>Janwar</h1></AppShell>);
+  expect(content).toHaveClass("max-w-5xl");
+  expect(sidebar).toHaveStyle({ width: "288px" });
+
+  const resize = screen.getByRole("separator", { name: "Sidebar ki chaudai badlein" });
+  fireEvent.keyDown(resize, { key: "ArrowRight" });
+  expect(sidebar).toHaveStyle({ width: "304px" });
 
   fireEvent.click(screen.getByRole("button", { name: "Menu chhupayein" }));
   expect(content).toHaveClass("max-w-screen-2xl");
+  expect(sidebar).toHaveStyle({ width: "64px" });
 
   for (const pathname of ["/", "/khata", "/galla", "/kharcha", "/inventory", "/reports/"]) {
     route.pathname = pathname;
@@ -63,6 +75,37 @@ it("widens every section when the desktop sidebar is collapsed", () => {
   route.pathname = "/doodh/";
   view.rerender(<AppShell><h1>Doodh</h1></AppShell>);
   expect(content).toHaveClass("max-w-none");
+});
+
+it("restores the saved sidebar width after a full reload", async () => {
+  window.localStorage.setItem("dairy-sidebar-width", "380");
+  const view = renderWithQuery(<AppShell><h1>Home</h1></AppShell>);
+  await act(async () => { await vi.advanceTimersByTimeAsync(0); });
+  expect(view.container.querySelector("aside")).toHaveStyle({ width: "380px" });
+});
+
+it("keeps the existing light sidebar theme on dashboard and module pages", () => {
+  route.pathname = "/";
+  const view = renderWithQuery(<AppShell><h1>Home</h1></AppShell>);
+  const sidebar = view.container.querySelector("aside");
+  expect(sidebar).toHaveClass("lg:bg-paper");
+  expect(sidebar).not.toHaveClass("lg:bg-[#064b2b]");
+  expect(screen.getAllByRole("link", { name: "Home" })[0]).toHaveClass("bg-berseem-soft", "text-berseem-deep");
+
+  route.pathname = "/khata";
+  view.rerender(<AppShell><h1>Khata</h1></AppShell>);
+  expect(screen.getAllByRole("link", { name: "Khata" })[0]).toHaveClass("bg-berseem-soft", "text-berseem-deep");
+});
+
+it("keeps notification controls off module pages while retaining mobile settings access", () => {
+  const view = renderWithQuery(<AppShell><h1>Module</h1></AppShell>);
+  expect(screen.getByRole("link", { name: "Settings kholein" })).toHaveAttribute("href", "/settings/");
+  for (const path of ["/janwar", "/doodh", "/khata", "/galla", "/kharcha", "/inventory", "/reports"]) {
+    route.pathname = path;
+    view.rerender(<AppShell><h1>Module</h1></AppShell>);
+    expect(screen.queryByRole("button", { name: /notifications|yaad-dihaniyan/i })).not.toBeInTheDocument();
+    expect(screen.queryByText(/Aaj ke kaam:/)).not.toBeInTheDocument();
+  }
 });
 
 it("lets staging users dismiss the demo data notice", () => {

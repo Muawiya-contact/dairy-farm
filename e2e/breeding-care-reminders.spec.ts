@@ -37,9 +37,16 @@ test("manual breeding dates and care reminders survive dismissal until completed
   await care.getByLabel("Due tareekh").fill(today);
   await care.getByRole("button", { name: "Yaad-dihani save" }).click();
   await expect(care.getByRole("heading", { name: "Khulay tasks (1)" })).toBeVisible();
-  await expect(page.getByRole("status")).toContainText("Aaj ke kaam");
-  await page.getByRole("button", { name: "Theek hai" }).click();
+  // Notifications live on Home. Reading one must not complete or remove the task.
+  await go(page, "Home");
+  await page.getByRole("button", { name: /notifications/ }).click();
+  const notifications = page.getByRole("region", { name: "Farm notifications" });
+  await expect(notifications).toContainText("E2E FMD vaccine");
+  const reminder = notifications.getByRole("listitem").filter({ hasText: tag }).first();
+  const profileHref = await reminder.getByRole("link").getAttribute("href");
+  await reminder.getByRole("button", { name: "Parh liya", exact: true }).click();
   await page.reload();
+  await page.goto(profileHref!);
   const reloadedCare = section(page, "Janwar ke yaad-dihani");
   await expect(reloadedCare.getByText("E2E FMD vaccine")).toBeVisible();
   await expect(reloadedCare.getByRole("button", { name: "Mukammal karein" })).toBeVisible();

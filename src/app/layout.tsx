@@ -1,7 +1,9 @@
 import type { Metadata, Viewport } from "next";
 import "./globals.css";
+import "@/components/df-loader.css";
 import AppShell from "@/components/AppShell";
 import AuthGate from "@/components/AuthGate";
+import DairyLoader, { DairyLoaderScript } from "@/components/DairyLoader";
 import QueryProvider from "@/components/QueryProvider";
 
 export const metadata: Metadata = {
@@ -23,13 +25,22 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="" />
         <link
           rel="stylesheet"
+          href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@500;700&family=Noto+Nastaliq+Urdu:wght@500;700&display=swap"
+        />
+        <link
+          rel="stylesheet"
           href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700;12..96,800&family=Hind:wght@400;500;600;700&display=swap"
         />
       </head>
       <body className="antialiased">
-        <QueryProvider>
-          <AuthGate><AppShell>{children}</AppShell></AuthGate>
-        </QueryProvider>
+        <noscript><style>{`#df-loader{display:none}#df-app{interactivity:auto!important}`}</style></noscript>
+        <DairyLoader />
+        <div id="df-app" suppressHydrationWarning>
+          <QueryProvider>
+            <AuthGate><AppShell>{children}</AppShell></AuthGate>
+          </QueryProvider>
+        </div>
+        <DairyLoaderScript />
       </body>
     </html>
   );

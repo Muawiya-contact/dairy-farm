@@ -1,0 +1,27 @@
+/* ===== DF LOADER CSS (copy from here) ===== */
+#df-loader{position:fixed;inset:0;z-index:9999;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;
+ padding:env(safe-area-inset-top,0) 24px env(safe-area-inset-bottom,0);font-family:'DM Sans',system-ui,sans-serif;text-align:center;background:#d6ecf5;color:#1c4a2e;transition:opacity .5s ease,visibility .5s}
+#df-loader.df-out{opacity:0;visibility:hidden}
+#df-loader .df-card{flex:none;width:min(88vw,460px);border-radius:26px;overflow:hidden}
+#df-loader svg{width:100%;height:auto;display:block}
+#df-loader .df-pct{font-weight:700;font-size:30px;font-variant-numeric:tabular-nums;direction:ltr;line-height:1}
+#df-loader .df-ur{font-family:'Noto Nastaliq Urdu',serif;font-weight:500;font-size:19px;line-height:2}
+#df-loader .df-en{font-size:13px;opacity:.75;margin-top:-10px;direction:ltr}
+#df-loader .leg{transform-box:fill-box;transform-origin:50% 0;animation:df-step .62s ease-in-out infinite alternate}
+#df-loader .leg.b{animation-direction:alternate-reverse}
+@keyframes df-step{from{transform:rotate(-24deg)}to{transform:rotate(24deg)}}
+#df-loader .cowbody{animation:df-bob .31s ease-in-out infinite alternate}
+@keyframes df-bob{to{transform:translateY(-2.5px)}}
+#df-loader .tail{transform-origin:52px 52px;animation:df-wag 1.1s ease-in-out infinite alternate}
+@keyframes df-wag{from{transform:rotate(-8deg)}to{transform:rotate(14deg)}}
+#df-loader .tufts{animation:df-ground .9s linear infinite}
+@keyframes df-ground{to{transform:translateX(-48px)}}
+#df-loader .clouds{animation:df-cloud 16s linear infinite}
+@keyframes df-cloud{to{transform:translateX(-120px)}}
+@media(prefers-reduced-motion:reduce){#df-loader :is(.leg,.cowbody,.tail,.tufts,.clouds){animation:none}#df-loader{transition:none}}
+
+#df-loader.df-out :is(.leg,.cowbody,.tail,.tufts,.clouds){animation-play-state:paused}
+#df-app{display:contents}
+#df-loader:not(.df-out) ~ #df-app{interactivity:inert}
+@media print{#df-loader{display:none}}
+/* ===== END LOADER CSS ===== */

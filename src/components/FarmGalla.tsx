@@ -156,7 +156,7 @@ export default function FarmGalla() {
       <main className="min-w-0 space-y-4">
         {show("overview") && <>
           <section className="overflow-hidden rounded-2xl border border-berseem bg-gradient-to-br from-berseem-soft via-white to-[#e9f7ee] shadow-sm">
-            <div className="grid gap-3 p-4 sm:p-5 lg:grid-cols-[minmax(0,1fr)_14rem] lg:items-center">
+            <div className="grid gap-3 p-4 sm:p-5 2xl:grid-cols-[minmax(0,1fr)_14rem] 2xl:items-center">
               <div>
                 <div className="flex items-center gap-2 text-berseem-deep"><span className="rounded-xl bg-berseem p-2 text-white"><WalletIcon width={25} height={25} /></span><h2 className="text-lg font-bold">Farm Galla balance</h2></div>
                 <p className="mt-3 font-display text-3xl font-extrabold text-berseem-deep sm:text-4xl">{money(farmBalance)}</p>

@@ -43,13 +43,23 @@ beforeEach(() => {
 });
 afterEach(() => vi.unstubAllGlobals());
 
+it("shows the real Farm Galla balance and keeps detail workflows behind their section", async () => {
+  const user = userEvent.setup();
+  renderWithQuery(<FarmGalla />);
+  expect(await screen.findByRole("heading", { name: "Farm Galla balance" })).toBeInTheDocument();
+  expect((await screen.findAllByText("Rs 145")).length).toBeGreaterThan(0);
+  expect(screen.queryByRole("heading", { name: "Owner deposit ya withdrawal" })).not.toBeInTheDocument();
+
+  await user.click(screen.getByRole("button", { name: /Owner transactions/ }));
+  expect(await screen.findByRole("heading", { name: "Owner deposit ya withdrawal" })).toBeInTheDocument();
+});
+
 it("records both owner movements through the existing transfer ledger", async () => {
   const user = userEvent.setup();
   renderWithQuery(<FarmGalla />);
+  await user.click(await screen.findByRole("button", { name: /Owner transactions/ }));
   const ownerHeading = await screen.findByRole("heading", { name: "Owner deposit ya withdrawal" });
   const panel = ownerHeading.closest("section")!;
-  expect((await screen.findAllByText("Abhi tak ginti nahi hui")).length).toBeGreaterThan(0);
-
   await user.selectOptions(within(panel).getByRole("combobox", { name: "Owner account" }), "owner-1");
   await user.type(within(panel).getByRole("spinbutton", { name: "Owner transaction raqam" }), "125");
   await user.type(within(panel).getByRole("textbox", { name: "Owner transaction note" }), "Personal use");
@@ -72,6 +82,7 @@ it("records both owner movements through the existing transfer ledger", async ()
 it("requires a purpose before recording an owner movement", async () => {
   const user = userEvent.setup();
   renderWithQuery(<FarmGalla />);
+  await user.click(await screen.findByRole("button", { name: /Owner transactions/ }));
   const ownerHeading = await screen.findByRole("heading", { name: "Owner deposit ya withdrawal" });
   const panel = ownerHeading.closest("section")!;
   await user.selectOptions(within(panel).getByRole("combobox", { name: "Owner account" }), "owner-1");
@@ -84,6 +95,7 @@ it("requires a purpose before recording an owner movement", async () => {
 it("groups only automatic Naqd receipts and keeps the closing balance", async () => {
   const user = userEvent.setup();
   renderWithQuery(<FarmGalla />);
+  await user.click(await screen.findByRole("button", { name: /Mukammal register/ }));
   const group = await screen.findByText("Naqd wusooli (2): Rs 50");
   const register = group.closest("ul")!;
   expect(within(register).getByText("Wusooli: Ali")).toBeInTheDocument();

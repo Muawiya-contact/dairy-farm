@@ -152,7 +152,7 @@ export default function FarmGalla() {
 
   return <>
     <PageHeader title="Galla" sub="Farm ka tamam cash aur accounts" />
-    <Body className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_15.5rem]">
+    <Body className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_15.5rem]">
       <main className="min-w-0 space-y-4">
         {show("overview") && <>
           <section className="overflow-hidden rounded-2xl border border-berseem bg-gradient-to-br from-berseem-soft via-white to-[#e9f7ee] shadow-sm">
@@ -288,7 +288,7 @@ export default function FarmGalla() {
       {success && <p role="status" className="text-berseem-deep">{success}</p>}
       {error && <SaveErrorDialog error={error} onClose={() => setError("")} />}
       </main>
-      <aside className="h-fit rounded-2xl border border-line bg-paper p-3 shadow-sm xl:sticky xl:top-4">
+      <aside className="h-fit rounded-2xl border border-line bg-paper p-3 shadow-sm lg:sticky lg:top-4">
         <h2 className="px-2 pb-2 font-display text-lg font-bold">Sections</h2>
         <nav aria-label="Galla sections" className="grid gap-1">{menu.map(({ key, label, Icon }) => <button key={key} type="button" onClick={() => setSection(key)} aria-current={section === key ? "page" : undefined} className={`flex min-h-11 items-center gap-3 rounded-xl px-3 text-left text-sm font-semibold ${section === key ? "bg-berseem-soft text-berseem-deep" : "hover:bg-ground"}`}><Icon width={20} height={20} />{label}<span className="ml-auto text-muted">›</span></button>)}</nav>
       </aside>

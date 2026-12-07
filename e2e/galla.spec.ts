@@ -21,6 +21,9 @@ test("a Rs 1000 transfer changes both accounts once and cash difference needs a 
   await expect(count.getByText(/Hisaab ke mutabiq:/)).toBeVisible();
   await count.getByRole("spinbutton", { name: "Gini hui cash" }).fill(String(farmBefore - 999));
   await count.getByRole("button", { name: "Cash ginti save karein" }).click();
-  await expect(page.getByRole("alertdialog").filter({ hasText: /wajah|reason/i })).toBeVisible();
+  const errorDialog = page.getByRole("alertdialog").filter({ hasText: /wajah|reason/i });
+  await expect(errorDialog).toBeVisible();
+  await errorDialog.getByRole("button", { name: "Theek hai" }).click();
+  await expect(errorDialog).toBeHidden();
   await expect.poll(() => accountBalance(page, "Farm galla")).toBe(farmBefore - 1000);
 });

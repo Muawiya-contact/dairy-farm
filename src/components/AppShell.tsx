@@ -8,7 +8,7 @@ import { useQuery } from "@tanstack/react-query";
 import { getSettings } from "@/lib/settings";
 import { getSupabase } from "@/lib/supabase";
 import { formatDay, todayPK } from "@/lib/dates";
-import { CalendarIcon, MenuIcon } from "./InventoryIcons";
+import { CalendarIcon } from "./InventoryIcons";
 import LogoMark from "./LogoMark";
 import SubscriptionNotice from "./SubscriptionNotice";
 import PdfPreviewHost from "./PdfPreviewHost";
@@ -41,7 +41,6 @@ export default function AppShell({ children }: { children: ReactNode }) {
   const hydrated = useSyncExternalStore(subscribeHydration, clientHydrated, serverHydrated);
   const settings = useQuery({ queryKey: ["settings"], queryFn: getSettings });
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
-  const [inventorySidebarCollapsed, setInventorySidebarCollapsed] = useState(false);
   // Start with the server-safe width, then restore the user's saved preference
   // after hydration. Reading storage during initial render makes Next retain the
   // server default on a full reload.
@@ -116,7 +115,7 @@ export default function AppShell({ children }: { children: ReactNode }) {
   };
 
   const inventory = path.replace(/\/$/, "") === "/inventory";
-  const collapsed = inventory ? inventorySidebarCollapsed : sidebarCollapsed;
+  const collapsed = sidebarCollapsed;
   const desktopNav = inventory ? [
     ...NAV.filter(({ href }) => href !== "/galla/" && href !== "/kharcha/").map((item) =>
       item.href === "/" ? { ...item, label: "Dashboard" } :
@@ -129,8 +128,8 @@ export default function AppShell({ children }: { children: ReactNode }) {
   return (
     <div className="min-h-dvh lg:flex">
       {/* Laptop: side menu */}
-      <aside style={inventory ? undefined : { width: sidebarCollapsed ? 64 : sidebarWidth }} className={`hidden lg:sticky lg:top-0 lg:h-dvh lg:shrink-0 lg:flex-col lg:border-r lg:py-6 lg:border-line lg:bg-paper ${inventory ? "lg:w-[clamp(172px,12.65vw,240px)] lg:px-2.5" : ""} ${inventory && collapsed ? "lg:hidden" : "lg:flex"} ${!inventory && (sidebarCollapsed ? "lg:px-2" : "lg:px-4")}`}>
-        <div className={`flex items-start pb-6 ${inventory ? "justify-start gap-2 border-b border-line px-2" : sidebarCollapsed ? "justify-center" : "justify-between gap-2 px-3"}`}>
+      <aside style={{ width: sidebarCollapsed ? 64 : sidebarWidth }} className={`hidden lg:sticky lg:top-0 lg:h-dvh lg:shrink-0 lg:flex-col lg:border-r lg:py-6 lg:border-line lg:bg-paper lg:flex ${sidebarCollapsed ? "lg:px-2" : "lg:px-4"}`}>
+        <div className={`flex items-start pb-6 ${inventory && !sidebarCollapsed ? "justify-start gap-2 border-b border-line px-2" : sidebarCollapsed ? "justify-center" : "justify-between gap-2 px-3"}`}>
           {!collapsed && <div className="flex min-w-0 items-center gap-2">
             <LogoMark size={36} />
             <div className="min-w-0 max-w-full">
@@ -138,7 +137,7 @@ export default function AppShell({ children }: { children: ReactNode }) {
               <div className="text-xs text-muted">Hisaab kitaab</div>
             </div>
           </div>}
-          {!inventory && <button
+          <button
             type="button"
             aria-label={sidebarCollapsed ? "Menu dikhayein" : "Menu chhupayein"}
             aria-expanded={!sidebarCollapsed}
@@ -148,7 +147,7 @@ export default function AppShell({ children }: { children: ReactNode }) {
             className="flex min-h-10 min-w-10 shrink-0 items-center justify-center rounded-xl border border-line text-berseem hover:bg-berseem-soft"
           >
             <BackIcon width={18} height={18} className={sidebarCollapsed ? "rotate-180" : undefined} />
-          </button>}
+          </button>
         </div>
         <nav id="desktop-main-nav" aria-label="Main" className={collapsed ? "hidden" : `flex flex-col gap-1 ${inventory ? "mt-3" : ""}`}>
           {desktopNav.map(({ href, label, Icon }) => {
@@ -174,13 +173,12 @@ export default function AppShell({ children }: { children: ReactNode }) {
           {process.env.NEXT_PUBLIC_REQUIRE_AUTH === "true" && <button type="button" onClick={() => void getSupabase().auth.signOut()} aria-label="Bahar niklein" title={sidebarCollapsed ? "Bahar niklein" : undefined} className={`flex min-h-10 items-center gap-2 rounded-xl text-sm font-semibold text-berseem hover:bg-berseem-soft ${sidebarCollapsed ? "w-10 justify-center" : "px-2"}`}><SignOutIcon width={19} height={19} />{!sidebarCollapsed && "Bahar niklein"}</button>}
           {!sidebarCollapsed && <p className="text-xs text-muted">Farm ka hisaab</p>}
         </div>}
-        {!inventory && !sidebarCollapsed && <div role="separator" aria-label="Sidebar ki chaudai badlein" aria-orientation="vertical" aria-valuemin={SIDEBAR_MIN_WIDTH} aria-valuemax={SIDEBAR_MAX_WIDTH} aria-valuenow={sidebarWidth} tabIndex={0} onPointerDown={beginSidebarResize} onKeyDown={resizeWithKeyboard} className="absolute inset-y-0 -right-1 z-20 hidden w-2 cursor-col-resize touch-none outline-none after:absolute after:inset-y-0 after:left-1/2 after:w-px after:-translate-x-1/2 after:bg-transparent hover:after:bg-berseem focus-visible:after:bg-berseem lg:block" />}
-        {inventory && <div className="mt-auto border-t border-line px-2 pt-4 text-center text-sm text-muted">Farm ka hisaab kitaab</div>}
+        {!sidebarCollapsed && <div role="separator" aria-label="Sidebar ki chaudai badlein" aria-orientation="vertical" aria-valuemin={SIDEBAR_MIN_WIDTH} aria-valuemax={SIDEBAR_MAX_WIDTH} aria-valuenow={sidebarWidth} tabIndex={0} onPointerDown={beginSidebarResize} onKeyDown={resizeWithKeyboard} className="absolute inset-y-0 -right-1 z-20 hidden w-2 cursor-col-resize touch-none outline-none after:absolute after:inset-y-0 after:left-1/2 after:w-px after:-translate-x-1/2 after:bg-transparent hover:after:bg-berseem focus-visible:after:bg-berseem lg:block" />}
+        {inventory && !sidebarCollapsed && <div className="mt-auto border-t border-line px-2 pt-4 text-center text-sm text-muted">Farm ka hisaab kitaab</div>}
       </aside>
 
       <main className={`min-w-0 flex-1 pb-28 ${inventory ? "bg-ground lg:pb-0" : "lg:pb-12"}`}>
-        {inventory && <header className="hidden h-[54px] items-center justify-between border-b border-line bg-paper px-[1.6vw] text-sm text-ink lg:flex">
-          <button type="button" aria-label={collapsed ? "Menu dikhayein" : "Menu chhupayein"} aria-controls="desktop-main-nav" aria-expanded={!collapsed} onClick={() => setInventorySidebarCollapsed((value) => !value)} className="grid min-h-11 min-w-11 cursor-pointer place-items-center rounded-lg text-berseem hover:bg-ground"><MenuIcon /></button>
+        {inventory && <header className="hidden h-[54px] items-center justify-end border-b border-line bg-paper px-[1.6vw] text-sm text-ink lg:flex">
           <div className="flex items-center gap-4">
             <span className="flex items-center gap-2"><CalendarIcon width={19} height={19} />{hydrated && formatDay(todayPK())}</span>
             <details className="relative border-l border-[#d4dce1] pl-3">

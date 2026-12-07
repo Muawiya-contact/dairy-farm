@@ -129,13 +129,13 @@ export default function AppShell({ children }: { children: ReactNode }) {
   return (
     <div className="min-h-dvh lg:flex">
       {/* Laptop: side menu */}
-      <aside style={inventory ? undefined : { width: sidebarCollapsed ? 64 : sidebarWidth }} className={`hidden lg:sticky lg:top-0 lg:h-dvh lg:shrink-0 lg:flex-col lg:border-r lg:py-6 ${inventory ? "lg:border-[#0f513d] lg:bg-[linear-gradient(155deg,#135941,#0d4a37_68%,#206c4b)] lg:text-white lg:w-[clamp(172px,12.65vw,240px)] lg:px-2.5" : "lg:border-line lg:bg-paper"} ${inventory && collapsed ? "lg:hidden" : "lg:flex"} ${!inventory && (sidebarCollapsed ? "lg:px-2" : "lg:px-4")}`}>
-        <div className={`flex items-start pb-6 ${inventory ? "justify-center border-b border-white/25 px-2" : sidebarCollapsed ? "justify-center" : "justify-between gap-2 px-3"}`}>
-          {!collapsed && <div className={`flex min-w-0 items-center gap-2 ${inventory ? "w-full flex-col text-center" : ""}`}>
-            <LogoMark size={inventory ? 65 : 36} />
+      <aside style={inventory ? undefined : { width: sidebarCollapsed ? 64 : sidebarWidth }} className={`hidden lg:sticky lg:top-0 lg:h-dvh lg:shrink-0 lg:flex-col lg:border-r lg:py-6 lg:border-line lg:bg-paper ${inventory ? "lg:w-[clamp(172px,12.65vw,240px)] lg:px-2.5" : ""} ${inventory && collapsed ? "lg:hidden" : "lg:flex"} ${!inventory && (sidebarCollapsed ? "lg:px-2" : "lg:px-4")}`}>
+        <div className={`flex items-start pb-6 ${inventory ? "justify-start gap-2 border-b border-line px-2" : sidebarCollapsed ? "justify-center" : "justify-between gap-2 px-3"}`}>
+          {!collapsed && <div className="flex min-w-0 items-center gap-2">
+            <LogoMark size={36} />
             <div className="min-w-0 max-w-full">
-              <div className={`truncate font-display font-bold leading-tight ${inventory ? "text-[clamp(14px,1.15vw,22px)] uppercase" : "text-base"}`} title={settings.data?.farm_name || "Dairy Farm"}>{settings.data?.farm_name || "Dairy Farm"}</div>
-              <div className={`text-xs ${inventory ? "text-white/70" : "text-muted"}`}>Hisaab kitaab</div>
+              <div className="truncate font-display text-base font-bold leading-tight" title={settings.data?.farm_name || "Dairy Farm"}>{settings.data?.farm_name || "Dairy Farm"}</div>
+              <div className="text-xs text-muted">Hisaab kitaab</div>
             </div>
           </div>}
           {!inventory && <button
@@ -159,7 +159,7 @@ export default function AppShell({ children }: { children: ReactNode }) {
                 href={href}
                 onClick={(event) => showNavigation(event, href)}
                 aria-current={on ? "page" : undefined}
-                className={`flex min-h-11 items-center gap-3 rounded-xl px-3 py-2.5 text-[15px] font-semibold ${inventory ? (on ? "bg-[#45966a] text-white" : "text-white/90 hover:bg-white/10") : on ? "bg-berseem-soft text-berseem-deep" : "text-muted hover:bg-ground hover:text-ink"}`}
+                className={`flex min-h-11 items-center gap-3 rounded-xl px-3 py-2.5 text-[15px] font-semibold ${on ? "bg-berseem-soft text-berseem-deep" : "text-muted hover:bg-ground hover:text-ink"}`}
               >
                 <Icon className="nav-icon" />
                 {label}
@@ -175,16 +175,16 @@ export default function AppShell({ children }: { children: ReactNode }) {
           {!sidebarCollapsed && <p className="text-xs text-muted">Farm ka hisaab</p>}
         </div>}
         {!inventory && !sidebarCollapsed && <div role="separator" aria-label="Sidebar ki chaudai badlein" aria-orientation="vertical" aria-valuemin={SIDEBAR_MIN_WIDTH} aria-valuemax={SIDEBAR_MAX_WIDTH} aria-valuenow={sidebarWidth} tabIndex={0} onPointerDown={beginSidebarResize} onKeyDown={resizeWithKeyboard} className="absolute inset-y-0 -right-1 z-20 hidden w-2 cursor-col-resize touch-none outline-none after:absolute after:inset-y-0 after:left-1/2 after:w-px after:-translate-x-1/2 after:bg-transparent hover:after:bg-berseem focus-visible:after:bg-berseem lg:block" />}
-        {inventory && <div className="mt-auto border-t border-white/20 px-2 pt-4 text-center text-sm text-white/75">Farm ka hisaab kitaab</div>}
+        {inventory && <div className="mt-auto border-t border-line px-2 pt-4 text-center text-sm text-muted">Farm ka hisaab kitaab</div>}
       </aside>
 
-      <main className={`min-w-0 flex-1 pb-28 ${inventory ? "bg-[#f7f9f8] lg:pb-0" : "lg:pb-12"}`}>
-        {inventory && <header className="hidden h-[54px] items-center justify-between border-b border-[#e1e7e9] bg-[#edf1f3] px-[1.6vw] text-sm text-[#10241c] lg:flex">
-          <button type="button" aria-label={collapsed ? "Menu dikhayein" : "Menu chhupayein"} aria-controls="desktop-main-nav" aria-expanded={!collapsed} onClick={() => setInventorySidebarCollapsed((value) => !value)} className="grid min-h-11 min-w-11 cursor-pointer place-items-center rounded-lg text-[#10563b] hover:bg-white"><MenuIcon /></button>
+      <main className={`min-w-0 flex-1 pb-28 ${inventory ? "bg-ground lg:pb-0" : "lg:pb-12"}`}>
+        {inventory && <header className="hidden h-[54px] items-center justify-between border-b border-line bg-paper px-[1.6vw] text-sm text-ink lg:flex">
+          <button type="button" aria-label={collapsed ? "Menu dikhayein" : "Menu chhupayein"} aria-controls="desktop-main-nav" aria-expanded={!collapsed} onClick={() => setInventorySidebarCollapsed((value) => !value)} className="grid min-h-11 min-w-11 cursor-pointer place-items-center rounded-lg text-berseem hover:bg-ground"><MenuIcon /></button>
           <div className="flex items-center gap-4">
             <span className="flex items-center gap-2"><CalendarIcon width={19} height={19} />{hydrated && formatDay(todayPK())}</span>
             <details className="relative border-l border-[#d4dce1] pl-3">
-              <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2 font-semibold"><span className="grid size-8 place-items-center rounded-full bg-[#11613f] text-white"><PeopleIcon width={18} height={18} /></span> Farm khata <BackIcon width={14} height={14} className="-rotate-90" /></summary>
+              <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2 font-semibold"><span className="grid size-8 place-items-center rounded-full bg-berseem text-white"><PeopleIcon width={18} height={18} /></span> Farm khata <BackIcon width={14} height={14} className="-rotate-90" /></summary>
               <div className="absolute right-0 z-10 grid min-w-40 rounded-lg border border-line bg-paper p-1 shadow-lg">
                 <Link href="/galla/" className="p-3" onClick={(event) => showNavigation(event, "/galla/")}>Galla</Link>
                 <Link href="/kharcha/" className="p-3" onClick={(event) => showNavigation(event, "/kharcha/")}>Kharcha</Link>

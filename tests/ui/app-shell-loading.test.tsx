@@ -75,7 +75,8 @@ it("keeps the shared layout stable and gives Inventory its own sidebar toggle", 
   route.pathname = "/inventory/";
   view.rerender(<AppShell><h1>Inventory</h1></AppShell>);
   expect(content).toHaveClass("max-w-none");
-  expect(screen.getAllByRole("link", { current: "page" })[0]).toHaveClass("bg-[#45966a]");
+  expect(sidebar).toHaveClass("lg:bg-paper", "lg:border-line");
+  expect(screen.getAllByRole("link", { current: "page" })[0]).toHaveClass("bg-berseem-soft", "text-berseem-deep");
   expect(screen.queryByRole("separator", { name: "Sidebar ki chaudai badlein" })).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: "Menu chhupayein" }));
   expect(screen.getByRole("button", { name: "Menu dikhayein" })).toHaveAttribute("aria-expanded", "false");
@@ -103,6 +104,11 @@ it("keeps the existing light sidebar theme on dashboard and module pages", () =>
   route.pathname = "/khata";
   view.rerender(<AppShell><h1>Khata</h1></AppShell>);
   expect(screen.getAllByRole("link", { name: "Khata" })[0]).toHaveClass("bg-berseem-soft", "text-berseem-deep");
+
+  route.pathname = "/inventory/";
+  view.rerender(<AppShell><h1>Inventory</h1></AppShell>);
+  expect(sidebar).toHaveClass("lg:bg-paper", "lg:border-line");
+  expect(screen.getAllByRole("link", { name: "Inventory" })[0]).toHaveClass("bg-berseem-soft", "text-berseem-deep");
 });
 
 it("keeps notification controls off module pages while retaining mobile settings access", () => {

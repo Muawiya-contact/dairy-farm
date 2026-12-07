@@ -1,14 +1,14 @@
 .workspace {
-  --green: #16834a;
-  --deep: #10583a;
-  --soft: #e8f5ed;
-  --line: #dce3e5;
-  --muted: #40505f;
+  --green: var(--color-berseem);
+  --deep: var(--color-berseem-deep);
+  --soft: var(--color-berseem-soft);
+  --line: var(--color-line);
+  --muted: var(--color-muted);
   min-height: calc(100dvh - 54px);
   min-width: 0;
   padding: clamp(12px, 1.6vw, 26px);
-  color: #121a2b;
-  background: #f7f9f8;
+  color: var(--color-ink);
+  background: var(--color-ground);
   font: 14px/1.35 Arial, sans-serif;
 }
 .workspace button:not(:disabled), .workspace summary { cursor: pointer; }
@@ -21,7 +21,6 @@
 .heading { gap: 14px; margin-bottom: 14px; }
 .heading h1 { margin: 0; color: var(--deep); font-size: clamp(30px, 2.6vw, 44px); line-height: 1.05; font-weight: 750; }
 .heading p { margin-top: 5px; font-size: clamp(13px, 1.15vw, 18px); color: var(--muted); }
-.heroIcon { color: var(--green); width: clamp(40px, 4vw, 64px); height: auto; flex: none; }
 .headingActions { margin-left: auto; gap: 12px; }
 .primary, .outline, .entryTabs button, .tabs > *, .more, .pagination button {
   display: inline-flex;
@@ -34,7 +33,7 @@
   border-radius: 8px;
   font-weight: 700;
 }
-.primary { background: linear-gradient(110deg, #16834a, #126e40); border-color: #147141; color: white; }
+.primary { background: var(--green); border-color: var(--green); color: white; }
 .outline { color: var(--deep); background: white; border-color: var(--green); }
 .workspace button svg, .tabs svg { width: 20px; height: 20px; flex: none; }
 .stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: clamp(8px, 1vw, 17px); margin-bottom: 15px; }
@@ -56,14 +55,14 @@
 .tabs { flex-wrap: wrap; align-items: stretch; gap: 4px; }
 .tabs > * { background: #f1f3f5; border-radius: 9px 9px 0 0; padding-inline: clamp(10px, 1.45vw, 25px); }
 .tabs svg { color: var(--muted); }
-.tabs > [aria-pressed="true"], .entryTabs > [aria-pressed="true"] { color: white; background: linear-gradient(110deg, #16834a, #126e40); border-color: #126e40; }
+.tabs > [aria-pressed="true"], .entryTabs > [aria-pressed="true"] { color: white; background: var(--green); border-color: var(--green); }
 .tabs > [aria-pressed="true"] svg { color: inherit; }
 .filters { flex-wrap: wrap; gap: 8px 12px; padding: 8px; border-top-left-radius: 0; margin-bottom: 9px; }
 .filters input, .filters select, .entry input, .entry select {
   min-height: 37px;
   width: 100%;
   min-width: 0;
-  border: 1px solid #d4dde2;
+  border: 1px solid var(--line);
   border-radius: 8px;
   background: #fff;
   padding: 0 9px;
@@ -84,14 +83,14 @@
 .tableWrap th, .tableWrap td { padding: 5px 8px; border-right: 1px solid #e7eceb; border-bottom: 1px solid #e7eceb; overflow-wrap: anywhere; }
 .tableWrap tr:last-child td, .tableWrap tr:last-child th[scope="row"] { border-bottom: 0; }
 .tableWrap th:last-child, .tableWrap td:last-child { border-right: 0; }
-.tableWrap thead th { height: 43px; color: #112920; background: #e1f0e8; font-size: 13px; line-height: 1.16; }
+.tableWrap thead th { height: 43px; color: var(--deep); background: var(--soft); font-size: 13px; line-height: 1.16; }
 .tableWrap thead th:first-child { border-radius: 7px 0 0; }
 .tableWrap thead th:last-child { border-radius: 0 7px 0 0; }
 .itemName { min-height: 44px; font-weight: 700; text-align: left; }
 .itemName:hover { color: var(--green); text-decoration: underline; }
 .badge { display: inline-flex; align-items: center; gap: 5px; border-radius: 99px; padding: 4px 7px; font-size: 12px; font-weight: 650; }
 .badge::before { content: ""; width: 7px; height: 7px; flex: none; border-radius: 50%; background: currentColor; }
-.available { background: #dcefe0; color: #11532c; }
+.available { background: var(--soft); color: var(--deep); }
 .low { background: #ffebc4; color: #754000; }
 .out { background: #fbe0e0; color: #9f2028; }
 .rowActions { position: relative; }
@@ -156,7 +155,7 @@
   .tableWrap tr + tr { border-top: 1px solid var(--line); }
   .tableWrap th, .tableWrap td { border: 0; padding: 2px 8px; }
   .tableWrap td[data-label]::before { display: block; content: attr(data-label); font-size: 11px; color: var(--muted); }
-  .tableWrap th[scope="row"] { grid-column: 1 / -1; background: #e1f0e8; }
+  .tableWrap th[scope="row"] { grid-column: 1 / -1; background: var(--soft); }
   .rowActions { justify-self: end; }
 }
 

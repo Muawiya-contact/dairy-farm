@@ -46,6 +46,13 @@ body {
   border-radius: 6px;
 }
 
+/* The enclosing rupee field supplies a green focus ring for this input. */
+#customer-payment-amount:focus-visible {
+  outline: none;
+  outline-offset: 0;
+  border-radius: 0;
+}
+
 @media print {
   @page { size: A4 landscape; margin: 12mm; }
   body { background: white; color: black; font-size: 11px; }
@@ -57,6 +64,15 @@ body {
   body:has(.print-report) .print-report { max-width: none; padding: 0; }
   .print-report .overflow-x-auto { overflow: visible !important; }
   .print-report tr { break-inside: avoid; }
+  .final-report table { width: 100% !important; min-width: 0 !important; table-layout: fixed; font-size: 8pt; }
+  .final-report th, .final-report td { padding: 3px 4px !important; overflow-wrap: anywhere; }
+}
+
+@page animal-profile { size: A4 portrait; margin: 12mm; }
+@media print {
+  body:has(.animal-profile-print) { font-size: 10px; }
+  body:has(.animal-profile-print) main { padding: 0 !important; }
+  body:has(.animal-profile-print) .animal-profile-print { page: animal-profile; max-width: none; padding: 0; }
 }
 
 /* Bahi-khata page: blue rules + red margin line, like a real register */

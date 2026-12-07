@@ -100,6 +100,7 @@ export type Database = {
           created_at: string
           id: string
           is_farm_cash: boolean
+          is_owner: boolean
           kind: string
           name: string
           opening_balance: number
@@ -111,6 +112,7 @@ export type Database = {
           created_at?: string
           id?: string
           is_farm_cash?: boolean
+          is_owner?: boolean
           kind: string
           name: string
           opening_balance?: number
@@ -122,6 +124,7 @@ export type Database = {
           created_at?: string
           id?: string
           is_farm_cash?: boolean
+          is_owner?: boolean
           kind?: string
           name?: string
           opening_balance?: number
@@ -190,8 +193,11 @@ export type Database = {
           name: string | null
           notes: string | null
           purchase_date: string | null
+          purchase_location: string | null
           purchase_price: number | null
+          photo_path: string | null
           sale_price: number | null
+          seller_name: string | null
           sex: string
           sire: string | null
           source: string
@@ -215,8 +221,11 @@ export type Database = {
           name?: string | null
           notes?: string | null
           purchase_date?: string | null
+          purchase_location?: string | null
           purchase_price?: number | null
+          photo_path?: string | null
           sale_price?: number | null
+          seller_name?: string | null
           sex?: string
           sire?: string | null
           source?: string
@@ -240,8 +249,11 @@ export type Database = {
           name?: string | null
           notes?: string | null
           purchase_date?: string | null
+          purchase_location?: string | null
           purchase_price?: number | null
+          photo_path?: string | null
           sale_price?: number | null
+          seller_name?: string | null
           sex?: string
           sire?: string | null
           source?: string
@@ -260,6 +272,95 @@ export type Database = {
           {
             foreignKeyName: "animals_mother_id_fkey"
             columns: ["mother_id"]
+            isOneToOne: false
+            referencedRelation: "animals"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      animal_care_tasks: {
+        Row: {
+          animal_id: string
+          category: string
+          completed_date: string | null
+          completion_notes: string | null
+          created_at: string
+          due_date: string
+          id: string
+          notes: string | null
+          title: string
+          updated_at: string
+        }
+        Insert: {
+          animal_id: string
+          category: string
+          completed_date?: string | null
+          completion_notes?: string | null
+          created_at?: string
+          due_date: string
+          id?: string
+          notes?: string | null
+          title: string
+          updated_at?: string
+        }
+        Update: {
+          animal_id?: string
+          category?: string
+          completed_date?: string | null
+          completion_notes?: string | null
+          created_at?: string
+          due_date?: string
+          id?: string
+          notes?: string | null
+          title?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "animal_care_tasks_animal_id_fkey"
+            columns: ["animal_id"]
+            isOneToOne: false
+            referencedRelation: "animal_status"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "animal_care_tasks_animal_id_fkey"
+            columns: ["animal_id"]
+            isOneToOne: false
+            referencedRelation: "animals"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      animal_weight_records: {
+        Row: {
+          animal_id: string
+          created_at: string
+          id: string
+          notes: string | null
+          weight_date: string
+          weight_kg: number
+        }
+        Insert: {
+          animal_id: string
+          created_at?: string
+          id?: string
+          notes?: string | null
+          weight_date: string
+          weight_kg: number
+        }
+        Update: {
+          animal_id?: string
+          created_at?: string
+          id?: string
+          notes?: string | null
+          weight_date?: string
+          weight_kg?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "animal_weight_records_animal_id_fkey"
+            columns: ["animal_id"]
             isOneToOne: false
             referencedRelation: "animals"
             referencedColumns: ["id"]
@@ -501,6 +602,51 @@ export type Database = {
           },
         ]
       }
+      customer_balance_adjustments: {
+        Row: {
+          id: string
+          customer_id: string
+          adjustment_date: string
+          balance_change: number
+          reason: string
+          created_at: string
+          actor_id: string | null
+        }
+        Insert: {
+          id: string
+          customer_id: string
+          adjustment_date: string
+          balance_change: number
+          reason: string
+          created_at?: string
+          actor_id?: string | null
+        }
+        Update: {
+          id?: string
+          customer_id?: string
+          adjustment_date?: string
+          balance_change?: number
+          reason?: string
+          created_at?: string
+          actor_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "customer_balance_adjustments_customer_id_fkey"
+            columns: ["customer_id"]
+            isOneToOne: false
+            referencedRelation: "customer_balances"
+            referencedColumns: ["customer_id"]
+          },
+          {
+            foreignKeyName: "customer_balance_adjustments_customer_id_fkey"
+            columns: ["customer_id"]
+            isOneToOne: false
+            referencedRelation: "customers"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       customer_rates: {
         Row: {
           customer_id: string
@@ -588,6 +734,62 @@ export type Database = {
         }
         Relationships: []
       }
+      animal_feed_entries: {
+        Row: {
+          animal_id: string
+          created_at: string
+          feed_date: string
+          id: string
+          inventory_item_id: string
+          note: string | null
+          quantity: number
+          request_id: string
+          request_payload: Json
+          stock_quantity: number
+          stock_unit: string
+          stock_movement_id: string
+          supersedes_id: string | null
+          unit: string
+        }
+        Insert: {
+          animal_id: string
+          created_at?: string
+          feed_date: string
+          id?: string
+          inventory_item_id: string
+          note?: string | null
+          quantity: number
+          request_id: string
+          request_payload: Json
+          stock_quantity: number
+          stock_unit: string
+          stock_movement_id: string
+          supersedes_id?: string | null
+          unit: string
+        }
+        Update: {
+          animal_id?: string
+          created_at?: string
+          feed_date?: string
+          id?: string
+          inventory_item_id?: string
+          note?: string | null
+          quantity?: number
+          request_id?: string
+          request_payload?: Json
+          stock_quantity?: number
+          stock_unit?: string
+          stock_movement_id?: string
+          supersedes_id?: string | null
+          unit?: string
+        }
+        Relationships: [
+          { foreignKeyName: "animal_feed_entries_animal_id_fkey"; columns: ["animal_id"]; isOneToOne: false; referencedRelation: "animals"; referencedColumns: ["id"] },
+          { foreignKeyName: "animal_feed_entries_inventory_item_id_fkey"; columns: ["inventory_item_id"]; isOneToOne: false; referencedRelation: "inventory_items"; referencedColumns: ["id"] },
+          { foreignKeyName: "animal_feed_entries_stock_movement_id_fkey"; columns: ["stock_movement_id"]; isOneToOne: true; referencedRelation: "inventory_movements"; referencedColumns: ["id"] },
+          { foreignKeyName: "animal_feed_entries_supersedes_id_fkey"; columns: ["supersedes_id"]; isOneToOne: false; referencedRelation: "animal_feed_entries"; referencedColumns: ["id"] },
+        ]
+      }
       expense_categories: {
         Row: {
           active: boolean
@@ -640,6 +842,7 @@ export type Database = {
           id: string
           note: string | null
           quantity: number | null
+          received_by: string | null
           revision: number
           salary_period_id: string | null
           staff_id: string | null
@@ -654,6 +857,7 @@ export type Database = {
           id?: string
           note?: string | null
           quantity?: number | null
+          received_by?: string | null
           revision?: number
           salary_period_id?: string | null
           staff_id?: string | null
@@ -668,6 +872,7 @@ export type Database = {
           id?: string
           note?: string | null
           quantity?: number | null
+          received_by?: string | null
           revision?: number
           salary_period_id?: string | null
           staff_id?: string | null
@@ -771,17 +976,105 @@ export type Database = {
           },
         ]
       }
+      health_event_details: {
+        Row: {
+          current_condition: string | null
+          diagnosis: string | null
+          dosage: string | null
+          health_event_id: string
+          medicine_type: string | null
+          route: string | null
+          severity: string | null
+          symptoms: string | null
+          treatment_end_date: string | null
+          treatment_start_date: string | null
+        }
+        Insert: {
+          current_condition?: string | null
+          diagnosis?: string | null
+          dosage?: string | null
+          health_event_id: string
+          medicine_type?: string | null
+          route?: string | null
+          severity?: string | null
+          symptoms?: string | null
+          treatment_end_date?: string | null
+          treatment_start_date?: string | null
+        }
+        Update: {
+          current_condition?: string | null
+          diagnosis?: string | null
+          dosage?: string | null
+          health_event_id?: string
+          medicine_type?: string | null
+          route?: string | null
+          severity?: string | null
+          symptoms?: string | null
+          treatment_end_date?: string | null
+          treatment_start_date?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "health_event_details_health_event_id_fkey"
+            columns: ["health_event_id"]
+            isOneToOne: true
+            referencedRelation: "health_events"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      health_event_attachments: {
+        Row: {
+          content_type: string
+          created_at: string
+          file_name: string
+          health_event_id: string
+          id: string
+          size_bytes: number
+          storage_path: string
+        }
+        Insert: {
+          content_type: string
+          created_at?: string
+          file_name: string
+          health_event_id: string
+          id?: string
+          size_bytes: number
+          storage_path: string
+        }
+        Update: {
+          content_type?: string
+          created_at?: string
+          file_name?: string
+          health_event_id?: string
+          id?: string
+          size_bytes?: number
+          storage_path?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "health_event_attachments_health_event_id_fkey"
+            columns: ["health_event_id"]
+            isOneToOne: false
+            referencedRelation: "health_events"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       inseminations: {
         Row: {
           abortion_date: string | null
           animal_id: string
           calving_due: string
+          calving_due_override: string | null
           checkup_date: string | null
           checkup_due: string
+          checkup_due_override: string | null
           checkup_result: string | null
           created_at: string
           dry_off_date: string | null
           dry_off_due: string
+          dry_off_due_override: string | null
           id: string
           notes: string | null
           semen_batch: string | null
@@ -792,6 +1085,7 @@ export type Database = {
           technician: string | null
           ultrasound_date: string | null
           ultrasound_due: string
+          ultrasound_due_override: string | null
           ultrasound_result: string | null
           updated_at: string
         }
@@ -799,12 +1093,15 @@ export type Database = {
           abortion_date?: string | null
           animal_id: string
           calving_due: string
+          calving_due_override?: string | null
           checkup_date?: string | null
           checkup_due: string
+          checkup_due_override?: string | null
           checkup_result?: string | null
           created_at?: string
           dry_off_date?: string | null
           dry_off_due: string
+          dry_off_due_override?: string | null
           id?: string
           notes?: string | null
           semen_batch?: string | null
@@ -815,6 +1112,7 @@ export type Database = {
           technician?: string | null
           ultrasound_date?: string | null
           ultrasound_due: string
+          ultrasound_due_override?: string | null
           ultrasound_result?: string | null
           updated_at?: string
         }
@@ -822,12 +1120,15 @@ export type Database = {
           abortion_date?: string | null
           animal_id?: string
           calving_due?: string
+          calving_due_override?: string | null
           checkup_date?: string | null
           checkup_due?: string
+          checkup_due_override?: string | null
           checkup_result?: string | null
           created_at?: string
           dry_off_date?: string | null
           dry_off_due?: string
+          dry_off_due_override?: string | null
           id?: string
           notes?: string | null
           semen_batch?: string | null
@@ -838,6 +1139,7 @@ export type Database = {
           technician?: string | null
           ultrasound_date?: string | null
           ultrasound_due?: string
+          ultrasound_due_override?: string | null
           ultrasound_result?: string | null
           updated_at?: string
         }
@@ -902,6 +1204,63 @@ export type Database = {
             columns: ["customer_id"]
             isOneToOne: false
             referencedRelation: "customers"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "milk_deliveries_milk_shift_fkey"
+            columns: ["delivery_date", "shift"]
+            isOneToOne: false
+            referencedRelation: "milk_shifts"
+            referencedColumns: ["milk_date", "shift"]
+          },
+        ]
+      }
+      milk_dispositions: {
+        Row: {
+          category: string
+          created_at: string
+          created_by: string | null
+          disposition_type: string
+          id: string
+          litres: number
+          milk_date: string
+          note: string | null
+          recipient: string | null
+          shift_id: string | null
+          updated_at: string
+        }
+        Insert: {
+          category: string
+          created_at?: string
+          created_by?: string | null
+          disposition_type: string
+          id?: string
+          litres: number
+          milk_date: string
+          note?: string | null
+          recipient?: string | null
+          shift_id?: string | null
+          updated_at?: string
+        }
+        Update: {
+          category?: string
+          created_at?: string
+          created_by?: string | null
+          disposition_type?: string
+          id?: string
+          litres?: number
+          milk_date?: string
+          note?: string | null
+          recipient?: string | null
+          shift_id?: string | null
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "milk_dispositions_shift_id_fkey"
+            columns: ["shift_id"]
+            isOneToOne: false
+            referencedRelation: "milk_shifts"
             referencedColumns: ["id"]
           },
         ]
@@ -1203,6 +1562,7 @@ export type Database = {
         Row: {
           reminder_days: number
           calving_reminder_days: number
+          milk_drop_threshold_percent: number
           calving_days: number
           checkup_days: number
           contact_phone: string
@@ -1223,6 +1583,7 @@ export type Database = {
         Insert: {
           reminder_days?: number
           calving_reminder_days?: number
+          milk_drop_threshold_percent?: number
           calving_days?: number
           checkup_days?: number
           contact_phone?: string
@@ -1243,6 +1604,7 @@ export type Database = {
         Update: {
           reminder_days?: number
           calving_reminder_days?: number
+          milk_drop_threshold_percent?: number
           calving_days?: number
           checkup_days?: number
           contact_phone?: string
@@ -1299,6 +1661,7 @@ export type Database = {
         Row: {
           amount: number
           created_at: string
+          created_by: string | null
           from_account_id: string
           id: string
           note: string | null
@@ -1308,6 +1671,7 @@ export type Database = {
         Insert: {
           amount: number
           created_at?: string
+          created_by?: string | null
           from_account_id: string
           id?: string
           note?: string | null
@@ -1317,6 +1681,7 @@ export type Database = {
         Update: {
           amount?: number
           created_at?: string
+          created_by?: string | null
           from_account_id?: string
           id?: string
           note?: string | null
@@ -1408,6 +1773,29 @@ export type Database = {
         }
         Relationships: []
       }
+      inventory_categories: {
+        Row: { id: string; name: string; description: string | null; sort_order: number; active: boolean; revision: number; create_request_id: string | null; create_request_payload: Json | null; created_by: string | null; updated_by: string | null; created_at: string; updated_at: string }
+        Insert: { id?: string; name: string; description?: string | null; sort_order?: number; active?: boolean; revision?: number; create_request_id?: string | null; create_request_payload?: Json | null; created_by?: string | null; updated_by?: string | null; created_at?: string; updated_at?: string }
+        Update: { id?: string; name?: string; description?: string | null; sort_order?: number; active?: boolean; revision?: number; create_request_id?: string | null; create_request_payload?: Json | null; created_by?: string | null; updated_by?: string | null; created_at?: string; updated_at?: string }
+        Relationships: []
+      }
+      inventory_items: {
+        Row: { id: string; name: string; category_id: string; base_unit: string; item_type: string; minimum_stock: number; active: boolean; revision: number; create_request_id: string | null; create_request_payload: Json | null; created_by: string | null; updated_by: string | null; created_at: string; updated_at: string }
+        Insert: { id?: string; name: string; category_id: string; base_unit: string; item_type: string; minimum_stock?: number; active?: boolean; revision?: number; create_request_id?: string | null; create_request_payload?: Json | null; created_by?: string | null; updated_by?: string | null; created_at?: string; updated_at?: string }
+        Update: { id?: string; name?: string; category_id?: string; base_unit?: string; item_type?: string; minimum_stock?: number; active?: boolean; revision?: number; create_request_id?: string | null; create_request_payload?: Json | null; created_by?: string | null; updated_by?: string | null; created_at?: string; updated_at?: string }
+        Relationships: [{ foreignKeyName: "inventory_items_category_id_fkey"; columns: ["category_id"]; isOneToOne: false; referencedRelation: "inventory_categories"; referencedColumns: ["id"] }]
+      }
+      inventory_movements: {
+        Row: { id: string; movement_seq: number; item_id: string; movement_date: string; movement_type: string; quantity_delta: number; entered_quantity: number; entered_unit: string; stock_unit: string; recorded_stock_before: number; recorded_stock_after: number; unit_rate: number | null; total_amount: number | null; account_id: string | null; expense_id: string | null; staff_id: string | null; supplier: string | null; reference: string | null; batch_code: string | null; expiry_date: string | null; purpose: string | null; reason: string | null; note: string | null; actor_id: string | null; request_id: string; request_payload: Json; created_at: string }
+        Insert: { id?: string; movement_seq?: number; item_id: string; movement_date: string; movement_type: string; quantity_delta: number; entered_quantity: number; entered_unit: string; stock_unit: string; recorded_stock_before: number; recorded_stock_after: number; unit_rate?: number | null; total_amount?: number | null; account_id?: string | null; expense_id?: string | null; staff_id?: string | null; supplier?: string | null; reference?: string | null; batch_code?: string | null; expiry_date?: string | null; purpose?: string | null; reason?: string | null; note?: string | null; actor_id?: string | null; request_id: string; request_payload: Json; created_at?: string }
+        Update: { id?: string; movement_seq?: number; item_id?: string; movement_date?: string; movement_type?: string; quantity_delta?: number; entered_quantity?: number; entered_unit?: string; stock_unit?: string; recorded_stock_before?: number; recorded_stock_after?: number; unit_rate?: number | null; total_amount?: number | null; account_id?: string | null; expense_id?: string | null; staff_id?: string | null; supplier?: string | null; reference?: string | null; batch_code?: string | null; expiry_date?: string | null; purpose?: string | null; reason?: string | null; note?: string | null; actor_id?: string | null; request_id?: string; request_payload?: Json; created_at?: string }
+        Relationships: [
+          { foreignKeyName: "inventory_movements_item_id_fkey"; columns: ["item_id"]; isOneToOne: false; referencedRelation: "inventory_items"; referencedColumns: ["id"] },
+          { foreignKeyName: "inventory_movements_account_id_fkey"; columns: ["account_id"]; isOneToOne: false; referencedRelation: "accounts"; referencedColumns: ["id"] },
+          { foreignKeyName: "inventory_movements_expense_id_fkey"; columns: ["expense_id"]; isOneToOne: true; referencedRelation: "expenses"; referencedColumns: ["id"] },
+          { foreignKeyName: "inventory_movements_staff_id_fkey"; columns: ["staff_id"]; isOneToOne: false; referencedRelation: "staff"; referencedColumns: ["id"] },
+        ]
+      }
     }
     Functions: {
       account_balance_on: {
@@ -1438,6 +1826,62 @@ export type Database = {
           opening: number
         }[]
       }
+      can_manage_veterinary_details: {
+        Args: never
+        Returns: boolean
+      }
+      galla_daily_closing: {
+        Args: { p_account: string; p_date: string }
+        Returns: {
+          account_id: string
+          account_name: string
+          expected_closing: number
+          internal_transfers_in: number
+          internal_transfers_out: number
+          latest_count_date: string | null
+          latest_count_difference: number | null
+          latest_count_id: string | null
+          latest_count_is_stale: boolean | null
+          latest_count_reason: string | null
+          latest_counted_amount: number | null
+          money_paid: number
+          money_received: number
+          opening_balance: number
+          other_transfers_in: number
+          other_transfers_out: number
+          owner_deposits: number
+          owner_withdrawals: number
+        }[]
+      }
+      owner_transfer_bounds: {
+        Args: never
+        Returns: { first_date: string; last_date: string }[]
+      }
+      owner_transfer_rows: {
+        Args: { p_from: string; p_limit?: number; p_offset?: number; p_to: string }
+        Returns: {
+          amount: number
+          direction: string
+          farm_account_id: string
+          farm_account_name: string
+          note: string | null
+          owner_account_id: string
+          owner_account_name: string
+          recorded_by: string | null
+          transfer_date: string
+          transfer_id: string
+        }[]
+      }
+      owner_transfer_summary: {
+        Args: { p_from: string; p_to: string }
+        Returns: {
+          deposit_count: number
+          net_amount: number
+          total_deposits: number
+          total_withdrawals: number
+          withdrawal_count: number
+        }[]
+      }
       close_animal: {
         Args: {
           p_account_id: string
@@ -1459,6 +1903,46 @@ export type Database = {
           p_category: string; p_account: string; p_amount: number; p_note: string | null; p_reason: string
         }
         Returns: number
+      }
+      assert_kharcha_report_period: {
+        Args: { p_from: string; p_to: string }
+        Returns: undefined
+      }
+      correct_expense_with_recipient: {
+        Args: {
+          p_request_id: string; p_id: string; p_revision: number; p_date: string;
+          p_category: string; p_account: string; p_amount: number; p_note: string | null;
+          p_received_by: string | null; p_reason: string
+        }
+        Returns: number
+      }
+      kharcha_report_category_totals: {
+        Args: { p_from: string; p_to: string; p_recipient?: string | null }
+        Returns: { category: string; expense_type: string; entry_count: number; total_amount: number }[]
+      }
+      kharcha_report_date_bounds: {
+        Args: Record<PropertyKey, never>
+        Returns: { first_date: string | null; last_date: string }[]
+      }
+      kharcha_report_people: {
+        Args: { p_from: string; p_to: string }
+        Returns: { recipient: string }[]
+      }
+      kharcha_report_rows: {
+        Args: {
+          p_from: string; p_to: string; p_recipient?: string | null; p_limit?: number; p_offset?: number
+        }
+        Returns: {
+          expense_id: string; expense_date: string; description: string; category: string;
+          account: string; expense_type: string; amount: number; recipient: string | null
+        }[]
+      }
+      kharcha_report_summary: {
+        Args: { p_from: string; p_to: string; p_recipient?: string | null }
+        Returns: {
+          entry_count: number; total_expenses: number; farm_expenses: number;
+          home_expenses: number; personal_expenses: number
+        }[]
       }
       correct_manual_payment: {
         Args: {
@@ -1509,6 +1993,7 @@ export type Database = {
           active: boolean
           amount: number
           balance: number
+          balance_adjustment: number
           customer_id: string
           discount: number
           free_reason: string
@@ -1520,6 +2005,16 @@ export type Database = {
           sort_order: number
           total: number
         }[]
+      }
+      record_customer_balance_adjustment: {
+        Args: {
+          p_id: string
+          p_customer: string
+          p_date: string
+          p_balance_change: number
+          p_reason: string
+        }
+        Returns: string
       }
       expense_month_report: {
         Args: { p_month: string }
@@ -1534,12 +2029,84 @@ export type Database = {
           staff_name: string
         }[]
       }
+      financial_report_cashflow: {
+        Args: { p_from: string; p_to: string }
+        Returns: {
+          account_id: string; account_name: string; account_kind: string;
+          opening_balance: number; money_received: number; money_paid: number;
+          transfers_in: number; transfers_out: number; closing_balance: number;
+          opening_date: string; opening_amount: number
+        }[]
+      }
+      final_report_cash_position: {
+        Args: { p_from: string; p_to: string }
+        Returns: { closing_cash_bank_balance: number | null; cash_bank_account_count: number }[]
+      }
+      final_report_khata: {
+        Args: { p_from: string; p_to: string }
+        Returns: {
+          is_grand_total: boolean; customer_id: string | null; name: string; sort_order: number;
+          litres: number; opening_balance: number; opening_added: number; charges: number; balance_adjustments: number;
+          total_payable: number; payments: number; discounts: number; refunds: number;
+          closing_balance: number; receivables_due: number; customer_credits: number
+        }[]
+      }
+      final_report_expense_categories: {
+        Args: { p_from: string; p_to: string }
+        Returns: { category: string; is_farm_cost: boolean; entries: number; amount: number }[]
+      }
+      financial_report_income_rows: {
+        Args: { p_from: string; p_to: string; p_limit?: number; p_offset?: number }
+        Returns: {
+          income_id: string; income_date: string; kind: string; amount: number;
+          note: string | null; animal_tag: string | null
+        }[]
+      }
+      financial_report_salary_payables: {
+        Args: { p_as_of: string }
+        Returns: {
+          staff_id: string; staff_name: string; salary_month: string;
+          agreed_amount: number; paid_amount: number; outstanding_amount: number
+        }[]
+      }
+      financial_report_trends: {
+        Args: { p_from: string; p_to: string }
+        Returns: {
+          bucket_start: string; milk_income: number; other_income: number;
+          customer_collections: number; farm_expenses: number; home_expenses: number;
+          total_income: number; net_profit: number; cash_received: number; cash_paid: number
+        }[]
+      }
       farm_today: { Args: never; Returns: string }
       noon_enabled_on: { Args: { p_date: string }; Returns: boolean }
       expected_shifts: { Args: { p_date: string }; Returns: string[] }
       milk_shift_history: { Args: never; Returns: { effective_from: string; noon_enabled: boolean }[] }
       set_noon_milk: { Args: { p_enabled: boolean }; Returns: boolean }
       herd_alerts: {
+        Args: { p_today: string }
+        Returns: {
+          alert_kind: string
+          animal_id: string
+          due_date: string
+          days_left: number
+          message: string
+          severity: string
+          tag: string
+        }[]
+      }
+      animal_breeding_alerts: {
+        Args: { p_today: string }
+        Returns: {
+          alert_kind: string
+          animal_id: string
+          due_date: string
+          days_left: number
+          message: string
+          severity: string
+          tag: string
+        }[]
+      }
+      animal_care_alerts: {
         Args: { p_today: string }
         Returns: {
           alert_kind: string
@@ -1611,6 +2178,31 @@ export type Database = {
         }
         Returns: string
       }
+      record_detailed_health_event: {
+        Args: {
+          p_account_id: string
+          p_animal_id: string
+          p_category_id: string
+          p_cost: number
+          p_current_condition: string
+          p_diagnosis: string
+          p_dosage: string
+          p_event_date: string
+          p_kind: string
+          p_medicine: string
+          p_medicine_type: string
+          p_next_due_date: string
+          p_notes: string
+          p_route: string
+          p_severity: string
+          p_symptoms: string
+          p_title: string
+          p_treatment_end_date: string
+          p_treatment_start_date: string
+          p_vet: string
+        }
+        Returns: string
+      }
       reopen_farm_month: {
         Args: { p_month: string; p_reason: string }
         Returns: boolean
@@ -1639,10 +2231,165 @@ export type Database = {
         }
         Returns: string
       }
+      save_milk_entry_with_dispositions: {
+        Args: {
+          p_animals: Json
+          p_date: string
+          p_deliveries: Json
+          p_dispositions: Json
+          p_expected_updated_at: string | null
+          p_mode: string
+          p_notes: string | null
+          p_shift: string
+          p_total: number
+        }
+        Returns: string
+      }
+      correct_milk_entry_with_dispositions: {
+        Args: {
+          p_animals: Json
+          p_date: string
+          p_deliveries: Json
+          p_dispositions: Json
+          p_expected_updated_at: string
+          p_mode: string
+          p_notes: string | null
+          p_reason: string
+          p_shift: string
+          p_total: number
+        }
+        Returns: string
+      }
+      milk_day_distribution_summary: {
+        Args: { p_date: string }
+        Returns: {
+          allocated_litres: number
+          available_litres: number
+          cash_litres: number
+          cash_received: number
+          cash_sale_amount: number
+          company_bill_amount: number
+          farm_use_litres: number
+          free_litres: number
+          khata_amount: number
+          khata_litres: number
+          opening_litres: number
+          produced_litres: number
+          remaining_litres: number
+          report_date: string
+          wasted_litres: number
+        }[]
+      }
+      milk_report_distribution_daily: {
+        Args: { p_from: string; p_to: string }
+        Returns: {
+          allocated_litres: number
+          available_litres: number
+          cash_litres: number
+          cash_received: number
+          cash_sale_amount: number
+          company_bill_amount: number
+          farm_use_details: Json
+          farm_use_litres: number
+          free_details: Json
+          free_litres: number
+          galla_cash_received: number
+          khata_amount: number
+          khata_delivery_amount: number
+          khata_litres: number
+          opening_litres: number
+          produced_litres: number
+          remaining_litres: number
+          report_date: string
+          total_sales_amount: number
+          waste_details: Json
+          wasted_litres: number
+        }[]
+      }
+      milk_report_distribution_summary: {
+        Args: { p_from: string; p_to: string }
+        Returns: {
+          allocated_litres: number
+          available_litres: number
+          cash_litres: number
+          cash_received: number
+          cash_sale_amount: number
+          company_bill_amount: number
+          closing_litres: number
+          farm_use_litres: number
+          free_litres: number
+          galla_cash_received: number
+          khata_amount: number
+          khata_delivery_amount: number
+          khata_litres: number
+          opening_litres: number
+          outstanding_khata_amount: number
+          produced_litres: number
+          total_sales_amount: number
+          wasted_litres: number
+        }[]
+      }
+      milk_report_distribution_shifts: {
+        Args: { p_from: string; p_to: string }
+        Returns: {
+          allocated_litres: number
+          available_litres: number
+          cash_litres: number
+          cash_received: number
+          cash_sale_amount: number
+          farm_use_details: Json
+          farm_use_litres: number
+          free_details: Json
+          free_litres: number
+          galla_cash_received: number
+          khata_delivery_amount: number
+          khata_litres: number
+          milk_shift: string
+          opening_litres: number
+          produced_litres: number
+          remaining_litres: number
+          report_date: string
+          waste_details: Json
+          wasted_litres: number
+        }[]
+      }
+      milk_shift_distribution_summary: {
+        Args: { p_date: string }
+        Returns: {
+          allocated_litres: number
+          available_litres: number
+          cash_litres: number
+          cash_received: number
+          cash_sale_amount: number
+          farm_use_litres: number
+          free_litres: number
+          khata_amount: number
+          khata_litres: number
+          milk_shift: string
+          opening_litres: number
+          produced_litres: number
+          remaining_litres: number
+          wasted_litres: number
+        }[]
+      }
       void_manual_payment: {
         Args: { p_id: string; p_reason: string; p_revision: number }
         Returns: undefined
       }
+      create_inventory_category_once: { Args: { p_request_id: string; p_name: string; p_description?: string | null }; Returns: string }
+      update_inventory_category: { Args: { p_category_id: string; p_revision: number; p_name: string; p_description: string | null; p_active: boolean }; Returns: boolean }
+      create_inventory_item_once: { Args: { p_request_id: string; p_name: string; p_category_id: string; p_base_unit: string; p_item_type: string; p_minimum_stock: number; p_opening_quantity?: number; p_opening_unit?: string | null; p_opening_date?: string | null }; Returns: string }
+      update_inventory_item: { Args: { p_item_id: string; p_revision: number; p_name: string; p_category_id: string; p_base_unit: string; p_item_type: string; p_minimum_stock: number; p_active: boolean }; Returns: boolean }
+      record_inventory_purchase: { Args: { p_request_id: string; p_item_id: string; p_quantity: number; p_unit: string; p_unit_rate: number; p_total_amount: number; p_movement_date: string; p_account_id: string; p_expense_category_id: string; p_supplier?: string | null; p_reference?: string | null; p_note?: string | null; p_batch_code?: string | null; p_expiry_date?: string | null }; Returns: string }
+      record_inventory_usage: { Args: { p_request_id: string; p_item_id: string; p_quantity: number; p_unit: string; p_movement_date: string; p_purpose: string; p_staff_id?: string | null; p_note?: string | null }; Returns: string }
+      record_inventory_adjustment: { Args: { p_request_id: string; p_item_id: string; p_quantity: number; p_unit: string; p_direction: number; p_movement_date: string; p_movement_type: string; p_reason: string; p_note?: string | null }; Returns: string }
+      record_animal_feed_once: { Args: { p_request_id: string; p_animal_id: string; p_item_id: string; p_quantity: number; p_unit: string; p_feed_date: string; p_note?: string | null }; Returns: string }
+      correct_animal_feed_once: { Args: { p_request_id: string; p_feed_entry_id: string; p_item_id: string; p_quantity: number; p_unit: string; p_note?: string | null }; Returns: string }
+      inventory_stock_on: { Args: { p_as_of: string }; Returns: { item_id: string; item_name: string; category_id: string; category_name: string; base_unit: string; item_type: string; minimum_stock: number; active: boolean; current_stock: number; low_stock: boolean; out_of_stock: boolean; last_movement_date: string | null; revision: number }[] }
+      inventory_item_history: { Args: { p_item_id: string; p_from: string; p_to: string }; Returns: { movement_id: string; movement_seq: number; item_id: string; movement_date: string; movement_type: string; quantity_delta: number; entered_quantity: number; entered_unit: string; stock_unit: string; recorded_stock_before: number; recorded_stock_after: number; running_balance_after: number; unit_rate: number | null; total_amount: number | null; account_id: string | null; account_name: string | null; expense_id: string | null; staff_id: string | null; staff_name: string | null; supplier: string | null; reference: string | null; batch_code: string | null; expiry_date: string | null; purpose: string | null; reason: string | null; note: string | null; actor_id: string | null }[] }
+      inventory_report_summary: { Args: { p_from: string; p_to: string; p_item_id?: string | null; p_category_id?: string | null }; Returns: { item_id: string; item_name: string; category_id: string; category_name: string; stock_unit: string; active: boolean; minimum_stock: number; opening_stock: number; opening_entries_in: number; purchases_in: number; usage_out: number; adjustment_in: number; adjustment_out: number; wastage_out: number; closing_stock: number; purchase_amount: number; current_stock: number; current_low_stock: boolean; current_out_of_stock: boolean }[] }
+      inventory_report_usage_by_staff: { Args: { p_from: string; p_to: string; p_item_id?: string | null; p_category_id?: string | null; p_staff_id?: string | null; p_unassigned?: boolean }; Returns: { item_id: string; item_name: string; category_id: string; category_name: string; stock_unit: string; staff_id: string | null; staff_name: string | null; total_quantity: number; transaction_count: number }[] }
+      inventory_report_transactions: { Args: { p_from: string; p_to: string; p_item_id?: string | null; p_category_id?: string | null; p_staff_id?: string | null; p_unassigned?: boolean; p_search?: string | null; p_limit?: number; p_offset?: number }; Returns: { movement_id: string; movement_seq: number; item_id: string; item_name: string; category_id: string; category_name: string; movement_date: string; movement_type: string; quantity_delta: number; entered_quantity: number; entered_unit: string; stock_unit: string; running_balance_after: number; unit_rate: number | null; total_amount: number | null; account_name: string | null; expense_id: string | null; staff_id: string | null; staff_name: string | null; supplier: string | null; reference: string | null; batch_code: string | null; expiry_date: string | null; purpose: string | null; reason: string | null; note: string | null; actor_id: string | null; matched_count: number }[] }
     }
     Enums: {
       [_ in never]: never

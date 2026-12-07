@@ -7,6 +7,8 @@ describe("friendly database errors", () => {
     expect(friendlyError({ code: "23505", details: "Key already exists", message: "duplicate key violates unique constraint animals_active_tag_uq" })).toContain("tag ka janwar");
     expect(friendlyError({ message: "customer_rates_customer_id_effective_from_key" })).toContain("rate pehle se");
     expect(friendlyError({ message: "COUNT_REASON_REQUIRED: farq ki wajah likhein" })).toContain("wajah likhein");
+    expect(friendlyError({ message: "REPORT_PERIOD_TOO_LONG" })).toContain("das saal");
+    expect(friendlyError({ message: "REPORT_PERIOD_INVALID" })).toContain("tareekh");
   });
 
   it("identifies offline, paused and expired sessions", () => {
@@ -21,6 +23,14 @@ describe("friendly database errors", () => {
     expect(friendlyError({ code: "weak_password" })).toContain("Mazboot password");
     expect(friendlyError({ code: "otp_expired" })).toContain("link expire");
     expect(friendlyError({ code: "email_address_not_authorized" })).toContain("email bhejne ki setting");
+  });
+
+  it("explains inventory restrictions in Roman Urdu", () => {
+    expect(friendlyError({ message: "INVENTORY_NOT_ALLOWED" })).toContain("Sirf farm ka maalik");
+    expect(friendlyError({ message: "INVENTORY_UNIT_MISMATCH" })).toContain("tabdeel nahi ho sakti");
+    expect(friendlyError({ message: "INVENTORY_INSUFFICIENT_STOCK" })).toContain("stock zero se kam");
+    expect(friendlyError({ message: "INVENTORY_MOVEMENT_IMMUTABLE" })).toContain("nayi durustgi darj karein");
+    expect(friendlyError({ message: "EXPENSE_LINK_IMMUTABLE" })).toContain("stock ki khareed se jura kharcha");
   });
 
   it("hides unknown database details and logs once", () => {

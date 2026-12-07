@@ -2,15 +2,44 @@ name: Keep production Supabase active
 
 on:
   schedule:
-    - cron: "0 2 */5 * *"
+    # Free projects need enough real database activity over the whole week.
+    # Three calls spread through each day are safer than a single five-day ping.
+    - cron: "17 2 * * *"
+    - cron: "23 10 * * *"
+    - cron: "41 18 * * *"
   workflow_dispatch:
+
+concurrency:
+  group: production-supabase-activity
+  cancel-in-progress: false
 
 jobs:
   ping:
     runs-on: ubuntu-latest
     steps:
-      - name: Update heartbeat
+      - name: Update and verify heartbeat
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_PUBLISHABLE_KEY: ${{ secrets.SUPABASE_PUBLISHABLE_KEY }}
         run: |
-          curl -fsS -X POST "${{ secrets.SUPABASE_URL }}/rest/v1/rpc/keep_alive" \
-            -H "apikey: ${{ secrets.SUPABASE_PUBLISHABLE_KEY }}" \
-            -H "Content-Type: application/json" -d '{}'
+          test -n "$SUPABASE_URL"
+          test -n "$SUPABASE_PUBLISHABLE_KEY"
+
+          response="$(curl --fail-with-body --silent --show-error \
+            --retry 3 --retry-all-errors --retry-delay 5 \
+            --connect-timeout 20 --max-time 60 \
+            -X POST "$SUPABASE_URL/rest/v1/rpc/keep_alive" \
+            -H "apikey: $SUPABASE_PUBLISHABLE_KEY" \
+            -H "Content-Type: application/json" \
+            -d '{}')"
+
+          timestamp="$(node -e '
+            const value = JSON.parse(process.argv[1]);
+            if (typeof value !== "string" || Number.isNaN(Date.parse(value))) process.exit(1);
+            process.stdout.write(value);
+          ' "$response")" || {
+            echo "keep_alive returned an unexpected response" >&2
+            exit 1
+          }
+
+          echo "Heartbeat confirmed at $timestamp"

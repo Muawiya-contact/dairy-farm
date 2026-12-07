@@ -17,6 +17,7 @@ export const CowIcon = (p: P) => <svg {...base(p)}>
 </svg>;
 // Milk can (gaagar)
 export const CanIcon = (p: P) => <svg {...base(p)}><path d="M9 3h6" /><path d="M10 3v3l-3 3v11a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1V9l-3-3V3" /><path d="M7 13h10" /></svg>;
+export const CalendarIcon = (p: P) => <svg {...base(p)}><rect x="3" y="5" width="18" height="16" rx="2" /><path d="M7 3v4M17 3v4M3 10h18" /></svg>;
 export const BookIcon = (p: P) => <svg {...base(p)}><path d="M5 4h11a3 3 0 0 1 3 3v13H8a3 3 0 0 1-3-3z" /><path d="M5 17a3 3 0 0 1 3-3h11" /></svg>;
 export const WalletIcon = (p: P) => <svg {...base(p)}><rect x="3" y="6" width="18" height="13" rx="2" /><path d="M3 10h18" /><path d="M15 15h3" /></svg>;
 export const ReportIcon = (p: P) => <svg {...base(p)}><path d="M5 3h11l3 3v15H5z" /><path d="M16 3v4h4M8 17v-4M12 17V9M16 17v-6" /></svg>;
@@ -33,3 +34,7 @@ export const MoonIcon = (p: P) => <svg {...base(p)}><path d="M20 14.5A8 8 0 1 1 
 export const ShareIcon = (p: P) => <svg {...base(p)}><path d="M4 12v7a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-7" /><path d="M12 3v12M7 8l5-5 5 5" /></svg>;
 export const CheckIcon = (p: P) => <svg {...base(p)}><path d="M5 12l5 5 9-10" /></svg>;
 export const CloseIcon = (p: P) => <svg {...base(p)}><path d="M6 6l12 12M18 6L6 18" /></svg>;
+export const PeopleIcon = (p: P) => <svg {...base(p)}><circle cx="9" cy="8" r="3" /><path d="M3.5 20v-1.5a5.5 5.5 0 0 1 11 0V20M17 11a3 3 0 1 0-1.8-5.4M19.5 20v-1.5a5.5 5.5 0 0 0-2.8-4.8" /></svg>;
+export const BoxesIcon = (p: P) => <svg {...base(p)}><path d="m12 3 8 4.5v9L12 21l-8-4.5v-9zM4 7.5l8 4.5 8-4.5M12 12v9" /></svg>;
+export const ChartIcon = (p: P) => <svg {...base(p)}><path d="M4 20V10M10 20V4M16 20v-7M22 20H2" /></svg>;
+export const BankIcon = (p: P) => <svg {...base(p)}><path d="m3 10 9-6 9 6M5 10v8M9 10v8M15 10v8M19 10v8M3 20h18" /></svg>;

@@ -1,4 +1,4 @@
-import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+﻿import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, expect, it, vi } from "vitest";
 import { fixtures, farmMocks, makeFarmData, renderWithQuery, supabaseMocks } from "./utils";
@@ -15,6 +15,7 @@ vi.mock("next/navigation", () => ({ useSearchParams: () => new URLSearchParams()
 vi.mock("@/components/FarmObservances", () => ({ FarmObservances: () => null }));
 
 beforeEach(() => {
+  supabaseMocks.getSupabase.mockReturnValue({ rpc: vi.fn().mockResolvedValue({ data: true, error: null }) });
   farmMocks.useFarmData.mockReturnValue({ data: makeFarmData(), error: null });
   farmMocks.saveMilkEntry.mockResolvedValue("2026-10-16T12:00:00Z");
   farmMocks.correctMilkEntry.mockResolvedValue("2026-10-16T12:00:01Z");
@@ -22,74 +23,190 @@ beforeEach(() => {
   salaryMocks.recordSalaryPayment.mockResolvedValue(undefined);
 });
 
-it("adds 7.3 L from one animal, blocks excess deliveries, and fills company milk only once", async () => {
-  const user = userEvent.setup();
-  farmMocks.useFarmData.mockReturnValue({ data: makeFarmData({ customers: [
-    { ...fixtures.customer, active: true, opening_date: "2025-01-01" },
-    { id: "company-1", name: "Collection", kind: "company", active: true, opening_date: "2025-01-01", default_morning: 0, default_evening: 0 },
-  ] }), error: null });
+it("shows the replacement milk workspace, all five allocation choices, summaries and an empty activity state", async () => {
   renderWithQuery(<FarmMilk />);
-  await user.click(screen.getByRole("button", { name: "Har janwar" }));
-  await user.type(screen.getByRole("spinbutton", { name: "101 litres" }), "7.3");
-  expect(screen.getAllByText("7.3 L").length).toBeGreaterThanOrEqual(2);
-  await user.type(screen.getByRole("spinbutton", { name: "Naqd litres" }), "8");
-  expect(screen.getByRole("button", { name: "Entry save karein" })).toBeDisabled();
-  await user.clear(screen.getByRole("spinbutton", { name: "Naqd litres" }));
-  const fill = screen.getByRole("button", { name: "Baqi collection center ko" });
-  await user.dblClick(fill);
-  expect(screen.getByRole("spinbutton", { name: "Collection litres" })).toHaveValue(7.3);
+  expect(screen.getByRole("heading", { name: "Milk Production Entry" })).toBeVisible();
+  expect(screen.getByRole("heading", { name: "Milk Allocation / Usage" })).toBeVisible();
+  expect(screen.getByRole("button", { name: /Save Production/ })).toBeDisabled();
+  expect(screen.getByRole("alert")).toHaveTextContent("Kul doodh likhein");
+  for (const label of ["Cash Sale", "Khata Sale", "Free / Khairat", "Farm / Home Use", "Wastage"]) {
+    expect(screen.getByRole("button", { name: label })).toBeVisible();
+  }
+  expect(await screen.findByRole("heading", { name: "Milk Stock Summary" })).toBeVisible();
+  expect(screen.getByRole("region", { name: "Recent Milk Activity" })).toHaveTextContent("Pehli entry save hone ke baad");
+  expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
 });
 
-it("refreshes galla and customer reports after saving milk", async () => {
+it("saves production through the existing audited milk entry flow", async () => {
   const user = userEvent.setup();
-  const { client } = renderWithQuery(<FarmMilk />);
-  const invalidate = vi.spyOn(client, "invalidateQueries");
-  await user.type(screen.getByRole("spinbutton", { name: "Kul doodh" }), "7.3");
-  await user.click(screen.getByRole("button", { name: "Entry save karein" }));
-  await waitFor(() => expect(farmMocks.saveMilkEntry).toHaveBeenCalledOnce());
-  await waitFor(() => expect(invalidate).toHaveBeenCalledWith({ queryKey: ["customer-report"] }, { throwOnError: true }));
-  expect(invalidate).toHaveBeenCalledWith({ queryKey: ["galla"] }, { throwOnError: true });
+  let completeSave: ((value: string) => void) | undefined;
+  farmMocks.saveMilkEntry.mockImplementation(() => new Promise((resolve) => { completeSave = resolve; }));
+  renderWithQuery(<FarmMilk />);
+  await user.click(screen.getByRole("button", { name: /Total/ }));
+  await user.type(screen.getByRole("spinbutton", { name: "Total Milk Produced (Litres)" }), "12.5");
+  await waitFor(() => expect(screen.getByRole("button", { name: /Save Production/ })).toBeEnabled());
+  const productionForm = screen.getByRole("spinbutton", { name: "Total Milk Produced (Litres)" }).closest("form")!;
+  fireEvent.submit(productionForm);
+  fireEvent.submit(productionForm);
+  await waitFor(() => expect(farmMocks.saveMilkEntry).toHaveBeenCalledWith(expect.objectContaining({
+    date: fixtures.today, shift: "morning", total: 12.5, mode: "total", deliveries: [], dispositions: [],
+  })));
+  expect(farmMocks.saveMilkEntry).toHaveBeenCalledOnce();
+  completeSave?.("2026-10-16T12:00:00Z");
+  await waitFor(() => expect(screen.getByRole("spinbutton", { name: "Total Milk Produced (Litres)" })).toHaveValue(12.5));
 });
 
-it("requires a reason before correcting a saved milk shift and sends one audited correction", async () => {
+it("keeps every category inline and saves a free allocation without changing the schema", async () => {
+  const user = userEvent.setup();
+  farmMocks.loadMilkDayDistribution.mockResolvedValue({
+    report_date: fixtures.today, opening_litres: 50, produced_litres: 0, available_litres: 50,
+    khata_litres: 0, cash_litres: 0, free_litres: 0, farm_use_litres: 0, wasted_litres: 0,
+    allocated_litres: 0, remaining_litres: 50, khata_amount: 0, cash_sale_amount: 0, cash_received: 0, shifts: [],
+  });
+  renderWithQuery(<FarmMilk />);
+  await user.click(screen.getByRole("button", { name: "Free / Khairat" }));
+  await user.type(screen.getByRole("textbox", { name: "Free note" }), "Masjid ki madad");
+  await user.type(screen.getByRole("spinbutton", { name: "Free quantity" }), "2.5");
+  const save = screen.getByRole("button", { name: /Save Allocation/ });
+  await waitFor(() => expect(save).toBeEnabled());
+  fireEvent.submit(save.closest("form")!);
+  fireEvent.submit(save.closest("form")!);
+  await waitFor(() => expect(farmMocks.saveMilkEntry.mock.calls.length + farmMocks.correctMilkEntry.mock.calls.length).toBe(1));
+  const payload = farmMocks.saveMilkEntry.mock.calls[0]?.[0] ?? farmMocks.correctMilkEntry.mock.calls[0]?.[0];
+  expect(payload).toEqual(expect.objectContaining({
+    date: fixtures.today, shift: "morning", total: 0,
+    dispositions: [expect.objectContaining({ disposition_type: "free", category: "charity", litres: 2.5, recipient: null, note: "Masjid ki madad" })],
+  }));
+  expect(farmMocks.saveMilkEntry).toHaveBeenCalledOnce();
+});
+
+it("uses decimal number inputs for every non-sale milk quantity", async () => {
+  const user = userEvent.setup();
+  renderWithQuery(<FarmMilk />);
+  for (const [category, quantity] of [
+    ["Free / Khairat", "Free quantity"],
+    ["Farm / Home Use", "Home use quantity"],
+    ["Wastage", "Wastage quantity"],
+  ] as const) {
+    await user.click(screen.getByRole("button", { name: category }));
+    const input = screen.getByRole("spinbutton", { name: quantity });
+    expect(input).toHaveAttribute("type", "number");
+    expect(input).toHaveAttribute("inputmode", "decimal");
+    expect(input).toHaveAttribute("min", "0.01");
+  }
+});
+
+it("sums per-animal production in hundredths before saving", async () => {
+  const user = userEvent.setup();
+  const secondCow = { ...fixtures.cow, id: "animal-2", tag: "102", name: "Gaye 102" };
+  farmMocks.useFarmData.mockReturnValue({ data: makeFarmData({ animals: [fixtures.cow, secondCow] }), error: null });
+  renderWithQuery(<FarmMilk />);
+  await user.click(screen.getByRole("button", { name: "Per Animal" }));
+  await user.type(screen.getByRole("spinbutton", { name: "101 litres" }), "3.25");
+  await user.type(screen.getByRole("spinbutton", { name: "102 litres" }), "4.05");
+  const production = screen.getByRole("spinbutton", { name: "101 litres" }).closest("form")!;
+  fireEvent.submit(production);
+  await waitFor(() => expect(farmMocks.saveMilkEntry).toHaveBeenCalledWith(expect.objectContaining({
+    total: 7.3, mode: "per_animal", animals: [
+      { animal_id: fixtures.cow.id, litres: 3.25 }, { animal_id: secondCow.id, litres: 4.05 },
+    ],
+  })));
+});
+
+it("requires an audit reason before correcting saved production", async () => {
   const user = userEvent.setup();
   farmMocks.useFarmData.mockReturnValue({ data: makeFarmData({ shifts: [{ id: "shift-1", milk_date: fixtures.today,
     shift: "morning", total_litres: 10, mode: "total", notes: null, updated_at: "2026-10-16T12:00:00Z" }] }), error: null });
   renderWithQuery(<FarmMilk />);
-  expect(screen.getByRole("button", { name: "Durust entry save karein" })).toBeDisabled();
-  await user.type(screen.getByRole("textbox", { name: "Miktar durust karne ki wajah" }), "Transfer mein kami");
-  await user.click(screen.getByRole("button", { name: "Durust entry save karein" }));
-  await waitFor(() => expect(farmMocks.correctMilkEntry).toHaveBeenCalledOnce());
-  expect(farmMocks.correctMilkEntry).toHaveBeenCalledWith(expect.objectContaining({ reason: "Transfer mein kami", expectedUpdatedAt: "2026-10-16T12:00:00Z" }));
+  const total = screen.getByRole("spinbutton", { name: "Total Milk Produced (Litres)" });
+  await user.clear(total);
+  await user.type(total, "11");
+  fireEvent.submit(total.closest("form")!);
+  expect(await screen.findByRole("alert")).toHaveTextContent("wajah likhein");
+  await user.type(screen.getByRole("textbox", { name: "Tabdeeli ki wajah" }), "Dobara naap liya");
+  fireEvent.submit(total.closest("form")!);
+  await waitFor(() => expect(farmMocks.correctMilkEntry).toHaveBeenCalledWith(expect.objectContaining({
+    total: 11, expectedUpdatedAt: "2026-10-16T12:00:00Z", reason: "Dobara naap liya",
+  })));
   expect(farmMocks.saveMilkEntry).not.toHaveBeenCalled();
 });
 
-it("shows the noon tab and prefills the customer's noon default", async () => {
+it("allows a manual cash rate and total and selects the receipt account", async () => {
   const user = userEvent.setup();
-  farmMocks.useFarmData.mockReturnValue({ data: makeFarmData({ customers: [{ ...fixtures.customer,
-    active: true, opening_date: "2025-01-01", default_noon: 2 }] }), error: null });
+  farmMocks.useFarmData.mockReturnValue({ data: makeFarmData({
+    customers: [{ ...fixtures.customer, active: true, opening_date: "2025-01-01" }],
+    accounts: [fixtures.account, { id: "bank-1", name: "JazzCash", kind: "bank", active: true, is_farm_cash: false, opening_date: "2025-01-01" }],
+    rates: [{ id: "rate-1", customer_id: fixtures.customer.id, rate: 150.5, effective_from: "2025-01-01" }],
+  }), error: null });
   renderWithQuery(<FarmMilk />);
-  expect(screen.getAllByRole("tab").map((tab) => tab.textContent)).toEqual(["Subah", "Dopehr", "Shaam"]);
-  await user.click(screen.getByRole("tab", { name: "Dopehr" }));
-  expect(screen.getByRole("spinbutton", { name: "Naqd litres" })).toHaveValue(2);
+  await user.type(screen.getByRole("spinbutton", { name: "Cash sale quantity" }), "2");
+  expect(screen.getByRole("spinbutton", { name: "Cash sale rate" })).toHaveValue(150.5);
+  const rate = screen.getByRole("spinbutton", { name: "Cash sale rate" });
+  const total = screen.getByRole("spinbutton", { name: "Cash sale total amount" });
+  expect(total).toHaveValue(301);
+  await user.clear(rate);
+  await user.type(rate, "175");
+  expect(total).toHaveValue(350);
+  await user.clear(total);
+  await user.type(total, "325.50");
+  expect(rate).toHaveValue(162.75);
+  await user.selectOptions(screen.getByRole("combobox", { name: "Receiving Account" }), "bank-1");
+  expect(screen.getByRole("combobox", { name: "Receiving Account" })).toHaveValue("bank-1");
 });
 
-it("hides noon when off but keeps an already recorded historical noon tab", () => {
+it("saves an added cash sale against an existing shift without asking for an audit reason", async () => {
+  const user = userEvent.setup();
+  const updatedAt = "2026-10-16T12:00:00Z";
   farmMocks.useFarmData.mockReturnValue({ data: makeFarmData({
-    milkShiftConfig: [{ effective_from: fixtures.today, noon_enabled: false }],
+    customers: [{ ...fixtures.customer, active: true, opening_date: "2025-01-01" }],
+    rates: [{ id: "rate-1", customer_id: fixtures.customer.id, rate: 200, effective_from: "2025-01-01" }],
+    shifts: [{ id: "shift-1", milk_date: fixtures.today, shift: "morning", total_litres: 257, mode: "total", notes: null, updated_at: updatedAt }],
+    deliveries: [{ id: "delivery-1", delivery_date: fixtures.today, shift: "morning", customer_id: fixtures.customer.id, litres: 10, rate: 200, amount: 200, amount_override: null, receipt_account_id: fixtures.account.id }],
   }), error: null });
-  const view = renderWithQuery(<FarmMilk />);
-  expect(screen.getAllByRole("tab").map((tab) => tab.textContent)).toEqual(["Subah", "Shaam"]);
-  view.unmount();
-  farmMocks.useFarmData.mockReturnValue({ data: makeFarmData({
-    milkShiftConfig: [{ effective_from: fixtures.today, noon_enabled: false }],
-    shifts: [{ id: "noon-1", milk_date: fixtures.today, shift: "noon", total_litres: 3, mode: "total", updated_at: "2026-10-16T12:00:00Z" }],
-  }), error: null });
+  farmMocks.loadMilkDayDistribution.mockResolvedValue({
+    report_date: fixtures.today, opening_litres: 0, produced_litres: 257, available_litres: 257,
+    khata_litres: 0, cash_litres: 10, free_litres: 0, farm_use_litres: 0, wasted_litres: 0,
+    allocated_litres: 10, remaining_litres: 247, khata_amount: 0, cash_sale_amount: 200, cash_received: 200, shifts: [],
+  });
   renderWithQuery(<FarmMilk />);
-  expect(screen.getAllByRole("tab").map((tab) => tab.textContent)).toEqual(["Subah", "Dopehr*", "Shaam"]);
-  expect(screen.getByText(/pehle se darj entry hai; nayi Dopehr entry nahi banegi/)).toBeVisible();
-  fireEvent.click(screen.getByRole("tab", { name: "Dopehr*" }));
-  expect(screen.getByRole("button", { name: "Durust entry save karein" })).toBeVisible();
+  await screen.findByRole("heading", { name: "Milk Stock Summary" });
+  const quantity = await screen.findByRole("spinbutton", { name: "Cash sale quantity" });
+  expect(quantity).toHaveValue(null);
+  expect(screen.queryByRole("textbox", { name: "Allocation correction reason" })).not.toBeInTheDocument();
+  await user.type(quantity, "30");
+  expect(screen.getByRole("spinbutton", { name: "Cash sale total amount" })).toHaveValue(6000);
+  const save = screen.getByRole("button", { name: /Save Allocation/ });
+  await waitFor(() => expect(save).toBeEnabled());
+  fireEvent.submit(save.closest("form")!);
+  await waitFor(() => expect(farmMocks.saveMilkEntry).toHaveBeenCalledWith(expect.objectContaining({
+    expectedUpdatedAt: updatedAt,
+    deliveries: [expect.objectContaining({ customer_id: fixtures.customer.id, litres: 40, rate: 155, amount_override: 6200 })],
+  })));
+  expect(farmMocks.correctMilkEntry).not.toHaveBeenCalled();
+  await user.click(screen.getByRole("button", { name: "Khata Sale" }));
+  expect(screen.queryByRole("textbox", { name: "Allocation correction reason" })).not.toBeInTheDocument();
+});
+
+it("blocks a cash sale above the remaining chiller stock with a clear error", async () => {
+  const user = userEvent.setup();
+  farmMocks.useFarmData.mockReturnValue({ data: makeFarmData({
+    customers: [{ ...fixtures.customer, active: true, opening_date: "2025-01-01" }],
+    rates: [{ id: "rate-1", customer_id: fixtures.customer.id, rate: 200, effective_from: "2025-01-01" }],
+    shifts: [{ id: "shift-1", milk_date: fixtures.today, shift: "morning", total_litres: 247, mode: "total", notes: null, updated_at: "2026-10-16T12:00:00Z" }],
+  }), error: null });
+  farmMocks.loadMilkDayDistribution.mockResolvedValue({
+    report_date: fixtures.today, opening_litres: 0, produced_litres: 247, available_litres: 247,
+    khata_litres: 0, cash_litres: 0, free_litres: 0, farm_use_litres: 0, wasted_litres: 0,
+    allocated_litres: 0, remaining_litres: 247, khata_amount: 0, cash_sale_amount: 0, cash_received: 0, shifts: [],
+  });
+  renderWithQuery(<FarmMilk />);
+  await screen.findByRole("heading", { name: "Milk Stock Summary" });
+  await user.type(await screen.findByRole("spinbutton", { name: "Cash sale quantity" }), "300");
+  const save = screen.getByRole("button", { name: /Save Allocation/ });
+  await waitFor(() => expect(save).toBeEnabled());
+  fireEvent.submit(save.closest("form")!);
+  expect(await screen.findByText("Dastiyab chiller stock se zyada doodh sell ya allocate nahi kar sakte.")).toBeVisible();
+  expect(farmMocks.saveMilkEntry).not.toHaveBeenCalled();
 });
 
 it("confirms an animal sale before writing and refreshes all dependent views", async () => {

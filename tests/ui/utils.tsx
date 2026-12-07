@@ -8,7 +8,7 @@ const fixtures = vi.hoisted(() => ({
   cow: { id: "animal-1", tag: "101", name: "Gaye 101", species: "cow", sex: "female",
     category: "cow", milking_status: "milking", life_status: "active", source: "purchased",
     arrival_date: "2025-01-01", birth_date: "2023-01-01", updated_at: "2026-10-15T12:00:00Z" },
-  account: { id: "account-1", name: "Farm galla", active: true, is_farm_cash: true },
+  account: { id: "account-1", name: "Farm galla", kind: "cash", active: true, is_farm_cash: true, opening_date: "2025-01-01" },
   customer: { id: "customer-1", name: "Naqd", kind: "cash", default_morning: 0, default_noon: 0, default_evening: 0 },
 }));
 
@@ -16,13 +16,18 @@ const farmMocks = vi.hoisted(() => ({
   useFarmData: vi.fn(),
   saveMilkEntry: vi.fn(),
   correctMilkEntry: vi.fn(),
+  loadMilkDayDistribution: vi.fn(() => Promise.resolve({ report_date: fixtures.today, opening_litres: 0, produced_litres: 0, available_litres: 0, khata_litres: 0, cash_litres: 0, free_litres: 0, farm_use_litres: 0, wasted_litres: 0, allocated_litres: 0, remaining_litres: 0, khata_amount: 0, cash_sale_amount: 0, cash_received: 0, shifts: [] })),
   updateCustomerProfile: vi.fn(),
+  recordCustomerPayment: vi.fn(),
   finalizeCustomerKhata: vi.fn(),
+  recordCustomerBalanceAdjustment: vi.fn(),
   reopenCustomerKhata: vi.fn(),
   getCustomerClosureHistory: vi.fn(),
   customerMonthReport: vi.fn(),
   closeAnimal: vi.fn(),
   updateAnimal: vi.fn(),
+  recordHealthEvent: vi.fn(),
+  loadHerdAlerts: vi.fn(() => Promise.resolve([])),
 }));
 const supabaseMocks = vi.hoisted(() => ({ getSupabase: vi.fn() }));
 export { fixtures, farmMocks, supabaseMocks };
@@ -42,9 +47,9 @@ export function makeFarmData(overrides: Record<string, unknown> = {}) {
     animals: [fixtures.cow],
     accounts: [fixtures.account],
     customers: [fixtures.customer],
-    shifts: [], animalMilk: [], deliveries: [], rates: [], settings: {},
+    shifts: [], animalMilk: [], deliveries: [], dispositions: [], rates: [], settings: {},
     milkShiftConfig: [{ effective_from: fixtures.today, noon_enabled: true }],
-    health: [], inseminations: [], calvings: [], calvingOffspring: [], categories: [],
+    health: [], healthAttachments: [], inseminations: [], calvings: [], calvingOffspring: [], animalCareTasks: [], animalWeights: [], animalFeed: [], animalIncome: [], categories: [], alerts: [],
     ...overrides,
   };
 }

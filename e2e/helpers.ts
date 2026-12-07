@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { expect, type Page, type TestInfo } from "@playwright/test";
+import { expect, type Download, type Locator, type Page, type TestInfo } from "@playwright/test";
 import { todayPK } from "../src/lib/dates";
 
 export { todayPK };
@@ -22,8 +22,24 @@ export async function go(page: Page, name: string): Promise<void> {
   await page.getByRole("link", { name, exact: true }).first().click();
 }
 
+export async function downloadFromPdfPreview(page: Page, action: Locator): Promise<Download> {
+  await action.click();
+  const preview = page.getByRole("dialog", { name: "PDF preview" });
+  await expect(preview).toBeVisible();
+  await expect(preview.locator("iframe")).toHaveAttribute("src", /^blob:/);
+  const [download] = await Promise.all([
+    page.waitForEvent("download"),
+    preview.getByRole("button", { name: "PDF download karein" }).click(),
+  ]);
+  await preview.getByRole("button", { name: "PDF preview band karein" }).click();
+  return download;
+}
+
 export function section(page: Page, heading: string | RegExp) {
-  return page.locator("section").filter({ has: page.getByRole("heading", { name: heading }) }).first();
+  const headingLocator = typeof heading === "string"
+    ? page.getByRole("heading", { name: heading, exact: true })
+    : page.getByRole("heading", { name: heading });
+  return page.locator("section").filter({ has: headingLocator }).first();
 }
 
 export function moneyValue(text: string): number {
@@ -32,7 +48,13 @@ export function moneyValue(text: string): number {
   return Number(match[1].replaceAll(",", ""));
 }
 
+export async function chooseGallaSection(page: Page, name: string): Promise<void> {
+  const sections = page.getByRole("navigation", { name: "Galla sections" });
+  await sections.getByRole("button", { name: new RegExp(`^${name}`) }).click();
+}
+
 export async function accountBalance(page: Page, name: string): Promise<number> {
+  await chooseGallaSection(page, "Accounts");
   const card = section(page, "Account ka khulasa").getByRole("button").filter({ hasText: name });
   await expect(card).toBeVisible();
   return moneyValue((await card.textContent()) ?? "");

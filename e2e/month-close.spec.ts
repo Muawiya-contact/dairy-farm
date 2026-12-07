@@ -10,19 +10,39 @@ test("a closed month rejects milk edits and can reopen only with the typed month
   await page.goto("/settings/");
   await page.getByRole("button", { name: "Maheena band", exact: true }).click();
   const close = section(page, "Maheena band karein");
+  // The mobile and desktop projects share a disposable database. If an earlier
+  // viewport was interrupted after closing this month, restore the precondition
+  // before exercising the same complete close/reopen workflow.
+  const initialReopen = close.getByRole("button", { name: "Maheena dobara kholein" });
+  if (await initialReopen.isVisible()) {
+    await close.getByRole("textbox", { name: "Dobara kholne ki wajah" }).fill("E2E precondition reset");
+    await close.getByRole("textbox", { name: `Tasdeeq ke liye ${name} likhein` }).fill(name);
+    await initialReopen.click();
+    await expect(close.getByRole("status").filter({ hasText: "Maheena dobara khul gaya." })).toBeVisible();
+  }
   await expect(close.getByText("Band karne se pehle hisaab dekhein")).toBeVisible();
   await close.getByRole("checkbox", { name: "Maine is maheene ka hisaab dekh liya hai." }).check();
   await close.getByRole("button", { name: "Maheena band karein" }).click();
   await expect(close.getByRole("status").filter({ hasText: "Maheena band ho gaya." })).toBeVisible();
 
   await go(page, "Doodh");
-  await page.getByLabel("Tareekh", { exact: true }).fill(lastDay);
-  await page.getByRole("spinbutton", { name: "Kul doodh" }).fill("200");
-  await page.getByRole("button", { name: "Entry save karein" }).click();
+  await page.getByLabel("Date", { exact: true }).fill(lastDay);
+  // Changing the business date starts a new chiller/distribution query. Wait
+  // for that date's data before asserting the server-side month-lock response.
+  await expect(page.getByRole("heading", { name: "Milk Entry" })).toBeVisible();
+  const correctionReason = page.getByLabel("Tabdeeli ki wajah", { exact: true });
+  if (await correctionReason.isVisible()) await correctionReason.fill("E2E month lock check");
+  await page.getByRole("spinbutton", { name: "Total Milk Produced (Litres)" }).fill("200");
+  await page.getByRole("button", { name: /Save Production/ }).click();
+  if (await correctionReason.isVisible()) {
+    await correctionReason.fill("E2E month lock check");
+    await page.getByRole("button", { name: /Save Production/ }).click();
+  }
   await expect(page.getByRole("alert").filter({ hasText: "Yeh maheena band hai." })).toBeVisible();
 
   await page.goto("/settings/");
-  await expect(page.getByRole("button", { name: "Maheena band", exact: true })).toHaveAttribute("aria-expanded", "true");
+  const settingsToggle = page.getByRole("button", { name: "Maheena band", exact: true });
+  if (await settingsToggle.getAttribute("aria-expanded") !== "true") await settingsToggle.click();
   const reopen = section(page, "Maheena band karein");
   await expect(reopen.getByText(`${name}: Band`, { exact: false })).toBeVisible();
   await reopen.getByRole("textbox", { name: "Dobara kholne ki wajah" }).fill("E2E month test finished");

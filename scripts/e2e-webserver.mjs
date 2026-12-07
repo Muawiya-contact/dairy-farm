@@ -8,7 +8,8 @@ import { createClient } from "@supabase/supabase-js";
 import pg from "pg";
 
 const root = process.cwd();
-const cli = resolve(root, "node_modules/.bin/supabase");
+const cli = resolve(root, "node_modules/supabase/dist/supabase.js");
+const runSupabase = (args, options = {}) => execFileSync(process.execPath, [cli, ...args], options);
 const npm = process.platform === "win32" ? "npm.cmd" : "npm";
 const cliEnv = { ...process.env, SUPABASE_TELEMETRY_DISABLED: "1" };
 const local = (raw) => {
@@ -16,7 +17,7 @@ const local = (raw) => {
   catch { return false; }
 };
 function status() {
-  const output = execFileSync(cli, ["status", "-o", "env"], { cwd: root, env: cliEnv, encoding: "utf8" });
+  const output = runSupabase(["status", "-o", "env"], { cwd: root, env: cliEnv, encoding: "utf8" });
   return Object.fromEntries(output.split(/\r?\n/).filter((line) => /^[A-Z_]+=/.test(line)).map((line) => {
     const split = line.indexOf("=");
     const value = line.slice(split + 1);
@@ -26,7 +27,7 @@ function status() {
 
 const before = status();
 if (!local(before.API_URL) || !local(before.DB_URL)) throw new Error("E2E needs a running localhost Supabase stack.");
-execFileSync(cli, ["db", "reset", "--local", "--yes"], { cwd: root, env: cliEnv, stdio: "inherit" });
+runSupabase(["db", "reset", "--local", "--yes"], { cwd: root, env: cliEnv, stdio: "inherit" });
 const keys = status();
 if (!local(keys.API_URL) || !local(keys.DB_URL) || !keys.PUBLISHABLE_KEY?.startsWith("sb_publishable_") || !keys.SERVICE_ROLE_KEY) {
   throw new Error("Local Supabase status did not provide the required API, database and local keys.");

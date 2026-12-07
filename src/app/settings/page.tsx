@@ -52,6 +52,7 @@ function SettingsForm({ initial, open, onToggle }: { initial: FarmSettings; open
   const [days, setDays] = useState(() => Object.fromEntries(breedingFields.map(({ key }) => [key, String(initial[key])])) as Record<(typeof breedingFields)[number]["key"], string>);
   const [reminderDays, setReminderDays] = useState(String(initial.reminder_days));
   const [calvingReminderDays, setCalvingReminderDays] = useState(String(initial.calving_reminder_days));
+  const [milkDropThreshold, setMilkDropThreshold] = useState(String(initial.milk_drop_threshold_percent));
   const [noonDraft, setNoonDraft] = useState<boolean | null>(null);
   const noonQuery = useQuery({ queryKey: ["noon-enabled"], queryFn: async () => {
     const { data, error } = await getSupabase().rpc("noon_enabled_on", { p_date: todayPK() });
@@ -91,6 +92,7 @@ function SettingsForm({ initial, open, onToggle }: { initial: FarmSettings; open
       checkup_days: Number(days.checkup_days), dry_off_days: Number(days.dry_off_days),
       calving_days: Number(days.calving_days), fresh_days: Number(days.fresh_days),
       reminder_days: Number(reminderDays), calving_reminder_days: Number(calvingReminderDays),
+      milk_drop_threshold_percent: Number(milkDropThreshold),
       gyarhwin_reminder_enabled: gyarhwinEnabled, hijri_date_adjustment: Number(hijriAdjustment),
       eid_fitr_start_date: eidFitrDate || null, eid_adha_start_date: eidAdhaDate || null,
     };
@@ -129,6 +131,13 @@ function SettingsForm({ initial, open, onToggle }: { initial: FarmSettings; open
       </fieldset>
       </SettingsSection>
       <SettingsSection id="milk" title="Doodh ke auqaat" open={open === "milk"} onToggle={onToggle}>
+        <fieldset className="mb-5 max-w-2xl border-b border-line pb-5"><legend className="font-display text-lg font-bold">Doodh kam honay ka alert</legend>
+          <label className="mt-2 block max-w-xs font-semibold">Kami ka threshold (feesad)
+            <input required disabled={mutation.isPending} type="number" min="5" max="80" step="1" value={milkDropThreshold}
+              onChange={(event) => { edit(); setMilkDropThreshold(event.target.value); }} className={inputClass} />
+          </label>
+          <p className="mt-2 text-sm text-muted">Har shift ka pichlay 7 din se muqabla hota hai. Kam az kam 5 darj din hon; khali din zero nahi gine jayenge. Default 20% hai.</p>
+        </fieldset>
         <label className="flex items-center gap-3 font-semibold"><input type="checkbox" checked={noonDraft ?? noonQuery.data ?? false}
           disabled={noonQuery.isPending || noonMutation.isPending || noonQuery.isError}
           onChange={(event) => { setNoonDraft(event.target.checked); noonMutation.mutate(event.target.checked); }} />Dopehr ka doodh (din mein 3 dafa)</label>
@@ -142,7 +151,7 @@ function SettingsForm({ initial, open, onToggle }: { initial: FarmSettings; open
         <div className="mt-4 grid gap-4 sm:grid-cols-2"><label className="font-semibold">Ultrasound, checkup, khushk aur sehat ki yaad-dihani (din pehle)<input type="number" min="1" max="30" step="1" value={reminderDays} onChange={(event) => { edit(); setReminderDays(event.target.value); }} className={inputClass} /></label><label className="font-semibold">Paidaish ki yaad-dihani (din pehle)<input type="number" min="1" max="60" step="1" value={calvingReminderDays} onChange={(event) => { edit(); setCalvingReminderDays(event.target.value); }} className={inputClass} /></label></div>
       </fieldset>
       </SettingsSection>
-      {(open === "farm" || open === "breeding") && <div className="max-w-2xl">
+      {(open === "farm" || open === "milk" || open === "breeding") && <div className="max-w-2xl">
       <button disabled={mutation.isPending} className="mt-5 min-h-12 rounded-xl bg-berseem px-5 font-bold text-white disabled:opacity-50">{mutation.isPending ? "Save ho raha hai…" : "Save karein"}</button>
       {validation && <p role="alert" className="mt-3 text-udhaar">{validation}</p>}
       {mutation.isSuccess && <p role="status" className="mt-3 text-berseem-deep">Settings farm ke data mein save ho gayi.</p>}
@@ -158,15 +167,16 @@ function AccountEditor({ account }: { account: FarmAccount }) {
   const [balance, setBalance] = useState(account.opening_balance === 0 ? "" : String(account.opening_balance));
   const [date, setDate] = useState(account.opening_date);
   const [active, setActive] = useState(account.active);
+  const [isOwner, setIsOwner] = useState(account.is_owner);
   const [validation, setValidation] = useState("");
   const mutation = useMutation({
-    mutationFn: () => updateAccount(account.id, { name, opening_balance: Number(balance), opening_date: date, active }),
+    mutationFn: () => updateAccount(account.id, { name, opening_balance: Number(balance), opening_date: date, active, is_owner: isOwner }),
     onSuccess: () => { void client.invalidateQueries({ queryKey: ["accounts"] }); void client.invalidateQueries({ queryKey: ["farm-data"] }); },
   });
   const edit = () => { setValidation(""); mutation.reset(); };
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault(); setValidation("");
-    const issue = validateAccount({ name, opening_balance: Number(balance), opening_date: date, active }, account.is_farm_cash);
+    const issue = validateAccount({ name, opening_balance: Number(balance), opening_date: date, active }, account.is_farm_cash, account.kind, isOwner);
     if (issue) { setValidation(issue); return; }
     mutation.mutate();
   };
@@ -175,6 +185,7 @@ function AccountEditor({ account }: { account: FarmAccount }) {
     <div className="grid gap-3 sm:grid-cols-3"><label className="text-sm font-semibold">Naam<input required disabled={mutation.isPending} placeholder="Account ka naam" value={name} onChange={(event) => { edit(); setName(event.target.value); }} className={inputClass} /></label>
       <label className="text-sm font-semibold">{UI_TEXT.openingBalance} (Rs)<input disabled={mutation.isPending} type="number" step="0.01" placeholder="Khali = Rs 0" value={balance} onChange={(event) => { edit(); setBalance(event.target.value); }} className={inputClass} /></label>
       <label className="text-sm font-semibold">{UI_TEXT.openingDate}<input required disabled={mutation.isPending} type="date" max={todayPK()} value={date} onChange={(event) => { edit(); setDate(event.target.value); }} className={inputClass} /></label></div>
+    {account.kind === "person" && <label className="mt-3 flex min-h-11 items-center gap-2 text-sm font-semibold"><input type="checkbox" checked={isOwner} disabled={mutation.isPending} onChange={(event) => { edit(); setIsOwner(event.target.checked); }} />Yeh account farm ke malik ka hai</label>}
     <div className="mt-3 flex flex-wrap items-center gap-4"><label className="text-sm font-semibold"><input type="checkbox" checked={active} disabled={account.is_farm_cash || mutation.isPending} onChange={(event) => { edit(); setActive(event.target.checked); }} /> {UI_TEXT.active}</label>
       <button disabled={mutation.isPending} className="min-h-11 rounded-xl border border-berseem px-4 font-semibold text-berseem disabled:opacity-50">{mutation.isPending ? "Save ho raha hai…" : "Account save karein"}</button></div>
     {account.is_farm_cash && <p className="mt-2 text-sm text-muted">Farm galla band nahi ho sakta.</p>}
@@ -189,17 +200,18 @@ function AccountsSection() {
   const query = useQuery({ queryKey: ["accounts"], queryFn: getAccounts });
   const [name, setName] = useState("");
   const [kind, setKind] = useState<"cash" | "bank" | "person">("bank");
+  const [isOwner, setIsOwner] = useState(false);
   const [balance, setBalance] = useState("");
   const [date, setDate] = useState(() => todayPK());
   const [validation, setValidation] = useState("");
   const mutation = useMutation({
-    mutationFn: () => createAccount({ name, kind, opening_balance: Number(balance), opening_date: date, active: true }),
-    onSuccess: () => { setName(""); setBalance(""); void client.invalidateQueries({ queryKey: ["accounts"] }); void client.invalidateQueries({ queryKey: ["farm-data"] }); },
+    mutationFn: () => createAccount({ name, kind, opening_balance: Number(balance), opening_date: date, active: true, is_owner: isOwner }),
+    onSuccess: () => { setName(""); setBalance(""); setIsOwner(false); void client.invalidateQueries({ queryKey: ["accounts"] }); void client.invalidateQueries({ queryKey: ["farm-data"] }); },
   });
   const edit = () => { setValidation(""); mutation.reset(); };
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault(); setValidation("");
-    const issue = validateAccount({ name, opening_balance: Number(balance), opening_date: date, active: true });
+    const issue = validateAccount({ name, opening_balance: Number(balance), opening_date: date, active: true }, false, kind, isOwner);
     if (issue) { setValidation(issue); return; }
     mutation.mutate();
   };
@@ -209,9 +221,10 @@ function AccountsSection() {
     {query.data && <div className="mt-4 grid gap-3">{query.data.map((account) => <AccountEditor key={account.id} account={account} />)}</div>}
     <form onSubmit={submit} className="mt-5 border-t border-line pt-4"><h3 className="font-semibold">Naya account</h3><div className="mt-2 grid gap-3 sm:grid-cols-2">
       <label className="text-sm font-semibold">Naam<input required disabled={mutation.isPending} placeholder="Account ka naam" value={name} onChange={(event) => { edit(); setName(event.target.value); }} className={inputClass} /></label>
-      <label className="text-sm font-semibold">Qism<select disabled={mutation.isPending} value={kind} onChange={(event) => { edit(); setKind(event.target.value as typeof kind); }} className={inputClass}><option value="cash">Cash</option><option value="bank">Bank</option><option value="person">Person</option></select></label>
+      <label className="text-sm font-semibold">Qism<select disabled={mutation.isPending} value={kind} onChange={(event) => { edit(); const next = event.target.value as typeof kind; setKind(next); if (next !== "person") setIsOwner(false); }} className={inputClass}><option value="cash">Cash</option><option value="bank">Bank</option><option value="person">Person</option></select></label>
       <label className="text-sm font-semibold">{UI_TEXT.openingBalance} (Rs)<input disabled={mutation.isPending} type="number" step="0.01" placeholder="Khali = Rs 0" value={balance} onChange={(event) => { edit(); setBalance(event.target.value); }} className={inputClass} /></label>
       <label className="text-sm font-semibold">{UI_TEXT.openingDate}<input required disabled={mutation.isPending} type="date" max={todayPK()} value={date} onChange={(event) => { edit(); setDate(event.target.value); }} className={inputClass} /></label></div>
+      {kind === "person" && <div className="mt-3"><label className="flex min-h-11 items-center gap-2 text-sm font-semibold"><input type="checkbox" checked={isOwner} disabled={mutation.isPending} onChange={(event) => { edit(); setIsOwner(event.target.checked); }} />Yeh account farm ke malik ka hai</label><p className="mt-1 text-xs text-muted">Sirf is nishan walay Person accounts owner deposit aur withdrawal mein shamil honge.</p></div>}
       <button disabled={mutation.isPending} className="mt-3 min-h-11 rounded-xl bg-berseem px-4 font-semibold text-white disabled:opacity-50">{mutation.isPending ? "Save ho raha hai…" : "Account shamil karein"}</button>
       {validation && <p role="alert" className="mt-2 text-udhaar">{validation}</p>}
       {mutation.isError && <p role="alert" className="mt-2 text-udhaar">{friendlyError(mutation.error)}</p>}

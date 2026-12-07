@@ -186,7 +186,12 @@ export default function FarmInventory() {
           setSuccess("Record mehfooz ho gaya. Naya stock na dikhe to page dobara kholein.");
         }
         form.reset();
-        if (action === "purchase") { setTotal(""); setEntryAccountId(""); }
+        if (action === "purchase") {
+          setTotal("");
+          setEntryAccountId("");
+          const expiry = form.elements.namedItem("expiry");
+          if (expiry instanceof HTMLInputElement) expiry.min = today;
+        }
         if (action === "adjustment" || action === "item.update") setOperation(null);
         if (action === "item.create") setOperation(null);
         if (action === "adjustment") setAdjustmentType("adjustment");

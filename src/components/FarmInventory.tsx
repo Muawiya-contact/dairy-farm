@@ -31,6 +31,7 @@ const defaultCategoryLabels: Record<string, string> = {
   "Other consumables": "Doosra rozmarra ka saman",
 };
 const categoryLabel = (name: string) => defaultCategoryLabels[name] ?? name;
+const normalizedCategoryLabel = (name: string) => categoryLabel(name).trim().toLocaleLowerCase();
 const quantity = (value: number | string | null | undefined) => (Number(value) || 0).toLocaleString(undefined, { maximumFractionDigits: 6 });
 const monthStart = (today: string) => `${today.slice(0, 7)}-01`;
 const tabs = [
@@ -280,6 +281,10 @@ export default function FarmInventory() {
     if (!validateTrimmedInput(event, "name")) return;
     const form = new FormData(event.currentTarget);
     const input = { name: String(form.get("name") ?? "").trim(), description: String(form.get("description") ?? "").trim() };
+    if (categories.some((category) => normalizedCategoryLabel(category.name) === normalizedCategoryLabel(input.name))) {
+      setError("Yeh qism pehle se mojood hai.");
+      return;
+    }
     submit(event, "category.create", input, (requestId) => createInventoryCategory(requestId, input.name, input.description), "Nayi qism add ho gayi.");
   };
 

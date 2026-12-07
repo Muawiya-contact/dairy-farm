@@ -48,7 +48,13 @@ export function moneyValue(text: string): number {
   return Number(match[1].replaceAll(",", ""));
 }
 
+export async function chooseGallaSection(page: Page, name: string): Promise<void> {
+  const sections = page.getByRole("navigation", { name: "Galla sections" });
+  await sections.getByRole("button", { name: new RegExp(`^${name}`) }).click();
+}
+
 export async function accountBalance(page: Page, name: string): Promise<number> {
+  await chooseGallaSection(page, "Accounts");
   const card = section(page, "Account ka khulasa").getByRole("button").filter({ hasText: name });
   await expect(card).toBeVisible();
   return moneyValue((await card.textContent()) ?? "");

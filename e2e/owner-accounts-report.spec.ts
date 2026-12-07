@@ -1,7 +1,8 @@
 import { expect, test, type Page } from "@playwright/test";
-import { accountBalance, downloadFromPdfPreview, go, section, signIn } from "./helpers";
+import { accountBalance, chooseGallaSection, downloadFromPdfPreview, go, section, signIn } from "./helpers";
 
 async function ownerBalance(page: Page): Promise<number> {
+  await chooseGallaSection(page, "Accounts");
   const account = section(page, "Account ka khulasa").getByRole("button").filter({ hasText: "Demo Owner" });
   await expect(account).toBeVisible();
   const text = (await account.textContent()) ?? "";
@@ -15,12 +16,15 @@ test("records both owner movements once and shows them in Galla and Accounts Rep
   await signIn(page);
   await go(page, "Galla");
 
-  const owner = section(page, "Owner deposit ya withdrawal");
-  await expect(owner.getByRole("combobox", { name: "Owner account" }).locator("option")).toHaveText([
+  await chooseGallaSection(page, "Owner transactions");
+  const initialOwner = section(page, "Owner deposit ya withdrawal");
+  await expect(initialOwner.getByRole("combobox", { name: "Owner account" }).locator("option")).toHaveText([
     "Owner account chunein", "Demo Owner",
   ]);
   const cashBefore = await accountBalance(page, "Farm galla");
   const ownerBefore = await ownerBalance(page);
+  await chooseGallaSection(page, "Owner transactions");
+  const owner = section(page, "Owner deposit ya withdrawal");
   const viewportWidth = page.viewportSize()?.width ?? 1366;
   if (viewportWidth <= 400) {
     await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
@@ -36,6 +40,7 @@ test("records both owner movements once and shows them in Galla and Accounts Rep
   await expect.poll(() => accountBalance(page, "Farm galla")).toBe(cashBefore - 125);
   await expect.poll(() => ownerBalance(page)).toBe(ownerBefore + 125);
 
+  await chooseGallaSection(page, "Owner transactions");
   const depositNote = `Owner deposit ${testInfo.project.name}`;
   await owner.getByRole("radio", { name: "Owner ne farm mein paisay jama karwaye" }).check();
   await owner.getByRole("combobox", { name: "Owner account" }).selectOption({ label: "Demo Owner" });
@@ -46,6 +51,7 @@ test("records both owner movements once and shows them in Galla and Accounts Rep
   await expect.poll(() => accountBalance(page, "Farm galla")).toBe(cashBefore - 75);
   await expect.poll(() => ownerBalance(page)).toBe(ownerBefore + 75);
 
+  await chooseGallaSection(page, "Rozana closing");
   const dailyClosing = section(page, "Rozana closing aur Farm cash position");
   await expect(dailyClosing.getByText("Hisaab ke mutabiq closing")).toBeVisible();
   await expect(dailyClosing.getByText("Owner withdrawals")).toBeVisible();

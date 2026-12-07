@@ -64,6 +64,24 @@ it("keeps a long negative balance beside the Galla chart instead of wrapping ins
   expect(within(summary).getByRole("img", { name: "Aaya aur gaya ka mahana ratio" })).not.toHaveTextContent("3,79,785.82");
 });
 
+it("keeps large Galla totals inside their responsive cards", async () => {
+  galla.getAccountMonth.mockResolvedValue([{ account_id: "cash-1", name: "Farm galla", kind: "cash",
+    opening: 0, money_in: 9000653000, money_out: 195300, closing: 8999431214 }]);
+  galla.getGallaDailyClosing.mockResolvedValue({ account_id: "cash-1", account_name: "Farm galla", opening_balance: 0,
+    money_received: 0, money_paid: 0, owner_deposits: 9000089000, owner_withdrawals: 0, internal_transfers_in: 0,
+    internal_transfers_out: 0, other_transfers_in: 0, other_transfers_out: 0, expected_closing: 0,
+    latest_count_id: null, latest_count_date: null, latest_counted_amount: null, latest_count_difference: null,
+    latest_count_reason: null, latest_count_is_stale: null });
+  renderWithQuery(<FarmGalla />);
+  const totals = (await screen.findByText("Kul aaya")).closest("section")!;
+  const amounts = ["Rs 9,00,06,53,000", "Rs 1,95,300", "Rs 9,00,00,89,000", "Rs 8,99,94,31,214"];
+  for (const amount of amounts) {
+    expect(await within(totals).findByText(amount)).toBeInTheDocument();
+  }
+  expect(within(totals).getByText(amounts[0])).toHaveClass("whitespace-nowrap");
+  expect(within(totals).getByText(amounts[0]).parentElement).toHaveClass("@container", "min-w-0");
+});
+
 it("records both owner movements through the existing transfer ledger", async () => {
   const user = userEvent.setup();
   renderWithQuery(<FarmGalla />);

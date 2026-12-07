@@ -14,7 +14,7 @@ import {
   useFarmData, compareCustomers, type Customer, type FarmData, type Payment,
 } from "@/lib/farm-data";
 import {
-  parseCompanyBill, parseCustomerBalanceAdjustment, parseCustomerPayment, parseCustomerProfile, parseCustomerRate, parseCustomerSettlement, parseNewCustomer,
+  CUSTOMER_MONEY_MAX, CUSTOMER_RATE_MAX, parseCompanyBill, parseCustomerBalanceAdjustment, parseCustomerPayment, parseCustomerProfile, parseCustomerRate, parseCustomerSettlement, parseNewCustomer,
   type CustomerKind,
 } from "@/lib/customer-forms";
 import {
@@ -33,6 +33,15 @@ import { BackIcon, BookIcon, CalendarIcon, CanIcon, ChartIcon, CloseIcon, CoinsI
 import { SaveErrorDialog } from "./SaveErrorDialog";
 
 const field = "min-h-11 w-full rounded-xl border border-line bg-paper px-3";
+function customerPaymentAmountError(input: HTMLInputElement): string {
+  const value = input.value.trim();
+  if (input.validity.badInput || (value && !/^\d+(?:\.\d{0,2})?$/.test(value))) return "Raqam mein sirf theek digits likhein.";
+  if (!value) return "Wusooli ki raqam zaroor likhein.";
+  const parsed = Number(value);
+  if (parsed < 0.01) return "Raqam kam az kam Rs 0.01 honi chahiye.";
+  if (parsed > CUSTOMER_MONEY_MAX) return "Raqam Rs 9,999,999,999.99 se zyada nahi ho sakti.";
+  return "";
+}
 const formSnapshot = (form: HTMLFormElement) => JSON.stringify([...new FormData(form).entries()].map(([name, value]) => [
   name, typeof value === "string" ? value : `${value.name}:${value.size}:${value.lastModified}`,
 ]));
@@ -175,6 +184,7 @@ function CustomerDetail({ data, customer, save, busy, success, initialFrom, init
   const [milkLimit, setMilkLimit] = useState(25);
   const [auditLimit, setAuditLimit] = useState(25);
   const [paymentAmount, setPaymentAmount] = useState("");
+  const [paymentAmountError, setPaymentAmountError] = useState("");
   const [paymentMethod, setPaymentMethod] = useState("cash");
   const [recentReceipt, setRecentReceipt] = useState<Payment | null>(null);
   const [closeStep, setCloseStep] = useState<1 | 2>(1);
@@ -287,7 +297,7 @@ function CustomerDetail({ data, customer, save, busy, success, initialFrom, init
     }
   }, [c.active]);
   const openDrawer = (drawer: CustomerDrawerKind) => {
-    if (drawer === "payment") { setPaymentAmount(""); setPaymentMethod("cash"); }
+    if (drawer === "payment") { setPaymentAmount(""); setPaymentAmountError(""); setPaymentMethod("cash"); }
     setActiveDrawer(drawer);
   };
   const onProfile = (event: FormEvent<HTMLFormElement>) => {
@@ -317,6 +327,15 @@ function CustomerDetail({ data, customer, save, busy, success, initialFrom, init
   const onPayment = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const form = event.currentTarget;
+    const amountInput = form.querySelector<HTMLInputElement>("#customer-payment-amount");
+    if (!amountInput) return;
+    const amountError = customerPaymentAmountError(amountInput);
+    if (amountError) {
+      setPaymentAmountError(amountError);
+      amountInput.focus();
+      return;
+    }
+    setPaymentAmountError("");
     const values = new FormData(form);
     let submittedPayment: Payment | null = null;
     void save(async () => {
@@ -781,7 +800,7 @@ function CustomerDetail({ data, customer, save, busy, success, initialFrom, init
                     </div>}
                     {paymentEntry && editingPaymentId === paymentEntry.id && <form key={paymentEntry.id + "-" + paymentEntry.revision} onSubmit={(event) => onCorrection(event, paymentEntry.id)} className="mt-2 grid gap-2 rounded-xl bg-ground p-3 sm:grid-cols-2">
                       <label className="text-sm">Tareekh<FormattedDateInput lang="en-GB" name="date" min={c.opening_date} max={data.today} defaultValue={paymentEntry.payment_date} required className={field} /></label>
-                      <label className="text-sm">Raqam<input name="amount" type="number" min="0.01" step="0.01" defaultValue={paymentEntry.amount} required className={field} /></label>
+                      <label className="text-sm">Raqam<input name="amount" type="number" min="0.01" max={CUSTOMER_MONEY_MAX} step="0.01" defaultValue={paymentEntry.amount} required className={field} /></label>
                       {paymentEntry.kind !== "discount" && <><label className="text-sm">Tareeqa<select name="method" defaultValue={paymentEntry.method ?? "cash"} className={field}><option value="cash">Cash</option><option value="bank">Bank</option><option value="easypaisa">Easypaisa</option><option value="jazzcash">JazzCash</option><option value="cheque">Cheque</option></select></label><label className="text-sm">Account<select name="account" defaultValue={paymentEntry.account_id ?? ""} required className={field}><option value="" disabled>Account chunein</option>{data.accounts.filter((item) => item.active || item.id === paymentEntry.account_id).map((item) => <option key={item.id} value={item.id}>{item.name}{item.active ? "" : " (band)"}</option>)}</select></label></>}
                       <input name="reason" required placeholder="Correction ki wajah" aria-label="Correction ki wajah" className={field + " sm:col-span-2"} />
                       <button disabled={busy} className="min-h-11 rounded-xl bg-berseem font-bold text-white sm:col-span-2">Durust entry save karein</button>
@@ -892,13 +911,27 @@ function CustomerDetail({ data, customer, save, busy, success, initialFrom, init
       footer={(close) => drawerFooter("customer-payment-form", "Wusooli save karein", close, !activeAccounts.length)}>
       <p className="mb-4 text-sm text-muted">{c.name} · Abhi baqi <strong className={balance > 0 ? "text-udhaar" : "text-berseem-deep"}>{money(balance)}</strong></p>
       <form id="customer-payment-form" onSubmit={onPayment} className="grid gap-4">
-        <label className="text-sm font-semibold">Raqam
-          <div className="mt-1 flex min-h-[62px] items-center rounded-xl border border-berseem px-3"><span className="text-muted">Rs</span><input aria-label="Raqam" name="amount" type="number" min="0.01" max="9999999999.99" step="0.01" required value={paymentAmount} onChange={(event) => setPaymentAmount(event.target.value)} className="min-w-0 flex-1 border-0 bg-transparent px-2 text-2xl font-bold outline-none" /></div>
-        </label>
+        <div className="grid gap-1">
+          <label htmlFor="customer-payment-amount" className="text-sm font-semibold">Raqam</label>
+          <div className={`flex min-h-[62px] items-center rounded-xl border px-3 transition focus-within:border-berseem-deep focus-within:ring-2 focus-within:ring-berseem/20 ${paymentAmountError ? "border-udhaar" : "border-berseem"}`}>
+            <span aria-hidden="true" className="text-muted">Rs</span>
+            <input id="customer-payment-amount" name="amount" type="text" inputMode="decimal" pattern="[0-9]+([.][0-9]{0,2})?" required value={paymentAmount}
+              aria-invalid={paymentAmountError ? "true" : undefined} aria-describedby={paymentAmountError ? "customer-payment-amount-error" : undefined}
+              onInvalid={(event) => { event.preventDefault(); setPaymentAmountError(customerPaymentAmountError(event.currentTarget)); }}
+              onChange={(event) => {
+                setPaymentAmount(event.currentTarget.value);
+                setPaymentAmountError(event.currentTarget.value
+                  ? customerPaymentAmountError(event.currentTarget)
+                  : "");
+              }}
+              className="min-w-0 flex-1 border-0 bg-transparent px-2 text-2xl font-bold outline-none focus-visible:outline-none focus-visible:outline-offset-0" />
+          </div>
+          {paymentAmountError && <p id="customer-payment-amount-error" role="alert" className="text-sm text-udhaar">{paymentAmountError}</p>}
+        </div>
         <div className="flex flex-wrap gap-2">
-          <button type="button" onClick={() => setPaymentAmount(Math.max(0, balance).toFixed(2))} disabled={balance <= 0} className="min-h-11 rounded-xl border border-line px-3 text-sm font-semibold disabled:opacity-50">Poora baqaya</button>
-          <button type="button" onClick={() => setPaymentAmount(Math.max(0, report?.balance ?? report?.amount ?? 0).toFixed(2))} disabled={!report} className="min-h-11 rounded-xl border border-line px-3 text-sm font-semibold disabled:opacity-50">Is maheene ka bill</button>
-          <button type="button" onClick={() => { setPaymentAmount(""); document.querySelector<HTMLInputElement>("#customer-payment-form input[name=amount]")?.focus(); }} className="min-h-11 rounded-xl border border-line px-3 text-sm font-semibold">Apni raqam</button>
+          <button type="button" onClick={() => { setPaymentAmount(Math.max(0, balance).toFixed(2)); setPaymentAmountError(""); }} disabled={balance <= 0} className="min-h-11 rounded-xl border border-line px-3 text-sm font-semibold disabled:opacity-50">Poora baqaya</button>
+          <button type="button" onClick={() => { setPaymentAmount(Math.max(0, report?.balance ?? report?.amount ?? 0).toFixed(2)); setPaymentAmountError(""); }} disabled={!report} className="min-h-11 rounded-xl border border-line px-3 text-sm font-semibold disabled:opacity-50">Is maheene ka bill</button>
+          <button type="button" onClick={() => { setPaymentAmount(""); setPaymentAmountError(""); document.querySelector<HTMLInputElement>("#customer-payment-form input[name=amount]")?.focus(); }} className="min-h-11 rounded-xl border border-line px-3 text-sm font-semibold">Apni raqam</button>
         </div>
         <fieldset><legend className="mb-2 text-sm font-semibold">Tareeqa</legend><div className="flex flex-wrap gap-2">
           {[["cash", "Cash"], ["bank", "Bank"], ["easypaisa", "Easypaisa"], ["jazzcash", "JazzCash"], ["cheque", "Cheque"]].map(([value, label]) => <button key={value} type="button" aria-pressed={paymentMethod === value} onClick={() => setPaymentMethod(value)} className={"min-h-11 rounded-xl border px-3 text-sm font-semibold " + (paymentMethod === value ? "border-berseem bg-berseem-soft text-berseem-deep" : "border-line")}>{label}</button>)}
@@ -917,7 +950,7 @@ function CustomerDetail({ data, customer, save, busy, success, initialFrom, init
       <p className="mb-4 text-sm text-muted">Pehle se mojood baqaya ya advance darj karein. Galla ya aamdani nahi badlegi. <span title="Yeh entry har aane wale balance mein shamil rahegi.">ⓘ</span></p>
       {!c.active ? <p className="text-sm text-muted">Band Khata mein nayi entry se pehle Khata dobara chalu karein.</p> : <form id="customer-adjustment-form" onSubmit={onBalanceAdjustment} className="grid gap-3">
         <label className="text-sm font-semibold">Kis taraf ka purana hisaab?<select name="direction" defaultValue="due" className={field}><option value="due">Customer se lena hai (baqaya)</option><option value="advance">Customer ka advance dena hai</option></select></label>
-        <label className="text-sm font-semibold">Raqam (Rs)<input name="amount" type="number" min="0.01" max="9999999999.99" step="0.01" required placeholder="Misal: 2500" className={field} /></label>
+        <label className="text-sm font-semibold">Raqam (Rs)<input name="amount" type="number" min="0.01" max={CUSTOMER_MONEY_MAX} step="0.01" required placeholder="Misal: 2500" className={field} /></label>
         <label className="text-sm font-semibold">Purane hisaab ki tareekh<FormattedDateInput lang="en-GB" name="date" min={c.opening_date} max={data.today} defaultValue={data.today} required className={field} /></label>
         <label className="text-sm font-semibold">Wajah / tafseel<input name="reason" required minLength={3} maxLength={500} placeholder="Misal: app se pehle ka baqaya" className={field} /></label>
         {periodLedgerSyncWarning && <p role="status" className="text-sm text-udhaar">{periodLedgerSyncWarning}</p>}
@@ -927,7 +960,7 @@ function CustomerDetail({ data, customer, save, busy, success, initialFrom, init
     {activeDrawer === "rate" && <CustomerActionDrawer title="Doodh ka rate badlein" onClose={() => setActiveDrawer(null)} footer={(close) => drawerFooter("customer-rate-form", "Rate save karein", close)}>
       <p className="mb-4 text-sm text-muted">Saved doodh entries ke darmiyan purana rate nahi badal sakte. Agli tareekh se naya rate schedule karein.</p>
       <form id="customer-rate-form" onSubmit={onRate} className="grid gap-3">
-        <label className="text-sm font-semibold">Naya rate (Rs/L)<input name="rate" type="number" min="0.01" max="99999999.99" step="0.01" defaultValue={rate || data.settings.default_milk_rate} required className={field} /></label>
+        <label className="text-sm font-semibold">Naya rate (Rs/L)<input name="rate" type="number" min="0.01" max={CUSTOMER_RATE_MAX} step="0.01" defaultValue={rate || data.settings.default_milk_rate} required className={field} /></label>
         <label className="text-sm font-semibold">Laagu tareekh<FormattedDateInput lang="en-GB" name="date" min={c.opening_date} max={addDays(data.today, 365)} defaultValue={data.today} required className={field} /></label>
       </form>
     </CustomerActionDrawer>}
@@ -946,7 +979,7 @@ function CustomerDetail({ data, customer, save, busy, success, initialFrom, init
     {activeDrawer === "discount" && <CustomerActionDrawer title="Riayat dein" onClose={() => setActiveDrawer(null)} footer={(close) => drawerFooter("customer-discount-form", "Riayat save karein", close)}>
       <p className="mb-4 text-sm text-muted">Riayat customer ka baqaya kam karti hai; galla mein paisa nahi aata.</p>
       <form id="customer-discount-form" onSubmit={onDiscount} className="grid gap-3">
-        <label className="text-sm font-semibold">Raqam (Rs)<input name="amount" type="number" min="0.01" step="0.01" required className={field} /></label>
+        <label className="text-sm font-semibold">Raqam (Rs)<input name="amount" type="number" min="0.01" max={CUSTOMER_MONEY_MAX} step="0.01" required className={field} /></label>
         <label className="text-sm font-semibold">Tareekh<FormattedDateInput lang="en-GB" name="date" min={c.opening_date} max={data.today} defaultValue={data.today} required className={field} /></label>
         <label className="text-sm font-semibold">Wajah<input name="reason" required minLength={3} maxLength={500} placeholder="Riayat ki wajah" className={field} /></label>
       </form>
@@ -957,7 +990,7 @@ function CustomerDetail({ data, customer, save, busy, success, initialFrom, init
         <label className="text-sm font-semibold">Shuru<FormattedDateInput lang="en-GB" name="from" min={c.opening_date} max={data.today} required defaultValue={c.opening_date > month + "-01" ? c.opening_date : month + "-01"} className={field} /></label>
         <label className="text-sm font-semibold">Khatam<FormattedDateInput lang="en-GB" name="to" min={c.opening_date} max={data.today} required defaultValue={data.today} className={field} /></label>
         <label className="text-sm font-semibold">Slip litres<input name="litres" type="number" min="0" step="0.01" required className={field} /></label>
-        <label className="text-sm font-semibold">Bill (Rs)<input name="amount" type="number" min="0" step="0.01" required className={field} /></label>
+        <label className="text-sm font-semibold">Bill (Rs)<input name="amount" type="number" min="0" max={CUSTOMER_MONEY_MAX} step="0.01" required className={field} /></label>
       </form>
     </CustomerActionDrawer>}
 
@@ -1029,11 +1062,11 @@ function CustomerList({ data, save, busy, success }: {
         <input name="phone" type="tel" placeholder="Phone (misal: 03xxxxxxxxx)" aria-label="Phone" className={field} />
         <select name="kind" value={kind} onChange={(e) => setKind(e.target.value as CustomerKind)} aria-label="Qism" className={field}><option value="regular">Regular</option><option value="contractor">Contractor</option><option value="company">Company</option><option value="cash">Cash</option><option value="free">Muft</option></select>
         {kind === "free" && <label className="text-sm text-muted">Muft doodh ki wajah<select name="freeReason" defaultValue="" required className={field}><option value="" disabled>Wajah chunein</option>{Object.entries(freeReasons).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>}
-        <label className="text-sm text-muted">Doodh ka rate (Rs/L) · Settings se<input name="rate" type="number" min="0.01" step="0.01" defaultValue={data.settings.default_milk_rate} placeholder="Rate Rs/L" disabled={kind === "company" || kind === "free"} className={field} /></label>
+        <label className="text-sm text-muted">Doodh ka rate (Rs/L) · Settings se<input name="rate" type="number" min="0.01" max={CUSTOMER_RATE_MAX} step="0.01" defaultValue={data.settings.default_milk_rate} placeholder="Rate Rs/L" disabled={kind === "company" || kind === "free"} className={field} /></label>
         <input name="morning" type="number" min="0" max="5000" step="0.01" placeholder="Subah L (khali = 0)" aria-label="Subah litres" className={field} />
         {noonEnabledOn(data.today, data.milkShiftConfig) && <input name="noon" type="number" min="0" max="5000" step="0.01" placeholder="Dopehr L (khali = 0)" aria-label="Dopehr litres" className={field} />}
         <input name="evening" type="number" min="0" max="5000" step="0.01" placeholder="Shaam L (khali = 0)" aria-label="Shaam litres" className={field} />
-        <label className="text-sm text-muted">Pichla baqaya (Rs)<input name="openingBalance" type="number" step="0.01" placeholder="Khali = 0; advance ke liye - raqam" aria-label="Pichla baqaya" disabled={kind === "cash" || kind === "free"} className={field} /><span className="text-xs">Positive = lena hai; negative = customer ka advance.</span></label>
+        <label className="text-sm text-muted">Pichla baqaya (Rs)<input name="openingBalance" type="number" min={-CUSTOMER_MONEY_MAX} max={CUSTOMER_MONEY_MAX} step="0.01" placeholder="Khali = 0; advance ke liye - raqam" aria-label="Pichla baqaya" disabled={kind === "cash" || kind === "free"} className={field} /><span className="text-xs">Positive = lena hai; negative = customer ka advance.</span></label>
         <label className="text-sm text-muted">Pichla hisaab kis tareekh se?<FormattedDateInput name="openingDate" max={data.today} defaultValue={data.today} required className={field} /></label>
         <button disabled={busy} className="min-h-11 rounded-xl bg-berseem font-bold text-white disabled:opacity-50 sm:col-span-2">Customer save karein</button>
       </form></Panel>}

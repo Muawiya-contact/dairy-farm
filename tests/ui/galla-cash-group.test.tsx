@@ -61,7 +61,7 @@ it("keeps a long negative balance beside the Galla chart instead of wrapping ins
   renderWithQuery(<FarmGalla />);
   const summary = (await screen.findByRole("heading", { name: heading })).closest("section")!;
   expect(await within(summary).findByText("− Rs 3,79,785.82")).toBeInTheDocument();
-  expect(within(summary).getByRole("img", { name: "Aaya aur gaya ka mahana ratio" })).not.toHaveTextContent("3,79,785.82");
+  expect(within(summary).getByRole("img", { name: /Aaya Rs 6,53,000, gaya Rs 6,300 ka mahana ratio/ })).not.toHaveTextContent("3,79,785.82");
 });
 
 it("keeps large Galla totals inside their responsive cards", async () => {
@@ -80,6 +80,16 @@ it("keeps large Galla totals inside their responsive cards", async () => {
   }
   expect(within(totals).getByText(amounts[0])).toHaveClass("whitespace-nowrap");
   expect(within(totals).getByText(amounts[0]).parentElement).toHaveClass("@container", "min-w-0");
+});
+
+it("keeps an expense visibly and truthfully identified when income dwarfs it", async () => {
+  galla.getAccountMonth.mockResolvedValue([{ account_id: "cash-1", name: "Farm galla", kind: "cash",
+    opening: 0, money_in: 9000653000, money_out: 195300, closing: 8999431214 }]);
+  renderWithQuery(<FarmGalla />);
+  const chart = await screen.findByRole("img", { name: /Aaya Rs 9,00,06,53,000, gaya Rs 1,95,300/i });
+  expect(chart.querySelector("[data-testid='galla-expense-marker']")).toBeInTheDocument();
+  expect(screen.getByText(/Surkh nishan/)).toBeInTheDocument();
+  expect(screen.getByText(/Asal raqam upar hai/)).toBeInTheDocument();
 });
 
 it("records both owner movements through the existing transfer ledger", async () => {

@@ -136,6 +136,11 @@ export default function FarmGalla() {
   const latestCount = counts.data?.[0];
   const overviewRows = displayLedger.slice(-5).reverse();
   const farmBalance = amount(farmCashSummary?.closing);
+  const farmMoneyIn = Math.max(0, Number(farmCashSummary?.money_in ?? 0));
+  const farmMoneyOut = Math.max(0, Number(farmCashSummary?.money_out ?? 0));
+  const farmCashFlow = farmMoneyIn + farmMoneyOut;
+  const farmIncomePercent = farmCashFlow ? (farmMoneyIn / farmCashFlow) * 100 : 100;
+  const cashFlowChartBackground = `conic-gradient(#2d6a39 0 ${Math.min(100, farmIncomePercent)}%, #e53935 0 100%)`;
   const menu: { key: GallaSection; label: string; Icon: typeof WalletIcon }[] = [
     { key: "overview", label: "Khulasa", Icon: ChartIcon },
     { key: "collections", label: "Wasooliyan", Icon: CoinsIcon },
@@ -187,10 +192,11 @@ export default function FarmGalla() {
               <div className="mt-4 flex items-center gap-4">
                 <div
                   role="img"
-                  aria-label="Aaya aur gaya ka mahana ratio"
-                  className="grid h-28 w-28 shrink-0 place-items-center rounded-full"
-                  style={{ background: `conic-gradient(#2d6a39 0 ${Math.min(100, Number(farmCashSummary?.money_in ?? 0) / Math.max(1, Number(farmCashSummary?.money_in ?? 0) + Number(farmCashSummary?.money_out ?? 0)) * 100)}%, #e53935 0 100%)` }}
+                  aria-label={`Aaya ${money(farmMoneyIn)}, gaya ${money(farmMoneyOut)} ka mahana ratio. Surkh nishan gaya ko wazeh dikhata hai; saath wali raqamein asal hain.`}
+                  className="relative grid h-28 w-28 shrink-0 place-items-center rounded-full"
+                  style={{ background: cashFlowChartBackground }}
                 >
+                  {farmMoneyOut > 0 && <span data-testid="galla-expense-marker" aria-hidden="true" className="absolute right-0 top-0 h-4 w-4 rounded-full border-2 border-paper bg-udhaar shadow-sm" />}
                   <div className="grid h-20 w-20 place-items-center rounded-full bg-paper text-center">
                     <span className="text-xs text-muted">Aaya / gaya</span>
                   </div>
@@ -206,6 +212,7 @@ export default function FarmGalla() {
                     <dt className="text-xs text-muted">Maheena</dt>
                     <dd className="font-semibold">{formatMonth(monthBounds(month).start)}</dd>
                   </div>
+                  {farmMoneyOut > 0 && <p className="text-xs text-muted"><span className="font-semibold text-udhaar">Surkh nishan</span>: gaya. Asal raqam upar hai.</p>}
                 </dl>
               </div>
             </section>

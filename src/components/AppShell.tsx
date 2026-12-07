@@ -4,7 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState, useSyncExternalStore, type KeyboardEvent, type MouseEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 import { BackIcon, BookIcon, ChartIcon, PeopleIcon, BoxesIcon, CanIcon, CoinsIcon, CowIcon, HomeIcon, ReportIcon, SettingsIcon, SignOutIcon, WalletIcon } from "./icons";
-import { useQuery } from "@tanstack/react-query";
+import { useIsFetching, useQuery, useQueryClient } from "@tanstack/react-query";
 import { getSettings } from "@/lib/settings";
 import { getSupabase } from "@/lib/supabase";
 import { formatDay, todayPK } from "@/lib/dates";
@@ -35,11 +35,22 @@ const clampSidebarWidth = (value: number) => Math.max(SIDEBAR_MIN_WIDTH, Math.mi
 const subscribeHydration = () => () => {};
 const clientHydrated = () => true;
 const serverHydrated = () => false;
+const initialQueries = { predicate: (query: { state: { status: string } }) => query.state.status === "pending" };
 
 export default function AppShell({ children }: { children: ReactNode }) {
   const path = usePathname() || "/";
   const hydrated = useSyncExternalStore(subscribeHydration, clientHydrated, serverHydrated);
   const settings = useQuery({ queryKey: ["settings"], queryFn: getSettings });
+  const queryClient = useQueryClient();
+  const initialFetches = useIsFetching(initialQueries);
+  useEffect(() => {
+    if (settings.isPending || initialFetches > 0) return;
+    // Give queries enabled by another query's result a chance to start.
+    const frame = requestAnimationFrame(() => {
+      if (!queryClient.isFetching(initialQueries)) window.DFLoader?.done();
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [settings.isPending, initialFetches, queryClient]);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   // Start with the server-safe width, then restore the user's saved preference
   // after hydration. Reading storage during initial render makes Next retain the

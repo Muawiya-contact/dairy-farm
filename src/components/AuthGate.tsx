@@ -41,6 +41,12 @@ export default function AuthGate({ children }: { children: ReactNode }) {
     retry: false,
   });
 
+  const showAccountScreen = ready && (!signedIn || needsPassword ||
+    (requireAuth && !access.isPending && !access.data));
+  useEffect(() => {
+    if (showAccountScreen) window.DFLoader?.done();
+  }, [showAccountScreen]);
+
   useEffect(() => {
     if (!requireAuth || missingConfig) return;
     const client = getSupabase();

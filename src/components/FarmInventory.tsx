@@ -20,6 +20,9 @@ import { FarmLoading } from "./FarmDashboard";
 import { SaveErrorDialog } from "./SaveErrorDialog";
 
 const field = "min-h-11 w-full rounded-xl border border-line bg-paper px-3";
+const maxInventoryQuantity = "99999999.999999";
+const maxInventoryRate = "99999999.9999";
+const maxInventoryAmount = 9_999_999_999.99;
 const unitLabel = (unit: string) => INVENTORY_UNIT_LABEL[unit as InventoryUnit] ?? unit;
 const defaultCategoryLabels: Record<string, string> = {
   "Animal feed & fodder": "Janwaron ka chara",
@@ -36,6 +39,11 @@ const tabs = [
   { id: "purchases", label: "Kharidari", Icon: CartIcon },
   { id: "history", label: "Stock History", Icon: ClockIcon },
 ] as const;
+const unitFamily = (unit: InventoryUnit) =>
+  unit === "kg" || unit === "g" || unit === "ton" ? "weight" :
+  unit === "litre" || unit === "ml" ? "volume" : unit;
+const compatibleUnits = (baseUnit: InventoryUnit) =>
+  INVENTORY_UNITS.filter((unit) => unitFamily(unit) === unitFamily(baseUnit));
 const movementLabels: Record<string, string> = {
   opening: "Shuru ka stock", purchase: "Khareed", usage: "Istemal / jari", wastage: "Zaya", adjustment: "Durustgi",
 };
@@ -53,7 +61,19 @@ function purchaseTotal(form: HTMLFormElement) {
   const rate = Math.round(Number(data.get("rate")) * 1e4);
   if (!Number.isSafeInteger(quantity) || !Number.isSafeInteger(rate) || quantity <= 0 || rate <= 0) return "";
   // Match PostgreSQL's positive numeric rounding at the paisa boundary.
-  return (Number((BigInt(quantity) * BigInt(rate) + BigInt(50_000_000)) / BigInt(100_000_000)) / 100).toFixed(2);
+  const cents = (BigInt(quantity) * BigInt(rate) + BigInt(50_000_000)) / BigInt(100_000_000);
+  return `${cents / BigInt(100)}.${String(cents % BigInt(100)).padStart(2, "0")}`;
+}
+
+function validateTrimmedInput(event: FormEvent<HTMLFormElement>, name: string, minimumLength = 1) {
+  const input = event.currentTarget.elements.namedItem(name);
+  if (!(input instanceof HTMLInputElement) || input.value.trim().length >= minimumLength) return true;
+  event.preventDefault();
+  input.setCustomValidity(minimumLength === 1
+    ? "Khali jagah ke bajaye yahan matn likhein."
+    : `Yahan kam az kam ${minimumLength} haroof likhein.`);
+  input.reportValidity();
+  return false;
 }
 
 export default function FarmInventory() {
@@ -63,6 +83,8 @@ export default function FarmInventory() {
   const [tab, setTab] = useState<(typeof tabs)[number]["id"]>("overview");
   const [entryMode, setEntryMode] = useState<"purchase" | "usage">("purchase");
   const [entryItem, setEntryItem] = useState("");
+  const [entrySelectedItemId, setEntrySelectedItemId] = useState("");
+  const [entryAccountId, setEntryAccountId] = useState("");
   const [total, setTotal] = useState("");
   const [page, setPage] = useState(0);
   const [actionItem, setActionItem] = useState("");
@@ -116,6 +138,7 @@ export default function FarmInventory() {
   const farmExpenseCategories = (setup.data?.expenseCategories ?? []).filter((item) => item.active && item.is_farm_cost && !item.is_salary);
   const staff = setup.data?.staff ?? [];
   const selectedCurrentStock = currentStock.data?.find((item) => item.item_id === selectedItemId);
+  const purchaseTotalTooLarge = entryMode === "purchase" && Number(total) > maxInventoryAmount;
   const filteredStock = useMemo(() => stockRows.filter((item) =>
     (categoryFilter === "all" || item.category_id === categoryFilter) &&
     (!search.trim() || item.item_name.toLocaleLowerCase().includes(search.trim().toLocaleLowerCase()))),
@@ -163,7 +186,7 @@ export default function FarmInventory() {
           setSuccess("Record mehfooz ho gaya. Naya stock na dikhe to page dobara kholein.");
         }
         form.reset();
-        if (action === "purchase") setTotal("");
+        if (action === "purchase") { setTotal(""); setEntryAccountId(""); }
         if (action === "adjustment" || action === "item.update") setOperation(null);
         if (action === "item.create") setOperation(null);
         if (action === "adjustment") setAdjustmentType("adjustment");
@@ -181,6 +204,7 @@ export default function FarmInventory() {
   };
 
   const onCreateItem = (event: FormEvent<HTMLFormElement>) => {
+    if (!validateTrimmedInput(event, "name")) return;
     const form = new FormData(event.currentTarget);
     const input = {
       name: String(form.get("name") ?? "").trim(), categoryId: String(form.get("category") ?? ""),
@@ -195,6 +219,7 @@ export default function FarmInventory() {
 
   const onUpdateItem = (event: FormEvent<HTMLFormElement>) => {
     if (!editingItem) return;
+    if (!validateTrimmedInput(event, "name")) return;
     const form = new FormData(event.currentTarget);
     const input: InventoryItem = {
       ...editingItem, name: String(form.get("name") ?? "").trim(), category_id: String(form.get("category") ?? ""),
@@ -220,6 +245,7 @@ export default function FarmInventory() {
   };
 
   const onUsage = (event: FormEvent<HTMLFormElement>) => {
+    if (!validateTrimmedInput(event, "purpose")) return;
     const form = new FormData(event.currentTarget);
     const input = {
       itemId: String(form.get("item") ?? ""), quantity: Number(form.get("quantity")),
@@ -232,6 +258,7 @@ export default function FarmInventory() {
   };
 
   const onAdjustment = (event: FormEvent<HTMLFormElement>) => {
+    if (!validateTrimmedInput(event, "reason", 3)) return;
     const form = new FormData(event.currentTarget);
     const type = String(form.get("type") ?? "adjustment") as "adjustment" | "wastage";
     const direction = (type === "wastage" ? -1 : Number(form.get("direction"))) as -1 | 1;
@@ -245,6 +272,7 @@ export default function FarmInventory() {
   };
 
   const onCreateCategory = (event: FormEvent<HTMLFormElement>) => {
+    if (!validateTrimmedInput(event, "name")) return;
     const form = new FormData(event.currentTarget);
     const input = { name: String(form.get("name") ?? "").trim(), description: String(form.get("description") ?? "").trim() };
     submit(event, "category.create", input, (requestId) => createInventoryCategory(requestId, input.name, input.description), "Nayi qism add ho gayi.");
@@ -252,6 +280,7 @@ export default function FarmInventory() {
 
   const onUpdateCategory = (event: FormEvent<HTMLFormElement>) => {
     if (!editingCategory) return;
+    if (!validateTrimmedInput(event, "name")) return;
     const form = new FormData(event.currentTarget);
     const input: InventoryCategory = {
       ...editingCategory, name: String(form.get("name") ?? "").trim(),
@@ -268,6 +297,12 @@ export default function FarmInventory() {
   const baseUnitFor = (id: string): InventoryUnit => (items.data ?? []).find((item) => item.id === id)?.base_unit as InventoryUnit
     ?? activeItems[0]?.base_unit as InventoryUnit ?? "kg";
   const updateUnitFromItem = (event: ChangeEvent<HTMLSelectElement>) => {
+    setSelectedItemId(event.currentTarget.value);
+    const unit = event.currentTarget.form?.elements.namedItem("unit");
+    if (unit instanceof HTMLSelectElement) unit.value = baseUnitFor(event.currentTarget.value);
+  };
+  const updateEntryUnitFromItem = (event: ChangeEvent<HTMLSelectElement>) => {
+    setEntrySelectedItemId(event.currentTarget.value);
     const unit = event.currentTarget.form?.elements.namedItem("unit");
     if (unit instanceof HTMLSelectElement) unit.value = baseUnitFor(event.currentTarget.value);
   };
@@ -282,6 +317,8 @@ export default function FarmInventory() {
   const quickEntry = (mode: typeof entryMode, item = entryItem) => {
     setEntryMode(mode);
     setEntryItem(item);
+    setEntrySelectedItemId(item);
+    setEntryAccountId("");
     if (mode !== entryMode || item !== entryItem || tab !== "overview") setTotal("");
     chooseTab("overview");
     requestAnimationFrame(() => {
@@ -313,7 +350,6 @@ export default function FarmInventory() {
 
   return <div className={styles.workspace}>
     <header className={styles.heading}>
-      <BoxesIcon className={styles.heroIcon} />
       <div><h1>Inventory</h1><p>Farm ka tamam saman aur stock aik jagah</p></div>
       <div className={styles.headingActions}>
         <button className={styles.outline} disabled={busy} onClick={() => { setEditingItem(null); setOperation("item"); }}><PlusIcon /> Naya Item</button>
@@ -397,27 +433,37 @@ export default function FarmInventory() {
       {tab === "overview" && <section ref={entryPanel} className={styles.panel}>
         <h2><EditIcon /> Asaan Entry</h2>
         <div className={styles.entryTabs}>
-          <button type="button" aria-pressed={entryMode === "purchase"} disabled={busy} onClick={() => { setEntryMode("purchase"); if (entryMode !== "purchase") setTotal(""); }}><CartIcon /> Kharidari</button>
-          <button type="button" aria-pressed={entryMode === "usage"} disabled={busy} onClick={() => setEntryMode("usage")}><SwapIcon /> Istemaal</button>
+          <button type="button" aria-pressed={entryMode === "purchase"} disabled={busy} onClick={() => { setEntryMode("purchase"); if (entryMode !== "purchase") { setTotal(""); setEntryAccountId(""); } }}><CartIcon /> Kharidari</button>
+          <button type="button" aria-pressed={entryMode === "usage"} disabled={busy} onClick={() => { setEntryMode("usage"); setEntryAccountId(""); }}><SwapIcon /> Istemaal</button>
         </div>
         {entryUnavailable && <p className={styles.message}>{entryUnavailable}</p>}
         <form key={`${entryMode}-${entryItem}`} className={styles.entry} aria-label={entryMode === "purchase" ? "Kharidari ki entry" : "Istemaal ki entry"} onSubmit={entryMode === "purchase" ? onPurchase : onUsage}
-          onChange={(event) => { if (entryMode === "purchase") setTotal(purchaseTotal(event.currentTarget)); }}>
-          <label>Item <select name="item" required defaultValue={activeItems.some((item) => item.id === entryItem) ? entryItem : ""} onChange={updateUnitFromItem}>
+          onChange={(event) => {
+            if (entryMode === "purchase") {
+              setTotal(purchaseTotal(event.currentTarget));
+              const target = event.target;
+              if (target instanceof HTMLInputElement && target.name === "date") {
+                const expiry = event.currentTarget.elements.namedItem("expiry");
+                if (expiry instanceof HTMLInputElement) expiry.min = target.value || today;
+              }
+              if (target instanceof HTMLSelectElement && target.name === "account") setEntryAccountId(target.value);
+            }
+          }}>
+          <label>Item <select name="item" required defaultValue={activeItems.some((item) => item.id === entryItem) ? entryItem : ""} onChange={updateEntryUnitFromItem}>
             <option value="" disabled>Samaan chunein</option>{activeItems.map((item) => <option key={item.id} value={item.id}>{item.name}{entryMode === "usage" && ` · ${quantity(availableFor(item.id)?.current_stock)} ${unitLabel(item.base_unit)}`}</option>)}
           </select></label>
-          <label>Tareekh<input name="date" required type="date" max={today} defaultValue={today} /></label>
+          <label>Tareekh<input name="date" required type="date" min={activeAccounts.find((item) => item.id === entryAccountId)?.opening_date || undefined} max={today} defaultValue={today} /></label>
           <div className={styles.quantityFields}>
-            <label>Miqdar<input name="quantity" required type="number" min="0.000001" step="0.000001" /></label>
-            <label>Unit<select name="unit" defaultValue={baseUnitFor(entryItem)}>{INVENTORY_UNITS.map((unit) => <option key={unit} value={unit}>{unitLabel(unit)}</option>)}</select></label>
+            <label>Miqdar<input name="quantity" required type="number" min="0.000001" max={maxInventoryQuantity} step="0.000001" /></label>
+            <label>Unit<select name="unit" defaultValue={baseUnitFor(entrySelectedItemId || entryItem)}>{compatibleUnits(baseUnitFor(entrySelectedItemId || entryItem)).map((unit) => <option key={unit} value={unit}>{unitLabel(unit)}</option>)}</select></label>
           </div>
           {entryMode === "purchase" ? <>
-            <label>Unit ka rate (Rs)<input name="rate" required type="number" min="0.0001" step="0.0001" /></label>
+            <label>Unit ka rate (Rs)<input name="rate" required type="number" min="0.0001" max={maxInventoryRate} step="0.0001" /></label>
             <label>Kul raqam (Rs)<input name="total" readOnly value={total} placeholder="0.00" /></label>
-            <label>Galla khata<select name="account" required defaultValue=""><option value="" disabled>Galla khata chunein</option>{activeAccounts.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
+            <label>Galla khata<select name="account" required defaultValue=""><option value="" disabled>Galla khata chunein</option>{activeAccounts.map((item) => <option key={item.id} value={item.id} data-opening-date={item.opening_date}>{item.name}</option>)}</select></label>
             <label>Kharcha ki qism<select name="expense_category" required defaultValue=""><option value="" disabled>Farm kharcha ki qism chunein</option>{farmExpenseCategories.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
           </> : <>
-            <label>Maqsad<input name="purpose" required minLength={2} maxLength={300} /></label>
+            <label>Maqsad<input name="purpose" required minLength={1} maxLength={300} onInput={(event) => event.currentTarget.setCustomValidity("")} /></label>
             <label>Kis ko diya<select name="staff" defaultValue=""><option value="">Farm ka aam istemal</option>{staff.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
           </>}
           <label>Note (ikhtiyari)<input name="note" maxLength={1000} placeholder="Koi note likhein..." /></label>
@@ -427,10 +473,11 @@ export default function FarmInventory() {
               <label>Dukandaar<input name="supplier" maxLength={160} /></label>
               <label>Bill / hawala<input name="reference" maxLength={160} /></label>
               <label>Batch ka code<input name="batch" maxLength={100} /></label>
-              <label>Miyaad ki tareekh<input name="expiry" type="date" /></label>
+              <label>Miyaad ki tareekh<input name="expiry" type="date" min={today} /></label>
             </div>
           </details>}
-          <button className={styles.primary} disabled={busy || !!entryUnavailable || (entryMode === "purchase" && Number(total) <= 0)}>{entryMode === "purchase" ? "Khareed mehfooz karein" : "Stock jari karein"}</button>
+          {purchaseTotalTooLarge && <small role="alert" className="text-udhaar">Kul raqam system ki maximum limit se zyada hai. Miqdar ya rate kam karein.</small>}
+          <button className={styles.primary} disabled={busy || !!entryUnavailable || (entryMode === "purchase" && (Number(total) <= 0 || purchaseTotalTooLarge))}>{entryMode === "purchase" ? "Khareed mehfooz karein" : "Stock jari karein"}</button>
           <small>{entryMode === "purchase" ? "Raqam chune hue Galla khate se kategi." : "Istemal se stock kam hoga."}</small>
         </form>
       </section>}
@@ -460,22 +507,22 @@ export default function FarmInventory() {
         {operation === "item" && <div className="mt-3">
           <h3 className="mb-3 font-semibold">{editingItem ? "Samaan badlein" : "Naya saman add karein"}</h3>
           {editingItem ? <form key={`edit-${editingItem.id}`} onSubmit={onUpdateItem} className="grid gap-3 sm:grid-cols-2">
-            <label className="text-sm">Samaan ka naam<input name="name" required maxLength={120} defaultValue={editingItem.name} className={field} /></label>
+            <label className="text-sm">Samaan ka naam<input name="name" required maxLength={120} defaultValue={editingItem.name} onInput={(event) => event.currentTarget.setCustomValidity("")} className={field} /></label>
             <label className="text-sm">Qism<select name="category" required defaultValue={editingItem.category_id} className={field}><option value="" disabled>Qism chunein</option>{editCategories.map((item) => <option key={item.id} value={item.id}>{categoryLabel(item.name)}{item.active ? "" : " (band hai)"}</option>)}</select></label>
             <label className="text-sm">Stock ki unit<select name="unit" defaultValue={editingItem.base_unit} className={field}>{INVENTORY_UNITS.map((unit) => <option key={unit} value={unit}>{unitLabel(unit)}</option>)}</select></label>
             <label className="text-sm">Saman ki qism<select name="type" defaultValue={editingItem.item_type} className={field}><option value="consumable">Istemaali saman</option><option value="durable">Dairpa auzaar</option></select></label>
-            <label className="text-sm">Kam stock ki had (stock ki unit)<input name="minimum" type="number" min="0" step="0.000001" required defaultValue={editingItem.minimum_stock} className={field} /></label>
+            <label className="text-sm">Kam stock ki had (stock ki unit)<input name="minimum" type="number" min="0" max={maxInventoryQuantity} step="0.000001" required defaultValue={editingItem.minimum_stock} className={field} /></label>
             <label className="flex min-h-11 items-center gap-2 self-end rounded-xl border border-line px-3 text-sm"><input name="active" type="checkbox" defaultChecked={editingItem.active} className="h-5 w-5" />Samaan chalu hai</label>
             <button disabled={busy} className="min-h-11 rounded-xl bg-berseem font-bold text-white disabled:opacity-50">Samaan mehfooz karein</button>
             <button type="button" disabled={busy} onClick={() => { setOperation(null); setError(""); }} className="min-h-11 rounded-xl border border-line font-semibold">Radd karein</button>
             <p className="text-xs text-muted sm:col-span-2">Stock ki entry darj hone ke baad stock ki unit nahi badal sakte. Baqi stock ho to saman band nahi kar sakte.</p>
           </form> : <form onSubmit={onCreateItem} className="grid gap-3 sm:grid-cols-2">
-            <label className="text-sm">Samaan ka naam<input name="name" required maxLength={120} placeholder="Misal: Wanda" className={field} /></label>
+            <label className="text-sm">Samaan ka naam<input name="name" required maxLength={120} placeholder="Misal: Wanda" onInput={(event) => event.currentTarget.setCustomValidity("")} className={field} /></label>
             <label className="text-sm">Qism<select name="category" required defaultValue="" className={field}><option value="" disabled>Qism chunein</option>{activeCategories.map((item) => <option key={item.id} value={item.id}>{categoryLabel(item.name)}</option>)}</select></label>
             <label className="text-sm">Stock ki unit<select name="unit" defaultValue="kg" className={field}>{INVENTORY_UNITS.map((unit) => <option key={unit} value={unit}>{unitLabel(unit)}</option>)}</select></label>
             <label className="text-sm">Saman ki qism<select name="type" defaultValue="consumable" className={field}><option value="consumable">Istemaali saman</option><option value="durable">Dairpa auzaar</option></select></label>
-            <label className="text-sm">Kam stock ki had (stock ki unit)<input name="minimum" type="number" min="0" step="0.000001" required defaultValue="0" className={field} /></label>
-            <label className="text-sm">Shuru ka stock (stock ki unit mein)<input name="opening" type="number" min="0" step="0.000001" defaultValue="0" className={field} /></label>
+            <label className="text-sm">Kam stock ki had (stock ki unit)<input name="minimum" type="number" min="0" max={maxInventoryQuantity} step="0.000001" required defaultValue="0" className={field} /></label>
+            <label className="text-sm">Shuru ka stock (stock ki unit mein)<input name="opening" type="number" min="0" max={maxInventoryQuantity} step="0.000001" defaultValue="0" className={field} /></label>
             <label className="text-sm">Shuru ki tareekh<input name="opening_date" type="date" max={today} defaultValue={today} className={field} /></label>
             <p className="self-end text-xs text-muted">Shuru ka stock hisaab ke record ke sath darj hoga. Stock na ho to miktar 0 rehne dein.</p>
             <button disabled={busy || !activeCategories.length} className="min-h-11 rounded-xl bg-berseem font-bold text-white disabled:opacity-50 sm:col-span-2">Samaan add karein</button>
@@ -488,9 +535,9 @@ export default function FarmInventory() {
           <label className="text-sm">Tareekh<input name="date" type="date" required max={today} defaultValue={today} className={field} /></label>
           <label className="text-sm">Durustgi ki qism<select name="type" value={adjustmentType} onChange={(event) => setAdjustmentType(event.target.value as "adjustment" | "wastage")} className={field}><option value="adjustment">Ginti ki durustgi</option><option value="wastage">Kharabi / miyaad / zaya</option></select></label>
           {adjustmentType === "adjustment" ? <label className="text-sm">Tabdeeli<select name="direction" defaultValue="-1" className={field}><option value="1">Stock barhayein</option><option value="-1">Stock kam karein</option></select></label> : <input type="hidden" name="direction" value="-1" />}
-          <label className="text-sm">Miktar<input name="quantity" type="number" min="0.000001" step="0.000001" required className={field} /></label>
-          <label className="text-sm">Miqdar ki unit<select name="unit" defaultValue={baseUnitFor(selectedItemId)} className={field}>{INVENTORY_UNITS.map((unit) => <option key={unit} value={unit}>{unitLabel(unit)}</option>)}</select></label>
-          <label className="text-sm sm:col-span-2">Wajah (lazmi)<input name="reason" required minLength={3} maxLength={500} placeholder="Ginti ke farq ya nuqsan ki wajah batayein" className={field} /></label>
+          <label className="text-sm">Miktar<input name="quantity" type="number" min="0.000001" max={maxInventoryQuantity} step="0.000001" required className={field} /></label>
+          <label className="text-sm">Miqdar ki unit<select name="unit" defaultValue={baseUnitFor(selectedItemId)} className={field}>{compatibleUnits(baseUnitFor(selectedItemId)).map((unit) => <option key={unit} value={unit}>{unitLabel(unit)}</option>)}</select></label>
+          <label className="text-sm sm:col-span-2">Wajah (lazmi)<input name="reason" required minLength={3} maxLength={500} placeholder="Ginti ke farq ya nuqsan ki wajah batayein" onInput={(event) => event.currentTarget.setCustomValidity("")} className={field} /></label>
           <label className="text-sm sm:col-span-2">Mazeed tafseel (ikhtiyari)<input name="note" maxLength={1000} className={field} /></label>
           <p className="text-xs text-muted sm:col-span-2">Zaya hone se stock kam hota hai. Har durustgi tareekh, darj karne wale aur hisaab ke record ke sath mehfooz hoti hai.</p>
           <button disabled={busy || !activeItems.length} className="min-h-11 rounded-xl bg-berseem font-bold text-white disabled:opacity-50 sm:col-span-2">Durustgi mehfooz karein</button>
@@ -499,7 +546,7 @@ export default function FarmInventory() {
         {operation === "categories" && <div className="grid gap-4 sm:grid-cols-2">
           <form onSubmit={onCreateCategory} className="grid content-start gap-3">
             <h3 className="font-semibold">Nayi qism add karein</h3>
-            <label className="text-sm">Naam<input name="name" required maxLength={100} className={field} /></label>
+            <label className="text-sm">Naam<input name="name" required maxLength={100} onInput={(event) => event.currentTarget.setCustomValidity("")} className={field} /></label>
             <label className="text-sm">Tafseel (ikhtiyari)<input name="description" maxLength={500} className={field} /></label>
             <button disabled={busy} className="min-h-11 rounded-xl bg-berseem font-bold text-white disabled:opacity-50">Qism add karein</button>
           </form>
@@ -509,7 +556,7 @@ export default function FarmInventory() {
           </li>)}</ul>
             {editingCategory && <form key={editingCategory.id} onSubmit={onUpdateCategory} className="mt-3 grid gap-3 rounded-xl bg-ground p-3">
               <h4 className="font-semibold">Qism badlein</h4>
-              <label className="text-sm">Naam<input name="name" required maxLength={100} defaultValue={editingCategory.name} className={field} /></label>
+              <label className="text-sm">Naam<input name="name" required maxLength={100} defaultValue={editingCategory.name} onInput={(event) => event.currentTarget.setCustomValidity("")} className={field} /></label>
               <label className="text-sm">Tafseel<input name="description" maxLength={500} defaultValue={editingCategory.description ?? ""} className={field} /></label>
               <label className="flex min-h-11 items-center gap-2 text-sm"><input name="active" type="checkbox" defaultChecked={editingCategory.active} className="h-5 w-5" />Qism chalu hai</label>
               <button disabled={busy} className="min-h-11 rounded-xl bg-berseem font-bold text-white disabled:opacity-50">Qism mehfooz karein</button>

@@ -182,7 +182,33 @@ export default function FarmGalla() {
           <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_19rem]">
             <section className="overflow-hidden rounded-2xl border border-line bg-paper shadow-sm"><div className="flex items-center justify-between border-b border-line px-4 py-3"><h2 className="font-display text-lg font-bold">Haal ki entries</h2><button type="button" onClick={() => setSection("ledger")} className="min-h-10 text-sm font-bold text-berseem underline">Poora register →</button></div>
               {entries.isPending ? <p role="status" className="p-4 text-muted">Entries load ho rahi hain…</p> : entries.isError ? <p role="alert" className="p-4 text-udhaar">Entries nahi khuleen: {friendlyError(entries.error)}</p> : overviewRows.length ? <div className="overflow-x-auto"><table className="w-full min-w-[35rem] text-left text-sm"><thead className="bg-ground text-xs text-muted"><tr><th className="px-4 py-3">Tareekh</th><th className="px-4 py-3">Tafseel</th><th className="px-4 py-3">Qism</th><th className="px-4 py-3 text-right">Raqam</th></tr></thead><tbody>{overviewRows.map((entry) => <tr key={entry.key} className="border-t border-line"><td className="px-4 py-3 text-muted">{shortDate(entry.entry_date)}</td><td className="px-4 py-3 font-medium">{entry.description}</td><td className="px-4 py-3"><span className="rounded-full bg-berseem-soft px-2 py-1 text-xs font-semibold">{amount(entry.money_out) ? "Kharcha" : "Wasooli"}</span></td><td className={`px-4 py-3 text-right font-bold ${amount(entry.money_out) ? "text-udhaar" : "text-berseem-deep"}`}>{amount(entry.money_out) ? `− ${money(entry.money_out)}` : `+ ${money(entry.money_in)}`}</td></tr>)}</tbody></table></div> : <p className="p-4 text-muted">Abhi koi account entry nahi.</p>}</section>
-            <section className="rounded-2xl border border-line bg-paper p-4 shadow-sm"><h2 className="flex items-center gap-2 font-display text-lg font-bold"><ChartIcon width={22} height={22} />Galla ka khulasa</h2><div className="mt-4 flex items-center gap-4"><div className="grid h-28 w-28 shrink-0 place-items-center rounded-full" style={{ background: `conic-gradient(#2d6a39 0 ${Math.min(100, Number(farmCashSummary?.money_in ?? 0) / Math.max(1, Number(farmCashSummary?.money_in ?? 0) + Number(farmCashSummary?.money_out ?? 0)) * 100)}%, #e53935 0 100%)` }}><div className="grid h-20 w-20 place-items-center rounded-full bg-paper text-center"><span className="text-xs text-muted">Balance</span><strong className="text-sm">{money(farmBalance)}</strong></div></div><dl className="min-w-0 space-y-2 text-sm"><div className="flex justify-between gap-2"><dt>Aaya</dt><dd className="font-bold text-berseem-deep">{money(farmCashSummary?.money_in)}</dd></div><div className="flex justify-between gap-2"><dt>Gaya</dt><dd className="font-bold text-udhaar">{money(farmCashSummary?.money_out)}</dd></div><div className="flex justify-between gap-2"><dt>Maheena</dt><dd className="font-semibold">{formatMonth(monthBounds(month).start)}</dd></div></dl></div></section>
+            <section className="rounded-2xl border border-line bg-paper p-4 shadow-sm">
+              <h2 className="flex items-center gap-2 font-display text-lg font-bold"><ChartIcon width={22} height={22} />Galla ka khulasa</h2>
+              <div className="mt-4 flex items-center gap-4">
+                <div
+                  role="img"
+                  aria-label="Aaya aur gaya ka mahana ratio"
+                  className="grid h-28 w-28 shrink-0 place-items-center rounded-full"
+                  style={{ background: `conic-gradient(#2d6a39 0 ${Math.min(100, Number(farmCashSummary?.money_in ?? 0) / Math.max(1, Number(farmCashSummary?.money_in ?? 0) + Number(farmCashSummary?.money_out ?? 0)) * 100)}%, #e53935 0 100%)` }}
+                >
+                  <div className="grid h-20 w-20 place-items-center rounded-full bg-paper text-center">
+                    <span className="text-xs text-muted">Aaya / gaya</span>
+                  </div>
+                </div>
+                <dl className="min-w-0 flex-1 space-y-2 text-sm">
+                  <div>
+                    <dt className="text-xs text-muted">Balance</dt>
+                    <dd className={`whitespace-nowrap text-xs font-bold tabular-nums ${farmBalance < 0 ? "text-udhaar" : "text-berseem-deep"}`}>{money(farmBalance)}</dd>
+                  </div>
+                  <div className="flex justify-between gap-2"><dt>Aaya</dt><dd className="whitespace-nowrap font-bold text-berseem-deep">{money(farmCashSummary?.money_in)}</dd></div>
+                  <div className="flex justify-between gap-2"><dt>Gaya</dt><dd className="whitespace-nowrap font-bold text-udhaar">{money(farmCashSummary?.money_out)}</dd></div>
+                  <div>
+                    <dt className="text-xs text-muted">Maheena</dt>
+                    <dd className="font-semibold">{formatMonth(monthBounds(month).start)}</dd>
+                  </div>
+                </dl>
+              </div>
+            </section>
           </div>
           <section className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">{[["Kul aaya", farmCashSummary?.money_in, "text-berseem-deep"], ["Kul gaya", farmCashSummary?.money_out, "text-udhaar"], ["Owner movement", Number(dailyClosing.data?.owner_deposits ?? 0) + Number(dailyClosing.data?.owner_withdrawals ?? 0), "text-ink"], ["Maujooda balance", farmBalance, "text-berseem-deep"]].map(([label, value, tone]) => <div key={String(label)} className="rounded-2xl border border-line bg-paper p-4 shadow-sm"><p className="text-sm text-muted">{label}</p><strong className={`mt-1 block text-xl ${tone}`}>{money(Number(value ?? 0))}</strong></div>)}</section>
         </>}

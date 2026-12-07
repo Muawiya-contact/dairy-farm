@@ -54,6 +54,16 @@ it("shows the real Farm Galla balance and keeps detail workflows behind their se
   expect(await screen.findByRole("heading", { name: "Owner deposit ya withdrawal" })).toBeInTheDocument();
 });
 
+it("keeps a long negative balance beside the Galla chart instead of wrapping inside it", async () => {
+  galla.getAccountMonth.mockResolvedValue([{ account_id: "cash-1", name: "Farm galla", kind: "cash",
+    opening: 0, money_in: 653000, money_out: 6300, closing: -379785.82 }]);
+  const heading = "Galla ka khulasa";
+  renderWithQuery(<FarmGalla />);
+  const summary = (await screen.findByRole("heading", { name: heading })).closest("section")!;
+  expect(await within(summary).findByText("− Rs 3,79,785.82")).toBeInTheDocument();
+  expect(within(summary).getByRole("img", { name: "Aaya aur gaya ka mahana ratio" })).not.toHaveTextContent("3,79,785.82");
+});
+
 it("records both owner movements through the existing transfer ledger", async () => {
   const user = userEvent.setup();
   renderWithQuery(<FarmGalla />);

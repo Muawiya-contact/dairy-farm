@@ -163,7 +163,7 @@ export default function FarmGalla() {
                 <p className="mt-2 text-sm text-muted">{farmCash?.name ?? "Farm Galla"} · {today ? `${shortDate(today)} ka ledger balance` : "Balance load ho raha hai"}</p>
                 <p className="mt-1 text-xs text-muted">Yeh account ledger se aata hai; khata, doodh aur kharcha ki saved entries dobara na likhein.</p>
               </div>
-              <div className="hidden h-36 rounded-2xl bg-[url('/brand/holstein-dashboard.webp')] bg-cover bg-[position:68%_center] lg:block" aria-label="Dairy cow" role="img" />
+              <div className="hidden h-36 rounded-2xl bg-[url('/brand/holstein-dashboard.webp')] bg-cover bg-[position:68%_center] 2xl:block" aria-label="Dairy cow" role="img" />
             </div>
             <dl className="grid border-t border-berseem/25 sm:grid-cols-3">
               <div className="p-4"><dt className="text-sm text-muted">Aaj ki wasooliyan</dt><dd className="mt-1 text-xl font-bold text-berseem-deep">{money(Number(dailyClosing.data?.money_received ?? 0))}</dd></div>

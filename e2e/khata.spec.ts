@@ -40,7 +40,15 @@ test("customer payment updates the balance and downloads a real PDF receipt", as
   expect(desktopLayout.summaryFits).toBe(true);
   await page.getByRole("button", { name: "Wusooli", exact: true }).first().click();
   const payment = page.getByRole("dialog", { name: "Wusooli likhein" });
-  await payment.getByRole("spinbutton", { name: "Raqam" }).fill("100");
+  const paymentAmount = payment.getByRole("textbox", { name: "Raqam" });
+  await paymentAmount.fill("jidifef");
+  await expect(payment.getByRole("alert")).toHaveText("Raqam mein sirf theek digits likhein.");
+  await expect(paymentAmount).toHaveAttribute("aria-invalid", "true");
+  await payment.getByRole("button", { name: "Wusooli save karein" }).click();
+  await expect(page.getByRole("region", { name: "Customer ka khulasa" })).toContainText("Rs 500");
+  expect(await paymentAmount.inputValue()).toBe("jidifef");
+  await paymentAmount.fill("100");
+  await expect(payment.getByRole("alert")).toHaveCount(0);
   await payment.getByRole("combobox", { name: "Kis account mein" }).selectOption({ label: "Farm galla" });
   await payment.getByRole("button", { name: "Wusooli save karein" }).click();
   await expect(page.getByRole("status").filter({ hasText: "Wusooli save ho gayi." })).toBeVisible();

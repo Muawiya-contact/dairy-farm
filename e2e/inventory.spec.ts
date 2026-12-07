@@ -52,6 +52,8 @@ test("farm stock adds unit-aware items, records stock movements, and filters his
   await expect(purchaseForm.locator('select[name="unit"]')).toHaveValue("bag");
   await expect(purchaseForm.locator('select[name="unit"] option')).toHaveCount(1);
   const purchaseDate = purchaseForm.locator('input[name="date"]');
+  const purchaseDetails = purchaseForm.locator("details");
+  await purchaseDetails.locator("summary").click();
   await purchaseDate.fill(addDays(today, 1));
   expect(await purchaseDate.evaluate((input: HTMLInputElement) => input.validity.rangeOverflow)).toBe(true);
   await purchaseDate.fill(addDays(today, -1));
@@ -100,7 +102,6 @@ test("farm stock adds unit-aware items, records stock movements, and filters his
   await expect(purchaseForm.getByRole("button", { name: "Khareed mehfooz karein" })).toBeDisabled();
   await purchaseQuantity.fill("2");
   await purchaseRate.fill("100");
-  await purchaseForm.getByText("Bill, dukandaar aur batch").click();
   await purchaseForm.getByLabel("Dukandaar").fill("E2E QA supplier");
   await purchaseForm.getByLabel("Bill / hawala").fill(itemName);
   await purchaseForm.getByLabel("Batch ka code").fill("E2E-BATCH-1");

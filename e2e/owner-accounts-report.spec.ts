@@ -17,12 +17,14 @@ test("records both owner movements once and shows them in Galla and Accounts Rep
   await go(page, "Galla");
 
   await chooseGallaSection(page, "Owner transactions");
-  const owner = section(page, "Owner deposit ya withdrawal");
-  await expect(owner.getByRole("combobox", { name: "Owner account" }).locator("option")).toHaveText([
+  const initialOwner = section(page, "Owner deposit ya withdrawal");
+  await expect(initialOwner.getByRole("combobox", { name: "Owner account" }).locator("option")).toHaveText([
     "Owner account chunein", "Demo Owner",
   ]);
   const cashBefore = await accountBalance(page, "Farm galla");
   const ownerBefore = await ownerBalance(page);
+  await chooseGallaSection(page, "Owner transactions");
+  const owner = section(page, "Owner deposit ya withdrawal");
   const viewportWidth = page.viewportSize()?.width ?? 1366;
   if (viewportWidth <= 400) {
     await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
@@ -49,7 +51,7 @@ test("records both owner movements once and shows them in Galla and Accounts Rep
   await expect.poll(() => accountBalance(page, "Farm galla")).toBe(cashBefore - 75);
   await expect.poll(() => ownerBalance(page)).toBe(ownerBefore + 75);
 
-  await chooseGallaSection(page, "Daily Closing");
+  await chooseGallaSection(page, "Rozana closing");
   const dailyClosing = section(page, "Rozana closing aur Farm cash position");
   await expect(dailyClosing.getByText("Hisaab ke mutabiq closing")).toBeVisible();
   await expect(dailyClosing.getByText("Owner withdrawals")).toBeVisible();

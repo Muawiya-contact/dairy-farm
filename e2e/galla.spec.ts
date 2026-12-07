@@ -16,7 +16,7 @@ test("a Rs 1000 transfer changes both accounts once and cash difference needs a 
   await expect.poll(() => accountBalance(page, "Farm galla")).toBe(farmBefore - 1000);
   await expect.poll(() => accountBalance(page, "Test bank")).toBe(bankBefore + 1000);
 
-  await chooseGallaSection(page, "Daily Closing");
+  await chooseGallaSection(page, "Rozana closing");
   const count = section(page, "Cash ginti aur farq");
   await expect(count.getByText(/Hisaab ke mutabiq:/)).toBeVisible();
   await count.getByRole("spinbutton", { name: "Gini hui cash" }).fill(String(farmBefore - 999));

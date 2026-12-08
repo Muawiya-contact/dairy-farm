@@ -140,8 +140,9 @@ test("template imports link only a matching selected customer and are safe to re
       details: { template_import: "v1", source_id: "bill-001", entry_type: "delivery", description: "Fictional October bill" },
     };
     await db.exec("set role anon");
-    const first = (await db.query("select public.import_historical_records($1::jsonb) as result", [JSON.stringify([row])])).rows[0].result;
-    const second = (await db.query("select public.import_historical_records($1::jsonb) as result", [JSON.stringify([row])])).rows[0].result;
+    type ImportResult = { received: number; imported: number; already_present: number };
+    const first = (await db.query<{ result: ImportResult }>("select public.import_historical_records($1::jsonb) as result", [JSON.stringify([row])])).rows[0].result;
+    const second = (await db.query<{ result: ImportResult }>("select public.import_historical_records($1::jsonb) as result", [JSON.stringify([row])])).rows[0].result;
     expect(first).toEqual({ received: 1, imported: 1, already_present: 0 });
     expect(second).toEqual({ received: 1, imported: 0, already_present: 1 });
     expect((await db.query("select source_label, details->>'demo' as demo from historical_records")).rows)

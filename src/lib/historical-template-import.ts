@@ -31,7 +31,9 @@ export type HistoricalTemplateRow = {
   charged_rs: string | null;
   paid_rs: string | null;
   remaining_rs: string | null;
-  details: Record<string, string>;
+  details:
+    | { template_import: string; source_id: string; entry_type: string; description: string }
+    | { template_import: string; source_id: string; event_type: string; description: string };
 };
 
 const entryTypes = new Set(["delivery", "payment", "discount", "refund", "opening_balance", "adjustment", "other"]);

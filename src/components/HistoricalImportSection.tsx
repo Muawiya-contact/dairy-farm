@@ -15,11 +15,6 @@ const titles: Record<HistoricalTemplateKind, string> = {
   customer_khata: "Customer ka purana Khata",
   animal_history: "Janwar ka purana record",
 };
-const identityHeader: Record<HistoricalTemplateKind, string> = {
-  customer_khata: "customer_name",
-  animal_history: "animal_tag",
-};
-
 function safeFileCell(value: unknown, row: number): string {
   if (value == null) return "";
   if (value instanceof Date) return `${value.getFullYear()}-${String(value.getMonth() + 1).padStart(2, "0")}-${String(value.getDate()).padStart(2, "0")}`;

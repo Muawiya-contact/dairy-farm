@@ -123,3 +123,61 @@ test("one-file SQL links only confirmed customers and can be retried", async () 
     expect((await db.query("select * from public.customer_month_report('2026-09-01')")).rows).toEqual(before);
   } finally { await db.close(); }
 }, 30_000);
+
+test("template imports link only a matching selected customer and are safe to retry", async () => {
+  const db = await freshFarmDb({ farmDay: "2026-12-08", demoAccess: true });
+  try {
+    const customerId = "33333333-3333-4333-8333-333333333333";
+    await db.exec(`insert into public.customers (id, name, kind, opening_date)
+      values ('${customerId}', 'Demo Khata Buyer', 'regular', '2026-01-01')`);
+    const before = (await db.query("select * from public.customer_month_report('2026-10-01')")).rows;
+    const row = {
+      source_key: "e".repeat(64), kind: "customer_entry", record_date: "2026-10-01",
+      source_label: "Demo Khata Buyer", canonical_label: "Demo Khata Buyer", customer_id: customerId, animal_id: null,
+      source_workbook: "qa-demo-customer.csv", source_sheet: "CSV", source_cell: "row:bill-001",
+      source_file_sha256: "f".repeat(64), row_sha256: "a".repeat(64),
+      litres: "4.50", charged_rs: "900.00", paid_rs: "0.00", remaining_rs: "900.00",
+      details: { template_import: "v1", source_id: "bill-001", entry_type: "delivery", description: "Fictional October bill" },
+    };
+    await db.exec("set role anon");
+    const first = (await db.query("select public.import_historical_records($1::jsonb) as result", [JSON.stringify([row])])).rows[0].result;
+    const second = (await db.query("select public.import_historical_records($1::jsonb) as result", [JSON.stringify([row])])).rows[0].result;
+    expect(first).toEqual({ received: 1, imported: 1, already_present: 0 });
+    expect(second).toEqual({ received: 1, imported: 0, already_present: 1 });
+    expect((await db.query("select source_label, details->>'demo' as demo from historical_records")).rows)
+      .toEqual([{ source_label: "Demo Khata Buyer", demo: "true" }]);
+    const changed = { ...row, row_sha256: "b".repeat(64), charged_rs: "901.00" };
+    await expect(db.query("select public.import_historical_records($1::jsonb)", [JSON.stringify([changed])])).rejects.toThrow(/IMPORT_SOURCE_CONFLICT/);
+    const mismatch = { ...row, source_key: "c".repeat(64), source_cell: "row:bill-002", details: { ...row.details, source_id: "bill-002" }, source_label: "Wrong Buyer", canonical_label: "Wrong Buyer" };
+    await expect(db.query("select public.import_historical_records($1::jsonb)", [JSON.stringify([mismatch])])).rejects.toThrow(/IMPORT_VALIDATION_FAILED/);
+    await db.exec("reset role");
+    expect((await db.query("select * from public.customer_month_report('2026-10-01')")).rows).toEqual(before);
+    expect((await db.query("select count(*)::int as n from public.milk_deliveries")).rows).toEqual([{ n: 0 }]);
+  } finally { await db.close(); }
+}, 30_000);
+
+test("template animal history checks the selected tag and rejects a partial invalid batch", async () => {
+  const db = await freshFarmDb({ farmDay: "2026-12-08", demoAccess: true });
+  try {
+    const animalId = "44444444-4444-4444-8444-444444444444";
+    await db.exec(`insert into public.animals (id, tag, species, sex, category, source, arrival_date, purchase_date)
+      values ('${animalId}', 'QA-ANIMAL-9', 'cow', 'female', 'cow', 'purchased', '2026-01-01', '2026-01-01')`);
+    const valid = {
+      source_key: "1".repeat(64), kind: "animal_event", record_date: "2026-10-02",
+      source_label: "QA-ANIMAL-9", canonical_label: "QA-ANIMAL-9", customer_id: null, animal_id: animalId,
+      source_workbook: "qa-demo-animal.csv", source_sheet: "CSV", source_cell: "row:event-1",
+      source_file_sha256: "2".repeat(64), row_sha256: "3".repeat(64),
+      litres: null, charged_rs: null, paid_rs: null, remaining_rs: null,
+      details: { template_import: "v1", source_id: "event-1", event_type: "vaccination", description: "Fictional record" },
+    };
+    const wrongTag = { ...valid, source_key: "4".repeat(64), source_cell: "row:event-2", source_label: "QA-ANIMAL-WRONG", canonical_label: "QA-ANIMAL-WRONG", details: { ...valid.details, source_id: "event-2" } };
+    await db.exec("set role anon");
+    await expect(db.query("select public.import_historical_records($1::jsonb)", [JSON.stringify([valid, wrongTag])])).rejects.toThrow(/IMPORT_VALIDATION_FAILED/);
+    expect((await db.query("select count(*)::int as n from historical_records")).rows).toEqual([{ n: 0 }]);
+    await db.query("select public.import_historical_records($1::jsonb)", [JSON.stringify([valid])]);
+    expect((await db.query("select animal_id, details->>'event_type' as event_type from historical_records")).rows)
+      .toEqual([{ animal_id: animalId, event_type: "vaccination" }]);
+    const negative = { ...valid, source_key: "5".repeat(64), source_cell: "row:event-3", details: { ...valid.details, source_id: "event-3" }, charged_rs: "-1" };
+    await expect(db.query("select public.import_historical_records($1::jsonb)", [JSON.stringify([negative])])).rejects.toThrow(/IMPORT_VALIDATION_FAILED/);
+  } finally { await db.close(); }
+}, 30_000);

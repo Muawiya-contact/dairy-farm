@@ -114,6 +114,7 @@ export type Database = {
           source_label: string | null
           canonical_label: string | null
           customer_id: string | null
+          animal_id: string | null
           source_workbook: string
           source_sheet: string
           source_cell: string
@@ -137,6 +138,7 @@ export type Database = {
           source_label?: string | null
           canonical_label?: string | null
           customer_id?: string | null
+          animal_id?: string | null
           source_workbook: string
           source_sheet: string
           source_cell: string
@@ -160,6 +162,7 @@ export type Database = {
           source_label?: string | null
           canonical_label?: string | null
           customer_id?: string | null
+          animal_id?: string | null
           source_workbook?: string
           source_sheet?: string
           source_cell?: string
@@ -182,6 +185,13 @@ export type Database = {
             columns: ["customer_id"]
             isOneToOne: false
             referencedRelation: "customers"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "historical_records_animal_id_fkey"
+            columns: ["animal_id"]
+            isOneToOne: false
+            referencedRelation: "animals"
             referencedColumns: ["id"]
           },
         ]
@@ -1913,6 +1923,10 @@ export type Database = {
           outstanding: number
           received: number
         }[]
+      }
+      import_historical_records: {
+        Args: { p_rows: Json }
+        Returns: Json
       }
       account_balance_on: {
         Args: { p_account: string; p_date: string }

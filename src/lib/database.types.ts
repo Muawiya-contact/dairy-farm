@@ -14,6 +14,98 @@ export type Database = {
   }
   public: {
     Tables: {
+      khata_payment_receipts: {
+        Row: {
+          after_balance: number
+          amount: number
+          before_balance: number
+          created_at: string
+          customer_id: string
+          id: string
+          method: string
+          payment_date: string
+        }
+        ComputedFields: never
+        Insert: {
+          after_balance: number
+          amount: number
+          before_balance: number
+          created_at?: string
+          customer_id: string
+          id: string
+          method: string
+          payment_date: string
+        }
+        Update: {
+          after_balance?: number
+          amount?: number
+          before_balance?: number
+          created_at?: string
+          customer_id?: string
+          id?: string
+          method?: string
+          payment_date?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "khata_payment_receipts_customer_id_fkey"
+            columns: ["customer_id"]
+            isOneToOne: false
+            referencedRelation: "customer_balances"
+            referencedColumns: ["customer_id"]
+          },
+          {
+            foreignKeyName: "khata_payment_receipts_customer_id_fkey"
+            columns: ["customer_id"]
+            isOneToOne: false
+            referencedRelation: "customers"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      khata_milk_receipts: {
+        Row: {
+          created_at: string
+          customer_id: string
+          details: NonNullable<Json>
+          id: string
+          sale_date: string
+          shift: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          customer_id: string
+          details: NonNullable<Json>
+          id: string
+          sale_date: string
+          shift: string
+        }
+        Update: {
+          created_at?: string
+          customer_id?: string
+          details?: NonNullable<Json>
+          id?: string
+          sale_date?: string
+          shift?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "khata_milk_receipts_customer_id_fkey"
+            columns: ["customer_id"]
+            isOneToOne: false
+            referencedRelation: "customer_balances"
+            referencedColumns: ["customer_id"]
+          },
+          {
+            foreignKeyName: "khata_milk_receipts_customer_id_fkey"
+            columns: ["customer_id"]
+            isOneToOne: false
+            referencedRelation: "customers"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       historical_records: {
         Row: {
           source_key: string
@@ -1798,6 +1890,30 @@ export type Database = {
       }
     }
     Functions: {
+      save_khata_milk_sale: {
+        Args: {
+          p_account: string
+          p_advance: number
+          p_customer: string
+          p_date: string
+          p_id: string
+          p_litres: number
+          p_payment_date: string
+          p_rate: number
+          p_received: number
+          p_shift: string
+          p_version: string
+        }
+        Returns: Json
+      }
+      khata_collection_summary: {
+        Args: { p_date: string }
+        Returns: {
+          advance: number
+          outstanding: number
+          received: number
+        }[]
+      }
       account_balance_on: {
         Args: { p_account: string; p_date: string }
         Returns: number

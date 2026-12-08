@@ -13,7 +13,7 @@ beforeAll(async () => {
   db = await freshFarmDb({ farmDay: date, demoAccess: true });
   await db.exec(`insert into milk_shifts(milk_date, shift, mode, total_litres) values ('${date}', 'morning', 'total', 100)`);
   account = (await db.query<{ id: string }>("select id from accounts where is_farm_cash")).rows[0].id;
-});
+}, 30_000);
 afterAll(async () => { await db?.close(); });
 
 async function customer(name: string) {

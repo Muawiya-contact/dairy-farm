@@ -161,7 +161,7 @@ export default function FarmAnimals() {
         <p className="mt-2 text-xs text-muted">Jahan device share support karta hai, wahan share menu khulega. Warna file download karke WhatsApp par khud attach karein.</p>
         {dossierMessage && <p role={dossierMessage.includes("export nahi hua") ? "alert" : "status"} className="mt-3 text-sm text-muted">{dossierMessage}</p>}
       </Panel>
-      <Panel title="Janwar ki maloomat"><dl className="grid grid-cols-2 gap-3 text-sm">
+      <Panel title="Janwar ki maloomat"><Link href={`/history/?animal=${selected.id}`} className="mb-3 inline-flex min-h-11 items-center rounded-xl border border-berseem px-3 text-sm font-semibold text-berseem">Purana record dekhein</Link><dl className="grid grid-cols-2 gap-3 text-sm">
         <div><dt className="text-muted">Farm mein haisiyat</dt><dd><StatusTag status={profileStatuses.life} /><span className="sr-only">{lifeLabel}</span></dd></div>
         <div><dt className="text-muted">Doodh ki haisiyat</dt><dd><StatusTag status={profileStatuses.production} /><span className="sr-only">{productionLabel}</span></dd></div>
         <div><dt className="text-muted">Nasl kashi ki haisiyat</dt><dd>{breedingLabel}</dd></div>

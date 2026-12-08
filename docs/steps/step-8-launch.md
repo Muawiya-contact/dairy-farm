@@ -28,16 +28,23 @@ production periods until the owner has checked the real books.
 
 ## Import preparation
 
-Settings offers CSV templates for animals, customers, and accounts. CSV and
-`.xlsx` files are read in the browser, validated, and previewed for up to 5,000
-rows / 2 MB. The dry run checks columns, types, dates, amounts, basic business
-rules, and duplicate tags or customer/account names **within the file**. It does not
-write to Supabase and cannot detect conflicts with existing database records.
-The source files are not available yet, so there is no production import in
-this PR. Before a later import: get the client's files, review mapping and
-duplicates against staging, agree opening dates and balances with the owner,
-then test an idempotent, transactional import on staging before production.
-Never put real client records in the public staging demo.
+Settings offers CSV templates for animals, customers, and accounts. These
+profile templates are read in the browser, validated, and previewed for up to
+5,000 rows / 2 MB; they do not create new profiles. The dry run checks columns,
+types, dates, amounts, basic business rules, and duplicate tags or
+customer/account names **within the file**. It cannot detect conflicts with
+existing database records.
+
+Settings also offers exact templates for previous **Customer Khata** and
+**Animal history** archive rows. The owner selects an existing profile first;
+every row's customer name or animal tag must exactly match it. Invalid rows,
+wrong profile names/tags, duplicate source IDs, and changed content at an
+existing source ID block the whole import. A preview and explicit confirmation
+are required. The database revalidates the profile and PostgreSQL field types,
+then imports the batch atomically and idempotently into `historical_records`.
+This preserves historical evidence without changing active balances, reports,
+milk records, or animal operations. Never put real client records in the public
+staging demo; use fictional rows only.
 
 ## Connection and launch checks
 

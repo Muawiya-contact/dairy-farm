@@ -13,6 +13,7 @@ import { historicalPage, HISTORICAL_PAGE_SIZE, type HistoricalKind, type Histori
 const types: { value: HistoricalKind; label: string }[] = [
   { value: "all", label: "Sab" }, { value: "milk_day", label: "Roz ka doodh" },
   { value: "expense_day", label: "Roz ka kharcha" }, { value: "customer_month", label: "Maheene ka hisaab" },
+  { value: "customer_entry", label: "Customer ka purana Khata" },
   { value: "breeding", label: "Nasl" }, { value: "animal_event", label: "Janwar" },
 ];
 const flagText: Record<string, string> = {
@@ -31,6 +32,7 @@ const flagText: Record<string, string> = {
 };
 const detailText: Record<string, string> = {
   previous_balance_rs: "Pichla baqaya", total_rs: "Kul raqam",
+  entry_type: "Khata entry", event_type: "Janwar event", description: "Tafseel",
   service_date: "Nasl ki tareekh", semen: "Semen", check_date: "Checkup ki tareekh",
   dry_date: "Khushk ki tareekh", estimated_calving_date: "Mutawaqqa paidaish",
   calving_date: "Paidaish ki tareekh", source_status: "Sheet mein likhi halat",
@@ -65,16 +67,18 @@ function Details({ row }: { row: HistoricalRecord }) {
 }
 
 function HistoricalRecordsContent() {
-  const customerId = useSearchParams().get("customer") ?? "";
+  const searchParams = useSearchParams();
+  const customerId = searchParams.get("customer") ?? "";
+  const animalId = searchParams.get("animal") ?? "";
   const [kind, setKind] = useState<HistoricalKind>("all");
   const [month, setMonth] = useState("");
   const [draftSearch, setDraftSearch] = useState("");
   const [search, setSearch] = useState("");
   const [page, setPage] = useState(0);
-  const query = useQuery({ queryKey: ["historical-records", kind, month, search, page, customerId], queryFn: () => historicalPage(kind, month, page, search, customerId) });
+  const query = useQuery({ queryKey: ["historical-records", kind, month, search, page, customerId, animalId], queryFn: () => historicalPage(kind, month, page, search, customerId, animalId) });
   const find = (event: FormEvent<HTMLFormElement>) => { event.preventDefault(); setSearch(draftSearch.trim()); setPage(0); };
   return <>
-    <PageHeader title="Purana record" sub={customerId ? "Is customer ki purani sheets; aaj ke Khata aur Galla mein shamil nahi" : "Purani sheets ka record; aaj ke Khata aur Galla mein shamil nahi"} back={customerId ? `/khata/?id=${customerId}` : "/settings/"} />
+    <PageHeader title="Purana record" sub={customerId ? "Is customer ki purani sheets; aaj ke Khata aur Galla mein shamil nahi" : animalId ? "Is janwar ki purani sheets; current activity aur reports mein shamil nahi" : "Purani sheets ka record; aaj ke Khata aur Galla mein shamil nahi"} back={customerId ? `/khata/?id=${customerId}` : animalId ? `/janwar/?id=${animalId}` : "/settings/"} />
     <Body className="grid gap-4 pb-8">
       <Panel><div className="grid gap-3 sm:grid-cols-2">
         <label className="text-sm font-semibold">Qism<select value={kind} onChange={(event) => { setKind(event.target.value as HistoricalKind); setPage(0); }} className="mt-1 min-h-11 w-full rounded-xl border border-line bg-paper px-3">

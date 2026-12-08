@@ -102,3 +102,9 @@ body {
     80% { transform: rotate(6deg); }
   }
 }
+
+@media print {
+  body:has(.khata-receipt-print) * { visibility: hidden; }
+  body .khata-receipt-print, body .khata-receipt-print * { visibility: visible; }
+  body .khata-receipt-print { position: absolute; inset: 0 0 auto; margin: 0; }
+}

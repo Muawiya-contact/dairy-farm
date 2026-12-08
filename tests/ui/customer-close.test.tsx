@@ -10,6 +10,10 @@ vi.mock("next/navigation", () => ({ useSearchParams: () => new URLSearchParams("
 vi.mock("@/lib/reporting", async (original) => ({ ...(await original<typeof import("@/lib/reporting")>()), loadCustomerPeriodLedger: customerMocks.loadCustomerPeriodLedger, loadCustomerPeriodLedgerSummary: customerMocks.loadCustomerPeriodLedgerSummary }));
 vi.mock("@/lib/galla", async (original) => ({ ...(await original<typeof import("@/lib/galla")>()), getCustomerPaymentAudit: customerMocks.getCustomerPaymentAudit }));
 vi.mock("@/lib/customer-documents", async (original) => ({ ...(await original<typeof import("@/lib/customer-documents")>()), ...customerDocMocks }));
+vi.mock("@/lib/khata-milk", async (original) => ({
+  ...(await original<typeof import("@/lib/khata-milk")>()),
+  loadPaymentReceiptSnapshot: vi.fn().mockResolvedValue({ amount: 100, before_balance: 500, after_balance: 400 }),
+}));
 
 beforeEach(() => {
   farmMocks.updateCustomerProfile.mockResolvedValue(undefined);
@@ -123,11 +127,12 @@ it("offers the saved receipt as an immediate WhatsApp share action", async () =>
   await user.selectOptions(screen.getByLabelText("Kis account mein"), "account-1");
   fireEvent.submit(document.getElementById("customer-payment-form")!);
   await user.click(await screen.findByRole("button", { name: "Raseed WhatsApp karein" }));
-  expect(customerDocMocks.buildPaymentReceiptPdf).toHaveBeenCalledWith(expect.objectContaining({
+  await waitFor(() => expect(customerDocMocks.buildPaymentReceiptPdf).toHaveBeenCalledWith(expect.objectContaining({
     customer: expect.objectContaining({ id: "customer-1" }),
     payment: expect.objectContaining({ customer_id: "customer-1", amount: 100, note: null }),
-  }));
-  expect(customerDocMocks.shareCustomerPdf).toHaveBeenCalled();
+    snapshot: expect.objectContaining({ before_balance: 500, after_balance: 400 }),
+  })));
+  await waitFor(() => expect(customerDocMocks.shareCustomerPdf).toHaveBeenCalled());
 });
 
 it("shows a clear amount validation and does not save an over-limit payment", async () => {

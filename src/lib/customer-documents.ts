@@ -6,6 +6,7 @@ import { addPdfDocumentFooter, loadPdfDeveloperLogo, loadPdfDeveloperQr, loadPdf
 import { PDF_FOOTER_RESERVE_MM } from "./pdf/layout";
 import { installPdfFonts } from "./pdf/fonts";
 import { SHIFT_LABELS } from "./milk-shifts";
+import { khataReceiptAmounts, khataSaleStatus, type KhataMilkReceipt, type PaymentReceiptSnapshot } from "./khata-milk";
 
 export type StatementLine = {
   id: string; date: string; detail: string; litres: number | null; charge: number; credit: number;
@@ -198,8 +199,36 @@ export async function buildCustomerStatementPdf(input: {
   return new Uint8Array(pdf.output("arraybuffer"));
 }
 
+export async function buildKhataMilkReceiptPdf(farm: FarmSettings, customerName: string, receipt: KhataMilkReceipt) {
+  const { jsPDF } = await import("jspdf");
+  const pdf = new jsPDF({ unit: "mm", format: "a4" });
+  const trackingUrl = pdfTrackingUrl("customer-receipt");
+  const printedAt = formatPdfPrintTimestamp();
+  const [, logo, developerLogo, developerQr] = await Promise.all([installPdfFonts(pdf), loadPdfLogo(), loadPdfDeveloperLogo(), loadPdfDeveloperQr(trackingUrl)]);
+  pdf.setProperties({ title: `${customerName} - Doodh ki Khata raseed` });
+  let y = drawHeader(pdf, farm, "Doodh ki Khata raseed", logo);
+  pdf.setFont("NotoSans", "normal");
+  pdf.setFontSize(10);
+  const details = [
+    `Raseed number: ${receipt.id}`,
+    `Customer: ${customerName}`,
+    `Sale: ${formatDay(receipt.sale_date)} | ${receipt.litres} L | ${textMoney(receipt.rate)}/L`,
+    ...(receipt.payment_date ? [`Wusooli: ${formatDay(receipt.payment_date)} | ${receipt.method === "bank" ? "Bank" : "Cash"}`] : []),
+    khataSaleStatus[receipt.status],
+  ];
+  for (const detail of details) { pdf.text(detail, 14, y); y += 8; }
+  for (const [label, value] of khataReceiptAmounts(receipt)) {
+    pdf.text(label, 14, y);
+    pdf.text(textMoney(value), 196, y, { align: "right" });
+    y += 8;
+  }
+  addFooters(pdf, customerName, developerLogo, developerQr, trackingUrl, printedAt);
+  return new Uint8Array(pdf.output("arraybuffer"));
+}
+
 export async function buildPaymentReceiptPdf(input: {
   farm: FarmSettings; customer: Customer; payment: Payment;
+  snapshot?: PaymentReceiptSnapshot | null;
 }): Promise<Uint8Array<ArrayBuffer>> {
   const { jsPDF } = await import("jspdf");
   const pdf = new jsPDF({ unit: "mm", format: "a4" });
@@ -219,6 +248,23 @@ export async function buildPaymentReceiptPdf(input: {
   pdf.setFontSize(20); pdf.text(`Rs ${decimal(numeric(input.payment.amount))}`, 190, y + 18, { align: "right" });
   y += 39; pdf.setTextColor(32, 42, 36); pdf.setFont("NotoSans", "normal"); pdf.setFontSize(9);
   pdf.text(`Receipt reference: ${input.payment.id}`, 14, y); y += 10;
+  if (input.snapshot && input.payment.revision === 1) {
+    const { before_balance: before, after_balance: after } = input.snapshot;
+    const lines: [string, number][] = [
+      ["Purana baqi", Math.max(before, 0)], ["Purana advance", Math.max(-before, 0)],
+      ["Naya baqi", Math.max(after, 0)], ["Baqi advance", Math.max(-after, 0)],
+    ];
+    for (const [label, value] of lines.filter(([, value]) => value > 0)) {
+      pdf.text(label, 14, y);
+      pdf.text(textMoney(value), 196, y, { align: "right" });
+      y += 7;
+    }
+    pdf.text(after < 0 ? "Advance jama" : after > 0 ? "Kuch raqam mili" : "Baqi poora ada", 14, y);
+    y += 8;
+  } else if (input.snapshot) {
+    pdf.text(`Durust shuda raseed | Purani wusooli ${textMoney(input.snapshot.amount)} | ${formatDay(input.snapshot.payment_date)}`, 14, y);
+    y += 8;
+  }
   pdf.text("Yeh receipt sirf upar likhi hui wusooli ki tasdeeq hai.", 14, y);
   if (input.farm.whatsapp_footer) pdf.text(pdf.splitTextToSize(input.farm.whatsapp_footer, 180), 14, y + 12);
   addFooters(pdf, input.customer.name, developerLogo, developerQr, trackingUrl, printedAt);

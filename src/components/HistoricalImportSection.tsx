@@ -121,7 +121,7 @@ export function HistoricalImportSection() {
   const matches = targetQuery.data ?? [];
   const canImport = Boolean(file && preview && preview.count && !preview.issues.length && target && confirmed && confirmation === target.label && !importMutation.isPending);
 
-  return <section className="max-w-3xl rounded-2xl border border-line bg-paper p-5">
+  return <section className="w-full min-w-0 max-w-3xl rounded-2xl border border-line bg-paper p-4 sm:p-5">
     <h2 className="font-display text-xl font-bold">Purana Khata ya janwar record import karein</h2>
     <p className="mt-1 text-sm text-muted">Pehle record ki qism chunein, template download karein aur maujooda profile select karein. Har row ka naam ya tag us profile se bilkul match hona chahiye. Data sirf purane record ke archive mein save hoga; live Khata, Galla, milk stock ya animal events nahi badlenge.</p>
 
@@ -152,11 +152,11 @@ export function HistoricalImportSection() {
     {search.trim().length >= 2 && !targetQuery.isFetching && !targetQuery.isError && !matches.length && <p className="mt-2 text-sm text-muted">Koi matching profile nahi mila. Pehle farm mein customer ya janwar ka profile banayein.</p>}
     {target && <p className="mt-2 rounded-xl bg-ground p-3 text-sm">Selected profile: <strong>{target.label}</strong> · {target.detail}</p>}
 
-    <button type="button" onClick={downloadTemplate} className="mt-4 min-h-11 rounded-xl border border-berseem px-4 font-semibold text-berseem">{titles[kind]} template download karein</button>
+    <button type="button" onClick={downloadTemplate} className="mt-4 min-h-11 max-w-full rounded-xl border border-berseem px-4 py-2 text-left font-semibold text-berseem">{titles[kind]} template download karein</button>
     <p className="mt-2 text-xs text-muted">Template ke headings aur order na badlein. record_id har purane row ki stable ID hai—import ke baad us row ko edit karna ho to usi ID se dobara file bhejne par conflict warning milegi. Dates YYYY-MM-DD, amounts plain numbers aur file CSV ya aik-sheet .xlsx ho; maximum 2 MB / 5000 rows.</p>
 
     <label className="mt-4 block text-sm font-semibold">Filled template upload karein
-      <input type="file" accept=".csv,.xlsx" disabled={!target || reading || importMutation.isPending} onChange={(event) => void chooseFile(event)} className="mt-1 block w-full text-sm file:mr-3 file:min-h-11 file:rounded-xl file:border file:border-line file:bg-paper file:px-3 disabled:opacity-50" />
+      <input type="file" accept=".csv,.xlsx" disabled={!target || reading || importMutation.isPending} onChange={(event) => void chooseFile(event)} className="mt-1 block min-w-0 w-full max-w-full text-sm file:mr-2 file:min-h-11 file:max-w-full file:rounded-xl file:border file:border-line file:bg-paper file:px-2 sm:file:mr-3 sm:file:px-3 disabled:opacity-50" />
     </label>
     {reading && <p role="status" className="mt-3 text-sm text-muted">File check ho rahi hai…</p>}
     {error && <p role="alert" className="mt-3 rounded-xl bg-rose-50 p-3 text-sm text-udhaar">Import nahi hua: {error}</p>}
@@ -164,7 +164,7 @@ export function HistoricalImportSection() {
     {preview && target && <div className="mt-4 border-t border-line pt-4">
       <p role="status" className="font-semibold">{fileName}: {preview.count} rows · {preview.issues.length} maslay · abhi kuch save nahi hua</p>
       {preview.issues.length > 0 && <ul className="mt-2 max-h-56 list-disc overflow-y-auto pl-5 text-sm text-udhaar">{preview.issues.slice(0, 50).map((issue, index) => <li key={`${issue.row}-${index}`}>Row {issue.row}: {issue.message}</li>)}{preview.issues.length > 50 && <li>Aur {preview.issues.length - 50} maslay. Pehle in sab ko durust karein.</li>}</ul>}
-      {preview.rows.length > 0 && <div className="mt-3 max-h-64 overflow-auto rounded-xl border border-line"><table className="min-w-full text-left text-xs"><thead className="bg-ground"><tr>{columns.map((column) => <th key={column} className="whitespace-nowrap p-2">{column}</th>)}</tr></thead><tbody>{preview.rows.slice(0, 10).map((row, index) => <tr key={`${row.record_id}-${index}`} className="border-t border-line">{columns.map((column) => <td key={column} className="max-w-40 truncate p-2" title={row[column]}>{row[column] || "—"}</td>)}</tr>)}</tbody></table>{preview.count > 10 && <p className="border-t border-line p-2 text-xs text-muted">Pehli 10 rows dikhayi gayi hain; validation tamam {preview.count} rows par hui.</p>}</div>}
+      {preview.rows.length > 0 && <div className="mt-3 min-w-0 max-h-64 overflow-auto rounded-xl border border-line"><table className="min-w-full text-left text-xs"><thead className="bg-ground"><tr>{columns.map((column) => <th key={column} className="whitespace-nowrap p-2">{column}</th>)}</tr></thead><tbody>{preview.rows.slice(0, 10).map((row, index) => <tr key={`${row.record_id}-${index}`} className="border-t border-line">{columns.map((column) => <td key={column} className="max-w-40 truncate p-2" title={row[column]}>{row[column] || "—"}</td>)}</tr>)}</tbody></table>{preview.count > 10 && <p className="border-t border-line p-2 text-xs text-muted">Pehli 10 rows dikhayi gayi hain; validation tamam {preview.count} rows par hui.</p>}</div>}
       {preview.issues.length === 0 && <div className="mt-4 rounded-xl border border-haldi bg-haldi-soft p-3 text-sm">
         <p className="font-semibold">Import se pehle tasdeeq</p>
         <p className="mt-1">{preview.count} purane records <strong>{target.label}</strong> ke archive se juren ge. Yeh live hisaab ya animal activity ko nahi badlenge. Wohi file dobara dene se duplicate rows nahi banengi; usi record_id ke badle hue data ko system rok dega.</p>

@@ -9,7 +9,7 @@ customer, money, or animal data to the public demo or production.
 - [ ] Confirm the preview commit matches the PR head and the app shows the demo
       warning when using the public demo.
 - [ ] Run `npx supabase migration list --project-ref dlirssfoazlxzyamsltv` and
-      confirm staging has migration `20261208000001` after it is applied.
+      confirm staging has migration `20261209000003` after it is applied.
 - [ ] Run `npx supabase db push --dry-run --project-ref dlirssfoazlxzyamsltv`;
       it must show no pending migrations after application.
 - [ ] Record archive-row count, customer balance, Galla balance, milk stock,
@@ -199,7 +199,7 @@ submitted to the database.
 
 The staging migration-history query returned:
 
-- `20261208000001` (`historical_template_import`) is local but not applied.
+- `20261209000003` (`historical_template_import`) is local but not applied.
 - `20261209000001` (`khata_milk_payments`) and `20261209000002`
   (`khata_receipt_subscription_guards`) are applied remotely but absent from
   `main` and this PR branch; both are defined on open PR #122.
@@ -212,6 +212,9 @@ The archive database write, idempotent re-import, conflict rollback, row
 ownership/RLS checks, and before/after Khata/Galla/stock/report comparisons
 remain blocked until staging migration history and this branch's baseline are
 reconciled. Production was not accessed or changed.
+
+The import migration is timestamped `20261209000003` so it follows the two
+already-applied PR #122 migrations when they are present in the local baseline.
 
 After the staging baseline is reconciled, rerun sections 1, 2, and 5 against
 staging using disposable fixtures, then record the applying owner and time,

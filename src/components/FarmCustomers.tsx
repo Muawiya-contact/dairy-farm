@@ -22,7 +22,7 @@ import {
   prepareCustomerPdf, shareCustomerPdf, statementLines, statementMessage,
 } from "@/lib/customer-documents";
 import { whatsappChatUrl, whatsappNumber } from "@/lib/phone";
-import { buildPdf, downloadBlob } from "@/lib/export-data";
+import { buildPdfReport, downloadBlob } from "@/lib/export-data";
 import { addDays, formatDay, formatMonth } from "@/lib/dates";
 import { isReportDateRange, loadCustomerPeriodLedger, loadCustomerPeriodLedgerSummary } from "@/lib/reporting";
 import { correctPayment, getCustomerPaymentAudit, recordDiscount, voidPayment } from "@/lib/galla";
@@ -549,7 +549,11 @@ function CustomerDetail({ data, customer, save, busy, success, initialFrom, init
       const { opening_balance: opening, closing_balance: closing } = periodSummaryQuery.data;
       rows.unshift(balanceRow(periodFrom, opening < 0 ? "Shuru ka advance" : "Shuru ka baqaya", Math.abs(opening)));
       rows.push(balanceRow(periodTo, closing < 0 ? "Aakhir ka advance" : "Aakhir ka baqaya", Math.abs(closing)));
-      const bytes = await buildPdf(`${c.name} ka khata — ${periodFrom} se ${periodTo}`, ["entry_date", "detail", "litres", "charge", "payment", "discount", "refund", "balance_adjustment", "running_balance"], rows, data.settings.farm_name);
+      const bytes = await buildPdfReport(`Khata ka hisaab — ${periodFrom} se ${periodTo}`, [{
+        title: `Customer: ${c.name}`,
+        columns: ["entry_date", "detail", "litres", "charge", "payment", "discount", "refund", "balance_adjustment", "running_balance"],
+        rows,
+      }], data.settings.farm_name);
       const filename = `khata-${c.name.replace(/[^a-z0-9]+/gi, "-").replace(/^-|-$/g, "") || "customer"}-${periodFrom}-to-${periodTo}.pdf`;
       if (action === "download") {
         const previewed = downloadBlob(filename, new Blob([bytes], { type: "application/pdf" }));

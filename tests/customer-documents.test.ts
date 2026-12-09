@@ -161,6 +161,20 @@ it("builds a one-page statement with populated ledger rows and an advance summar
   expect(Number(pdf.match(/\/Count (\d+)/)?.[1] ?? 0)).toBe(1);
 });
 
+it("keeps the source statement opening and old-balance adjustment on one page", async () => {
+  const lines: CustomerPeriodLedgerLine[] = [
+    { entry_date: "2026-12-04", entry_kind: "balance_adjustment", detail: "Purana Khata: usage", litres: null, charge: 0, credit: 0, payment: 0, discount: 0, refund: 0, balance_adjustment: 10_000, running_balance: 168_000, reference_id: "90a79ce3-0000-4000-8000-000000000001" },
+  ];
+  const bytes = await buildCustomerPeriodStatementPdf({
+    farm, customer, from: "2026-12-01", to: "2026-12-09",
+    report: periodReport({ opening_balance: 158_000, balance_adjustments: 10_000, closing_balance: 168_000 }),
+    lines, deliveryRates: new Map(),
+  });
+  const pdf = new TextDecoder().decode(bytes);
+
+  expect(pdf).toContain("/Count 1");
+});
+
 it("paginates a long statement and keeps the farm thank-you message printable", async () => {
   const lines: CustomerPeriodLedgerLine[] = Array.from({ length: 35 }, (_, index) => ({
     entry_date: `2026-12-${String((index % 9) + 1).padStart(2, "0")}`,

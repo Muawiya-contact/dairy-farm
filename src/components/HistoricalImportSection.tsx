@@ -15,13 +15,6 @@ const titles: Record<HistoricalTemplateKind, string> = {
   customer_khata: "Customer ka purana Khata",
   animal_history: "Janwar ka purana record",
 };
-function safeFileCell(value: unknown, row: number): string {
-  if (value == null) return "";
-  if (value instanceof Date) return `${value.getFullYear()}-${String(value.getMonth() + 1).padStart(2, "0")}-${String(value.getDate()).padStart(2, "0")}`;
-  if (typeof value === "object") throw new RangeError(`Excel row ${row}: formula ya rich text ko plain value banayein.`);
-  return String(value);
-}
-
 async function parseHistoricalFile(file: File): Promise<ParsedFile> {
   if (!file.size || file.size > 2_000_000) throw new RangeError("File khali na ho aur 2 MB se bari na ho.");
   if (file.name.length > 200) throw new RangeError("File ka naam 200 characters se zyada na ho.");
@@ -32,22 +25,8 @@ async function parseHistoricalFile(file: File): Promise<ParsedFile> {
     return { matrix: decodeHistoricalCsv(bytes), sheetName: "CSV", fileSha256 };
   }
   if (!/\.xlsx$/i.test(file.name)) throw new RangeError("CSV ya Excel .xlsx template file chunein.");
-  const { default: ExcelJS } = await import("exceljs");
-  const workbook = new ExcelJS.Workbook();
-  try {
-    await workbook.xlsx.load(bytes as unknown as Parameters<typeof workbook.xlsx.load>[0]);
-  } catch {
-    throw new RangeError("Excel .xlsx file nahi khuli. Saaf .xlsx template dobara save karke upload karein.");
-  }
-  const sheets = workbook.worksheets.filter((sheet) => sheet.rowCount > 0);
-  if (sheets.length !== 1) throw new RangeError("Excel file mein sirf aik data sheet rakhein.");
-  const sheet = sheets[0];
-  if (sheet.rowCount > 5001) throw new RangeError("Aik file mein 5000 se zyada rows na rakhein.");
-  const matrix: string[][] = [];
-  sheet.eachRow({ includeEmpty: true }, (row, line) => {
-    matrix[line - 1] = Array.from({ length: row.cellCount }, (_, index) => safeFileCell(row.getCell(index + 1).value, line));
-  });
-  return { matrix, sheetName: sheet.name, fileSha256 };
+  const { readHistoricalXlsx } = await import("@/lib/historical-template-file");
+  return { ...(await readHistoricalXlsx(bytes)), fileSha256 };
 }
 
 export function HistoricalImportSection() {

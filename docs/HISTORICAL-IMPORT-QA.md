@@ -162,60 +162,27 @@ customer, money, or animal data to the public demo or production.
 ## Execution record for PR #123
 
 Run date: 2026-12-09. Preview: [deploy-preview-123](https://deploy-preview-123--demo-dairy-app.netlify.app/settings/).
-Test data used only in the preview UI: `qa-archive-20261209-001` for customer
-Ahmed and `qa-animal-20261209-001` for animal tag 101. Neither file was
-submitted to the database.
 
-### Passed
+### Staging migration
 
-- `browser-use --doctor` passed (Browser Use 1.0.9, isolated Chromium).
-- Preview served PR head `7da8f36c` and the historical-import Settings section
-  rendered with the mobile layout fix.
-- Customer and animal searches, explicit profile selection, valid CSV preview,
-  selected-profile mismatch rejection, strict header order rejection, row
-  validation, duplicate IDs, invalid/future dates, negative or over-precision
-  amounts, and extra-cell rejection were exercised in the previous preview QA
-  pass.
-- Single-sheet plain-value XLSX preview passed. Formula/rich-text cells and
-  multiple sheets were rejected. A file above 2 MB and 5,001 rows were
-  rejected; 5,000 valid rows were accepted for preview.
-- Current preview recheck selected the existing Ahmed fixture and previewed
-  one fictional customer row (`1 row · 0 issues`); the page reported that
-  nothing had been saved. Wrong confirmation kept Save disabled; exact name
-  plus checkbox enabled it. Save was not clicked.
-- Animal selection for tag 101, valid animal-history CSV preview, and a
-  mismatched tag rejection were exercised in the previous preview QA pass.
-- With the valid preview and confirmation panel open, browser viewport widths
-  320, 360, 390, 768, and 1026 px had no document-level horizontal overflow.
-  At 320 px, the preview table scrolls inside its own container, the file input
-  fits its card, and the Save action remains within the card and viewport after
-  scrolling to it.
-- `npm test`: 541 tests passed across 135 files.
-- Production build passed using test-only Supabase environment values.
-- Targeted ESLint passed for the changed Settings and historical-import UI
-  files; `git diff --check` passed.
+- Staging project ref: `dlirssfoazlxzyamsltv` (`dairy-staging`). Production was not accessed or changed.
+- Applied migration `20261209000003_historical_template_import` to staging with the Supabase CLI. Applied by: `Muawiya-contact`. The CLI output did not record a wall-clock application time; migration state was verified at `2026-12-09 07:22 PKT`.
+- Remote migration history contains `20261209000001_khata_milk_payments`, `20261209000002_khata_receipt_subscription_guards`, and `20261209000003_historical_template_import` in order.
+- `npx supabase db push --dry-run --skip-vault --project-ref dlirssfoazlxzyamsltv` returned `Remote database is up to date` with no pending migrations.
 
-### Blocked: staging migration and database writes
+### Passed live preview checks
 
-The staging migration-history query returned:
+- `browser-use --doctor` passed (Browser Use 1.0.9, isolated Chromium). The preview used staging host `dlirssfoazlxzyamsltv.supabase.co` and displayed its demo-data warning.
+- Customer lookup and explicit selection worked. A fictional valid customer row (`qa-archive-20261209-123-customer-1`) saved once; re-upload returned `0` new / `1` already present.
+- Changing the amount while keeping that `record_id` was rejected by PostgreSQL. A direct staging read confirmed the original Rs 250 row remained unchanged and only one row existed.
+- Animal tag `101` was selected and a fictional event (`qa-archive-20261209-123-animal-1`) saved to that animal's history. A row naming tag `102` was blocked at preview with an exact selected-profile mismatch and no Save action.
+- Staging aggregate counts before / after the two archive inserts: historical records `1200 → 1202`; customers `25 → 25`; animals `22 → 22`; milk shifts `56 → 56`; milk deliveries `333 → 333`; payments `86 → 86`; customer balance rows `25 → 25`. Both inserted rows have `details.demo=true`; no operational Khata, Galla, milk, or animal-event table changed.
+- Earlier preview QA also exercised customer and animal search, exact profile confirmation, CSV and plain-value single-sheet XLSX, strict ordered headers, duplicate IDs, dates, amount precision/ranges, extra cells, formulas/rich-text, multiple sheets, file/row limits, and responsive widths 320, 360, 390, 768, and 1026 px. At 320 px, the table scrolls inside its card and Save remains contained.
 
-- `20261209000003` (`historical_template_import`) is local but not applied.
-- `20261209000001` (`khata_milk_payments`) and `20261209000002`
-  (`khata_receipt_subscription_guards`) are applied remotely but absent from
-  `main` and this PR branch; both are defined on open PR #122.
+### Current verification and follow-up
 
-`npx supabase db push --dry-run --skip-vault --project-ref dlirssfoazlxzyamsltv`
-stopped with `DbPushMissingLocalError` because the remote-only PR #122 versions
-are not in this branch. No migration was applied and no test import was
-submitted. Do not repair or rewrite migration history to bypass this check.
-The archive database write, idempotent re-import, conflict rollback, row
-ownership/RLS checks, and before/after Khata/Galla/stock/report comparisons
-remain blocked until staging migration history and this branch's baseline are
-reconciled. Production was not accessed or changed.
-
-The import migration is timestamped `20261209000003` so it follows the two
-already-applied PR #122 migrations when they are present in the local baseline.
-
-After the staging baseline is reconciled, rerun sections 1, 2, and 5 against
-staging using disposable fixtures, then record the applying owner and time,
-migration history, result counts, and before/after values here and in the PR.
+- `npm test`: 546 tests passed across 137 files. The suite prints a known Happy DOM warning when its PDF preview test attempts to load a blob iframe; all tests pass.
+- Production build, `npx tsc --noEmit`, targeted ESLint, and `git diff --check` passed.
+- PR checks `check`, `e2e`, and architecture rules passed on head `330a9b5c`.
+- Live testing of the conflicting `record_id` exposed a UI defect: the backend rejected the change correctly, but the deployed preview showed a generic save error. Commit `330a9b5c` now preserves the specific user-facing conflict message; its regression test passes. Netlify was still serving the previous settings bundle at the last check, so the final updated-preview confirmation is pending a deploy of the current PR head.
+- The two fictional QA archive rows are isolated by the `qa-archive-20261209-123-` prefix and can be removed after final preview verification if they should not remain in staging.

@@ -3,10 +3,12 @@ import { resolve } from "node:path";
 import { afterAll, beforeAll, beforeEach, expect, it, vi } from "vitest";
 import { downloadBlob } from "../src/lib/export-data";
 import {
-  balanceLabel, buildCustomerStatementPdf, buildPaymentReceiptPdf, documentFilename,
+  balanceLabel, buildCustomerPeriodStatementPdf, buildCustomerStatementPdf, buildPaymentReceiptPdf, customerPeriodStatementFigures,
+  customerPeriodStatementMessage, customerPeriodStatementRows, documentFilename,
   receiptMessage, shareCustomerPdf, statementLines, statementMessage,
 } from "../src/lib/customer-documents";
 import type { Customer, CustomerReport, FarmData, Payment } from "../src/lib/farm-data";
+import type { CustomerPeriodLedgerLine, CustomerPeriodLedgerSummary } from "../src/lib/reporting";
 import type { FarmSettings } from "../src/lib/settings";
 
 vi.mock("../src/lib/export-data", () => ({ downloadBlob: vi.fn() }));
@@ -22,6 +24,11 @@ const data = {
   ],
   companyBills: [], payments: [payment],
 } satisfies Pick<FarmData, "deliveries" | "companyBills" | "payments">;
+
+const periodReport = (overrides: Partial<CustomerPeriodLedgerSummary> = {}): CustomerPeriodLedgerSummary => ({
+  opening_balance: 0, litres: 0, charges: 0, payments: 0, discounts: 0, refunds: 0,
+  balance_adjustments: 0, closing_balance: 0, ...overrides,
+});
 
 beforeAll(() => vi.stubGlobal("fetch", async (url: string) => {
   const filename = url.split("/").pop();
@@ -60,6 +67,86 @@ it("keeps saved shift details in Subah, Dopehr, Shaam order on a bill", () => {
   ] }, "c1", "2026-10");
   expect(lines.filter((line) => line.detail.endsWith("doodh")).map((line) => line.detail))
     .toEqual(["Subah doodh", "Dopehr doodh", "Shaam doodh"]);
+});
+
+it("labels the example's Rs 100 credit as a customer advance and keeps same-day rows and rates", () => {
+  const lines: CustomerPeriodLedgerLine[] = [
+    { entry_date: "2026-12-09", entry_kind: "delivery", detail: "Subah doodh", litres: 5, charge: 900, credit: 0, payment: 0, discount: 0, refund: 0, balance_adjustment: 0, running_balance: 2180, reference_id: "delivery-1" },
+    { entry_date: "2026-12-09", entry_kind: "delivery", detail: "Shaam doodh", litres: 4, charge: 720, credit: 0, payment: 0, discount: 0, refund: 0, balance_adjustment: 0, running_balance: 2900, reference_id: "delivery-2" },
+    { entry_date: "2026-12-09", entry_kind: "payment", detail: "Wusooli", litres: null, charge: 0, credit: 1500, payment: 1500, discount: 0, refund: 0, balance_adjustment: 0, running_balance: 1400, reference_id: "payment-1" },
+    { entry_date: "2026-12-09", entry_kind: "payment", detail: "Wusooli", litres: null, charge: 0, credit: 1500, payment: 1500, discount: 0, refund: 0, balance_adjustment: 0, running_balance: -100, reference_id: "payment-2" },
+  ];
+  const report = periodReport({ opening_balance: 1280, litres: 9, charges: 1620, payments: 3000, closing_balance: -100 });
+  const figures = customerPeriodStatementFigures(report);
+  const rows = customerPeriodStatementRows(lines, new Map([["delivery-1", 180], ["delivery-2", 180]]));
+
+  expect(figures).toMatchObject({ totalPayable: 2900, closingBalance: -100, finalDescription: { label: "Customer Advance", amount: 100 } });
+  expect(rows).toHaveLength(4);
+  expect(rows.map((row) => [row.litres, row.rate, row.charges, row.payment, row.runningBalance])).toEqual([
+    ["5.00", "180.00", "900.00", "", "2,180.00"],
+    ["4.00", "180.00", "720.00", "", "2,900.00"],
+    ["", "", "", "1,500.00", "1,400.00"],
+    ["", "", "", "1,500.00", "-100.00"],
+  ]);
+  expect(customerPeriodStatementMessage(farm, customer, "2026-12-09", "2026-12-09", report)).toContain("Customer Advance: Rs 100.00");
+});
+
+it("keeps discounts, refunds, and signed balance adjustments visible as separate ledger rows", () => {
+  const lines: CustomerPeriodLedgerLine[] = [
+    { entry_date: "2026-12-09", entry_kind: "discount", detail: "Riayat", litres: null, charge: 0, credit: 20, payment: 0, discount: 20, refund: 0, balance_adjustment: 0, running_balance: 80, reference_id: "discount-1" },
+    { entry_date: "2026-12-09", entry_kind: "refund", detail: "Customer advance wapas", litres: null, charge: 0, credit: -10, payment: 0, discount: 0, refund: 10, balance_adjustment: 0, running_balance: 90, reference_id: "refund-1" },
+    { entry_date: "2026-12-09", entry_kind: "balance_adjustment", detail: "Purana Khata", litres: null, charge: 0, credit: 0, payment: 0, discount: 0, refund: 0, balance_adjustment: -5, running_balance: 85, reference_id: "adjustment-1" },
+  ];
+
+  expect(customerPeriodStatementRows(lines, new Map()).map((row) => [row.details.split("\n")[0], row.adjustment]))
+    .toEqual([["Riayat", "− 20.00"], ["Customer advance wapas", "+ 10.00"], ["Purana Khata", "− 5.00"]]);
+});
+
+it.each([
+  ["underpayment", periodReport({ opening_balance: 1280, charges: 1620, payments: 2500, closing_balance: 400 }), "Balance Due", 400],
+  ["exact payment", periodReport({ opening_balance: 1280, charges: 1620, payments: 2900, closing_balance: 0 }), "Hisaab saaf", 0],
+  ["existing advance", periodReport({ opening_balance: -200, charges: 100, closing_balance: -100 }), "Customer Advance", 100],
+  ["discount, refund and balance adjustment", periodReport({ opening_balance: 500, charges: 200, payments: 300, discounts: 50, refunds: 20, balance_adjustments: -10, closing_balance: 360 }), "Balance Due", 360],
+])("reports %s using the ledger sign convention", (_scenario, report, label, value) => {
+  expect(customerPeriodStatementFigures(report as CustomerPeriodLedgerSummary).finalDescription).toEqual({ label, amount: value });
+});
+
+it("builds a branded, multi-column period statement PDF from ledger totals", async () => {
+  const lines: CustomerPeriodLedgerLine[] = [
+    { entry_date: "2026-12-09", entry_kind: "delivery", detail: "Subah doodh", litres: 9, charge: 1620, credit: 0, payment: 0, discount: 0, refund: 0, balance_adjustment: 0, running_balance: 2900, reference_id: "delivery-1" },
+    { entry_date: "2026-12-09", entry_kind: "payment", detail: "Wusooli", litres: null, charge: 0, credit: 3000, payment: 3000, discount: 0, refund: 0, balance_adjustment: 0, running_balance: -100, reference_id: "payment-1" },
+  ];
+  const bytes = await buildCustomerPeriodStatementPdf({
+    farm, customer, from: "2026-12-09", to: "2026-12-09",
+    report: periodReport({ opening_balance: 1280, litres: 9, charges: 1620, payments: 3000, closing_balance: -100 }),
+    lines, deliveryRates: new Map([["delivery-1", 180]]),
+  });
+  const pdf = new TextDecoder().decode(bytes);
+
+  expect(pdf.slice(0, 8).toString()).toBe("%PDF-1.3");
+  expect(bytes.length).toBeGreaterThan(2000);
+  expect(pdf).toContain("/Subtype /Image");
+  expect(pdf).toContain("/NotoSans");
+  expect(pdf).toContain("https://codingmoves.com/?utm_source=dairy-app");
+});
+
+it("paginates a long statement and keeps the farm thank-you message printable", async () => {
+  const lines: CustomerPeriodLedgerLine[] = Array.from({ length: 35 }, (_, index) => ({
+    entry_date: `2026-12-${String((index % 9) + 1).padStart(2, "0")}`,
+    entry_kind: "delivery", detail: "Subah doodh", litres: 2, charge: 360, credit: 0, payment: 0,
+    discount: 0, refund: 0, balance_adjustment: 0, running_balance: 360 * (index + 1), reference_id: `delivery-${index}`,
+  }));
+  const bytes = await buildCustomerPeriodStatementPdf({
+    farm: { ...farm, whatsapp_footer: "Shukriya. ".repeat(300) } as FarmSettings,
+    customer, from: "2026-12-01", to: "2026-12-09",
+    report: periodReport({ litres: 70, charges: 12_600, closing_balance: 12_600 }),
+    lines, deliveryRates: new Map(lines.map((line) => [line.reference_id, 180])),
+  });
+  const pdf = new TextDecoder().decode(bytes);
+
+  expect(Number(pdf.match(/\/Count (\d+)/)?.[1] ?? 0)).toBeGreaterThan(1);
+  expect(pdf).toContain("/NotoSans");
+  expect(pdf).toContain("/Subtype /Image");
 });
 
 it("generates separate readable statement and payment PDFs", async () => {

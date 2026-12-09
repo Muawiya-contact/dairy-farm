@@ -18,11 +18,12 @@ import {
   type CustomerKind,
 } from "@/lib/customer-forms";
 import {
-  buildCustomerStatementPdf, buildKhataMilkReceiptPdf, buildPaymentReceiptPdf, documentFilename, milkReceiptLine, receiptMessage,
+  buildCustomerPeriodStatementPdf, buildKhataMilkReceiptPdf, buildPaymentReceiptPdf,
+  customerPeriodStatementMessage, documentFilename, milkReceiptLine, receiptMessage,
   prepareCustomerPdf, shareCustomerPdf, statementLines, statementMessage,
 } from "@/lib/customer-documents";
 import { whatsappChatUrl, whatsappNumber } from "@/lib/phone";
-import { buildPdfReport, downloadBlob } from "@/lib/export-data";
+import { downloadBlob } from "@/lib/export-data";
 import { addDays, formatDay, formatMonth } from "@/lib/dates";
 import { isReportDateRange, loadCustomerPeriodLedger, loadCustomerPeriodLedgerSummary } from "@/lib/reporting";
 import { correctPayment, getCustomerPaymentAudit, recordDiscount, voidPayment } from "@/lib/galla";
@@ -478,8 +479,19 @@ function CustomerDetail({ data, customer, save, busy, success, initialFrom, init
         ? await loadLinkedKhataMilkReceipt(c.id, payment!.id) : null;
       let bytes = cached?.bytes;
       if (!bytes && kind === "bill") {
-        const receipts = canIssueMilkReceipt ? await loadKhataMilkReceipts(c.id, month) : [];
-        bytes = await buildCustomerStatementPdf({ farm: data.settings, customer: c, month, report: report!, lines: ledger, saleDetails: indexMilkReceipts(receipts) });
+        const from = afterOpening(`${month}-01`);
+        const monthLastDay = monthEnd(month);
+        const to = monthLastDay > data.today ? data.today : monthLastDay;
+        const [lines, summary] = await Promise.all([
+          loadCustomerPeriodLedger(c.id, from, to),
+          loadCustomerPeriodLedgerSummary(c.id, from, to),
+        ]);
+        const deliveryRates = new Map(data.deliveries
+          .filter((delivery) => delivery.customer_id === c.id)
+          .map((delivery) => [delivery.id, amount(delivery.rate)]));
+        bytes = await buildCustomerPeriodStatementPdf({
+          farm: data.settings, customer: c, from, to, report: summary, lines, deliveryRates,
+        });
       }
       if (!bytes && linkedSale && payment!.revision === 1) bytes = await buildKhataMilkReceiptPdf(data.settings, c.name, linkedSale);
       if (!bytes) {
@@ -533,33 +545,20 @@ function CustomerDetail({ data, customer, save, busy, success, initialFrom, init
     if (pdfBusyRef.current || !periodLedgerQuery.data || !periodSummaryQuery.data) return;
     pdfBusyRef.current = true; setPdfTarget("period"); setPdfBusy(true); setPdfStatus("PDF tayyar ho raha hai…");
     try {
-      const receipts = canIssueMilkReceipt
-        ? periodSaleReceipts.data ?? await loadKhataMilkReceiptsInPeriod(c.id, periodFrom, periodTo) : [];
-      const purchases = indexMilkReceipts(receipts);
-      const rows = periodLedgerQuery.data.map((line) => ({
-        entry_date: line.entry_date, detail: [line.detail, ...(purchases.get(line.reference_id) ?? []).map(milkReceiptLine)].join("\n"), litres: line.litres == null ? "" : line.litres,
-        charge: line.charge ? money(line.charge) : "", payment: line.payment ? money(line.payment) : "",
-        discount: line.discount ? money(line.discount) : "", refund: line.refund ? money(line.refund) : "", balance_adjustment: line.balance_adjustment ? money(line.balance_adjustment) : "",
-        running_balance: money(line.running_balance),
-      }));
-      const balanceRow = (entry_date: string, detail: string, balance: number) => ({
-        entry_date, detail, litres: "", charge: "", payment: "", discount: "", refund: "", balance_adjustment: "",
-        running_balance: money(balance),
+      const deliveryRates = new Map(data.deliveries
+        .filter((delivery) => delivery.customer_id === c.id)
+        .map((delivery) => [delivery.id, amount(delivery.rate)]));
+      const bytes = await buildCustomerPeriodStatementPdf({
+        farm: data.settings, customer: c, from: periodFrom, to: periodTo,
+        report: periodSummaryQuery.data, lines: periodLedgerQuery.data, deliveryRates,
       });
-      const { opening_balance: opening, closing_balance: closing } = periodSummaryQuery.data;
-      rows.unshift(balanceRow(periodFrom, opening < 0 ? "Shuru ka advance" : "Shuru ka baqaya", Math.abs(opening)));
-      rows.push(balanceRow(periodTo, closing < 0 ? "Aakhir ka advance" : "Aakhir ka baqaya", Math.abs(closing)));
-      const bytes = await buildPdfReport(`Khata ka hisaab — ${periodFrom} se ${periodTo}`, [{
-        title: `Customer: ${c.name}`,
-        columns: ["entry_date", "detail", "litres", "charge", "payment", "discount", "refund", "balance_adjustment", "running_balance"],
-        rows,
-      }], data.settings.farm_name);
       const filename = `khata-${c.name.replace(/[^a-z0-9]+/gi, "-").replace(/^-|-$/g, "") || "customer"}-${periodFrom}-to-${periodTo}.pdf`;
       if (action === "download") {
         const previewed = downloadBlob(filename, new Blob([bytes], { type: "application/pdf" }));
         setPdfStatus(previewed ? "PDF preview khul gaya hai. Dekhne ke baad PDF download karein." : "Khata ki PDF download ho gayi.");
       } else {
-        const outcome = await shareCustomerPdf(filename, bytes, `${data.settings.farm_name} — ${c.name} ka khata`, `${periodFrom} se ${periodTo} ka khata.`);
+        const message = customerPeriodStatementMessage(data.settings, c, periodFrom, periodTo, periodSummaryQuery.data);
+        const outcome = await shareCustomerPdf(filename, bytes, `${data.settings.farm_name} — ${c.name} ka khata`, message);
         setPdfStatus(outcome === "shared" ? "Share sheet khul gayi. File aur recipient check karke Send karein." : outcome === "cancelled" ? "Share cancel ho gaya." : outcome === "previewed" ? "PDF preview khul gaya hai. Dekhne ke baad PDF download karein." : "Is browser mein file share available nahi; PDF download ho gayi.");
       }
     } catch (issue) { setPdfStatus(`PDF nahi bana: ${friendlyError(issue)}`); }
@@ -770,7 +769,7 @@ function CustomerDetail({ data, customer, save, busy, success, initialFrom, init
           {periodSummaryQuery.isError && <p role="alert" className="mt-3 text-sm text-udhaar">Hisaab nahi khula: {friendlyError(periodSummaryQuery.error)} <button type="button" onClick={() => void periodSummaryQuery.refetch()} className="underline">Dobara koshish</button></p>}
           {periodSummaryQuery.data && <div className="mt-3 flex-1 divide-y divide-line overflow-y-auto text-sm">
             {[
-              ["Pichla baqaya", periodSummaryQuery.data.opening_balance, ""],
+              [periodSummaryQuery.data.opening_balance < 0 ? "Pichla advance" : "Pichla baqaya", Math.abs(periodSummaryQuery.data.opening_balance), ""],
               ["Doodh / parchi", periodSummaryQuery.data.charges, litres(periodSummaryQuery.data.litres)],
               ["Purana Khata", periodSummaryQuery.data.balance_adjustments, ""],
               ["Wusooli", -periodSummaryQuery.data.payments, ""],
@@ -780,7 +779,7 @@ function CustomerDetail({ data, customer, save, busy, success, initialFrom, init
               <dt className="min-w-0">{label}{note ? <span className="ml-1 text-xs">({note})</span> : null}</dt><dd className="shrink-0 font-semibold tabular-nums">{money(Number(value))}</dd>
             </div>)}
             <div className={"flex min-h-10 items-center justify-between gap-2 border-t-2 border-berseem py-1 text-base font-extrabold " + (periodSummaryQuery.data.closing_balance > 0 ? "text-udhaar" : "text-berseem-deep")}>
-              <dt>Aakhir mein baqi</dt><dd className="shrink-0 tabular-nums">{money(periodSummaryQuery.data.closing_balance)}</dd>
+              <dt>{periodSummaryQuery.data.closing_balance < 0 ? "Customer ka advance" : periodSummaryQuery.data.closing_balance > 0 ? "Aakhir mein baqi" : "Hisaab saaf"}</dt><dd className="shrink-0 tabular-nums">{money(Math.abs(periodSummaryQuery.data.closing_balance))}</dd>
             </div>
             <p className="py-1 text-xs text-muted"><span tabIndex={0} title="Company parchi ki litres register aur PDF mein hain." className="cursor-help underline decoration-dotted">Sirf saved entries se</span></p>
           </div>}
@@ -801,7 +800,7 @@ function CustomerDetail({ data, customer, save, busy, success, initialFrom, init
               <p className="font-semibold">{formatMonth(month + "-01")} mein abhi ledger entry nahi.</p><Link href="/doodh/" className="mt-2 inline-flex min-h-11 items-center rounded-xl border border-line px-4 font-semibold text-berseem">+ Doodh</Link>
             </div>}
             <ul className="divide-y divide-line">
-              {periodSummaryQuery.data && periodSummaryQuery.data.opening_balance !== 0 && <li className="grid grid-cols-[minmax(0,1fr)_auto] gap-x-2 bg-ground/70 py-3 text-sm text-muted"><span className="truncate">{formatDay(periodFrom)} · Shuru ka baqaya</span><strong className="text-right tabular-nums">{money(periodSummaryQuery.data.opening_balance)}</strong><span className="text-xs">Pichli muddat ka balance</span><span className="text-right text-xs">Baqi {money(periodSummaryQuery.data.opening_balance)}</span></li>}
+              {periodSummaryQuery.data && periodSummaryQuery.data.opening_balance !== 0 && <li className="grid grid-cols-[minmax(0,1fr)_auto] gap-x-2 bg-ground/70 py-3 text-sm text-muted"><span className="truncate">{formatDay(periodFrom)} · {periodSummaryQuery.data.opening_balance < 0 ? "Shuru ka advance" : "Shuru ka baqaya"}</span><strong className="text-right tabular-nums">{money(Math.abs(periodSummaryQuery.data.opening_balance))}</strong><span className="text-xs">Pichli muddat ka balance</span><span className="text-right text-xs">{periodSummaryQuery.data.opening_balance < 0 ? "Advance" : "Baqi"} {money(Math.abs(periodSummaryQuery.data.opening_balance))}</span></li>}
               {latestPeriodEntries.map((line) => <li key={line.reference_id} className="grid grid-cols-[minmax(0,1fr)_auto] gap-x-2 py-3 text-sm">
                 <span className="truncate font-medium">{formatDay(line.entry_date)} · {line.detail}</span><strong className="text-right tabular-nums">{line.charge ? "+ " + money(line.charge) : line.balance_adjustment ? (line.balance_adjustment > 0 ? "+ " : "− ") + money(Math.abs(line.balance_adjustment)) : line.payment ? "− " + money(line.payment) : line.discount ? "− " + money(line.discount) : line.refund ? money(line.refund) : ""}</strong>
                 <span className="text-xs text-muted">{line.litres == null ? "" : litres(line.litres)}</span><span className="text-right text-xs text-muted">Baqi {money(line.running_balance)}</span>
@@ -839,7 +838,7 @@ function CustomerDetail({ data, customer, save, busy, success, initialFrom, init
 
       {tab === "ledger" && <div className="grid min-h-[420px] gap-3 xl:h-full xl:min-h-0">
         <Panel title={"Khata ka ledger · " + periodName} aside={<span className="text-sm text-muted">{periodDates}</span>} className="min-h-0 overflow-hidden">
-          {periodSummaryQuery.data && <dl className="mb-3 grid gap-2 text-sm sm:grid-cols-4">{[["Shuru ka baqaya", money(periodSummaryQuery.data.opening_balance)], ["Kul doodh", litres(periodSummaryQuery.data.litres)], ["Wusooli", money(periodSummaryQuery.data.payments)], ["Aakhir ka baqaya", money(periodSummaryQuery.data.closing_balance)]].map(([label, value]) => <div key={label} className="rounded-xl bg-ground p-2"><dt className="text-muted">{label}</dt><dd className="font-bold">{value}</dd></div>)}</dl>}
+          {periodSummaryQuery.data && <dl className="mb-3 grid gap-2 text-sm sm:grid-cols-4">{[[periodSummaryQuery.data.opening_balance < 0 ? "Shuru ka advance" : "Shuru ka baqaya", money(Math.abs(periodSummaryQuery.data.opening_balance))], ["Kul doodh", litres(periodSummaryQuery.data.litres)], ["Wusooli", money(periodSummaryQuery.data.payments)], [periodSummaryQuery.data.closing_balance < 0 ? "Customer ka advance" : periodSummaryQuery.data.closing_balance > 0 ? "Aakhir ka baqaya" : "Hisaab saaf", money(Math.abs(periodSummaryQuery.data.closing_balance))]].map(([label, value]) => <div key={label} className="rounded-xl bg-ground p-2"><dt className="text-muted">{label}</dt><dd className="font-bold">{value}</dd></div>)}</dl>}
           {!validPeriod && <p role="alert" className="text-udhaar">{rangeStatus}</p>}
           {periodLedgerQuery.isPending && <p role="status" className="text-muted">Ledger load ho raha hai…</p>}
           {periodLedgerQuery.isError && <p role="alert" className="text-udhaar">Ledger nahi khula: {friendlyError(periodLedgerQuery.error)} <button type="button" onClick={() => void periodLedgerQuery.refetch()} className="underline">Dobara koshish</button></p>}
@@ -848,7 +847,7 @@ function CustomerDetail({ data, customer, save, busy, success, initialFrom, init
             <table className="w-full min-w-[1050px] text-sm">
               <thead className="sticky top-0 bg-paper"><tr>{["Tareekh", "Qism", "Tafseel", "Litre", "Doodh / parchi (+)", "Wusooli (−)", "Riayat (−)", "Advance wapas (+)", "Purana Khata (+/−)", "Baqi"].map((label) => <th key={label} className="border-b border-line px-2 py-2 text-left last:text-right">{label}</th>)}</tr></thead>
               <tbody>
-                {periodSummaryQuery.data && periodSummaryQuery.data.opening_balance !== 0 && <tr className="bg-ground/70 text-muted"><td className="border-b border-line px-2 py-2">{formatDay(periodFrom)}</td><td className="border-b border-line px-2 py-2">Opening</td><td className="border-b border-line px-2 py-2">Shuru ka baqaya</td><td className="border-b border-line px-2 py-2" colSpan={5}></td><td className="border-b border-line px-2 py-2 text-right font-bold">{money(periodSummaryQuery.data.opening_balance)}</td></tr>}
+                {periodSummaryQuery.data && periodSummaryQuery.data.opening_balance !== 0 && <tr className="bg-ground/70 text-muted"><td className="border-b border-line px-2 py-2">{formatDay(periodFrom)}</td><td className="border-b border-line px-2 py-2">Opening</td><td className="border-b border-line px-2 py-2">{periodSummaryQuery.data.opening_balance < 0 ? "Shuru ka advance" : "Shuru ka baqaya"}</td><td className="border-b border-line px-2 py-2" colSpan={5}></td><td className="border-b border-line px-2 py-2 text-right font-bold">{money(Math.abs(periodSummaryQuery.data.opening_balance))}</td></tr>}
                 {visiblePeriodLedger.map((line) => {
                 const paymentEntry = data.payments.find((item) => item.id === line.reference_id && item.customer_id === c.id);
                 const createdAt = paymentEntry?.created_at ?? data.deliveries.find((item) => item.id === line.reference_id)?.created_at

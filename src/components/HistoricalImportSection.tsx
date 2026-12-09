@@ -124,7 +124,7 @@ export function HistoricalImportSection() {
   const matches = targetQuery.data ?? [];
   const canImport = Boolean(file && preview && preview.count && !preview.issues.length && target && confirmed && confirmation === target.label && !importMutation.isPending);
 
-  return <section className="w-full min-w-0 max-w-3xl rounded-2xl border border-line bg-paper p-4 sm:p-5">
+  return <section className="w-full min-w-0 rounded-2xl border border-line bg-paper p-4 sm:p-5">
     <h2 className="font-display text-xl font-bold">Purana Khata ya janwar record import karein</h2>
     <p className="mt-1 text-sm text-muted">Pehle record ki qism chunein, template download karein aur maujooda profile select karein. Har row ka naam ya tag us profile se bilkul match hona chahiye. Data sirf purane record ke archive mein save hoga; live Khata, Galla, milk stock ya animal events nahi badlenge.</p>
 

@@ -30,7 +30,7 @@ const serverSnapshot = () => false;
 function SettingsSection({ id, title, open, onToggle, children }: {
   id: SettingsSectionId; title: string; open: boolean; onToggle: (id: SettingsSectionId) => void; children: ReactNode;
 }) {
-  return <section className="max-w-2xl rounded-2xl border border-line bg-paper">
+  return <section className="w-full rounded-2xl border border-line bg-paper">
     <h2><button type="button" aria-expanded={open} aria-controls={`settings-${id}`} onClick={() => onToggle(id)}
       className="flex min-h-14 w-full items-center justify-between gap-3 px-5 text-left font-display text-xl font-bold">
       {title}<span aria-hidden="true">{open ? "−" : "+"}</span>
@@ -132,7 +132,7 @@ function SettingsForm({ initial, open, onToggle }: { initial: FarmSettings; open
       </fieldset>
       </SettingsSection>
       <SettingsSection id="milk" title="Doodh ke auqaat" open={open === "milk"} onToggle={onToggle}>
-        <fieldset className="mb-5 max-w-2xl border-b border-line pb-5"><legend className="font-display text-lg font-bold">Doodh kam honay ka alert</legend>
+        <fieldset className="mb-5 border-b border-line pb-5"><legend className="font-display text-lg font-bold">Doodh kam honay ka alert</legend>
           <label className="mt-2 block max-w-xs font-semibold">Kami ka threshold (feesad)
             <input required disabled={mutation.isPending} type="number" min="5" max="80" step="1" value={milkDropThreshold}
               onChange={(event) => { edit(); setMilkDropThreshold(event.target.value); }} className={inputClass} />
@@ -152,7 +152,7 @@ function SettingsForm({ initial, open, onToggle }: { initial: FarmSettings; open
         <div className="mt-4 grid gap-4 sm:grid-cols-2"><label className="font-semibold">Ultrasound, checkup, khushk aur sehat ki yaad-dihani (din pehle)<input type="number" min="1" max="30" step="1" value={reminderDays} onChange={(event) => { edit(); setReminderDays(event.target.value); }} className={inputClass} /></label><label className="font-semibold">Paidaish ki yaad-dihani (din pehle)<input type="number" min="1" max="60" step="1" value={calvingReminderDays} onChange={(event) => { edit(); setCalvingReminderDays(event.target.value); }} className={inputClass} /></label></div>
       </fieldset>
       </SettingsSection>
-      {(open === "farm" || open === "milk" || open === "breeding") && <div className="max-w-2xl">
+      {(open === "farm" || open === "milk" || open === "breeding") && <div>
       <button disabled={mutation.isPending} className="mt-5 min-h-12 rounded-xl bg-berseem px-5 font-bold text-white disabled:opacity-50">{mutation.isPending ? "Save ho raha hai…" : "Save karein"}</button>
       {validation && <p role="alert" className="mt-3 text-udhaar">{validation}</p>}
       {mutation.isSuccess && <p role="status" className="mt-3 text-berseem-deep">Settings farm ke data mein save ho gayi.</p>}
@@ -216,7 +216,7 @@ function AccountsSection() {
     if (issue) { setValidation(issue); return; }
     mutation.mutate();
   };
-  return <section className="max-w-2xl rounded-2xl border border-line bg-paper p-5"><h2 className="font-display text-xl font-bold">Accounts</h2><p className="mt-1 text-sm text-muted">{UI_TEXT.openingBalance} badalne se purana hisaab bhi badlega.</p>
+  return <section className="w-full rounded-2xl border border-line bg-paper p-5"><h2 className="font-display text-xl font-bold">Accounts</h2><p className="mt-1 text-sm text-muted">{UI_TEXT.openingBalance} badalne se purana hisaab bhi badlega.</p>
     {query.isPending && <p role="status" className="mt-3 text-muted">Accounts load ho rahe hain…</p>}
     {query.isError && <p role="alert" className="mt-3 text-udhaar">{friendlyError(query.error)} <button onClick={() => void query.refetch()} className="underline">Dobara koshish</button></p>}
     {query.data && <div className="mt-4 grid gap-3">{query.data.map((account) => <AccountEditor key={account.id} account={account} />)}</div>}
@@ -262,12 +262,12 @@ export default function SettingsPage() {
         <SettingsSection id="data" title="Import / Backup / Export" open={visibleOpen === "data"} onToggle={toggle}>
           <div className="grid min-w-0 gap-5"><Link href="/history/" className="inline-flex min-h-11 max-w-full items-center justify-center justify-self-start rounded-xl border border-berseem px-4 text-center font-semibold text-berseem-deep">Purana record dekhein</Link><HistoricalImportSection /><ImportPreviewSection /><ConnectionCheckSection /><ExportPanel /></div>
         </SettingsSection>
-        {process.env.NEXT_PUBLIC_REQUIRE_AUTH === "true" && <div className="max-w-2xl">
+        {process.env.NEXT_PUBLIC_REQUIRE_AUTH === "true" && <div>
           <button type="button" onClick={() => { setLogoutError(""); void getSupabase().auth.signOut().then(({ error }) => { if (error) setLogoutError(friendlyError(error)); }); }}
             className="flex min-h-12 items-center gap-2 rounded-xl border border-line bg-paper px-4 font-semibold text-berseem"><SignOutIcon width={19} height={19} />Bahar niklein</button>
           {logoutError && <p role="alert" className="mt-2 text-udhaar">Bahar nahi niklay: {logoutError}</p>}
         </div>}
-        <footer className="max-w-2xl border-t border-line pt-5 text-center text-sm text-muted">
+        <footer className="border-t border-line pt-5 text-center text-sm text-muted">
           <CodingMovesCredit />
         </footer>
       </Body>

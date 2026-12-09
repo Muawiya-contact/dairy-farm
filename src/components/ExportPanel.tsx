@@ -39,7 +39,7 @@ export function ExportPanel() {
     await exportRows("dairy-nasl-kashi-register", "Nasl kashi register", BREEDING_COLUMNS, rows, format);
   }, format === "pdf" ? "PDF preview khul gaya hai. Dekhne ke baad PDF download karein." : undefined);
 
-  return <section className="max-w-4xl rounded-2xl border border-line bg-paper p-5">
+  return <section className="w-full rounded-2xl border border-line bg-paper p-5">
     <h2 className="font-display text-xl font-bold">Data ki copy aur export</h2>
     <section aria-labelledby="farm-backup-title" className="mt-5 rounded-xl border border-line p-4">
       <h3 id="farm-backup-title" className="font-semibold">Mukammal farm backup (JSON)</h3>

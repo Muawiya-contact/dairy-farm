@@ -482,6 +482,7 @@ function CustomerDetail({ data, customer, save, busy, success, initialFrom, init
         const from = afterOpening(`${month}-01`);
         const monthLastDay = monthEnd(month);
         const to = monthLastDay > data.today ? data.today : monthLastDay;
+        if (from > to) throw new RangeError("Is maheene mein customer ka khata shuru nahi hua.");
         const [lines, summary] = await Promise.all([
           loadCustomerPeriodLedger(c.id, from, to),
           loadCustomerPeriodLedgerSummary(c.id, from, to),

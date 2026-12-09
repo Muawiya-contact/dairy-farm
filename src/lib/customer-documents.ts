@@ -454,7 +454,7 @@ export async function buildKhataMilkReceiptPdf(farm: FarmSettings, customerName:
   const details = [
     `Raseed number: ${receipt.id}`,
     `Customer: ${customerName}`,
-    `Sale: ${formatDay(receipt.sale_date)} | ${receipt.litres} L | ${textMoney(receipt.rate)}/L`,
+    `Sale: ${formatDay(receipt.sale_date)} | ${decimal(receipt.litres)} L | ${textMoney(receipt.rate)}/L`,
     ...(receipt.payment_date ? [`Wusooli: ${formatDay(receipt.payment_date)} | ${receipt.method === "bank" ? "Bank" : "Cash"}`] : []),
     khataSaleStatus[receipt.status],
   ];

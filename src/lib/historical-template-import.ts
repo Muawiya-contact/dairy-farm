@@ -63,8 +63,17 @@ function validDate(value: string, today: string): boolean {
   }
 }
 
+// Spreadsheet apps often keep blank, formatted cells after the last column.
+// Ignore them so only populated extra cells block an import.
+function usedCells(cells: string[]): string[] {
+  let end = cells.length;
+  while (end > 0 && !(cells[end - 1] ?? "").trim()) end--;
+  return cells.slice(0, end);
+}
+
 function exactHeaders(header: string[], columns: readonly string[]): boolean {
-  return header.length === columns.length && header.every((cell, index) => cell.trim() === columns[index]);
+  const used = usedCells(header);
+  return used.length === columns.length && used.every((cell, index) => cell.trim() === columns[index]);
 }
 
 export function previewHistoricalTemplate(
@@ -88,7 +97,7 @@ export function previewHistoricalTemplate(
     const row = Object.fromEntries(columns.map((column, index) => [column, (cells[index] ?? "").trim()]));
     rows.push(row);
     const problems: string[] = [];
-    if (cells.length !== columns.length) problems.push("Column count template se nahi milta.");
+    if (usedCells(cells).length > columns.length) problems.push("Column count template se nahi milta.");
     const identityKey = kind === "customer_khata" ? "customer_name" : "animal_tag";
     if (!target) problems.push("Pehle maujooda customer ya janwar chunein.");
     else if (row[identityKey] !== target.label) problems.push(`${identityKey} chune gaye profile se bilkul match nahi karta.`);

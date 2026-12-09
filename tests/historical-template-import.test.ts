@@ -71,3 +71,14 @@ test("source IDs are stable and changes under the same ID produce a different co
   expect(rowA[0].row_sha256).not.toBe(rowC[0].row_sha256);
   expect(rowA[0].source_cell).toBe("row:bill-001");
 });
+
+test("blank trailing cells are ignored but populated extra cells still block the row", () => {
+  const header = [...HISTORICAL_IMPORT_TEMPLATES.customer_khata, "", " "];
+  const result = previewHistoricalTemplate([
+    header,
+    ["Demo Buyer", "bill-010", "2026-10-01", "delivery", "1.25", "250", "", "", "Milk", ""],
+    ["Demo Buyer", "bill-011", "2026-10-02", "payment", "", "", "100", "", "Payment", "extra"],
+  ], "customer_khata", customer, today);
+  expect(result.issues).toEqual([{ row: 3, message: "Column count template se nahi milta." }]);
+  expect(() => previewHistoricalTemplate([[...header, "notes"]], "customer_khata", customer, today)).toThrow(/template jaisi/);
+});

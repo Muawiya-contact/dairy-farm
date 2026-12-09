@@ -66,11 +66,11 @@ export async function saveHistoricalTemplateRows(rows: HistoricalTemplateRow[]):
   if (!rows.length || rows.length > 5000) throw new RangeError("Import mein 1 se 5000 entries honi chahiye.");
   const { data, error } = await getSupabase().rpc("import_historical_records", { p_rows: rows });
   if (error) {
-    if (error.message.includes("IMPORT_SOURCE_CONFLICT")) throw new Error("Yeh record_id pehle mukhtalif maloomat ke sath import hua tha. Purana record badalne ke bajaye naya unique record_id sirf asli naye record ke liye use karein.");
-    if (error.message.includes("IMPORT_DUPLICATE_SOURCE_ID")) throw new Error("File mein record_id dobara hai. Har record ko alag ID dein.");
-    if (error.message.includes("IMPORT_VALIDATION_FAILED")) throw new Error("Database ne profile, tareekh, raqam ya template field ko match nahi paya. File dobara check karein.");
-    if (error.message.includes("IMPORT_ROW_LIMIT")) throw new Error("Aik file mein 5000 se zyada rows na rakhein.");
-    if (error.message.includes("IMPORT_ROWS_REQUIRED")) throw new Error("File khali hai ya is mein koi data row nahi.");
+    if (error.message.includes("IMPORT_SOURCE_CONFLICT")) throw new RangeError("Yeh record_id pehle mukhtalif maloomat ke sath import hua tha. Purana record badalne ke bajaye naya unique record_id sirf asli naye record ke liye use karein.");
+    if (error.message.includes("IMPORT_DUPLICATE_SOURCE_ID")) throw new RangeError("File mein record_id dobara hai. Har record ko alag ID dein.");
+    if (error.message.includes("IMPORT_VALIDATION_FAILED")) throw new RangeError("Database ne profile, tareekh, raqam ya template field ko match nahi paya. File dobara check karein.");
+    if (error.message.includes("IMPORT_ROW_LIMIT")) throw new RangeError("Aik file mein 5000 se zyada rows na rakhein.");
+    if (error.message.includes("IMPORT_ROWS_REQUIRED")) throw new RangeError("File khali hai ya is mein koi data row nahi.");
     throw error;
   }
   if (!data || typeof data !== "object" || Array.isArray(data)) throw new Error("Database ne import ka tasdeeq shuda natija nahi diya.");

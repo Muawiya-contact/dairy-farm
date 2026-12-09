@@ -45,6 +45,12 @@ export function balanceLabel(balance: number): string {
   return balance > 0 ? `Baqi ${textMoney(balance)}` : balance < 0 ? `Customer ka advance ${textMoney(-balance)}` : "Hisaab saaf";
 }
 
+export function milkReceiptLine(receipt: KhataMilkReceipt): string {
+  const paidDate = receipt.payment_date && receipt.payment_date !== receipt.sale_date
+    ? ` (${formatDay(receipt.payment_date)})` : "";
+  return `Sale raseed ${receipt.id.slice(0, 8)} | ${formatDay(receipt.sale_date)} | ${decimal(receipt.litres)} L @ ${textMoney(receipt.rate)}/L | Bill ${textMoney(receipt.bill)} | Wusooli ${textMoney(receipt.received)}${paidDate}`;
+}
+
 export function statementMessage(farm: FarmSettings, customer: Customer, month: string, report: CustomerReport, noonLitres = 0): string {
   return [
     farm.farm_name, farm.contact_phone ? `Rabtay ka number: ${farm.contact_phone}` : "",
@@ -115,6 +121,7 @@ function addFooters(pdf: Pdf, footerLabel: string, developerLogo: Uint8Array<Arr
 
 export async function buildCustomerStatementPdf(input: {
   farm: FarmSettings; customer: Customer; month: string; report: CustomerReport; lines: StatementLine[];
+  saleDetails?: ReadonlyMap<string, KhataMilkReceipt[]>;
 }): Promise<Uint8Array<ArrayBuffer>> {
   const [{ jsPDF }, { autoTable }] = await Promise.all([import("jspdf"), import("jspdf-autotable")]);
   const pdf = new jsPDF({ unit: "mm", format: "a4" });
@@ -143,7 +150,8 @@ export async function buildCustomerStatementPdf(input: {
     startY: y, margin: { top: 37, left: 14, right: 14, bottom: PDF_FOOTER_RESERVE_MM },
     head: [["Tareekh", "Tafseel", "Doodh (L)", "Raqam (Rs)", "Wusooli (Rs)"]],
     body: input.lines.length ? input.lines.map((line) => [
-      line.date, line.detail, line.litres == null ? "" : decimal(line.litres),
+      line.date, [line.detail, ...(input.saleDetails?.get(line.id) ?? []).map(milkReceiptLine)].join("\n"),
+      line.litres == null ? "" : decimal(line.litres),
       line.charge ? pdfMoney(line.charge) : "", line.credit ? pdfMoney(line.credit) : "",
     ]) : [["", "Is maheene koi entry nahi", "", "", ""]],
     styles: { font: "NotoSans", fontSize: 8, cellPadding: 2, overflow: "linebreak" },
@@ -229,8 +237,9 @@ export async function buildKhataMilkReceiptPdf(farm: FarmSettings, customerName:
 export async function buildPaymentReceiptPdf(input: {
   farm: FarmSettings; customer: Customer; payment: Payment;
   snapshot?: PaymentReceiptSnapshot | null;
+  dayEntries?: StatementLine[];
 }): Promise<Uint8Array<ArrayBuffer>> {
-  const { jsPDF } = await import("jspdf");
+  const [{ jsPDF }, { autoTable }] = await Promise.all([import("jspdf"), import("jspdf-autotable")]);
   const pdf = new jsPDF({ unit: "mm", format: "a4" });
   const trackingUrl = pdfTrackingUrl("customer-receipt");
   const printedAt = formatPdfPrintTimestamp();
@@ -254,7 +263,7 @@ export async function buildPaymentReceiptPdf(input: {
       ["Purana baqi", Math.max(before, 0)], ["Purana advance", Math.max(-before, 0)],
       ["Naya baqi", Math.max(after, 0)], ["Baqi advance", Math.max(-after, 0)],
     ];
-    for (const [label, value] of lines.filter(([, value]) => value > 0)) {
+    for (const [label, value] of lines) {
       pdf.text(label, 14, y);
       pdf.text(textMoney(value), 196, y, { align: "right" });
       y += 7;
@@ -265,8 +274,24 @@ export async function buildPaymentReceiptPdf(input: {
     pdf.text(`Durust shuda raseed | Purani wusooli ${textMoney(input.snapshot.amount)} | ${formatDay(input.snapshot.payment_date)}`, 14, y);
     y += 8;
   }
-  pdf.text("Yeh receipt sirf upar likhi hui wusooli ki tasdeeq hai.", 14, y);
-  if (input.farm.whatsapp_footer) pdf.text(pdf.splitTextToSize(input.farm.whatsapp_footer, 180), 14, y + 12);
+  if (input.dayEntries?.length) {
+    pdf.text("Wusooli ki tareekh ka darj shuda doodh", 14, y);
+    autoTable(pdf, {
+      startY: y + 4, margin: { top: 37, left: 14, right: 14, bottom: PDF_FOOTER_RESERVE_MM },
+      head: [["Tareekh", "Tafseel", "Doodh (L)", "Raqam (Rs)"]],
+      body: input.dayEntries.map((line) => [line.date, line.detail, decimal(line.litres ?? 0), pdfMoney(line.charge)]),
+      styles: { font: "NotoSans", fontSize: 8, cellPadding: 2 },
+      headStyles: { fillColor: [29, 70, 38] },
+    });
+    y = ((pdf as Pdf & { lastAutoTable?: { finalY: number } }).lastAutoTable?.finalY ?? y) + 8;
+  }
+  if (y > pdf.internal.pageSize.getHeight() - PDF_FOOTER_RESERVE_MM - 18) {
+    pdf.addPage();
+    y = drawHeader(pdf, input.farm, "Wusooli ki receipt", logo);
+  }
+  pdf.setFontSize(9);
+  pdf.text("Wusooli ki tasdeeq receipt number ke mutabiq hai.", 14, y);
+  if (input.farm.whatsapp_footer) pdf.text(pdf.splitTextToSize(input.farm.whatsapp_footer, 180), 14, y + 8);
   addFooters(pdf, input.customer.name, developerLogo, developerQr, trackingUrl, printedAt);
   return new Uint8Array(pdf.output("arraybuffer"));
 }

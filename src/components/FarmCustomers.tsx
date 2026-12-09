@@ -18,7 +18,7 @@ import {
   type CustomerKind,
 } from "@/lib/customer-forms";
 import {
-  buildCustomerStatementPdf, buildPaymentReceiptPdf, documentFilename, receiptMessage,
+  buildCustomerStatementPdf, buildKhataMilkReceiptPdf, buildPaymentReceiptPdf, documentFilename, milkReceiptLine, receiptMessage,
   prepareCustomerPdf, shareCustomerPdf, statementLines, statementMessage,
 } from "@/lib/customer-documents";
 import { whatsappChatUrl, whatsappNumber } from "@/lib/phone";
@@ -32,7 +32,7 @@ import { FarmLoading } from "./FarmDashboard";
 import { BackIcon, BookIcon, CalendarIcon, CanIcon, ChartIcon, CloseIcon, CoinsIcon, PlusIcon, ReportIcon, WalletIcon } from "./icons";
 import { SaveErrorDialog } from "./SaveErrorDialog";
 import KhataReceipt from "./KhataReceipt";
-import { loadKhataMilkReceipts, loadPaymentReceiptSnapshot } from "@/lib/khata-milk";
+import { indexMilkReceipts, khataReceiptAmounts, loadKhataMilkReceipts, loadKhataMilkReceiptsInPeriod, loadLinkedKhataMilkReceipt, loadPaymentReceiptSnapshot } from "@/lib/khata-milk";
 
 const field = "min-h-11 w-full rounded-xl border border-line bg-paper px-3";
 const ledgerTime = new Intl.DateTimeFormat("en-PK", { timeZone: "Asia/Karachi", hour: "numeric", minute: "2-digit" });
@@ -226,6 +226,14 @@ function CustomerDetail({ data, customer, save, busy, success, initialFrom, init
     queryFn: () => loadKhataMilkReceipts(c.id, month),
     enabled: validMonth && tab === "milk" && (c.kind === "regular" || c.kind === "contractor"),
   });
+  const individualMilk = indexMilkReceipts(saleReceipts.data ?? []);
+  const canIssueMilkReceipt = c.kind === "regular" || c.kind === "contractor";
+  const periodSaleReceipts = useQuery({
+    queryKey: ["khata-milk-receipts", c.id, periodFrom, periodTo],
+    queryFn: () => loadKhataMilkReceiptsInPeriod(c.id, periodFrom, periodTo),
+    enabled: validPeriod && tab === "ledger" && canIssueMilkReceipt,
+  });
+  const periodPurchases = indexMilkReceipts(periodSaleReceipts.data ?? []);
   const periodSummaryQuery = useQuery({
     queryKey: ["customer-period-ledger-summary", c.id, periodFrom, periodTo],
     queryFn: () => loadCustomerPeriodLedgerSummary(c.id, periodFrom, periodTo),
@@ -466,12 +474,41 @@ function CustomerDetail({ data, customer, save, busy, success, initialFrom, init
       if (kind === "bill" && !report) throw new RangeError("Is maheene ka bill abhi load nahi hua.");
       if (kind === "receipt" && (!payment || payment.kind !== "payment")) throw new RangeError("Wusooli ka record nahi mila.");
       const cached = pendingShare.current?.key === key ? pendingShare.current : null;
-      const bytes = cached?.bytes ?? (kind === "bill"
-        ? await buildCustomerStatementPdf({ farm: data.settings, customer: c, month, report: report!, lines: ledger })
-        : await buildPaymentReceiptPdf({ farm: data.settings, customer: c, payment: payment!, snapshot: await loadPaymentReceiptSnapshot(payment!.id) }));
+      const linkedSale = kind === "receipt" && canIssueMilkReceipt
+        ? await loadLinkedKhataMilkReceipt(c.id, payment!.id) : null;
+      let bytes = cached?.bytes;
+      if (!bytes && kind === "bill") {
+        const receipts = canIssueMilkReceipt ? await loadKhataMilkReceipts(c.id, month) : [];
+        bytes = await buildCustomerStatementPdf({ farm: data.settings, customer: c, month, report: report!, lines: ledger, saleDetails: indexMilkReceipts(receipts) });
+      }
+      if (!bytes && linkedSale && payment!.revision === 1) bytes = await buildKhataMilkReceiptPdf(data.settings, c.name, linkedSale);
+      if (!bytes) {
+        const day = payment!.payment_date;
+        const [savedSnapshot, dayLedger, saleRows] = await Promise.all([
+          loadPaymentReceiptSnapshot(payment!.id),
+          loadCustomerPeriodLedger(c.id, day, day),
+          canIssueMilkReceipt ? loadKhataMilkReceiptsInPeriod(c.id, day, day) : [],
+        ]);
+        const entry = dayLedger.find((line) => line.reference_id === payment!.id);
+        const snapshot = savedSnapshot ?? (entry ? {
+          amount: payment!.amount, before_balance: entry.running_balance + entry.payment,
+          after_balance: entry.running_balance, payment_date: day, method: payment!.method ?? "",
+        } : null);
+        const purchases = indexMilkReceipts(saleRows);
+        const dayEntries = statementLines(data, c.id, day.slice(0, 7))
+          .filter((line) => line.date === day && line.litres != null)
+          .map((line) => ({ ...line, detail: [line.detail, ...(purchases.get(line.id) ?? []).map(milkReceiptLine)].join("\n") }));
+        bytes = await buildPaymentReceiptPdf({ farm: data.settings, customer: c, payment: payment!, snapshot, dayEntries });
+      }
       const filename = documentFilename(c, kind, kind === "bill" ? month : payment!.id);
       if (action === "share") {
-        const message = kind === "bill" ? statementMessage(data.settings, c, month, report!, noonLitres) : receiptMessage(data.settings, c, payment!);
+        const message = kind === "bill" ? statementMessage(data.settings, c, month, report!, noonLitres)
+          : [
+            receiptMessage(data.settings, c, payment!),
+            ...(linkedSale && payment!.revision === 1
+              ? [milkReceiptLine(linkedSale), ...khataReceiptAmounts(linkedSale).map(([label, value]) => `${label} ${money(value)}`)]
+              : []),
+          ].join("\n");
         const outcome = await shareCustomerPdf(filename, bytes, `${data.settings.farm_name} - ${c.name}`, message);
         if (outcome === "retry" && !cached) {
           pendingShare.current = { key, bytes };
@@ -493,15 +530,25 @@ function CustomerDetail({ data, customer, save, busy, success, initialFrom, init
     finally { pdfBusyRef.current = false; setPdfBusy(false); }
   };
   const exportPeriodLedger = async (action: "download" | "share") => {
-    if (pdfBusyRef.current || !periodLedgerQuery.data) return;
+    if (pdfBusyRef.current || !periodLedgerQuery.data || !periodSummaryQuery.data) return;
     pdfBusyRef.current = true; setPdfTarget("period"); setPdfBusy(true); setPdfStatus("PDF tayyar ho raha hai…");
     try {
+      const receipts = canIssueMilkReceipt
+        ? periodSaleReceipts.data ?? await loadKhataMilkReceiptsInPeriod(c.id, periodFrom, periodTo) : [];
+      const purchases = indexMilkReceipts(receipts);
       const rows = periodLedgerQuery.data.map((line) => ({
-        entry_date: line.entry_date, detail: line.detail, litres: line.litres == null ? "" : line.litres,
+        entry_date: line.entry_date, detail: [line.detail, ...(purchases.get(line.reference_id) ?? []).map(milkReceiptLine)].join("\n"), litres: line.litres == null ? "" : line.litres,
         charge: line.charge ? money(line.charge) : "", payment: line.payment ? money(line.payment) : "",
         discount: line.discount ? money(line.discount) : "", refund: line.refund ? money(line.refund) : "", balance_adjustment: line.balance_adjustment ? money(line.balance_adjustment) : "",
         running_balance: money(line.running_balance),
       }));
+      const balanceRow = (entry_date: string, detail: string, balance: number) => ({
+        entry_date, detail, litres: "", charge: "", payment: "", discount: "", refund: "", balance_adjustment: "",
+        running_balance: money(balance),
+      });
+      const { opening_balance: opening, closing_balance: closing } = periodSummaryQuery.data;
+      rows.unshift(balanceRow(periodFrom, opening < 0 ? "Shuru ka advance" : "Shuru ka baqaya", Math.abs(opening)));
+      rows.push(balanceRow(periodTo, closing < 0 ? "Aakhir ka advance" : "Aakhir ka baqaya", Math.abs(closing)));
       const bytes = await buildPdf(`${c.name} ka khata — ${periodFrom} se ${periodTo}`, ["entry_date", "detail", "litres", "charge", "payment", "discount", "refund", "balance_adjustment", "running_balance"], rows, data.settings.farm_name);
       const filename = `khata-${c.name.replace(/[^a-z0-9]+/gi, "-").replace(/^-|-$/g, "") || "customer"}-${periodFrom}-to-${periodTo}.pdf`;
       if (action === "download") {
@@ -792,6 +839,7 @@ function CustomerDetail({ data, customer, save, busy, success, initialFrom, init
           {!validPeriod && <p role="alert" className="text-udhaar">{rangeStatus}</p>}
           {periodLedgerQuery.isPending && <p role="status" className="text-muted">Ledger load ho raha hai…</p>}
           {periodLedgerQuery.isError && <p role="alert" className="text-udhaar">Ledger nahi khula: {friendlyError(periodLedgerQuery.error)} <button type="button" onClick={() => void periodLedgerQuery.refetch()} className="underline">Dobara koshish</button></p>}
+          {periodSaleReceipts.isError && <p role="alert" className="text-udhaar">Doodh ki alag entries nahi khuleen: {friendlyError(periodSaleReceipts.error)} <button type="button" onClick={() => void periodSaleReceipts.refetch()} className="min-h-11 underline">Dobara</button></p>}
           {periodLedgerQuery.data && <div className="min-h-0 overflow-auto xl:max-h-[calc(100%-120px)]">
             <table className="w-full min-w-[1050px] text-sm">
               <thead className="sticky top-0 bg-paper"><tr>{["Tareekh", "Qism", "Tafseel", "Litre", "Doodh / parchi (+)", "Wusooli (−)", "Riayat (−)", "Advance wapas (+)", "Purana Khata (+/−)", "Baqi"].map((label) => <th key={label} className="border-b border-line px-2 py-2 text-left last:text-right">{label}</th>)}</tr></thead>
@@ -805,6 +853,7 @@ function CustomerDetail({ data, customer, save, busy, success, initialFrom, init
                   <td className="border-b border-line px-2 py-2">{formatDay(line.entry_date)}{createdAt && <time dateTime={createdAt} className="block text-xs text-muted">{ledgerTime.format(new Date(createdAt))}</time>}</td>
                   <td className="border-b border-line px-2 py-2">{line.entry_kind}</td>
                   <td className="border-b border-line px-2 py-2">{line.detail}<span className="block break-all text-xs text-muted" title={line.reference_id}>Ref {line.reference_id.slice(0, 8)}</span>
+                    {periodPurchases.get(line.reference_id)?.map((receipt) => <p key={receipt.id} className="mt-1 text-xs text-muted">{milkReceiptLine(receipt)}</p>)}
                     {paymentEntry && <div className="mt-2 flex flex-wrap gap-2">
                       {paymentEntry.delivery_id ? <span className="text-xs text-muted">Naqd sale ko Doodh tabdeel karein.</span> : <><button type="button" disabled={busy} onClick={() => { setEditingPaymentId(editingPaymentId === paymentEntry.id ? null : paymentEntry.id); setVoidPaymentId(null); }} className="min-h-10 rounded-lg border border-line px-3 text-xs font-semibold">Durust karein</button><button type="button" disabled={busy} onClick={() => { setVoidPaymentId(voidPaymentId === paymentEntry.id ? null : paymentEntry.id); setEditingPaymentId(null); }} className="min-h-10 rounded-lg border border-udhaar px-3 text-xs font-semibold text-udhaar">Radd karein</button></>}
                     </div>}
@@ -848,7 +897,7 @@ function CustomerDetail({ data, customer, save, busy, success, initialFrom, init
           <div className="min-h-0 overflow-auto xl:max-h-[calc(100%-56px)]">
             <table className="w-full min-w-[620px] text-sm">
               <thead className="sticky top-0 bg-paper"><tr>{["Tareekh", "Tafseel", "Litre", "Raqam"].map((label) => <th key={label} className="border-b border-line px-2 py-2 text-left last:text-right">{label}</th>)}</tr></thead>
-              <tbody>{visibleMonthlyEntries.map((entry) => <tr key={entry.id}><td className="border-b border-line px-2 py-2">{formatDay(entry.date)}</td><td className="border-b border-line px-2 py-2">{entry.detail}</td><td className="border-b border-line px-2 py-2">{entry.litres == null ? "" : litres(entry.litres)}</td><td className="border-b border-line px-2 py-2 text-right">{entry.charge ? money(entry.charge) : entry.credit ? "− " + money(entry.credit) : "—"}</td></tr>)}</tbody>
+              <tbody>{visibleMonthlyEntries.map((entry) => <tr key={entry.id}><td className="border-b border-line px-2 py-2">{formatDay(entry.date)}</td><td className="border-b border-line px-2 py-2">{entry.detail}{individualMilk.get(entry.id)?.map((receipt) => <p key={receipt.id} className="mt-1 text-xs text-muted">{milkReceiptLine(receipt)}</p>)}</td><td className="border-b border-line px-2 py-2">{entry.litres == null ? "" : litres(entry.litres)}</td><td className="border-b border-line px-2 py-2 text-right">{entry.charge ? money(entry.charge) : entry.credit ? "− " + money(entry.credit) : "—"}</td></tr>)}</tbody>
             </table>
             {monthlyEntries.length > milkLimit && <button type="button" onClick={() => setMilkLimit((limit) => limit + 25)} className="mt-2 min-h-11 w-full rounded-xl border border-line font-semibold">25 aur dikhayein ({monthlyEntries.length - milkLimit} baqi)</button>}
             {!monthlyEntries.length && <div className="p-5 text-center"><p className="text-muted">Is maheene doodh ya parchi ka record nahi.</p><Link href="/doodh/" className="mt-2 inline-flex min-h-11 items-center rounded-xl bg-berseem px-4 font-semibold text-white">+ Doodh</Link></div>}

@@ -1,11 +1,12 @@
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { loadLinkedKhataMilkReceipt, type KhataMilkReceipt } from "@/lib/khata-milk";
 import { farmMocks, fixtures, makeFarmData, renderWithQuery } from "./utils";
 import FarmCustomers from "@/components/FarmCustomers";
 
 const customerMocks = vi.hoisted(() => ({ loadCustomerPeriodLedger: vi.fn(), loadCustomerPeriodLedgerSummary: vi.fn(), getCustomerPaymentAudit: vi.fn() }));
-const customerDocMocks = vi.hoisted(() => ({ prepareCustomerPdf: vi.fn(), buildPaymentReceiptPdf: vi.fn(), shareCustomerPdf: vi.fn() }));
+const customerDocMocks = vi.hoisted(() => ({ prepareCustomerPdf: vi.fn(), buildPaymentReceiptPdf: vi.fn(), buildKhataMilkReceiptPdf: vi.fn(), shareCustomerPdf: vi.fn() }));
 vi.mock("next/navigation", () => ({ useSearchParams: () => new URLSearchParams("id=customer-1") }));
 vi.mock("@/lib/reporting", async (original) => ({ ...(await original<typeof import("@/lib/reporting")>()), loadCustomerPeriodLedger: customerMocks.loadCustomerPeriodLedger, loadCustomerPeriodLedgerSummary: customerMocks.loadCustomerPeriodLedgerSummary }));
 vi.mock("@/lib/galla", async (original) => ({ ...(await original<typeof import("@/lib/galla")>()), getCustomerPaymentAudit: customerMocks.getCustomerPaymentAudit }));
@@ -13,6 +14,8 @@ vi.mock("@/lib/customer-documents", async (original) => ({ ...(await original<ty
 vi.mock("@/lib/khata-milk", async (original) => ({
   ...(await original<typeof import("@/lib/khata-milk")>()),
   loadPaymentReceiptSnapshot: vi.fn().mockResolvedValue({ amount: 100, before_balance: 500, after_balance: 400 }),
+  loadLinkedKhataMilkReceipt: vi.fn().mockResolvedValue(null),
+  loadKhataMilkReceiptsInPeriod: vi.fn().mockResolvedValue([]),
 }));
 
 beforeEach(() => {
@@ -27,6 +30,8 @@ beforeEach(() => {
   customerMocks.getCustomerPaymentAudit.mockResolvedValue([]);
   customerDocMocks.prepareCustomerPdf.mockResolvedValue(undefined);
   customerDocMocks.buildPaymentReceiptPdf.mockResolvedValue(new Uint8Array([1, 2, 3]));
+  customerDocMocks.buildKhataMilkReceiptPdf.mockResolvedValue(new Uint8Array([1, 2, 3]));
+  vi.mocked(loadLinkedKhataMilkReceipt).mockResolvedValue(null);
   customerDocMocks.shareCustomerPdf.mockResolvedValue("shared");
   farmMocks.useFarmData.mockReturnValue({ data: makeFarmData({
     customers: [{ ...fixtures.customer, id: "customer-1", kind: "regular", active: true, opening_date: "2026-01-01", phone: null, free_reason: null, sort_order: 0, is_local: false }],
@@ -133,6 +138,34 @@ it("offers the saved receipt as an immediate WhatsApp share action", async () =>
     snapshot: expect.objectContaining({ before_balance: 500, after_balance: 400 }),
   })));
   await waitFor(() => expect(customerDocMocks.shareCustomerPdf).toHaveBeenCalled());
+});
+
+it("uses the detailed sale receipt when a collection is linked to a milk sale", async () => {
+  const user = userEvent.setup();
+  const sale: KhataMilkReceipt = {
+    id: "sale-payment", customer_id: "customer-1", delivery_id: "shift-delivery",
+    sale_date: fixtures.today, payment_date: fixtures.today, method: "cash",
+    litres: 20, rate: 180, bill: 3600, received: 6000, previous_outstanding: 2060,
+    previous_advance: 0, advance_adjusted: 0, outstanding: 0, advance_balance: 340,
+    status: "advance", updated_at: `${fixtures.today}T00:00:00Z`,
+  };
+  vi.mocked(loadLinkedKhataMilkReceipt).mockResolvedValue(sale);
+  farmMocks.useFarmData.mockReturnValue({
+    data: makeFarmData({
+      customers: [{ ...fixtures.customer, id: sale.customer_id, kind: "regular", active: true, opening_date: fixtures.today, phone: null }],
+      balances: [{ customer_id: sale.customer_id, balance: -340 }], companyBills: [], reports: [],
+      payments: [{ id: sale.id, customer_id: sale.customer_id, payment_date: fixtures.today, amount: 6000,
+        kind: "payment", method: "cash", account_id: "account-1", delivery_id: null, note: null, revision: 1 }],
+    }), error: null,
+  });
+  customerMocks.loadCustomerPeriodLedger.mockResolvedValue([{
+    entry_date: fixtures.today, entry_kind: "payment", detail: "Wusooli", litres: null, charge: 0,
+    payment: 6000, credit: 6000, discount: 0, refund: 0, balance_adjustment: 0, running_balance: -340, reference_id: sale.id,
+  }]);
+  renderWithQuery(<FarmCustomers />);
+  await user.click(screen.getByRole("tab", { name: /^Wusooli/ }));
+  await user.click(await screen.findByRole("button", { name: "Receipt PDF dekhein" }));
+  await waitFor(() => expect(customerDocMocks.buildKhataMilkReceiptPdf).toHaveBeenCalledWith(expect.anything(), expect.any(String), sale));
 });
 
 it("shows a clear amount validation and does not save an over-limit payment", async () => {

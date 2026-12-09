@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { expect, test } from "@playwright/test";
-import { go, section, signIn, testId } from "./helpers";
+import { downloadFromPdfPreview, go, section, signIn, testId } from "./helpers";
 
 test("Khata milk sale receives extra cash, spends the advance, and downloads the issued receipt", async ({ page }, info) => {
   const name = testId(info, "Khata milk E2E");
@@ -55,4 +55,10 @@ test("Khata milk sale receives extra cash, spends the advance, and downloads the
   await expect(ledger).toContainText("Rs 75");
   await expect(ledger).toContainText("Rs 300");
   await expect(ledger).toContainText("Rs 60");
+  for (const received of ["125.00", "75.00", "40.00"]) {
+    await expect(ledger.getByText(new RegExp(`1\\.00 L @ Rs 100\\.00/L.*Wusooli Rs ${received}`))).toBeVisible();
+  }
+  await page.getByRole("tab", { name: /^Wusooli/ }).click();
+  const issuedReceipt = await downloadFromPdfPreview(page, page.getByRole("button", { name: "Receipt PDF dekhein" }).first());
+  expect(readFileSync(await issuedReceipt.path()).subarray(0, 5).toString()).toBe("%PDF-");
 });

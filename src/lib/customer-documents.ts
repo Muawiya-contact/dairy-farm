@@ -88,7 +88,7 @@ export function customerPeriodStatementMessage(
     `${from === to ? "Rozana raseed" : "Khata statement"}: ${formatDay(from)}${from === to ? "" : ` – ${formatDay(to)}`}`,
     `Opening balance: ${describe(figures.openingDescription)}`,
     `Total milk: ${decimal(figures.totalLitres)} L`,
-    `Total milk charges: ${textMoney(figures.charges)}`,
+    `Total charges: ${textMoney(figures.charges)}`,
     `Total payable: ${describe(totalPayable)}`,
     `Payments received: ${textMoney(figures.payments)}`,
     `Discounts: ${textMoney(figures.discounts)}`,
@@ -386,7 +386,7 @@ export async function buildCustomerPeriodStatementPdf(input: {
   const summaryRows = [
     ["Opening Balance", balanceText(figures.openingDescription)],
     ["Total Milk", `${decimal(figures.totalLitres)} L`],
-    ["Total Milk Charges", amount(figures.charges)],
+    ["Total Charges", amount(figures.charges)],
     ["Total Payments Received", amount(figures.payments)],
     ["Discounts", amount(figures.discounts)],
     ["Refunds", amount(figures.refunds)],

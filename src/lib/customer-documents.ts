@@ -16,6 +16,7 @@ export type StatementLine = {
 const numeric = (value: number | string | null | undefined) => Number(value ?? 0);
 const decimal = (value: number) => Math.abs(value).toLocaleString("en-PK", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const pdfMoney = (value: number) => `${value < 0 ? "-" : ""}${decimal(value)}`;
+const pdfBalanceValue = (value: number) => `${value > 0 ? "+ " : value < 0 ? "- " : ""}${decimal(value)}`;
 const textMoney = (value: number) => `${value < 0 ? "-" : ""}Rs ${decimal(value)}`;
 const shiftRank = (detail: string) => {
   const rank = ["Subah doodh", "Dopehr doodh", "Shaam doodh"].indexOf(detail);
@@ -269,18 +270,20 @@ export function customerPeriodStatementRows(
   deliveryRates: ReadonlyMap<string, number>,
 ) {
   return lines.map((line) => {
-    const adjustment = -numeric(line.discount) + numeric(line.refund) + numeric(line.balance_adjustment);
-    const entryDetails = [line.detail, `Ref ${line.reference_id.slice(0, 8)}`].filter(Boolean).join("\n");
+    const litres = line.litres == null ? "" : `${decimal(numeric(line.litres))} L`;
+    const savedRate = deliveryRates.get(line.reference_id);
+    const rateDetails = line.entry_kind !== "delivery" ? ""
+      : savedRate != null && numeric(savedRate) > 0 ? `@ Rs ${decimal(numeric(savedRate))}/L`
+        : numeric(line.charge) === 0 ? "No charge" : "Rate not available";
+    const movement = numeric(line.charge) - numeric(line.payment) - numeric(line.discount)
+      + numeric(line.refund) + numeric(line.balance_adjustment);
+    const details = [line.detail.trim(), litres, rateDetails, `Ref ${line.reference_id.slice(0, 8)}`]
+      .filter(Boolean).join(" · ");
     return {
       date: formatDay(line.entry_date),
-      details: entryDetails,
-      litres: line.litres == null ? "" : decimal(numeric(line.litres)),
-      rate: line.entry_kind === "delivery" && deliveryRates.has(line.reference_id)
-        ? decimal(numeric(deliveryRates.get(line.reference_id))) : "",
-      charges: line.charge ? decimal(numeric(line.charge)) : "",
-      payment: line.payment ? decimal(numeric(line.payment)) : "",
-      adjustment: adjustment === 0 ? "" : `${adjustment > 0 ? "+" : "−"} ${decimal(adjustment)}`,
-      runningBalance: pdfMoney(numeric(line.running_balance)),
+      details,
+      movement: pdfBalanceValue(movement),
+      runningBalance: pdfBalanceValue(numeric(line.running_balance)),
     };
   });
 }
@@ -321,7 +324,7 @@ export async function buildCustomerPeriodStatementPdf(input: {
   const documentTitle = input.from === input.to ? "Rozana Khata Receipt" : "Customer Khata Statement";
   pdf.setProperties({ title: `${input.customer.name} - ${periodType} (${input.from} to ${input.to})` });
 
-  const periodLabel = input.from === input.to ? formatDay(input.from) : `${formatDay(input.from)} – ${formatDay(input.to)}`;
+  const periodLabel = input.from === input.to ? formatDay(input.from) : `${formatDay(input.from)} - ${formatDay(input.to)}`;
   const headerPages = new Set<number>();
   const drawPageHeader = () => {
     const page = pdf.getNumberOfPages();
@@ -343,23 +346,22 @@ export async function buildCustomerPeriodStatementPdf(input: {
   const body = [
     {
       date: formatDay(input.from),
-      details: figures.openingDescription.label === "Hisaab saaf" ? "Opening Balance"
-        : `Opening ${figures.openingDescription.label}`,
-      litres: "", rate: "", charges: "", payment: "", adjustment: "",
-      runningBalance: pdfMoney(figures.openingBalance),
+      details: figures.openingBalance > 0 ? "Opening Balance Due"
+        : figures.openingBalance < 0 ? "Opening Customer Advance" : "Opening Balance Clear",
+      movement: pdfBalanceValue(figures.openingBalance),
+      runningBalance: pdfBalanceValue(figures.openingBalance),
     },
     ...customerPeriodStatementRows(input.lines, input.deliveryRates),
   ];
   autoTable(pdf, {
     startY: y,
-    head: [["Tareekh", "Tafseel / transaction", "Doodh (L)", "Rate (Rs/L)", "Charges (Rs)", "Wusooli (Rs)", "Adjustment (Rs)", "Running balance (Rs)" ]],
-    body: body.map((row) => [row.date, row.details, row.litres, row.rate, row.charges, row.payment, row.adjustment, row.runningBalance]),
-    styles: { font: "NotoSans", fontSize: 7.2, cellPadding: 1.8, overflow: "linebreak", lineColor: [226, 229, 223], lineWidth: 0.15, valign: "middle" },
+    head: [["Tareekh", "Tafseel / transaction", "Balance movement (Rs)", "Running balance (Rs)" ]],
+    body: body.map((row) => [row.date, row.details, row.movement, row.runningBalance]),
+    styles: { font: "NotoSans", fontSize: 8.2, cellPadding: 2, overflow: "linebreak", lineColor: [226, 229, 223], lineWidth: 0.15, valign: "middle" },
     headStyles: { fillColor: [230, 238, 231], textColor: [29, 70, 38], font: "NotoSans", fontStyle: "bold" },
     alternateRowStyles: { fillColor: [250, 251, 248] },
     columnStyles: {
-      0: { cellWidth: 25 }, 1: { cellWidth: 74 }, 2: { cellWidth: 22 }, 3: { cellWidth: 27 },
-      4: { cellWidth: 29 }, 5: { cellWidth: 29 }, 6: { cellWidth: 32 }, 7: { cellWidth: 33 },
+      0: { cellWidth: 27 }, 1: { cellWidth: 150 }, 2: { cellWidth: 43 }, 3: { cellWidth: 49 },
     },
     didParseCell: (data) => {
       if (data.section === "body" && data.row.index === 0) {
@@ -371,13 +373,12 @@ export async function buildCustomerPeriodStatementPdf(input: {
     margin: { top: 37, left: 14, right: 14, bottom: PDF_FOOTER_RESERVE_MM },
   });
 
-  let summaryY = ((pdf as Pdf & { lastAutoTable?: { finalY: number } }).lastAutoTable?.finalY ?? y) + 9;
+  const tableEndY = (pdf as Pdf & { lastAutoTable?: { finalY: number } }).lastAutoTable?.finalY ?? y;
+  pdf.setFont("NotoSans", "normal"); pdf.setFontSize(7); pdf.setTextColor(87, 99, 91);
+  pdf.text("Positive movement adds to the amount due; negative movement reduces it.", 14, tableEndY + 5);
+  const summaryY = tableEndY + 8;
   const pageHeight = pdf.internal.pageSize.getHeight();
   const contentBottom = pageHeight - PDF_FOOTER_RESERVE_MM - 5;
-  if (summaryY + 95 > contentBottom) {
-    pdf.addPage();
-    summaryY = drawPageHeader() + 8;
-  }
   const amount = (value: number) => `Rs ${decimal(Math.abs(value))}`;
   const balanceText = (value: { label: string; amount: number }) => value.label === "Hisaab saaf"
     ? "Rs 0.00" : `${value.label}: ${amount(value.amount)}`;
@@ -395,14 +396,15 @@ export async function buildCustomerPeriodStatementPdf(input: {
     ["Final Balance", balanceText(figures.finalDescription)],
   ];
   autoTable(pdf, {
-    startY: summaryY + 3,
+    startY: summaryY + 2,
+    pageBreak: "avoid",
     head: [["Grand Summary", "Kul raqam"]],
     body: summaryRows,
     theme: "grid",
-    styles: { font: "NotoSans", fontSize: 8.2, cellPadding: 2, lineColor: [226, 229, 223], lineWidth: 0.15 },
+    styles: { font: "NotoSans", fontSize: 7.2, cellPadding: 1.1, lineColor: [226, 229, 223], lineWidth: 0.15 },
     headStyles: { fillColor: [29, 70, 38], textColor: [255, 255, 255], font: "NotoSans", fontStyle: "bold" },
-    columnStyles: { 0: { cellWidth: 58 }, 1: { cellWidth: 62, halign: "right" } },
-    margin: { left: 14, right: 163, bottom: PDF_FOOTER_RESERVE_MM },
+    columnStyles: { 0: { cellWidth: 74 }, 1: { cellWidth: 76, halign: "right" } },
+    margin: { left: 14, right: 133, bottom: PDF_FOOTER_RESERVE_MM },
     didParseCell: (data) => {
       if (data.section === "body" && data.row.index === summaryRows.length - 1) {
         data.cell.styles.fillColor = [230, 238, 231];

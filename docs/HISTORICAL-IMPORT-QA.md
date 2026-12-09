@@ -71,8 +71,11 @@ customer, money, or animal data to the public demo or production.
       with plain values before import.
 - [ ] Reject a file larger than 2,000,000 bytes and a file with 5,001 populated
       rows. Accept the documented limit of 5,000 rows if each row is valid.
-- [ ] Confirm blank trailing lines are ignored, but a row with extra populated
-      cells is reported and blocks the full import.
+- [ ] Confirm blank trailing lines, blank trailing cells, and formatting-only
+      Excel rows or sheets are ignored, but a row with extra populated cells is
+      reported and blocks the full import.
+- [ ] In an `.xlsx`, a real Excel date cell keeps the same day even when the
+      browser time zone is outside Pakistan.
 - [ ] Change data type, search term, or selected profile after preview. Old
       file, issues, typed confirmation, and checkbox must reset.
 
@@ -81,7 +84,9 @@ customer, money, or animal data to the public demo or production.
 ### Identity and stable IDs
 
 - [ ] Exact selected customer name / animal tag succeeds; another profile's
-      name or tag, leading/trailing spaces, or similar spelling fails.
+      name or tag, or similar spelling fails. Leading/trailing spaces in file
+      cells are trimmed, so `"Ahmed "` matches `Ahmed` (the typed confirmation
+      name must still match exactly).
 - [ ] Blank ID, ID over 80 characters, whitespace, slash, and unsupported
       characters fail. Letters, digits, dot, colon, dash, and underscore work.
 - [ ] Duplicate IDs in one file fail, including case-only duplicates.

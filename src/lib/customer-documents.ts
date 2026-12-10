@@ -270,19 +270,20 @@ export function customerPeriodStatementRows(
   deliveryRates: ReadonlyMap<string, number>,
 ) {
   return lines.map((line) => {
-    const litres = line.litres == null ? "" : `${decimal(numeric(line.litres))} L`;
+    const litres = line.litres == null ? "-" : decimal(numeric(line.litres));
     const savedRate = deliveryRates.get(line.reference_id);
-    const rateDetails = line.entry_kind !== "delivery" ? ""
-      : savedRate != null && numeric(savedRate) > 0 ? `@ Rs ${decimal(numeric(savedRate))}/L`
-        : numeric(line.charge) === 0 ? "No charge" : "Rate not available";
-    const movement = numeric(line.charge) - numeric(line.payment) - numeric(line.discount)
-      + numeric(line.refund) + numeric(line.balance_adjustment);
-    const details = [line.detail.trim(), litres, rateDetails, `Ref ${line.reference_id.slice(0, 8)}`]
-      .filter(Boolean).join(" · ");
+    const rate = line.entry_kind !== "delivery" ? "-"
+      : savedRate != null && numeric(savedRate) > 0 ? decimal(numeric(savedRate))
+        : numeric(line.charge) === 0 ? "No charge" : "Not saved";
+    const adjustment = numeric(line.refund) - numeric(line.discount) + numeric(line.balance_adjustment);
     return {
       date: formatDay(line.entry_date),
-      details,
-      movement: pdfBalanceValue(movement),
+      details: line.detail.trim(),
+      litres,
+      rate,
+      charges: numeric(line.charge) === 0 ? "-" : decimal(numeric(line.charge)),
+      payment: numeric(line.payment) === 0 ? "-" : decimal(numeric(line.payment)),
+      adjustment: adjustment === 0 ? "-" : pdfBalanceValue(adjustment),
       runningBalance: pdfBalanceValue(numeric(line.running_balance)),
     };
   });
@@ -348,20 +349,27 @@ export async function buildCustomerPeriodStatementPdf(input: {
       date: formatDay(input.from),
       details: figures.openingBalance > 0 ? "Opening Balance Due"
         : figures.openingBalance < 0 ? "Opening Customer Advance" : "Opening Balance Clear",
-      movement: pdfBalanceValue(figures.openingBalance),
+      litres: "-",
+      rate: "-",
+      charges: "-",
+      payment: "-",
+      adjustment: "-",
       runningBalance: pdfBalanceValue(figures.openingBalance),
     },
     ...customerPeriodStatementRows(input.lines, input.deliveryRates),
   ];
   autoTable(pdf, {
     startY: y,
-    head: [["Tareekh", "Tafseel / transaction", "Balance movement (Rs)", "Running balance (Rs)" ]],
-    body: body.map((row) => [row.date, row.details, row.movement, row.runningBalance]),
+    head: [["Tareekh", "Tafseel", "Doodh (L)", "Rate (Rs/L)", "Charges (Rs)", "Payment\nreceived (Rs)", "Adjustment (Rs)", "Running\nbalance (Rs)" ]],
+    body: body.map((row) => [row.date, row.details, row.litres, row.rate, row.charges, row.payment, row.adjustment, row.runningBalance]),
     styles: { font: "NotoSans", fontSize: 8.2, cellPadding: 2, overflow: "linebreak", lineColor: [226, 229, 223], lineWidth: 0.15, valign: "middle" },
     headStyles: { fillColor: [230, 238, 231], textColor: [29, 70, 38], font: "NotoSans", fontStyle: "bold" },
     alternateRowStyles: { fillColor: [250, 251, 248] },
     columnStyles: {
-      0: { cellWidth: 27 }, 1: { cellWidth: 150 }, 2: { cellWidth: 43 }, 3: { cellWidth: 49 },
+      0: { cellWidth: 23 }, 1: { cellWidth: 56 }, 2: { cellWidth: 18, halign: "right" },
+      3: { cellWidth: 25, halign: "right" }, 4: { cellWidth: 25, halign: "right" },
+      5: { cellWidth: 29, halign: "right" }, 6: { cellWidth: 26, halign: "right" },
+      7: { cellWidth: 38, halign: "right" },
     },
     didParseCell: (data) => {
       if (data.section === "body" && data.row.index === 0) {
@@ -370,12 +378,12 @@ export async function buildCustomerPeriodStatementPdf(input: {
       }
     },
     willDrawPage: () => { drawPageHeader(); },
-    margin: { top: 37, left: 14, right: 14, bottom: PDF_FOOTER_RESERVE_MM },
+    margin: { top: y + 2, left: 14, right: 14, bottom: PDF_FOOTER_RESERVE_MM },
   });
 
   const tableEndY = (pdf as Pdf & { lastAutoTable?: { finalY: number } }).lastAutoTable?.finalY ?? y;
   pdf.setFont("NotoSans", "normal"); pdf.setFontSize(7); pdf.setTextColor(87, 99, 91);
-  pdf.text("Positive movement adds to the amount due; negative movement reduces it.", 14, tableEndY + 3);
+  pdf.text("Positive adjustments add to the amount due; negative adjustments reduce it. A negative running balance is customer advance.", 14, tableEndY + 3);
   const summaryY = tableEndY + 6;
   const pageHeight = pdf.internal.pageSize.getHeight();
   const contentBottom = pageHeight - PDF_FOOTER_RESERVE_MM - 5;

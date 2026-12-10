@@ -57,6 +57,29 @@ it("keeps same-day latest entries paired with their saved running balances", asy
   expect(rows[2]).toHaveTextContent(/Subah doodh[\s\S]*Rs 150[\s\S]*1 L[\s\S]*Baqi Rs 150/);
 });
 
+it.each(["cash", "free"] as const)("keeps the weekly ledger filter for %s customers with saved history", async (kind) => {
+  const user = userEvent.setup();
+  farmMocks.useFarmData.mockReturnValue({ data: makeFarmData({
+    customers: [{ ...fixtures.customer, id: "customer-1", kind, active: true, opening_date: "2026-01-01", phone: null, free_reason: kind === "free" ? "charity" : null, sort_order: 0, is_local: false }],
+    balances: [{ customer_id: "customer-1", balance: 25 }], payments: [], companyBills: [], reports: [],
+  }), error: null });
+  customerMocks.loadCustomerPeriodLedger.mockResolvedValue([{
+    entry_date: fixtures.today, entry_kind: "balance_adjustment", detail: "Purana Khata: Saved history",
+    litres: null, charge: 0, credit: 0, payment: 0, discount: 0, refund: 0, balance_adjustment: 25,
+    running_balance: 25, reference_id: "saved-history",
+  }]);
+  customerMocks.loadCustomerPeriodLedgerSummary.mockResolvedValue({ opening_balance: 0, litres: 0, charges: 0, payments: 0, discounts: 0, refunds: 0, balance_adjustments: 25, closing_balance: 25 });
+  renderWithQuery(<FarmCustomers />);
+
+  const period = within(screen.getByRole("group", { name: "Hisaab ki muddat" }));
+  const week = period.getByRole("button", { name: "Hafta" });
+  expect(week).toBeVisible();
+  await user.click(week);
+  await waitFor(() => expect(week).toHaveAttribute("aria-pressed", "true"));
+  await waitFor(() => expect(customerMocks.loadCustomerPeriodLedger).toHaveBeenCalledWith("customer-1", "2026-10-10", "2026-10-16"));
+  expect(await within(screen.getByRole("region", { name: "Ledger ki aakhri entries" })).findByText(/Purana Khata: Saved history/)).toBeVisible();
+});
+
 it("lets a customer khata add a dated prior advance without calling it a payment", async () => {
   const user = userEvent.setup();
   vi.stubGlobal("crypto", { randomUUID: () => "12345678-1234-4234-8234-123456789099" });

@@ -20,9 +20,11 @@ import { SignOutIcon } from "@/components/icons";
 import Link from "next/link";
 import { DateFormatHint } from "@/components/DateFormatHint";
 import { CodingMovesCredit } from "@/components/CodingMovesCredit";
+import { useLanguage } from "@/components/LanguageProvider";
+import type { Locale } from "@/lib/i18n";
 
 const inputClass = "mt-1 min-h-12 w-full rounded-xl border border-line bg-paper px-3 outline-none focus:border-berseem";
-type SettingsSectionId = "farm" | "milk" | "breeding" | "accounts" | "month" | "data";
+type SettingsSectionId = "language" | "farm" | "milk" | "breeding" | "accounts" | "month" | "data";
 const subscribeHydration = () => () => {};
 const clientSnapshot = () => true;
 const serverSnapshot = () => false;
@@ -39,7 +41,34 @@ function SettingsSection({ id, title, open, onToggle, children }: {
   </section>;
 }
 
+function LanguageSettingsSection({ open, onToggle }: { open: boolean; onToggle: (id: SettingsSectionId) => void }) {
+  const { locale, setLocale, isSaving, saveError, translate } = useLanguage();
+  const [saved, setSaved] = useState(false);
+  const selectLocale = async (next: Locale) => {
+    if (next === locale) return;
+    setSaved(false);
+    await setLocale(next);
+    setSaved(true);
+  };
+  return <SettingsSection id="language" title={translate("settings.language")} open={open} onToggle={onToggle}>
+    <fieldset aria-describedby="language-help" className="grid gap-3">
+      <legend className="font-display text-lg font-bold">{translate("language.title")}</legend>
+      <p id="language-help" className="text-sm text-muted">{translate("language.description")}</p>
+      <div className="grid gap-3 sm:grid-cols-2">
+        {(["english", "roman-urdu"] as const).map((option) => <label key={option} className={`flex min-h-16 cursor-pointer items-center gap-3 rounded-xl border p-4 font-semibold ${locale === option ? "border-berseem bg-berseem-soft text-berseem-deep" : "border-line bg-paper"}`}>
+          <input type="radio" name="user-locale" value={option} checked={locale === option} disabled={isSaving} onChange={() => void selectLocale(option)} />
+          <span>{translate(option === "english" ? "language.english" : "language.romanUrdu")}</span>
+        </label>)}
+      </div>
+      {isSaving && <p role="status" className="text-sm text-muted">{translate("language.saving")}</p>}
+      {saved && !isSaving && !saveError && <p role="status" className="text-sm text-berseem-deep">{translate("language.saved")}</p>}
+      {saveError && <p role="alert" className="text-sm text-udhaar">{translate("language.error")}</p>}
+    </fieldset>
+  </SettingsSection>;
+}
+
 function SettingsForm({ initial, open, onToggle }: { initial: FarmSettings; open: SettingsSectionId | null; onToggle: (id: SettingsSectionId) => void }) {
+  const { translate } = useLanguage();
   const client = useQueryClient();
   const [farm, setFarm] = useState(initial.farm_name);
   const [owner, setOwner] = useState(initial.owner_name);
@@ -104,7 +133,7 @@ function SettingsForm({ initial, open, onToggle }: { initial: FarmSettings; open
 
   return (
     <form noValidate onSubmit={submit} className="grid gap-4">
-      <SettingsSection id="farm" title="Farm" open={open === "farm"} onToggle={onToggle}>
+      <SettingsSection id="farm" title={translate("settings.farm")} open={open === "farm"} onToggle={onToggle}>
       <div className="grid gap-4 sm:grid-cols-2">
         <label className="font-semibold">Farm ka naam<input required disabled={mutation.isPending} placeholder="Farm ka naam" value={farm} onChange={(event) => { edit(); setFarm(event.target.value); }} className={inputClass} /></label>
         <label className="font-semibold">Maalik ka naam<input disabled={mutation.isPending} placeholder="Maalik ka naam" value={owner} onChange={(event) => { edit(); setOwner(event.target.value); }} className={inputClass} /></label>
@@ -131,7 +160,7 @@ function SettingsForm({ initial, open, onToggle }: { initial: FarmSettings; open
         <p className="mt-2 text-sm text-muted">Save ki hui pehli tareekh se teen din tak Eid card dikhega. Tareekh khali ho to koi Eid card nahi ayega.</p>
       </fieldset>
       </SettingsSection>
-      <SettingsSection id="milk" title="Doodh ke auqaat" open={open === "milk"} onToggle={onToggle}>
+      <SettingsSection id="milk" title={translate("settings.milk")} open={open === "milk"} onToggle={onToggle}>
         <fieldset className="mb-5 border-b border-line pb-5"><legend className="font-display text-lg font-bold">Doodh kam honay ka alert</legend>
           <label className="mt-2 block max-w-xs font-semibold">Kami ka threshold (feesad)
             <input required disabled={mutation.isPending} type="number" min="5" max="80" step="1" value={milkDropThreshold}
@@ -146,7 +175,7 @@ function SettingsForm({ initial, open, onToggle }: { initial: FarmSettings; open
         {noonQuery.isError && <p role="alert" className="text-udhaar">Dopehr ka rule nahi khula: {friendlyError(noonQuery.error)}</p>}
         {noonMutation.isError && <p role="alert" className="text-udhaar">Rule save nahi hua: {friendlyError(noonMutation.error)}</p>}
       </SettingsSection>
-      <SettingsSection id="breeding" title="Nasl ke din" open={open === "breeding"} onToggle={onToggle}>
+      <SettingsSection id="breeding" title={translate("settings.breeding")} open={open === "breeding"} onToggle={onToggle}>
       <fieldset className="mt-5"><legend className="font-display text-lg font-bold">Nasl kashi ke din</legend><p className="mb-3 text-sm text-muted">Tabdeeli sirf nayi entries par lagegi.</p>
         <div className="grid gap-4 sm:grid-cols-2">{breedingFields.map(({ key, label, min, max }) => <label key={key} className="font-semibold">{label} (din)<input required disabled={mutation.isPending} type="number" min={min} max={max} step="1" placeholder={`${min}–${max} din`} value={days[key]} onChange={(event) => { edit(); setDays((current) => ({ ...current, [key]: event.target.value })); }} className={inputClass} /></label>)}</div>
         <div className="mt-4 grid gap-4 sm:grid-cols-2"><label className="font-semibold">Ultrasound, checkup, khushk aur sehat ki yaad-dihani (din pehle)<input type="number" min="1" max="30" step="1" value={reminderDays} onChange={(event) => { edit(); setReminderDays(event.target.value); }} className={inputClass} /></label><label className="font-semibold">Paidaish ki yaad-dihani (din pehle)<input type="number" min="1" max="60" step="1" value={calvingReminderDays} onChange={(event) => { edit(); setCalvingReminderDays(event.target.value); }} className={inputClass} /></label></div>
@@ -235,12 +264,13 @@ function AccountsSection() {
 }
 
 export default function SettingsPage() {
+  const { translate } = useLanguage();
   const query = useQuery({ queryKey: ["settings"], queryFn: getSettings });
   const [logoutError, setLogoutError] = useState("");
   const [open, setOpen] = useState<SettingsSectionId | null>(() => {
     try {
       const saved = localStorage.getItem("farm-settings-section");
-      return saved === null ? "farm" : ["farm", "milk", "breeding", "accounts", "month", "data"].includes(saved) ? saved as SettingsSectionId : null;
+      return saved === null ? "farm" : ["language", "farm", "milk", "breeding", "accounts", "month", "data"].includes(saved) ? saved as SettingsSectionId : null;
     } catch { return "farm"; }
   });
   const hydrated = useSyncExternalStore(subscribeHydration, clientSnapshot, serverSnapshot);
@@ -252,14 +282,15 @@ export default function SettingsPage() {
   };
   return (
     <>
-      <PageHeader title="Settings" sub="Farm ki maloomat" />
+      <PageHeader title={translate("settings.title")} sub={translate("settings.subtitle")} />
       <Body className="grid gap-5">
         {query.isPending && <p role="status" className="text-muted">Settings load ho rahi hain…</p>}
         {query.isError && <p role="alert" className="text-udhaar">Settings load nahi huin: {friendlyError(query.error)} <button onClick={() => void query.refetch()} className="underline">Dobara koshish</button></p>}
+        <LanguageSettingsSection open={visibleOpen === "language"} onToggle={toggle} />
         {query.data && <SettingsForm initial={query.data} open={visibleOpen} onToggle={toggle} />}
-        <SettingsSection id="accounts" title="Accounts" open={visibleOpen === "accounts"} onToggle={toggle}><AccountsSection /></SettingsSection>
-        <SettingsSection id="month" title="Maheena band" open={visibleOpen === "month"} onToggle={toggle}><MonthCloseSection /></SettingsSection>
-        <SettingsSection id="data" title="Import / Backup / Export" open={visibleOpen === "data"} onToggle={toggle}>
+        <SettingsSection id="accounts" title={translate("settings.accounts")} open={visibleOpen === "accounts"} onToggle={toggle}><AccountsSection /></SettingsSection>
+        <SettingsSection id="month" title={translate("settings.month")} open={visibleOpen === "month"} onToggle={toggle}><MonthCloseSection /></SettingsSection>
+        <SettingsSection id="data" title={translate("settings.data")} open={visibleOpen === "data"} onToggle={toggle}>
           <div className="grid min-w-0 gap-5"><Link href="/history/" className="inline-flex min-h-11 max-w-full items-center justify-center justify-self-start rounded-xl border border-berseem px-4 text-center font-semibold text-berseem-deep">Purana record dekhein</Link><HistoricalImportSection /><ImportPreviewSection /><ConnectionCheckSection /><ExportPanel /></div>
         </SettingsSection>
         {process.env.NEXT_PUBLIC_REQUIRE_AUTH === "true" && <div>

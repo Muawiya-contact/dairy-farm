@@ -218,6 +218,30 @@ it("paginates a long statement and keeps the farm thank-you message printable", 
   expect(pdf).toContain("/Subtype /Image");
 });
 
+it("keeps a twelve-month statement at readable font size and adds pages for its rows", async () => {
+  const lines: CustomerPeriodLedgerLine[] = Array.from({ length: 150 }, (_, index) => {
+    const month = String(Math.floor(index / 13) + 1).padStart(2, "0");
+    const day = String((index % 13) + 1).padStart(2, "0");
+    return {
+      entry_date: `2026-${month}-${day}`,
+      entry_kind: "delivery", detail: "Subah doodh", litres: 20, charge: 3_600, credit: 0, payment: 0,
+      discount: 0, refund: 0, balance_adjustment: 0, running_balance: 3_600 * (index + 1),
+      reference_id: `year-delivery-${index}`,
+    };
+  });
+  const bytes = await buildCustomerPeriodStatementPdf({
+    farm, customer, from: "2026-01-01", to: "2026-12-31",
+    report: periodReport({ litres: 3_000, charges: 540_000, closing_balance: 540_000 }),
+    lines, deliveryRates: new Map(lines.map((line) => [line.reference_id, 180])),
+  });
+  const pdf = new TextDecoder().decode(bytes);
+  const pageCount = Number(pdf.match(/\/Count (\d+)/)?.[1] ?? 0);
+
+  // Keep the 8.2 pt ledger text and paginate instead of shrinking a long range to fit.
+  expect(pageCount).toBeGreaterThan(8);
+  expect(pdf.match(/8\.2 Tf/g)?.length ?? 0).toBeGreaterThan(lines.length);
+});
+
 it("keeps a short thank-you with the last page instead of creating a footer-only page", async () => {
   const lines: CustomerPeriodLedgerLine[] = Array.from({ length: 24 }, (_, index) => ({
     entry_date: `2026-12-${String((index % 9) + 1).padStart(2, "0")}`,

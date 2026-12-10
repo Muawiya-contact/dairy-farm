@@ -1,6 +1,6 @@
 "use client";
 
-import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from "react";
 import { getSupabase } from "@/lib/supabase";
 import { DEFAULT_LOCALE, isLocale, LOCALE_STORAGE_KEY, t, type Locale } from "@/lib/i18n";
 
@@ -14,6 +14,9 @@ type LanguageContextValue = {
 
 const LanguageContext = createContext<LanguageContextValue | null>(null);
 const requireAuth = process.env.NEXT_PUBLIC_REQUIRE_AUTH === "true";
+const localeChangeEvent = "dairy-locale-change";
+let fallbackLocale = DEFAULT_LOCALE;
+let hasMemoryLocale = false;
 const fallbackLanguage: LanguageContextValue = {
   locale: DEFAULT_LOCALE,
   setLocale: async () => {},
@@ -22,28 +25,47 @@ const fallbackLanguage: LanguageContextValue = {
   translate: (key, values) => t(DEFAULT_LOCALE, key, values),
 };
 
+function subscribeToLocaleChanges(onChange: () => void) {
+  window.addEventListener("storage", onChange);
+  window.addEventListener(localeChangeEvent, onChange);
+  return () => {
+    window.removeEventListener("storage", onChange);
+    window.removeEventListener(localeChangeEvent, onChange);
+  };
+}
+
 function readStoredLocale() {
   try {
     const stored = window.localStorage.getItem(LOCALE_STORAGE_KEY);
-    return isLocale(stored) ? stored : DEFAULT_LOCALE;
-  } catch { return DEFAULT_LOCALE; }
+    return isLocale(stored) ? stored : hasMemoryLocale ? fallbackLocale : DEFAULT_LOCALE;
+  } catch { return fallbackLocale; }
+}
+
+function saveStoredLocale(locale: Locale) {
+  fallbackLocale = locale;
+  try {
+    window.localStorage.setItem(LOCALE_STORAGE_KEY, locale);
+    hasMemoryLocale = false;
+  } catch {
+    hasMemoryLocale = true;
+  }
+  window.dispatchEvent(new Event(localeChangeEvent));
 }
 
 export function LanguageProvider({ children }: { children: ReactNode }) {
-  const [locale, setCurrentLocale] = useState<Locale>(DEFAULT_LOCALE);
+  const locale = useSyncExternalStore(subscribeToLocaleChanges, readStoredLocale, () => DEFAULT_LOCALE);
   const [userId, setUserId] = useState<string | null>(null);
   const [isSaving, setIsSaving] = useState(false);
   const [saveError, setSaveError] = useState(false);
 
   useEffect(() => {
-    setCurrentLocale(readStoredLocale());
     if (!requireAuth) return;
     const client = getSupabase();
     const load = async (id: string | null) => {
       setUserId(id);
       if (!id) return;
       const { data } = await client.from("user_locale_preferences").select("locale").eq("user_id", id).maybeSingle();
-      if (isLocale(data?.locale)) setCurrentLocale(data.locale);
+      if (isLocale(data?.locale)) saveStoredLocale(data.locale);
     };
     void client.auth.getUser().then(({ data }) => load(data.user?.id ?? null));
     const { data: listener } = client.auth.onAuthStateChange((_event, session) => { void load(session?.user.id ?? null); });
@@ -56,9 +78,8 @@ export function LanguageProvider({ children }: { children: ReactNode }) {
   }, [locale]);
 
   const setLocale = useCallback(async (next: Locale) => {
-    setCurrentLocale(next);
+    saveStoredLocale(next);
     setSaveError(false);
-    try { window.localStorage.setItem(LOCALE_STORAGE_KEY, next); } catch { /* Session still changes safely. */ }
     if (!requireAuth || !userId) return;
     setIsSaving(true);
     const { error } = await getSupabase().from("user_locale_preferences").upsert({ user_id: userId, locale: next }, { onConflict: "user_id" });

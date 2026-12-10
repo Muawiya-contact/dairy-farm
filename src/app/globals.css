@@ -37,6 +37,18 @@ body {
   line-height: 1.5;
 }
 
+.dashboard-summary-grid {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr));
+}
+
+.dashboard-chart-grid {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 32rem), 1fr));
+}
+
+.dashboard-detail-grid {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr));
+}
+
 .tnum { font-variant-numeric: tabular-nums; }
 
 /* Visible keyboard focus everywhere */

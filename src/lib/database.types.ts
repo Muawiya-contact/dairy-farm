@@ -1729,6 +1729,7 @@ export type Database = {
       staff: {
         Row: {
           active: boolean
+          address: string | null
           created_at: string
           email: string | null
           id: string
@@ -1743,6 +1744,7 @@ export type Database = {
         }
         Insert: {
           active?: boolean
+          address?: string | null
           created_at?: string
           email?: string | null
           id?: string
@@ -1757,6 +1759,7 @@ export type Database = {
         }
         Update: {
           active?: boolean
+          address?: string | null
           created_at?: string
           email?: string | null
           id?: string

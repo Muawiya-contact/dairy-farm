@@ -408,7 +408,7 @@ export async function buildCustomerPeriodStatementPdf(input: {
     },
     headStyles: { fillColor: [29, 70, 38], textColor: [255, 255, 255], font: "NotoSans", fontStyle: "bold" },
     columnStyles: { 0: { cellWidth: 74 }, 1: { cellWidth: 76, halign: "right" } },
-    margin: { left: 14, right: 133, bottom: PDF_FOOTER_RESERVE_MM },
+    margin: { top: y + 2, left: 14, right: 133, bottom: PDF_FOOTER_RESERVE_MM },
     didParseCell: (data) => {
       if (data.section === "body" && data.row.index === summaryRows.length - 1) {
         data.cell.styles.fillColor = [230, 238, 231];

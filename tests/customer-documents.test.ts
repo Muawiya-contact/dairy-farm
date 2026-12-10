@@ -175,6 +175,30 @@ it("keeps the source statement opening and old-balance adjustment on one page", 
   expect(pdf).toContain("/Count 1");
 });
 
+it("paginates the summary below the repeated customer header", async () => {
+  const lines: CustomerPeriodLedgerLine[] = Array.from({ length: 10 }, (_, index) => ({
+    entry_date: "2026-12-" + String(index + 1).padStart(2, "0"),
+    entry_kind: index === 9 ? "payment" : "delivery",
+    detail: index === 9 ? "Wusooli" : "Subah doodh",
+    litres: index === 9 ? null : 90,
+    charge: index === 9 ? 0 : 16_200,
+    credit: index === 9 ? 16_500 : 0,
+    payment: index === 9 ? 16_500 : 0,
+    discount: 0, refund: 0, balance_adjustment: 0,
+    running_balance: index < 9 ? 16_200 * (index + 1) : 129_300,
+    reference_id: "statement-row-" + index,
+  }));
+  const bytes = await buildCustomerPeriodStatementPdf({
+    farm, customer, from: "2026-12-01", to: "2026-12-10",
+    report: periodReport({ litres: 810, charges: 145_800, payments: 16_500, closing_balance: 129_300 }),
+    lines,
+    deliveryRates: new Map(lines.filter((line) => line.entry_kind === "delivery").map((line) => [line.reference_id, 180] as const)),
+  });
+  const pdf = new TextDecoder().decode(bytes);
+
+  expect(Number(pdf.match(/\/Count (\d+)/)?.[1] ?? 0)).toBe(2);
+});
+
 it("paginates a long statement and keeps the farm thank-you message printable", async () => {
   const lines: CustomerPeriodLedgerLine[] = Array.from({ length: 35 }, (_, index) => ({
     entry_date: `2026-12-${String((index % 9) + 1).padStart(2, "0")}`,

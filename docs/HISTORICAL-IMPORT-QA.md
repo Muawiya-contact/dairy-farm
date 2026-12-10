@@ -191,4 +191,29 @@ Run date: 2026-12-09. Preview: [deploy-preview-123](https://deploy-preview-123--
 - The Netlify CLI is authenticated as `Muawiya-contact` on the Coding Moves team and linked to `demo-dairy-app`. A draft deploy was uploaded from the checkout after confirming both local `HEAD` and PR #123 pointed to `693353e8756f55dbcd552e1017023384ded98acc`: deploy `6b19452c656aa10f23e1a6b9`, titled `PR #123 preview verification at 693353e`, context `branch-deploy` and alias `deploy-preview-123`. The app displayed the demo warning and connected to staging (`dlirssfoazlxzyamsltv.supabase.co`); production was not deployed or accessed.
 - On that deploy, reusing the same customer `record_id` with the amount changed from Rs 250 to Rs 251 showed the specific conflict warning. Re-uploading the original Rs 250 row returned `0` new / `1` already present. The same-row conflict and unchanged-row retry therefore passed against the current PR code.
 - The unique staging fixture `qa-live-123-c3ab1660d1` was removed after QA. A staging query confirmed `0` fixture rows and the historical archive returned to `1200` rows. Staging migration history contains `20261209000001`, `20261209000002`, and `20261209000003_historical_template_import` in order.
-- PR #123's current head `693353e8756f55dbcd552e1017023384ded98acc` has passing `check`, `e2e`, and architecture checks. It remains stacked on `feat/khata-milk-payments` (PR #122), which is still an open draft. As requested, PR #122 was not changed. PR #123 can merge to `main` after #122 is completed and #123 is rebased or retargeted, followed by fresh checks.
+- At the time of this 2026-12-09 record, PR #123 head `693353e8756f55dbcd552e1017023384ded98acc` had passing `check`, `e2e`, and architecture checks. PR #122 was then an open draft. PR #122 was not changed. See the follow-up record below for the current stack and checks.
+
+## Follow-up execution record for PR #123
+
+Run date: 2026-12-10. Preview: [deploy-preview-123](https://deploy-preview-123--demo-dairy-app.netlify.app/settings/). Tested PR head: `8157c8fe1e8fe606212de2db7e2cfb49854385bb`.
+
+### Staging migration and scope
+
+- Staging project: `dairy-staging` (`dlirssfoazlxzyamsltv`). Applied `20261210000002_historical_import_semantic_conflicts` to staging only; applied by `Muawiya-contact` on 2026-12-10. Production was not accessed or changed.
+- The full local and remote migration version/name sets match exactly: 101 local migrations and 101 staging migrations, with no missing versions, extra versions, or name mismatches. The latest staging migrations are `20261210000001_customer_ledger_chronological_order` and `20261210000002_historical_import_semantic_conflicts`.
+- After application, `supabase db push --dry-run` could not authenticate its temporary PostgreSQL login role. The read-only Management API query of `supabase_migrations.schema_migrations` was used for the complete parity check instead.
+
+### Follow-up live preview and database checks
+
+- `browser-use --doctor` passed (Browser Use 1.0.9, isolated Chromium). The updated PR preview showed the demo warning and was tested at 320, 360, 390, 768, and 1026 px. Each width had no document horizontal overflow and no horizontally clipped buttons, inputs, selects, or text areas. At 320 px, the changed-row conflict message fit in the page layout.
+- On the updated preview, a fictional customer archive row for `QA-CLOSE-HISTORY-20261210-M7Q3` previewed as 1 row / 0 issues. Lowercase confirmation did not enable Save; the exact profile name without the checkbox also kept Save disabled. Exact name plus checkbox enabled Save.
+- The row imported once (`1` new / `0` existing). Re-uploading the exact same CSV imported `0` new / `1` existing. Changing `charged_rs` from `1.25` to `1.50` under the same `record_id` returned the specific changed-record conflict. A staging query confirmed the stored row remained `Rs 1.25` and had `details.demo=true`.
+- A direct staging RPC regression check also changed the amount while reusing the original caller-supplied row hash. The RPC raised `IMPORT_SOURCE_CONFLICT`; the stored row was unchanged. This covers callers that bypass the browser-side digest calculation.
+- QA archive rows created by these runs (18 import rows, 51 pagination rows, and 1 final retry row: 70 total) were removed from `historical_records`; a follow-up query returned zero rows for those exact fixture IDs. The user's separate staging operational data was preserved: the QA customer still has 1 milk delivery and 2 payment rows. No customer, animal, milk, payment, Galla, or stock rows were deleted or edited by cleanup.
+- Earlier checklist cases in the 2026-12-09 record remain applicable. This follow-up included the current #122 base and rechecked the importer, idempotent retry, changed-content conflict, staging preservation, and responsive layout on the updated preview.
+
+### Build, tests, and PR stack
+
+- `npm test`: 566 tests passed across 138 files. `npx tsc --noEmit`, targeted ESLint for `tests/db/historical-archive.test.ts`, and `git diff --check` passed. The full local `npm run lint` process did not finish; GitHub's `check` job passed.
+- PR #123's `check`, `e2e`, architecture rules, and Netlify deploy preview checks passed for `8157c8fe1e8fe606212de2db7e2cfb49854385bb`.
+- PR #123 is based on `feat/khata-milk-payments` to keep this stack's diff isolated. PR #122 remains unchanged. Merge #122 first, then retarget #123 to `main` and wait for fresh checks before merging #123. Production migration remains a separate release step.

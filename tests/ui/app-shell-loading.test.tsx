@@ -50,12 +50,12 @@ it("shares sidebar width, resizing, and collapse state across every section", ()
   const view = renderWithQuery(<AppShell><h1>Home</h1></AppShell>);
   const content = view.container.querySelector("main > .mx-auto");
   const sidebar = view.container.querySelector("aside");
-  expect(content).toHaveClass("max-w-5xl");
+  expect(content).toHaveClass("max-w-[1536px]");
   expect(sidebar).toHaveStyle({ width: "288px" });
 
   route.pathname = "/janwar";
   view.rerender(<AppShell><h1>Janwar</h1></AppShell>);
-  expect(content).toHaveClass("max-w-5xl");
+  expect(content).toHaveClass("max-w-[1536px]");
   expect(sidebar).toHaveStyle({ width: "288px" });
 
   const resize = screen.getByRole("separator", { name: "Sidebar ki chaudai badlein" });
@@ -79,6 +79,13 @@ it("shares sidebar width, resizing, and collapse state across every section", ()
   fireEvent.click(screen.getByRole("button", { name: "Menu chhupayein" }));
   expect(sidebar).toHaveStyle({ width: "64px" });
   expect(screen.getByRole("button", { name: "Menu dikhayein" })).toHaveAttribute("aria-expanded", "false");
+
+  for (const pathname of ["/", "/janwar", "/doodh", "/khata", "/galla", "/kharcha", "/inventory", "/reports/"]) {
+    route.pathname = pathname;
+    view.rerender(<AppShell><h1>{pathname}</h1></AppShell>);
+    expect(content).toHaveClass("max-w-none");
+    expect(sidebar).toHaveStyle({ width: "64px" });
+  }
 
   route.pathname = "/doodh/";
   view.rerender(<AppShell><h1>Doodh</h1></AppShell>);

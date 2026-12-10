@@ -126,7 +126,7 @@ export default function AppShell({ children }: { children: ReactNode }) {
       item.href === "/reports/" ? { ...item, Icon: ChartIcon } : item),
     { href: "/settings/", label: translate("nav.settings"), Icon: SettingsIcon },
   ] : localizedNav;
-  const contentWidth = inventory ? "max-w-none" : sidebarCollapsed ? "max-w-screen-2xl" : "max-w-5xl";
+  const contentWidth = inventory || sidebarCollapsed ? "max-w-none" : "max-w-[1536px]";
 
   return (
     <div className="min-h-dvh lg:flex">

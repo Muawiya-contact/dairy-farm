@@ -65,7 +65,6 @@ export default function FarmAnimals() {
   if (!query.data) return <FarmLoading error={query.error} retry={() => void query.refetch()} />;
   const d = query.data;
   const selected = d.animals.find((a) => a.id === id);
-  const active = d.animals.filter((a) => a.life_status === "active");
   const run = async (fn: () => Promise<void>) => {
     if (busyRef.current) return;
     busyRef.current = true;

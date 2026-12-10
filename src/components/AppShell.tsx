@@ -21,6 +21,7 @@ const NAV = [
   { href: "/galla/", label: "Galla", Icon: CoinsIcon },
   { href: "/kharcha/", label: "Kharcha", Icon: WalletIcon },
   { href: "/inventory/", label: "Inventory", Icon: BoxesIcon },
+  { href: "/workers/", label: "Workers", Icon: PeopleIcon },
   { href: "/reports/", label: "Reports", Icon: ReportIcon },
 ];
 
@@ -199,7 +200,8 @@ export default function AppShell({ children }: { children: ReactNode }) {
       {/* Phone: bottom menu */}
       <nav
         aria-label="Main"
-        className="fixed inset-x-0 bottom-0 z-20 grid grid-cols-8 border-t border-line bg-paper/95 px-0.5 pt-1 pb-[max(10px,env(safe-area-inset-bottom))] backdrop-blur lg:hidden"
+        style={{ gridTemplateColumns: `repeat(${NAV.length}, minmax(44px, 1fr))` }}
+        className="fixed inset-x-0 bottom-0 z-20 grid overflow-x-auto border-t border-line bg-paper/95 px-0.5 pt-1 pb-[max(10px,env(safe-area-inset-bottom))] backdrop-blur lg:hidden"
       >
         {NAV.map(({ href, label, Icon }) => {
           const on = isActive(path, href);

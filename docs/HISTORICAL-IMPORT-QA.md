@@ -171,7 +171,7 @@ Run date: 2026-12-09. Preview: [deploy-preview-123](https://deploy-preview-123--
 ### Staging migration
 
 - Staging project ref: `dlirssfoazlxzyamsltv` (`dairy-staging`). Production was not accessed or changed.
-- Applied migration `20261209000003_historical_template_import` to staging with the Supabase CLI. Applied by: `Muawiya-contact`. The CLI output did not record a wall-clock application time; migration state was verified at `2026-12-09 07:22 PKT`.
+- Applied migration `20261209000003_historical_template_import` to staging with the Supabase CLI. Authorized by Muawiya Amir (`@Muawiya-contact`) and executed by the Codex agent. The CLI did not expose its Supabase account identity or an exact application timestamp; migration state was verified at `2026-12-09 07:22 PKT` after application.
 - Remote migration history contains `20261209000001_khata_milk_payments`, `20261209000002_khata_receipt_subscription_guards`, and `20261209000003_historical_template_import` in order.
 - `npx supabase db push --dry-run --skip-vault --project-ref dlirssfoazlxzyamsltv` returned `Remote database is up to date` with no pending migrations.
 
@@ -199,9 +199,9 @@ Run date: 2026-12-10. Preview: [deploy-preview-123](https://deploy-preview-123--
 
 ### Staging migration and scope
 
-- Staging project: `dairy-staging` (`dlirssfoazlxzyamsltv`). Applied `20261210000002_historical_import_semantic_conflicts` to staging only; applied by `Muawiya-contact` on 2026-12-10. Production was not accessed or changed.
+- Staging project: `dairy-staging` (`dlirssfoazlxzyamsltv`). `20261210000002_historical_import_semantic_conflicts` was applied to staging only. Authorized by Muawiya Amir (`@Muawiya-contact`); executed by the Codex agent in this chat. The CLI did not expose its Supabase account identity or return an apply timestamp, so neither is inferred here. The migration was applied on 2026-12-10 and verified afterward. Production was not accessed or changed.
 - The full local and remote migration version/name sets match exactly: 101 local migrations and 101 staging migrations, with no missing versions, extra versions, or name mismatches. The latest staging migrations are `20261210000001_customer_ledger_chronological_order` and `20261210000002_historical_import_semantic_conflicts`.
-- After application, `supabase db push --dry-run` could not authenticate its temporary PostgreSQL login role. The read-only Management API query of `supabase_migrations.schema_migrations` was used for the complete parity check instead.
+- After application, `supabase migration list --project-ref dlirssfoazlxzyamsltv` paired every local migration version with the same remote version. The complete read-only version/name comparison of `supabase_migrations.schema_migrations` also showed no differences. `supabase db push --dry-run --skip-vault --project-ref dlirssfoazlxzyamsltv` could not authenticate its temporary PostgreSQL login role; it made no changes. The migration-list and read-only history checks confirmed parity despite the dry-run login failure.
 
 ### Follow-up live preview and database checks
 

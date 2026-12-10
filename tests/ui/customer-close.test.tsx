@@ -40,6 +40,23 @@ beforeEach(() => {
 });
 afterEach(() => vi.unstubAllGlobals());
 
+it("keeps same-day latest entries paired with their saved running balances", async () => {
+  customerMocks.loadCustomerPeriodLedger.mockResolvedValue([
+    { entry_date: fixtures.today, entry_kind: "delivery", detail: "Subah doodh", litres: 1, charge: 150, credit: 0, payment: 0, discount: 0, refund: 0, balance_adjustment: 0, running_balance: 150, reference_id: "ff-delivery" },
+    { entry_date: fixtures.today, entry_kind: "payment", detail: "Wusooli", litres: null, charge: 0, credit: 50, payment: 50, discount: 0, refund: 0, balance_adjustment: 0, running_balance: 100, reference_id: "bb-payment-50" },
+    { entry_date: fixtures.today, entry_kind: "payment", detail: "Wusooli", litres: null, charge: 0, credit: 100, payment: 100, discount: 0, refund: 0, balance_adjustment: 0, running_balance: 0, reference_id: "aa-payment-100" },
+  ]);
+  customerMocks.loadCustomerPeriodLedgerSummary.mockResolvedValue({ opening_balance: 0, litres: 1, charges: 150, payments: 150, discounts: 0, refunds: 0, balance_adjustments: 0, closing_balance: 0 });
+  renderWithQuery(<FarmCustomers />);
+
+  const recent = within(screen.getByRole("region", { name: "Ledger ki aakhri entries" }));
+  await waitFor(() => expect(recent.getAllByRole("listitem")).toHaveLength(3));
+  const rows = recent.getAllByRole("listitem");
+  expect(rows[0]).toHaveTextContent(/Wusooli[\s\S]*Rs 100[\s\S]*Baqi Rs 0/);
+  expect(rows[1]).toHaveTextContent(/Wusooli[\s\S]*Rs 50[\s\S]*Baqi Rs 100/);
+  expect(rows[2]).toHaveTextContent(/Subah doodh[\s\S]*Rs 150[\s\S]*1 L[\s\S]*Baqi Rs 150/);
+});
+
 it("lets a customer khata add a dated prior advance without calling it a payment", async () => {
   const user = userEvent.setup();
   vi.stubGlobal("crypto", { randomUUID: () => "12345678-1234-4234-8234-123456789099" });

@@ -579,8 +579,7 @@ function CustomerDetail({ data, customer, save, busy, success, initialFrom, init
   const periodName = period === "day" ? "Aaj" : period === "week" ? "Hafta" : period === "month" ? formatMonth(month + "-01") : period === "year" ? "Saal" : "Sab record";
   const showDay = (value: string) => /^\d{4}-\d{2}-\d{2}$/.test(value) ? formatDay(value) : "—";
   const periodDates = showDay(periodFrom) + " – " + showDay(periodTo);
-  const latestPeriodEntries = [...(periodLedgerQuery.data ?? [])].sort((a, b) =>
-    a.entry_date.localeCompare(b.entry_date) || a.reference_id.localeCompare(b.reference_id)).slice(-5).reverse();
+  const latestPeriodEntries = (periodLedgerQuery.data ?? []).slice(-5).reverse();
   const monthlyEntries = [...ledger].reverse();
   const visibleMonthlyEntries = monthlyEntries.slice(0, milkLimit);
   const visiblePeriodLedger = (periodLedgerQuery.data ?? []).slice(0, ledgerLimit);

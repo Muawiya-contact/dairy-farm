@@ -37,3 +37,10 @@ before update on public.user_locale_preferences
 for each row execute function public.touch_user_locale_preferences_updated_at();
 
 revoke all on function public.touch_user_locale_preferences_updated_at() from public, anon, authenticated;
+
+-- Subscription expiry makes every mutable public table read-only. Preferences
+-- are user-owned UI state, but they are still a write and must obey the same
+-- database-level guard as all other public tables.
+create trigger subscription_write_guard
+before insert or update or delete on public.user_locale_preferences
+for each row execute function private.guard_subscription_write();

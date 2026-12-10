@@ -14,9 +14,16 @@ test("a user may only read and change their own language preference", async () =
       create role anon;
       create role authenticated;
       create schema auth;
+      create schema private;
       create table auth.users (id uuid primary key);
       create function auth.uid() returns uuid language sql stable as $$
         select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid
+      $$;
+      create function private.guard_subscription_write() returns trigger language plpgsql as $$
+      begin
+        if tg_op = 'DELETE' then return old; end if;
+        return new;
+      end
       $$;
       insert into auth.users (id) values ('${firstUser}'), ('${secondUser}');
     `);

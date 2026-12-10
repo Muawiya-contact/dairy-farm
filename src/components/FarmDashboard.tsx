@@ -120,7 +120,7 @@ export default function FarmDashboard() {
         <section className="dashboard-summary-card min-w-0 rounded-xl border border-line bg-white p-2 shadow-sm"><div className="flex items-center gap-1.5 text-berseem"><CowIcon width={20} height={20} /><h2 className="text-xs font-bold text-ink">Herd Overview</h2></div><p className="font-display text-xl font-extrabold">Total: {active.length}</p><p className="text-[10px] leading-tight text-muted">Milking: {active.filter((a) => a.milking_status === "milking").length} · Heifers: {active.filter((a) => a.category === "heifer").length} · Calves: {active.filter((a) => a.category === "calf").length}</p><Link href="/janwar/" className="text-[10px] font-bold text-berseem underline">Herd dekhein →</Link></section>
       </div>
 
-      <div className="dashboard-chart-grid grid gap-2 lg:col-span-12"><DashboardMilkTrend today={d.today} recordedDates={new Set(d.shifts.map((shift) => shift.milk_date))} /><HerdDonut animals={d.animals} /></div>
+      <div className="dashboard-chart-grid grid items-start gap-2 lg:col-span-12"><DashboardMilkTrend today={d.today} recordedDates={new Set(d.shifts.map((shift) => shift.milk_date))} /><HerdDonut animals={d.animals} /></div>
 
       <section aria-label="Aaj ke doodh ka hisaab" className="rounded-2xl border border-line bg-white p-3 shadow-sm lg:col-span-12">
         <div className="flex flex-wrap items-center justify-between gap-2">

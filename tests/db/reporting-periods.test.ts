@@ -62,6 +62,38 @@ test("period report and customer ledger reject invalid dates and preserve date o
   expect(summary).toMatchObject({ opening_balance: "300.00", litres: "4.00", charges: "600.00", payments: "300.00", closing_balance: "600.00" });
 });
 
+test("customer ledger keeps same-day deliveries and payments in saved transaction order", async () => {
+  await db.exec("begin");
+  try {
+    const buyer = (await db.query<{ id: string }>(
+      "insert into customers(name,kind,opening_date) values ('Chronology buyer','regular','2026-10-01') returning id",
+    )).rows[0];
+    await db.query("insert into customer_rates(customer_id,rate,effective_from) values ($1,150,'2026-10-01')", [buyer.id]);
+    await db.query("insert into milk_shifts(milk_date,shift,total_litres) values ('2026-10-11','morning',1)");
+    await db.query(
+      "insert into milk_deliveries(delivery_date,shift,customer_id,litres,created_at) values ('2026-10-11','morning',$1,1,'2026-10-11 10:00:00+00')",
+      [buyer.id],
+    );
+    const account = (await db.query<{ id: string }>("select id from accounts where is_farm_cash limit 1")).rows[0];
+    await db.query(
+      "insert into payments(customer_id,payment_date,amount,kind,method,account_id,created_at) values ($1,'2026-10-11',50,'payment','cash',$2,'2026-10-11 10:00:00+00'),($1,'2026-10-11',100,'payment','cash',$2,'2026-10-11 10:05:00+00')",
+      [buyer.id, account.id],
+    );
+
+    const rows = (await db.query<{ entry_kind: string; payment: string; running_balance: string }>(
+      "select entry_kind,payment,running_balance from customer_period_ledger($1,'2026-10-11','2026-10-11')",
+      [buyer.id],
+    )).rows;
+    expect(rows.map((row) => [row.entry_kind, Number(row.payment), Number(row.running_balance)])).toEqual([
+      ["delivery", 0, 150],
+      ["payment", 50, 100],
+      ["payment", 100, 0],
+    ]);
+  } finally {
+    await db.exec("rollback");
+  }
+});
+
 test("Khata summary carries an earlier balance into the selected period", async () => {
   const rows = (await db.query<Record<string, string>>(
     "select name, litres, charges, payments, opening_balance, closing_balance from khata_period_summary('2026-10-10', '2026-10-10')",

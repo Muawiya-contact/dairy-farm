@@ -12,6 +12,8 @@ import { animalMilkRows, milkLitres, milkShiftOpeningStock, sumMilkLitres, type 
 import { friendlyError } from "@/lib/errors";
 import { litres } from "@/lib/format";
 import { SHIFT_LABELS, noonEnabledOn, visibleShifts, type MilkShiftName } from "@/lib/milk-shifts";
+import { loadKhataBalance, loadKhataCollections, saveKhataMilkSale, type KhataMilkReceipt } from "@/lib/khata-milk";
+import KhataReceipt from "./KhataReceipt";
 
 type AllocationKind = "cash" | "khata" | "free" | "internal" | "wastage";
 type EditTarget = { kind: "production" | "delivery" | "disposition"; id: string; category?: AllocationKind };
@@ -48,7 +50,8 @@ function SummaryLoading({ error, retry }: { error?: unknown; retry: () => void }
   return <p role="alert" className="px-3 py-2 text-sm text-udhaar">Saved doodh ka hisaab nahi khula: {friendlyError(error)} <button type="button" onClick={retry} className="font-semibold underline">Dobara koshish</button></p>;
 }
 
-function MilkDaySummary({ query }: { query: UseQueryResult<MilkDayDistribution, Error> }) {
+function MilkDaySummary({ query, date }: { query: UseQueryResult<MilkDayDistribution, Error>; date: string }) {
+  const collections = useQuery({ queryKey: ["khata-collections", date], queryFn: () => loadKhataCollections(date) });
   if (!query.data) return <Section title="Milk Stock Summary" icon="▥"><SummaryLoading error={query.error} retry={() => void query.refetch()} /></Section>;
   const row = query.data;
   return <div className="grid min-w-0 gap-2 lg:grid-cols-[1.06fr_.94fr]">
@@ -65,6 +68,9 @@ function MilkDaySummary({ query }: { query: UseQueryResult<MilkDayDistribution, 
         <div className="border-r border-line pr-1"><dt className="text-xs text-muted">Total Milk Sold</dt><dd className="mt-0.5 font-display text-lg font-bold">{litres(row.cash_litres + row.khata_litres)}</dd></div>
         <div><dt className="text-xs text-muted">Total Sales Amount</dt><dd className="mt-0.5 font-display text-lg font-bold">{money(row.cash_sale_amount + row.khata_amount)}</dd></div>
       </dl>
+      {collections.isPending && <p role="status" className="mt-2 text-xs text-muted">Wusooli load ho rahi hai…</p>}
+      {collections.isError && <p role="alert" className="mt-2 text-xs text-udhaar">{friendlyError(collections.error)} <button type="button" className="min-h-11 underline" onClick={() => void collections.refetch()}>Dobara</button></p>}
+      {collections.data && <p className="mt-2 text-center text-sm">Is din ki Khata wusooli <strong>{money(collections.data.received)}</strong></p>}
     </Section>
   </div>;
 }
@@ -246,7 +252,24 @@ function AllocationForm({ data, date, shift, summary, version, savedDeliveries, 
   const [customerId, setCustomerId] = useState(deliveryTarget && editTarget?.category === "khata" ? deliveryTarget.customer_id : "");
   const [khataQuantity, setKhataQuantity] = useState(deliveryTarget && editTarget?.category === "khata" ? String(deliveryTarget.litres) : "");
   const selectedCustomer = creditCustomers.find((customer) => customer.id === customerId);
-  const khataRate = deliveryTarget && editTarget?.category === "khata" ? deliveryTarget.rate ?? customerRate(data, customerId, date) : selectedCustomer ? customerRate(data, selectedCustomer.id, date) : 0;
+  const savedKhata = savedDeliveries.find((row) => row.customer_id === customerId);
+  const [khataRateInput, setKhataRateInput] = useState("");
+  const khataRate = savedKhata?.rate ?? (khataRateInput === "" ? customerRate(data, customerId, date) : Number(khataRateInput));
+  const [received, setReceived] = useState("");
+  const [advance, setAdvance] = useState("");
+  const [paymentDate, setPaymentDate] = useState(date);
+  const [accountId, setAccountId] = useState(farmCash?.id ?? "");
+  const [receipt, setReceipt] = useState<KhataMilkReceipt | null>(null);
+  const saleAttempt = useRef<{ key: string; id: string } | null>(null);
+  const smartKhata = category === "khata" && !(editTarget?.category === "khata" && deliveryTarget?.id === savedKhata?.id)
+    && (selectedCustomer?.kind === "regular" || selectedCustomer?.kind === "contractor");
+  const balance = useQuery({ queryKey: ["khata-balance", customerId], queryFn: () => loadKhataBalance(customerId), enabled: smartKhata });
+  const previous = balance.data ?? 0;
+  const roundMoney = (value: number) => Math.round((value + Number.EPSILON) * 100) / 100;
+  const khataBill = roundMoney(roundMoney((savedKhata?.litres ?? 0) + (Number(khataQuantity) || 0)) * khataRate - (savedKhata?.amount ?? 0));
+  const maxAdvance = Math.min(Math.max(0, -previous), Math.max(0, roundMoney(khataBill)));
+  const advanceUsed = advance === "" ? maxAdvance : Number(advance);
+  const paymentAccounts = data.accounts.filter((account) => account.active && ["cash", "bank"].includes(account.kind) && account.opening_date <= paymentDate);
   const [freeRecipient, setFreeRecipient] = useState(dispositionTarget?.disposition_type === "free" ? dispositionTarget.recipient ?? "" : isLegacyFreeDelivery ? data.customers.find((customer) => customer.id === deliveryTarget?.customer_id)?.name ?? "" : "");
   const [freeQuantity, setFreeQuantity] = useState(dispositionTarget?.disposition_type === "free" ? String(dispositionTarget.litres) : isLegacyFreeDelivery ? String(deliveryTarget?.litres ?? "") : "");
   const [freeNote, setFreeNote] = useState(dispositionTarget?.disposition_type === "free" ? dispositionTarget.note ?? "" : "");
@@ -305,7 +328,11 @@ function AllocationForm({ data, date, shift, summary, version, savedDeliveries, 
     if (category === "cash" && (!cashCustomer || !cashRate || !Number.isFinite(cashRate) || cashRate > 1000000)) { setError("Naqd sale ka sahi rate darj karein."); return; }
     if (category === "cash" && (!cashAmount || !Number.isFinite(cashAmount) || cashAmount > 9999999999 || !cashReceiptAccountId)) { setError("Kul raqam aur receiving account check karein."); return; }
     if (category === "cash" && !receiptAccounts.some((account) => account.id === cashReceiptAccountId)) { setError("Chalu cash ya bank receiving account chunein."); return; }
-    if (category === "khata" && (!selectedCustomer || !khataRate)) { setError("Khata customer chunein; us customer ka rate hona zaroori hai."); return; }
+    if (category === "khata" && (!selectedCustomer || !(khataRate > 0 && khataRate <= 1000000))) { setError("Khata customer aur sahi rate chunein."); return; }
+    if (smartKhata && (balance.data === undefined || advanceUsed > maxAdvance || advanceUsed < 0
+      || (Number(received) > 0 && (!paymentDate || !paymentAccounts.some((account) => account.id === accountId))))) {
+      setError("Khata balance, advance, wusooli ki tareekh aur account check karein."); return;
+    }
     if (category === "free" && freeRecipient.trim().length < 3 && freeNote.trim().length < 3) { setError("Recipient ya note mein kam az kam 3 harf likhein."); return; }
     if (category === "wastage" && wasteReason.trim().length < 3) { setError("Wastage ki wajah kam az kam 3 harf likhein."); return; }
     if (freeNote.length > 500 || usageNote.length > 500 || wasteNote.length > 500 || (category === "wastage" && wasteReason.trim().length + wasteNote.trim().length + 3 > 500)) { setError("Note 500 harf tak likhein."); return; }
@@ -337,9 +364,24 @@ function AllocationForm({ data, date, shift, summary, version, savedDeliveries, 
         expectedUpdatedAt: version, notes: stockShift?.notes ?? "" };
       const expectedUpdatedAt = version ?? existing?.updated_at ?? null;
       const isExplicitCorrection = Boolean(editTarget && category === editTarget.category);
-      const updatedAt = isExplicitCorrection && expectedUpdatedAt
+      const sale = { customer: customerId, date, shift, version: expectedUpdatedAt, litres: quantity, rate: khataRate,
+        received: Number(received) || 0, account: Number(received) > 0 ? accountId : null,
+        paymentDate: Number(received) > 0 ? paymentDate : null, advance: advance === "" ? null : advanceUsed };
+      const key = JSON.stringify({ ...sale, version: undefined });
+      if (smartKhata && saleAttempt.current?.key !== key) saleAttempt.current = { key, id: crypto.randomUUID() };
+      const savedReceipt = smartKhata ? await saveKhataMilkSale({ ...sale, id: saleAttempt.current!.id }) : null;
+      const updatedAt = savedReceipt?.updated_at ?? (isExplicitCorrection && expectedUpdatedAt
         ? await correctMilkEntry({ ...payload, expectedUpdatedAt, reason: "Milk allocation updated from Milk Entry" })
-        : await saveMilkEntry({ ...payload, expectedUpdatedAt });
+        : await saveMilkEntry({ ...payload, expectedUpdatedAt }));
+      if (savedReceipt) {
+        saleAttempt.current = null;
+        setReceipt(savedReceipt);
+        setReceived("");
+        setAdvance("");
+        const index = nextDeliveries.findIndex((row) => row.customer_id === customerId);
+        nextDeliveries[index] = { ...nextDeliveries[index], id: savedReceipt.delivery_id,
+          amount: roundMoney((savedKhata?.amount ?? 0) + savedReceipt.bill) };
+      }
       onVersion(String(updatedAt));
       setCashQuantity(""); setKhataQuantity(""); setFreeRecipient(""); setFreeQuantity(""); setFreeNote(""); setUsageQuantity(""); setUsageNote(""); setWasteReason(""); setWasteQuantity(""); setWasteNote(""); setEditingDeliveryId(""); setEditingDispositionId("");
       setMessage("Allocation save ho gayi; stock aur sales summary refresh ho rahi hai.");
@@ -367,14 +409,26 @@ function AllocationForm({ data, date, shift, summary, version, savedDeliveries, 
         <div className="min-w-0">
           <Labeled label="Customer Search"><input aria-label="Khata customer search" type="search" value={search} onChange={(event) => setSearch(event.target.value)} className={control} placeholder="Naam, phone ya customer number" /></Labeled>
           <div role="listbox" aria-label="Khata customers" className="mt-1 max-h-[92px] overflow-y-auto rounded-lg border border-line bg-white">
-            {filteredCustomers.map((customer) => <button key={customer.id} type="button" role="option" aria-selected={customer.id === customerId} onClick={() => { setCustomerId(customer.id); setEditingDeliveryId(""); }} className={`flex min-h-8 w-full items-center justify-between gap-2 border-b border-line px-2 text-left last:border-0 ${customer.id === customerId ? "bg-berseem-soft" : "hover:bg-ground"}`}><span className="truncate text-sm font-semibold">{customer.name}</span><span className="shrink-0 text-xs text-muted">{customer.phone || customer.id.slice(0, 8)}</span></button>)}
+            {filteredCustomers.map((customer) => <button key={customer.id} type="button" role="option" aria-selected={customer.id === customerId} onClick={() => { setCustomerId(customer.id); setEditingDeliveryId(""); setKhataRateInput(""); setAdvance(""); setReceived(""); }} className={`flex min-h-11 w-full items-center justify-between gap-2 border-b border-line px-2 text-left last:border-0 ${customer.id === customerId ? "bg-berseem-soft" : "hover:bg-ground"}`}><span className="truncate text-sm font-semibold">{customer.name}</span><span className="shrink-0 text-xs text-muted">{customer.phone || customer.id.slice(0, 8)}</span></button>)}
             {!filteredCustomers.length && <p className="px-2 py-1.5 text-sm text-muted">Customer nahi mila.</p>}
           </div>
         </div>
         <Labeled label="Quantity (Litres)"><input aria-label="Khata quantity" type="number" min="0.01" max="3000" step="0.01" inputMode="decimal" value={khataQuantity} onChange={(event) => setKhataQuantity(event.target.value)} className={control} placeholder="0.00" /></Labeled>
-        <Labeled label="Customer Rate (Rs/L)"><input aria-label="Customer Rate" type="number" value={khataRate ? khataRate.toFixed(2) : ""} readOnly className={`${control} bg-ground`} placeholder="Rate set nahi" /></Labeled>
-        <Labeled label="Total Amount (Rs.)"><input aria-label="Khata total amount" value={fieldAmount(Math.round((Number(khataQuantity) || 0) * khataRate * 100) / 100)} readOnly className={`${control} bg-[#eff6ea] font-bold`} placeholder="0.00" /></Labeled>
-        <button type="submit" disabled={busy || !summary} className="min-h-11 rounded-xl bg-berseem px-4 font-bold text-white shadow-sm hover:bg-berseem-deep disabled:opacity-50">{busy ? "Saving…" : "▣  Save Allocation"}</button>
+        <Labeled label="Customer Rate (Rs/L)"><input aria-label="Customer Rate" type="number" min="0.01" max="1000000" step="0.01" value={khataRateInput || (khataRate ? String(khataRate) : "")} readOnly={!smartKhata || !!savedKhata} onChange={(event) => setKhataRateInput(event.target.value)} className={control} placeholder="Rate set nahi" /></Labeled>
+        <Labeled label="Total Amount (Rs.)"><input aria-label="Khata total amount" value={fieldAmount(smartKhata ? roundMoney(khataBill) : roundMoney((Number(khataQuantity) || 0) * khataRate))} readOnly className={`${control} bg-[#eff6ea] font-bold`} placeholder="0.00" /></Labeled>
+        {smartKhata && <div className="grid min-w-0 gap-2 rounded-xl bg-ground p-3 sm:col-span-full sm:grid-cols-2 lg:grid-cols-4">
+          {balance.isPending && <p role="status" className="col-span-full">Khata load ho raha hai…</p>}
+          {balance.isError && <p role="alert" className="col-span-full text-udhaar">{friendlyError(balance.error)} <button type="button" className="min-h-11 underline" onClick={() => void balance.refetch()}>Dobara</button></p>}
+          {balance.data !== undefined && <p className="col-span-full flex flex-wrap gap-x-5 text-sm"><span>Purana baqi: <strong>{money(Math.max(previous, 0))}</strong></span><span>Mojooda advance: <strong>{money(Math.max(-previous, 0))}</strong></span></p>}
+          {maxAdvance > 0 && <Labeled label="Advance istemal"><input aria-label="Advance adjustment" className={control} type="number" inputMode="decimal" min="0" max={maxAdvance} step="0.01" value={advance || String(maxAdvance)} onChange={(event) => setAdvance(event.target.value)} /></Labeled>}
+          <Labeled label="Mili hui raqam (Rs.)"><input aria-label="Amount received" className={control} type="number" inputMode="decimal" min="0" max="9999999999.99" step="0.01" placeholder="0.00" value={received} onChange={(event) => setReceived(event.target.value)} /></Labeled>
+          {Number(received) > 0 && <>
+            <Labeled label="Wusooli ki tareekh"><input aria-label="Payment date" className={control} type="date" min={date} max={data.today} required value={paymentDate} onChange={(event) => setPaymentDate(event.target.value)} /></Labeled>
+            <Labeled label="Receiving Account"><select aria-label="Khata receiving account" required className={control} value={accountId} onChange={(event) => setAccountId(event.target.value)}><option value="">Cash ya bank chunein</option>{paymentAccounts.map((account) => <option key={account.id} value={account.id}>{account.name} ({account.kind === "cash" ? "Cash" : "Bank"})</option>)}</select></Labeled>
+          </>}
+          {khataBill > 0 && <p className="col-span-full flex flex-wrap gap-x-5 text-sm"><span>Is bill par baqi: <strong>{money(Math.max(0, khataBill - advanceUsed - Number(received)))}</strong></span><span>Naya Khata baqi: <strong>{money(Math.max(0, previous + khataBill - Number(received)))}</strong></span><span>Naya advance: <strong>{money(Math.max(0, Number(received) - previous - khataBill))}</strong></span></p>}
+        </div>}
+        <button type="submit" disabled={busy || !summary || (smartKhata && balance.data === undefined)} className="min-h-11 rounded-xl bg-berseem px-4 font-bold text-white shadow-sm hover:bg-berseem-deep disabled:opacity-50">{busy ? "Saving…" : "▣  Save Allocation"}</button>
       </div>}
       {category === "free" && <div className="grid min-w-0 items-end gap-2 sm:grid-cols-2 lg:grid-cols-[1.4fr_1fr_1.5fr_auto]">
         <Labeled label="Recipient / Relevant Details"><input aria-label="Free recipient" value={freeRecipient} onChange={(event) => setFreeRecipient(event.target.value)} maxLength={200} readOnly={!!isLegacyFreeDelivery} className={`${control} ${isLegacyFreeDelivery ? "bg-ground" : ""}`} placeholder="Kis ko doodh diya?" /></Labeled>
@@ -397,6 +451,7 @@ function AllocationForm({ data, date, shift, summary, version, savedDeliveries, 
       {error && <p role="alert" className="text-sm font-semibold text-udhaar">{error}</p>}{message && <p role="status" className="text-sm font-semibold text-berseem-deep">{message}</p>}
       <p className="flex items-center gap-1.5 text-xs text-muted"><span aria-hidden="true" className="text-berseem">●</span>Saved allocation total: <strong className="text-ink">{summary ? litres(allocated) : "—"}</strong> · Chiller mein baqi: <strong className="text-ink">{summary ? litres(dayRemaining) : "—"}</strong></p>
     </form>
+    {receipt && <KhataReceipt receipt={receipt} farm={data.settings} customerName={creditCustomers.find((customer) => customer.id === receipt.customer_id)?.name ?? ""} />}
   </Section>;
 }
 
@@ -453,7 +508,7 @@ export default function UniversalMilkManagement() {
       {retainedNoon && <p className="mb-2 rounded-lg bg-amber-50 px-3 py-1.5 text-xs text-amber-950">Dopehr shift band hai; purani entry edit ho sakti hai, nayi entry nahi.</p>}
       <div className="grid min-w-0 gap-2">
         <ShiftManagement key={`${chosen}-${selectedShift}`} data={data} date={chosen} shift={selectedShift} summary={summaryQuery.data} editTarget={editTarget} onSaved={refreshSummary} />
-        <MilkDaySummary query={summaryQuery} />
+        <MilkDaySummary query={summaryQuery} date={chosen} />
         <AllocationBreakdown query={summaryQuery} />
         <RecentMilkActivity data={data} date={chosen} onEdit={onEdit} />
         {summaryQuery.data && <p className="sr-only">Total allocated {litres(totalAllocated)}</p>}

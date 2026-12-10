@@ -1,11 +1,13 @@
 import type { FarmData, Customer, CustomerReport, Payment } from "./farm-data";
 import type { FarmSettings } from "./settings";
+import type { CustomerPeriodLedgerLine, CustomerPeriodLedgerSummary } from "./reporting";
 import { formatDay, formatMonth } from "./dates";
 import { downloadBlob } from "./export-data";
 import { addPdfDocumentFooter, loadPdfDeveloperLogo, loadPdfDeveloperQr, loadPdfLogo, pdfTrackingUrl, formatPdfPrintTimestamp } from "./pdf-brand";
 import { PDF_FOOTER_RESERVE_MM } from "./pdf/layout";
 import { installPdfFonts } from "./pdf/fonts";
 import { SHIFT_LABELS } from "./milk-shifts";
+import { khataReceiptAmounts, khataSaleStatus, type KhataMilkReceipt, type PaymentReceiptSnapshot } from "./khata-milk";
 
 export type StatementLine = {
   id: string; date: string; detail: string; litres: number | null; charge: number; credit: number;
@@ -14,6 +16,7 @@ export type StatementLine = {
 const numeric = (value: number | string | null | undefined) => Number(value ?? 0);
 const decimal = (value: number) => Math.abs(value).toLocaleString("en-PK", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const pdfMoney = (value: number) => `${value < 0 ? "-" : ""}${decimal(value)}`;
+const pdfBalanceValue = (value: number) => `${value > 0 ? "+ " : value < 0 ? "- " : ""}${decimal(value)}`;
 const textMoney = (value: number) => `${value < 0 ? "-" : ""}Rs ${decimal(value)}`;
 const shiftRank = (detail: string) => {
   const rank = ["Subah doodh", "Dopehr doodh", "Shaam doodh"].indexOf(detail);
@@ -44,6 +47,12 @@ export function balanceLabel(balance: number): string {
   return balance > 0 ? `Baqi ${textMoney(balance)}` : balance < 0 ? `Customer ka advance ${textMoney(-balance)}` : "Hisaab saaf";
 }
 
+export function milkReceiptLine(receipt: KhataMilkReceipt): string {
+  const paidDate = receipt.payment_date && receipt.payment_date !== receipt.sale_date
+    ? ` (${formatDay(receipt.payment_date)})` : "";
+  return `Sale raseed ${receipt.id.slice(0, 8)} | ${formatDay(receipt.sale_date)} | ${decimal(receipt.litres)} L @ ${textMoney(receipt.rate)}/L | Bill ${textMoney(receipt.bill)} | Wusooli ${textMoney(receipt.received)}${paidDate}`;
+}
+
 export function statementMessage(farm: FarmSettings, customer: Customer, month: string, report: CustomerReport, noonLitres = 0): string {
   return [
     farm.farm_name, farm.contact_phone ? `Rabtay ka number: ${farm.contact_phone}` : "",
@@ -57,6 +66,37 @@ export function statementMessage(farm: FarmSettings, customer: Customer, month: 
     `Riayat: ${textMoney(numeric(report.discount))}`,
     numeric(report.refund) ? `Advance wapas: ${textMoney(numeric(report.refund))}` : "",
     balanceLabel(numeric(report.balance)), farm.whatsapp_footer,
+  ].filter(Boolean).join("\n");
+}
+
+export function customerPeriodStatementMessage(
+  farm: FarmSettings,
+  customer: Customer,
+  from: string,
+  to: string,
+  report: CustomerPeriodLedgerSummary,
+): string {
+  const figures = customerPeriodStatementFigures(report);
+  const describe = (balance: { label: string; amount: number }) => balance.label === "Hisaab saaf"
+    ? "Hisaab saaf" : `${balance.label}: ${textMoney(balance.amount)}`;
+  const totalPayable = figures.totalPayable > 0
+    ? { label: "Balance Due", amount: figures.totalPayable }
+    : figures.totalPayable < 0 ? { label: "Customer Advance", amount: Math.abs(figures.totalPayable) }
+      : { label: "Hisaab saaf", amount: 0 };
+  return [
+    farm.farm_name, farm.contact_phone ? `Rabtay ka number: ${farm.contact_phone}` : "",
+    `Assalam o Alaikum ${customer.name},`,
+    `${from === to ? "Rozana raseed" : "Khata statement"}: ${formatDay(from)}${from === to ? "" : ` – ${formatDay(to)}`}`,
+    `Opening balance: ${describe(figures.openingDescription)}`,
+    `Total milk: ${decimal(figures.totalLitres)} L`,
+    `Total charges: ${textMoney(figures.charges)}`,
+    `Total payable: ${describe(totalPayable)}`,
+    `Payments received: ${textMoney(figures.payments)}`,
+    `Discounts: ${textMoney(figures.discounts)}`,
+    `Refunds: ${textMoney(figures.refunds)}`,
+    `Balance adjustments: ${textMoney(figures.balanceAdjustments)}`,
+    `Final balance: ${describe(figures.finalDescription)}`,
+    farm.whatsapp_footer,
   ].filter(Boolean).join("\n");
 }
 
@@ -114,6 +154,7 @@ function addFooters(pdf: Pdf, footerLabel: string, developerLogo: Uint8Array<Arr
 
 export async function buildCustomerStatementPdf(input: {
   farm: FarmSettings; customer: Customer; month: string; report: CustomerReport; lines: StatementLine[];
+  saleDetails?: ReadonlyMap<string, KhataMilkReceipt[]>;
 }): Promise<Uint8Array<ArrayBuffer>> {
   const [{ jsPDF }, { autoTable }] = await Promise.all([import("jspdf"), import("jspdf-autotable")]);
   const pdf = new jsPDF({ unit: "mm", format: "a4" });
@@ -142,7 +183,8 @@ export async function buildCustomerStatementPdf(input: {
     startY: y, margin: { top: 37, left: 14, right: 14, bottom: PDF_FOOTER_RESERVE_MM },
     head: [["Tareekh", "Tafseel", "Doodh (L)", "Raqam (Rs)", "Wusooli (Rs)"]],
     body: input.lines.length ? input.lines.map((line) => [
-      line.date, line.detail, line.litres == null ? "" : decimal(line.litres),
+      line.date, [line.detail, ...(input.saleDetails?.get(line.id) ?? []).map(milkReceiptLine)].join("\n"),
+      line.litres == null ? "" : decimal(line.litres),
       line.charge ? pdfMoney(line.charge) : "", line.credit ? pdfMoney(line.credit) : "",
     ]) : [["", "Is maheene koi entry nahi", "", "", ""]],
     styles: { font: "NotoSans", fontSize: 8, cellPadding: 2, overflow: "linebreak" },
@@ -198,10 +240,244 @@ export async function buildCustomerStatementPdf(input: {
   return new Uint8Array(pdf.output("arraybuffer"));
 }
 
+export function customerPeriodStatementFigures(report: CustomerPeriodLedgerSummary) {
+  const openingBalance = numeric(report.opening_balance);
+  const closingBalance = numeric(report.closing_balance);
+  const totalPayable = openingBalance + numeric(report.charges) - numeric(report.discounts)
+    + numeric(report.refunds) + numeric(report.balance_adjustments);
+  const balanceDescription = (balance: number) => balance > 0
+    ? { label: "Balance Due", amount: balance }
+    : balance < 0 ? { label: "Customer Advance", amount: Math.abs(balance) }
+      : { label: "Hisaab saaf", amount: 0 };
+
+  return {
+    openingBalance,
+    totalLitres: numeric(report.litres),
+    charges: numeric(report.charges),
+    payments: numeric(report.payments),
+    discounts: numeric(report.discounts),
+    refunds: numeric(report.refunds),
+    balanceAdjustments: numeric(report.balance_adjustments),
+    totalPayable,
+    openingDescription: balanceDescription(openingBalance),
+    finalDescription: balanceDescription(closingBalance),
+    closingBalance,
+  };
+}
+
+export function customerPeriodStatementRows(
+  lines: CustomerPeriodLedgerLine[],
+  deliveryRates: ReadonlyMap<string, number>,
+) {
+  return lines.map((line) => {
+    const litres = line.litres == null ? "" : `${decimal(numeric(line.litres))} L`;
+    const savedRate = deliveryRates.get(line.reference_id);
+    const rateDetails = line.entry_kind !== "delivery" ? ""
+      : savedRate != null && numeric(savedRate) > 0 ? `@ Rs ${decimal(numeric(savedRate))}/L`
+        : numeric(line.charge) === 0 ? "No charge" : "Rate not available";
+    const movement = numeric(line.charge) - numeric(line.payment) - numeric(line.discount)
+      + numeric(line.refund) + numeric(line.balance_adjustment);
+    const details = [line.detail.trim(), litres, rateDetails, `Ref ${line.reference_id.slice(0, 8)}`]
+      .filter(Boolean).join(" · ");
+    return {
+      date: formatDay(line.entry_date),
+      details,
+      movement: pdfBalanceValue(movement),
+      runningBalance: pdfBalanceValue(numeric(line.running_balance)),
+    };
+  });
+}
+
+function drawWideHeader(pdf: Pdf, farm: FarmSettings, documentTitle: string, logo: Uint8Array<ArrayBuffer>): number {
+  const right = pdf.internal.pageSize.getWidth() - 14;
+  pdf.addImage(logo, "PNG", 14, 10, 12, 12);
+  pdf.setFont("BricolageGrotesque", "extrabold"); pdf.setFontSize(17); pdf.setTextColor(23, 41, 28);
+  pdf.text(pdf.splitTextToSize(farm.farm_name, right - 95) as string[], 30, 16);
+  pdf.setFont("NotoSans", "normal"); pdf.setFontSize(7.5); pdf.setTextColor(87, 99, 91);
+  const owner = [farm.owner_name, farm.contact_phone].filter(Boolean).join(" · ");
+  if (owner) pdf.text(`Maalik: ${owner}`, 30, 22);
+  pdf.setFont("NotoSans", "bold"); pdf.setFontSize(11); pdf.setTextColor(29, 70, 38);
+  pdf.text(documentTitle, right, 16, { align: "right" });
+  pdf.setFont("NotoSans", "normal"); pdf.setFontSize(7.5); pdf.setTextColor(50, 62, 53);
+  pdf.text("Customer ka khata", right, 21, { align: "right" });
+  pdf.setDrawColor(29, 70, 38); pdf.setLineWidth(0.7); pdf.line(14, 28, right, 28);
+  return 36;
+}
+
+/** Build a read-only date-wise statement from the saved customer ledger and its database summary. */
+export async function buildCustomerPeriodStatementPdf(input: {
+  farm: FarmSettings;
+  customer: Customer;
+  from: string;
+  to: string;
+  report: CustomerPeriodLedgerSummary;
+  lines: CustomerPeriodLedgerLine[];
+  deliveryRates: ReadonlyMap<string, number>;
+}): Promise<Uint8Array<ArrayBuffer>> {
+  const [{ jsPDF }, { autoTable }] = await Promise.all([import("jspdf"), import("jspdf-autotable")]);
+  const pdf = new jsPDF({ orientation: "landscape", unit: "mm", format: "a4" });
+  const trackingUrl = pdfTrackingUrl("customer-statement");
+  const printedAt = formatPdfPrintTimestamp();
+  const [, logo, developerLogo, developerQr] = await Promise.all([installPdfFonts(pdf), loadPdfLogo(), loadPdfDeveloperLogo(), loadPdfDeveloperQr(trackingUrl)]);
+  const periodType = input.from === input.to ? "Rozana raseed"
+    : input.from.slice(0, 7) === input.to.slice(0, 7) ? "Mahwari khata statement" : "Muddat ka khata statement";
+  const documentTitle = input.from === input.to ? "Rozana Khata Receipt" : "Customer Khata Statement";
+  pdf.setProperties({ title: `${input.customer.name} - ${periodType} (${input.from} to ${input.to})` });
+
+  const periodLabel = input.from === input.to ? formatDay(input.from) : `${formatDay(input.from)} - ${formatDay(input.to)}`;
+  const headerPages = new Set<number>();
+  const drawPageHeader = () => {
+    const page = pdf.getNumberOfPages();
+    if (headerPages.has(page)) return input.customer.phone ? 51 : 46;
+    headerPages.add(page);
+    const contextY = drawWideHeader(pdf, input.farm, documentTitle, logo);
+    pdf.setFont("NotoSans", "bold"); pdf.setFontSize(10); pdf.setTextColor(32, 42, 36);
+    pdf.text(`Customer: ${input.customer.name}`, 14, contextY);
+    pdf.setFont("NotoSans", "normal"); pdf.setFontSize(9);
+    if (input.customer.phone) pdf.text(`Phone: ${input.customer.phone}`, 14, contextY + 6);
+    pdf.setFont("NotoSans", "bold"); pdf.text(periodType, 283, contextY, { align: "right" });
+    pdf.setFont("NotoSans", "normal");
+    pdf.text(periodLabel, 283, contextY + 6, { align: "right" });
+    return contextY + (input.customer.phone ? 15 : 10);
+  };
+  const y = drawPageHeader();
+
+  const figures = customerPeriodStatementFigures(input.report);
+  const body = [
+    {
+      date: formatDay(input.from),
+      details: figures.openingBalance > 0 ? "Opening Balance Due"
+        : figures.openingBalance < 0 ? "Opening Customer Advance" : "Opening Balance Clear",
+      movement: pdfBalanceValue(figures.openingBalance),
+      runningBalance: pdfBalanceValue(figures.openingBalance),
+    },
+    ...customerPeriodStatementRows(input.lines, input.deliveryRates),
+  ];
+  autoTable(pdf, {
+    startY: y,
+    head: [["Tareekh", "Tafseel / transaction", "Balance movement (Rs)", "Running balance (Rs)" ]],
+    body: body.map((row) => [row.date, row.details, row.movement, row.runningBalance]),
+    styles: { font: "NotoSans", fontSize: 8.2, cellPadding: 2, overflow: "linebreak", lineColor: [226, 229, 223], lineWidth: 0.15, valign: "middle" },
+    headStyles: { fillColor: [230, 238, 231], textColor: [29, 70, 38], font: "NotoSans", fontStyle: "bold" },
+    alternateRowStyles: { fillColor: [250, 251, 248] },
+    columnStyles: {
+      0: { cellWidth: 27 }, 1: { cellWidth: 150 }, 2: { cellWidth: 43 }, 3: { cellWidth: 49 },
+    },
+    didParseCell: (data) => {
+      if (data.section === "body" && data.row.index === 0) {
+        data.cell.styles.fillColor = [245, 247, 242];
+        data.cell.styles.fontStyle = "bold";
+      }
+    },
+    willDrawPage: () => { drawPageHeader(); },
+    margin: { top: 37, left: 14, right: 14, bottom: PDF_FOOTER_RESERVE_MM },
+  });
+
+  const tableEndY = (pdf as Pdf & { lastAutoTable?: { finalY: number } }).lastAutoTable?.finalY ?? y;
+  pdf.setFont("NotoSans", "normal"); pdf.setFontSize(7); pdf.setTextColor(87, 99, 91);
+  pdf.text("Positive movement adds to the amount due; negative movement reduces it.", 14, tableEndY + 3);
+  const summaryY = tableEndY + 6;
+  const pageHeight = pdf.internal.pageSize.getHeight();
+  const contentBottom = pageHeight - PDF_FOOTER_RESERVE_MM - 5;
+  const amount = (value: number) => `Rs ${decimal(Math.abs(value))}`;
+  const balanceText = (value: { label: string; amount: number }) => value.label === "Hisaab saaf"
+    ? "Rs 0.00" : `${value.label}: ${amount(value.amount)}`;
+  const adjustmentText = figures.balanceAdjustments === 0 ? amount(0)
+    : `${figures.balanceAdjustments > 0 ? "+" : "−"} ${amount(figures.balanceAdjustments)}`;
+  const summaryRows = [
+    ["Opening Balance", balanceText(figures.openingDescription)],
+    ["Total Milk", `${decimal(figures.totalLitres)} L`],
+    ["Total Charges", amount(figures.charges)],
+    ["Total Payments Received", amount(figures.payments)],
+    ["Discounts", amount(figures.discounts)],
+    ["Refunds", amount(figures.refunds)],
+    ["Balance Adjustments", adjustmentText],
+    ["Total Payable", balanceText({ label: figures.totalPayable > 0 ? "Balance Due" : figures.totalPayable < 0 ? "Customer Advance" : "Hisaab saaf", amount: Math.abs(figures.totalPayable) })],
+    ["Final Balance", balanceText(figures.finalDescription)],
+  ];
+  autoTable(pdf, {
+    startY: summaryY + 1,
+    pageBreak: "avoid",
+    head: [["Grand Summary", "Kul raqam"]],
+    body: summaryRows,
+    theme: "grid",
+    styles: {
+      font: "NotoSans", fontSize: 7.2,
+      cellPadding: { top: 0.5, right: 1.1, bottom: 0.5, left: 1.1 },
+      lineColor: [226, 229, 223], lineWidth: 0.15,
+    },
+    headStyles: { fillColor: [29, 70, 38], textColor: [255, 255, 255], font: "NotoSans", fontStyle: "bold" },
+    columnStyles: { 0: { cellWidth: 74 }, 1: { cellWidth: 76, halign: "right" } },
+    margin: { left: 14, right: 133, bottom: PDF_FOOTER_RESERVE_MM },
+    didParseCell: (data) => {
+      if (data.section === "body" && data.row.index === summaryRows.length - 1) {
+        data.cell.styles.fillColor = [230, 238, 231];
+        data.cell.styles.textColor = [29, 70, 38];
+        data.cell.styles.fontStyle = "bold";
+      }
+    },
+    willDrawPage: () => { drawPageHeader(); },
+  });
+  const lastSummaryY = (pdf as Pdf & { lastAutoTable?: { finalY: number } }).lastAutoTable?.finalY ?? summaryY + 65;
+  if (input.farm.whatsapp_footer) {
+    const footerLines = pdf.splitTextToSize(input.farm.whatsapp_footer, 145) as string[];
+    const lineHeight = 4.5;
+    let footerY = lastSummaryY + 5;
+    let lineIndex = 0;
+    while (lineIndex < footerLines.length) {
+      if (footerY + lineHeight > contentBottom) {
+        pdf.addPage();
+        footerY = drawPageHeader() + 9;
+      }
+      pdf.setFont("NotoSans", "normal"); pdf.setFontSize(8); pdf.setTextColor(50, 62, 53);
+      const linesThatFit = Math.max(1, Math.floor((contentBottom - footerY) / lineHeight) + 1);
+      const pageLines = footerLines.slice(lineIndex, lineIndex + linesThatFit);
+      pdf.text(pageLines, 14, footerY);
+      lineIndex += pageLines.length;
+      footerY += pageLines.length * lineHeight;
+    }
+  }
+  const pages = pdf.getNumberOfPages();
+  for (let page = 1; page <= pages; page++) {
+    pdf.setPage(page);
+    addPdfDocumentFooter(pdf, { leftLabel: input.customer.name, page, pageCount: pages, margin: 14, developerLogo, developerQr, trackingUrl, printedAt });
+  }
+  return new Uint8Array(pdf.output("arraybuffer"));
+}
+
+export async function buildKhataMilkReceiptPdf(farm: FarmSettings, customerName: string, receipt: KhataMilkReceipt) {
+  const { jsPDF } = await import("jspdf");
+  const pdf = new jsPDF({ unit: "mm", format: "a4" });
+  const trackingUrl = pdfTrackingUrl("customer-receipt");
+  const printedAt = formatPdfPrintTimestamp();
+  const [, logo, developerLogo, developerQr] = await Promise.all([installPdfFonts(pdf), loadPdfLogo(), loadPdfDeveloperLogo(), loadPdfDeveloperQr(trackingUrl)]);
+  pdf.setProperties({ title: `${customerName} - Doodh ki Khata raseed` });
+  let y = drawHeader(pdf, farm, "Doodh ki Khata raseed", logo);
+  pdf.setFont("NotoSans", "normal");
+  pdf.setFontSize(10);
+  const details = [
+    `Raseed number: ${receipt.id}`,
+    `Customer: ${customerName}`,
+    `Sale: ${formatDay(receipt.sale_date)} | ${decimal(receipt.litres)} L | ${textMoney(receipt.rate)}/L`,
+    ...(receipt.payment_date ? [`Wusooli: ${formatDay(receipt.payment_date)} | ${receipt.method === "bank" ? "Bank" : "Cash"}`] : []),
+    khataSaleStatus[receipt.status],
+  ];
+  for (const detail of details) { pdf.text(detail, 14, y); y += 8; }
+  for (const [label, value] of khataReceiptAmounts(receipt)) {
+    pdf.text(label, 14, y);
+    pdf.text(textMoney(value), 196, y, { align: "right" });
+    y += 8;
+  }
+  addFooters(pdf, customerName, developerLogo, developerQr, trackingUrl, printedAt);
+  return new Uint8Array(pdf.output("arraybuffer"));
+}
+
 export async function buildPaymentReceiptPdf(input: {
   farm: FarmSettings; customer: Customer; payment: Payment;
+  snapshot?: PaymentReceiptSnapshot | null;
+  dayEntries?: StatementLine[];
 }): Promise<Uint8Array<ArrayBuffer>> {
-  const { jsPDF } = await import("jspdf");
+  const [{ jsPDF }, { autoTable }] = await Promise.all([import("jspdf"), import("jspdf-autotable")]);
   const pdf = new jsPDF({ unit: "mm", format: "a4" });
   const trackingUrl = pdfTrackingUrl("customer-receipt");
   const printedAt = formatPdfPrintTimestamp();
@@ -219,8 +495,41 @@ export async function buildPaymentReceiptPdf(input: {
   pdf.setFontSize(20); pdf.text(`Rs ${decimal(numeric(input.payment.amount))}`, 190, y + 18, { align: "right" });
   y += 39; pdf.setTextColor(32, 42, 36); pdf.setFont("NotoSans", "normal"); pdf.setFontSize(9);
   pdf.text(`Receipt reference: ${input.payment.id}`, 14, y); y += 10;
-  pdf.text("Yeh receipt sirf upar likhi hui wusooli ki tasdeeq hai.", 14, y);
-  if (input.farm.whatsapp_footer) pdf.text(pdf.splitTextToSize(input.farm.whatsapp_footer, 180), 14, y + 12);
+  if (input.snapshot && input.payment.revision === 1) {
+    const { before_balance: before, after_balance: after } = input.snapshot;
+    const lines: [string, number][] = [
+      ["Purana baqi", Math.max(before, 0)], ["Purana advance", Math.max(-before, 0)],
+      ["Naya baqi", Math.max(after, 0)], ["Baqi advance", Math.max(-after, 0)],
+    ];
+    for (const [label, value] of lines) {
+      pdf.text(label, 14, y);
+      pdf.text(textMoney(value), 196, y, { align: "right" });
+      y += 7;
+    }
+    pdf.text(after < 0 ? "Advance jama" : after > 0 ? "Kuch raqam mili" : "Baqi poora ada", 14, y);
+    y += 8;
+  } else if (input.snapshot) {
+    pdf.text(`Durust shuda raseed | Purani wusooli ${textMoney(input.snapshot.amount)} | ${formatDay(input.snapshot.payment_date)}`, 14, y);
+    y += 8;
+  }
+  if (input.dayEntries?.length) {
+    pdf.text("Wusooli ki tareekh ka darj shuda doodh", 14, y);
+    autoTable(pdf, {
+      startY: y + 4, margin: { top: 37, left: 14, right: 14, bottom: PDF_FOOTER_RESERVE_MM },
+      head: [["Tareekh", "Tafseel", "Doodh (L)", "Raqam (Rs)"]],
+      body: input.dayEntries.map((line) => [line.date, line.detail, decimal(line.litres ?? 0), pdfMoney(line.charge)]),
+      styles: { font: "NotoSans", fontSize: 8, cellPadding: 2 },
+      headStyles: { fillColor: [29, 70, 38] },
+    });
+    y = ((pdf as Pdf & { lastAutoTable?: { finalY: number } }).lastAutoTable?.finalY ?? y) + 8;
+  }
+  if (y > pdf.internal.pageSize.getHeight() - PDF_FOOTER_RESERVE_MM - 18) {
+    pdf.addPage();
+    y = drawHeader(pdf, input.farm, "Wusooli ki receipt", logo);
+  }
+  pdf.setFontSize(9);
+  pdf.text("Wusooli ki tasdeeq receipt number ke mutabiq hai.", 14, y);
+  if (input.farm.whatsapp_footer) pdf.text(pdf.splitTextToSize(input.farm.whatsapp_footer, 180), 14, y + 8);
   addFooters(pdf, input.customer.name, developerLogo, developerQr, trackingUrl, printedAt);
   return new Uint8Array(pdf.output("arraybuffer"));
 }

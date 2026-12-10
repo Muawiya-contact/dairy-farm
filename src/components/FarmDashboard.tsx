@@ -13,12 +13,13 @@ import { sortedAlerts } from "@/lib/reminders";
 import { getMonthLocks, shouldRemindCloseMonth } from "@/lib/month-close";
 import DashboardMilkTrend from "./DashboardMilkTrend";
 import DashboardFinancialOverview from "./DashboardFinancialOverview";
-import { CanIcon, ChartIcon, CowIcon, WalletIcon, BoxesIcon, CheckIcon, ReportIcon } from "./icons";
+import { CanIcon, ChartIcon, CoinsIcon, CowIcon, WalletIcon, BoxesIcon, CheckIcon, ReportIcon } from "./icons";
 import { Body } from "./ui";
 import { FarmObservances } from "./FarmObservances";
 import { signedAnimalPhotoUrl } from "@/lib/animal-photos";
 import { HerdReminders } from "./HerdReminders";
 import { dashboardMessage, romanUrduDay, titleCaseName } from "@/lib/dashboard";
+import { loadKhataCollections } from "@/lib/khata-milk";
 
 export function FarmLoading({ error, retry }: { error?: Error | null; retry?: () => void }) {
   return <Body className="py-8"><div role={error ? "alert" : "status"} className="rounded-2xl border border-line bg-paper p-5 text-muted">
@@ -73,6 +74,7 @@ function HerdDonut({ animals }: { animals: Animal[] }) {
 export default function FarmDashboard() {
   const query = useFarmData("dashboard");
   const d = query.data;
+  const collections = useQuery({ queryKey: ["khata-collections", d?.today], queryFn: () => loadKhataCollections(d!.today), enabled: Boolean(d?.today) });
   const milkStock = useQuery({ queryKey: ["milk-day-distribution", d?.today], queryFn: () => loadMilkDayDistribution(d!.today), enabled: Boolean(d?.today), staleTime: 15_000 });
   const inventory = useQuery({ queryKey: ["dashboard-inventory-stock", d?.today], queryFn: () => getInventoryStock(d!.today), enabled: Boolean(d?.today), staleTime: 60_000 });
   const transactions = useQuery({
@@ -100,6 +102,7 @@ export default function FarmDashboard() {
     { label: "Milk Sold Today", value: litres(sales), Icon: ChartIcon, tone: "blue" },
     { label: "Remaining Milk", value: milkStock.data ? litres(milkStock.data.remaining_litres) : "—", Icon: CanIcon, tone: "amber" },
     { label: "Today's Cash Sale", value: money(cashSale), Icon: WalletIcon, tone: "green" },
+    { label: "Aaj ki Khata wusooli", value: collections.data ? money(collections.data.received) : collections.isError ? "Load nahi hui" : "Load ho rahi hai", Icon: CoinsIcon, tone: "green" },
     { label: "Today's Expenses", value: money(expenses), Icon: BoxesIcon, tone: "red" },
   ] as const;
   return <div className="min-h-screen bg-[#f3f8f5] text-ink">

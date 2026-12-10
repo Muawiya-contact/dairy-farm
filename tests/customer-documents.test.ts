@@ -69,7 +69,7 @@ it("keeps saved shift details in Subah, Dopehr, Shaam order on a bill", () => {
     .toEqual(["Subah doodh", "Dopehr doodh", "Shaam doodh"]);
 });
 
-it("labels the example's Rs 100 credit as a customer advance and keeps same-day rows and rates", () => {
+it("labels the example's Rs 100 credit as a customer advance and keeps same-day columns and rows", () => {
   const lines: CustomerPeriodLedgerLine[] = [
     { entry_date: "2026-12-09", entry_kind: "delivery", detail: "Subah doodh", litres: 5, charge: 900, credit: 0, payment: 0, discount: 0, refund: 0, balance_adjustment: 0, running_balance: 2180, reference_id: "delivery-1" },
     { entry_date: "2026-12-09", entry_kind: "delivery", detail: "Shaam doodh", litres: 4, charge: 720, credit: 0, payment: 0, discount: 0, refund: 0, balance_adjustment: 0, running_balance: 2900, reference_id: "delivery-2" },
@@ -82,16 +82,16 @@ it("labels the example's Rs 100 credit as a customer advance and keeps same-day 
 
   expect(figures).toMatchObject({ totalPayable: 2900, closingBalance: -100, finalDescription: { label: "Customer Advance", amount: 100 } });
   expect(rows).toHaveLength(4);
-  expect(rows.map((row) => [row.details, row.movement, row.runningBalance])).toEqual([
-    ["Subah doodh · 5.00 L · @ Rs 180.00/L · Ref delivery", "+ 900.00", "+ 2,180.00"],
-    ["Shaam doodh · 4.00 L · @ Rs 180.00/L · Ref delivery", "+ 720.00", "+ 2,900.00"],
-    ["Wusooli · Ref payment-", "- 1,500.00", "+ 1,400.00"],
-    ["Wusooli · Ref payment-", "- 1,500.00", "- 100.00"],
+  expect(rows.map((row) => [row.details, row.litres, row.rate, row.charges, row.payment, row.adjustment, row.runningBalance])).toEqual([
+    ["Subah doodh", "5.00", "180.00", "900.00", "-", "-", "+ 2,180.00"],
+    ["Shaam doodh", "4.00", "180.00", "720.00", "-", "-", "+ 2,900.00"],
+    ["Wusooli", "-", "-", "-", "1,500.00", "-", "+ 1,400.00"],
+    ["Wusooli", "-", "-", "-", "1,500.00", "-", "- 100.00"],
   ]);
   expect(customerPeriodStatementMessage(farm, customer, "2026-12-09", "2026-12-09", report)).toContain("Customer Advance: Rs 100.00");
 });
 
-it("puts every ledger kind in populated details, movement, and balance cells", () => {
+it("shows each ledger value in its own column and uses a dash for non-applicable cells", () => {
   const lines: CustomerPeriodLedgerLine[] = [
     { entry_date: "2026-12-09", entry_kind: "delivery", detail: "Subah doodh", litres: 1, charge: 100, credit: 0, payment: 0, discount: 0, refund: 0, balance_adjustment: 0, running_balance: 100, reference_id: "delivery-1" },
     { entry_date: "2026-12-09", entry_kind: "delivery", detail: "Shaam doodh", litres: 1, charge: 0, credit: 0, payment: 0, discount: 0, refund: 0, balance_adjustment: 0, running_balance: 100, reference_id: "free-delivery" },
@@ -104,16 +104,16 @@ it("puts every ledger kind in populated details, movement, and balance cells", (
   const rows = customerPeriodStatementRows(lines, new Map([["delivery-1", 100]]));
 
   expect(rows).toHaveLength(lines.length);
-  expect(rows.every((row) => [row.date, row.details, row.movement, row.runningBalance].every(Boolean))).toBe(true);
-  expect(rows[0].details).toContain("1.00 L · @ Rs 100.00/L");
-  expect(rows[1].details).toContain("1.00 L · No charge");
-  expect(rows[2].details).toContain("10.00 L");
+  expect(rows.every((row) => [row.date, row.details, row.litres, row.rate, row.charges, row.payment, row.adjustment, row.runningBalance].every(Boolean))).toBe(true);
+  expect(rows[0]).toMatchObject({ litres: "1.00", rate: "100.00", charges: "100.00", payment: "-", adjustment: "-", runningBalance: "+ 100.00" });
+  expect(rows[1]).toMatchObject({ litres: "1.00", rate: "No charge", charges: "-", payment: "-", adjustment: "-" });
+  expect(rows[2]).toMatchObject({ litres: "10.00", rate: "-", charges: "500.00", payment: "-", adjustment: "-" });
+  expect(rows[3]).toMatchObject({ litres: "-", rate: "-", charges: "-", payment: "100.00", adjustment: "-" });
+  expect(rows[4].adjustment).toBe("- 20.00");
+  expect(rows[5].adjustment).toBe("+ 10.00");
+  expect(rows[6].adjustment).toBe("- 5.00");
   const missingRate = customerPeriodStatementRows([{ ...lines[0], reference_id: "missing-rate" }], new Map())[0];
-  expect(missingRate.details).toContain("Rate not available");
-  expect(missingRate.movement).toBe("+ 100.00");
-  expect(rows.map((row) => row.movement)).toEqual([
-    "+ 100.00", "0.00", "+ 500.00", "- 100.00", "- 20.00", "+ 10.00", "- 5.00",
-  ]);
+  expect(missingRate.rate).toBe("Not saved");
 });
 
 it("keeps discounts, refunds, and signed balance adjustments visible as separate ledger rows", () => {
@@ -124,7 +124,7 @@ it("keeps discounts, refunds, and signed balance adjustments visible as separate
     { entry_date: "2026-12-04", entry_kind: "balance_adjustment", detail: "Purana Khata: usage", litres: null, charge: 0, credit: 0, payment: 0, discount: 0, refund: 0, balance_adjustment: 10_000, running_balance: 168_000, reference_id: "90a79ce3-0000-4000-8000-000000000001" },
   ];
 
-  expect(customerPeriodStatementRows(lines, new Map()).map((row) => [row.details.split(" · Ref")[0], row.movement]))
+  expect(customerPeriodStatementRows(lines, new Map()).map((row) => [row.details, row.adjustment]))
     .toEqual([
       ["Riayat", "- 20.00"], ["Customer advance wapas", "+ 10.00"], ["Purana Khata", "- 5.00"],
       ["Purana Khata: usage", "+ 10,000.00"],
@@ -242,7 +242,7 @@ it("keeps a twelve-month statement at readable font size and adds pages for its 
   expect(pdf.match(/8\.2 Tf/g)?.length ?? 0).toBeGreaterThan(lines.length);
 });
 
-it("keeps a short thank-you with the last page instead of creating a footer-only page", async () => {
+it("keeps the short thank-you with the final summary page for a long ledger", async () => {
   const lines: CustomerPeriodLedgerLine[] = Array.from({ length: 24 }, (_, index) => ({
     entry_date: `2026-12-${String((index % 9) + 1).padStart(2, "0")}`,
     entry_kind: "delivery", detail: "Subah doodh", litres: 2, charge: 360, credit: 0, payment: 0,
@@ -258,8 +258,8 @@ it("keeps a short thank-you with the last page instead of creating a footer-only
     build(farm),
   ]);
   const pageCount = (bytes: Uint8Array) => Number(new TextDecoder().decode(bytes).match(/\/Count (\d+)/)?.[1] ?? 0);
-  expect(pageCount(withoutFooter)).toBe(2);
-  expect(pageCount(withShortFooter)).toBe(2);
+  expect(pageCount(withoutFooter)).toBe(3);
+  expect(pageCount(withShortFooter)).toBe(3);
 });
 
 it("generates separate readable statement and payment PDFs", async () => {

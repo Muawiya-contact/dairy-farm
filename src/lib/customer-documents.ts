@@ -375,8 +375,8 @@ export async function buildCustomerPeriodStatementPdf(input: {
 
   const tableEndY = (pdf as Pdf & { lastAutoTable?: { finalY: number } }).lastAutoTable?.finalY ?? y;
   pdf.setFont("NotoSans", "normal"); pdf.setFontSize(7); pdf.setTextColor(87, 99, 91);
-  pdf.text("Positive movement adds to the amount due; negative movement reduces it.", 14, tableEndY + 5);
-  const summaryY = tableEndY + 8;
+  pdf.text("Positive movement adds to the amount due; negative movement reduces it.", 14, tableEndY + 3);
+  const summaryY = tableEndY + 6;
   const pageHeight = pdf.internal.pageSize.getHeight();
   const contentBottom = pageHeight - PDF_FOOTER_RESERVE_MM - 5;
   const amount = (value: number) => `Rs ${decimal(Math.abs(value))}`;
@@ -396,14 +396,14 @@ export async function buildCustomerPeriodStatementPdf(input: {
     ["Final Balance", balanceText(figures.finalDescription)],
   ];
   autoTable(pdf, {
-    startY: summaryY + 2,
+    startY: summaryY + 1,
     pageBreak: "avoid",
     head: [["Grand Summary", "Kul raqam"]],
     body: summaryRows,
     theme: "grid",
     styles: {
       font: "NotoSans", fontSize: 7.2,
-      cellPadding: { top: 0.8, right: 1.1, bottom: 0.8, left: 1.1 },
+      cellPadding: { top: 0.5, right: 1.1, bottom: 0.5, left: 1.1 },
       lineColor: [226, 229, 223], lineWidth: 0.15,
     },
     headStyles: { fillColor: [29, 70, 38], textColor: [255, 255, 255], font: "NotoSans", fontStyle: "bold" },
@@ -422,7 +422,7 @@ export async function buildCustomerPeriodStatementPdf(input: {
   if (input.farm.whatsapp_footer) {
     const footerLines = pdf.splitTextToSize(input.farm.whatsapp_footer, 145) as string[];
     const lineHeight = 4.5;
-    let footerY = lastSummaryY + 3;
+    let footerY = lastSummaryY + 2;
     let lineIndex = 0;
     while (lineIndex < footerLines.length) {
       if (footerY + lineHeight > contentBottom) {

@@ -195,7 +195,7 @@ it("paginates a long statement and keeps the farm thank-you message printable", 
 });
 
 it("keeps a short thank-you with the last page instead of creating a footer-only page", async () => {
-  const lines: CustomerPeriodLedgerLine[] = Array.from({ length: 35 }, (_, index) => ({
+  const lines: CustomerPeriodLedgerLine[] = Array.from({ length: 24 }, (_, index) => ({
     entry_date: `2026-12-${String((index % 9) + 1).padStart(2, "0")}`,
     entry_kind: "delivery", detail: "Subah doodh", litres: 2, charge: 360, credit: 0, payment: 0,
     discount: 0, refund: 0, balance_adjustment: 0, running_balance: 360 * (index + 1), reference_id: `delivery-${index}`,
@@ -210,8 +210,8 @@ it("keeps a short thank-you with the last page instead of creating a footer-only
     build(farm),
   ]);
   const pageCount = (bytes: Uint8Array) => Number(new TextDecoder().decode(bytes).match(/\/Count (\d+)/)?.[1] ?? 0);
-
-  expect(pageCount(withShortFooter)).toBe(pageCount(withoutFooter));
+  expect(pageCount(withoutFooter)).toBe(2);
+  expect(pageCount(withShortFooter)).toBe(2);
 });
 
 it("generates separate readable statement and payment PDFs", async () => {

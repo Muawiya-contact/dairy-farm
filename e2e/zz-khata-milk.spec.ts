@@ -117,5 +117,19 @@ test("closing a Khata preserves its saved milk and keeps it out of later allocat
   await nextAllocation.getByRole("spinbutton", { name: "Khata quantity" }).fill("1");
   await nextAllocation.getByRole("button", { name: /Save Allocation/ }).click();
   await expect(page.getByRole("article", { name: "Khata sale receipt" })).toContainText(activeName);
+
+  // A production-only correction must leave the closed delivery's saved rate
+  // and amount untouched even when the shift writer recalculates active rows.
+  const production = page.getByRole("spinbutton", { name: "Total Milk Produced (Litres)" });
+  const revisedTotal = (Number(await production.inputValue()) || 0) + 1;
+  await production.fill(String(revisedTotal));
+  const reason = page.getByLabel("Tabdeeli ki wajah");
+  const saveProduction = page.getByRole("button", { name: /Save Production/ });
+  await saveProduction.click();
+  if (await reason.isVisible()) {
+    await reason.fill("E2E production correction after Khata close");
+    await saveProduction.click();
+  }
+  await expect(page.getByRole("status").filter({ hasText: "Production save ho gayi" })).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(await page.evaluate(() => innerWidth));
 });

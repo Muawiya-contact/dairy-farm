@@ -4,6 +4,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { Worker } from "@/lib/workers";
 import { formatWorkerPhone } from "@/lib/workers";
+import { WorkerDemoPortrait } from "./WorkerDemoPortrait";
 
 const palette: Record<string, string> = {
   Gwala: "bg-berseem-soft text-berseem-deep", Chara: "bg-haldi-soft text-haldi-ink",
@@ -16,7 +17,7 @@ export function WorkerCard({ worker, retired, onEdit, onRetire, onOpen }: { work
   useEffect(() => { const close = (event: MouseEvent) => { if (!menu.current?.contains(event.target as Node)) setOpen(false); }; document.addEventListener("mousedown", close); return () => document.removeEventListener("mousedown", close); }, []);
   return <article onClick={onOpen} className={`overflow-visible rounded-[28px] border border-line bg-paper shadow-sm ${onOpen ? "cursor-pointer transition hover:-translate-y-0.5 hover:shadow-md" : ""}`}>
     <div className="relative aspect-[4/3] overflow-hidden rounded-t-[28px] bg-berseem-soft">
-      {worker.photo_path ? <WorkerPhoto worker={worker} /> : <div className="flex h-full flex-col items-center justify-center gap-2 text-berseem-deep/60"><span className="text-4xl" aria-hidden>⌾</span><span className="font-semibold">Tasveer nahi</span></div>}
+      {worker.photo_path ? <WorkerPhoto worker={worker} /> : <WorkerDemoPortrait name={worker.name} />}
       <div ref={menu} className="absolute right-3 top-3">
         <button type="button" aria-label={`${worker.name} ka menu`} onClick={(event) => { event.stopPropagation(); setOpen(!open); }} className="flex h-11 w-11 items-center justify-center rounded-2xl bg-paper text-2xl shadow-sm">⋮</button>
         {open && <div onClick={(event) => event.stopPropagation()} className="absolute right-0 z-10 mt-2 w-40 rounded-xl border border-line bg-paper p-1 text-sm shadow-lg"><button type="button" onClick={() => { setOpen(false); onEdit(); }} className="w-full rounded-lg px-3 py-2 text-left hover:bg-ground">Edit</button><button type="button" onClick={() => { setOpen(false); onRetire(); }} className="w-full rounded-lg px-3 py-2 text-left hover:bg-ground">{retired ? "Wapis laayein" : "Retire karein"}</button></div>}

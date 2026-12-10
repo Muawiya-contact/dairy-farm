@@ -1,0 +1,10 @@
+import { render, screen } from "@testing-library/react";
+import { describe, expect, it } from "vitest";
+import { WorkerDemoPortrait } from "@/components/WorkerDemoPortrait";
+
+describe("WorkerDemoPortrait", () => {
+  it("renders an accessible illustrative fallback without a real uploaded photo", () => {
+    render(<WorkerDemoPortrait name="Ramzan" />);
+    expect(screen.getByRole("img", { name: "Ramzan ka demo portrait" })).toBeInTheDocument();
+  });
+});

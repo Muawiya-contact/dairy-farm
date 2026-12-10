@@ -48,7 +48,7 @@ export function ImportPreviewSection() {
     catch (cause) { setError(friendlyError(cause)); }
     finally { setBusy(false); event.target.value = ""; }
   };
-  return <section className="max-w-2xl rounded-2xl border border-line bg-paper p-5">
+  return <section className="w-full rounded-2xl border border-line bg-paper p-5">
     <h2 className="font-display text-xl font-bold">Purana data tayyar karein</h2>
     <p className="mt-1 text-sm text-muted">Template mein records bharein. File yahan sirf is browser mein jaanchi jati hai; farm ke data mein koi entry save nahi hoti. Asal records lane se pehle unki tasdeeq zaroori hai.</p>
     <div className="mt-4 grid gap-3 sm:grid-cols-2">

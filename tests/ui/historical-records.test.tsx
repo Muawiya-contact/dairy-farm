@@ -31,12 +31,12 @@ it("resets pagination when the owner changes archive filters", async () => {
   renderWithQuery(<HistoricalRecordsPage />);
   await screen.findByText("Safha 1 / 2");
   await userEvent.click(screen.getByRole("button", { name: "Agla" }));
-  await waitFor(() => expect(loadPage).toHaveBeenCalledWith("all", "", 1, "", ""));
+  await waitFor(() => expect(loadPage).toHaveBeenCalledWith("all", "", 1, "", "", ""));
   await userEvent.selectOptions(screen.getByLabelText("Qism"), "expense_day");
-  await waitFor(() => expect(loadPage).toHaveBeenCalledWith("expense_day", "", 0, "", ""));
+  await waitFor(() => expect(loadPage).toHaveBeenCalledWith("expense_day", "", 0, "", "", ""));
   await userEvent.type(screen.getByRole("searchbox"), "Munawar");
   await userEvent.click(screen.getByRole("button", { name: "Dhoondein" }));
-  await waitFor(() => expect(loadPage).toHaveBeenCalledWith("expense_day", "", 0, "Munawar", ""));
+  await waitFor(() => expect(loadPage).toHaveBeenCalledWith("expense_day", "", 0, "Munawar", "", ""));
 });
 
 it("shows only the selected customer's linked archive without changing Khata", async () => {
@@ -44,7 +44,17 @@ it("shows only the selected customer's linked archive without changing Khata", a
   window.history.replaceState({}, "", `/history/?customer=${customerId}`);
   loadPage.mockResolvedValue({ count: 0, rows: [] });
   renderWithQuery(<HistoricalRecordsPage />);
-  await waitFor(() => expect(loadPage).toHaveBeenCalledWith("all", "", 0, "", customerId));
+  await waitFor(() => expect(loadPage).toHaveBeenCalledWith("all", "", 0, "", customerId, ""));
   expect(screen.getByText(/Is customer ki purani sheets/)).toBeInTheDocument();
   expect(await screen.findByText(/Is filter ka purana record nahi mila/)).toBeInTheDocument();
+});
+
+it("loads the selected animal's archive and links back to that animal", async () => {
+  const animalId = "22222222-2222-4222-8222-222222222222";
+  window.history.replaceState({}, "", `/history/?animal=${animalId}`);
+  loadPage.mockResolvedValue({ count: 0, rows: [] });
+  renderWithQuery(<HistoricalRecordsPage />);
+  await waitFor(() => expect(loadPage).toHaveBeenCalledWith("all", "", 0, "", "", animalId));
+  expect(screen.getByText(/Is janwar ki purani sheets/)).toBeInTheDocument();
+  expect(screen.getByRole("link", { name: "Wapas" })).toHaveAttribute("href", `/janwar?id=${animalId}`);
 });

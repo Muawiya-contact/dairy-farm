@@ -57,7 +57,7 @@ export function MonthCloseSection() {
     if (!selected && !canClose) { setMessage("Pehle naya hisaab dekh kar tasdeeq karein."); return; }
     mutation.mutate({ month, action: selected ? "reopen" : "close", note, reason, reviewed });
   };
-  return <section className="max-w-2xl rounded-2xl border border-line bg-paper p-5">
+  return <section className="w-full rounded-2xl border border-line bg-paper p-5">
     <h2 className="font-display text-xl font-bold">Maheena band karein</h2>
     <p className="mt-1 text-sm text-muted">Guzra hua maheena band karne se us ki doodh, payment, kharcha aur galla entries badal nahi sakti. Zaroorat par wajah likh kar dobara kholein. Har faisla record hota hai.</p>
     <form onSubmit={submit} className="mt-4 grid gap-3">

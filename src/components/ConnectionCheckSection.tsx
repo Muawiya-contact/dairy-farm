@@ -22,7 +22,7 @@ export function ConnectionCheckSection() {
   const project = process.env.NEXT_PUBLIC_SUPABASE_URL?.includes("dlirssfoazlxzyamsltv") ? "aazmaishi"
     : process.env.NEXT_PUBLIC_SUPABASE_URL?.includes("ylipnghdygpyqlptqazx") ? "asli"
       : "maujooda";
-  return <section className="max-w-2xl rounded-2xl border border-line bg-paper p-5">
+  return <section className="w-full rounded-2xl border border-line bg-paper p-5">
     <h2 className="font-display text-xl font-bold">Data rabtay ki jaanch</h2>
     <p className="mt-1 text-sm text-muted">Yeh site {project} farm ke data se jurti hai. Jaanch sirf record parhti hai; kuch nahi badalti.</p>
     <button type="button" disabled={query.isFetching} onClick={() => void query.refetch()} className="mt-3 min-h-11 rounded-xl border border-berseem px-4 font-semibold text-berseem disabled:opacity-50">{query.isFetching ? "Jaanch ho rahi hai…" : "Data rabta jaanchein"}</button>

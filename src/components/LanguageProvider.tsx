@@ -36,7 +36,7 @@ export function LanguageProvider({ children }: { children: ReactNode }) {
   const [saveError, setSaveError] = useState(false);
 
   useEffect(() => {
-    setCurrentLocale(readStoredLocale());
+    queueMicrotask(() => setCurrentLocale(readStoredLocale()));
     if (!requireAuth) return;
     const client = getSupabase();
     const load = async (id: string | null) => {

@@ -410,18 +410,19 @@ export async function buildCustomerPeriodStatementPdf(input: {
     body: summaryRows,
     theme: "grid",
     styles: {
-      font: "NotoSans", fontSize: 7.2,
-      cellPadding: { top: 0.5, right: 1.1, bottom: 0.5, left: 1.1 },
+      font: "NotoSans", fontSize: 8,
+      cellPadding: { top: 1.2, right: 3, bottom: 1.2, left: 3 },
       lineColor: [226, 229, 223], lineWidth: 0.15,
     },
     headStyles: { fillColor: [29, 70, 38], textColor: [255, 255, 255], font: "NotoSans", fontStyle: "bold" },
-    columnStyles: { 0: { cellWidth: 74 }, 1: { cellWidth: 76, halign: "right" } },
-    margin: { top: y + 2, left: 14, right: 133, bottom: PDF_FOOTER_RESERVE_MM },
+    columnStyles: { 0: { cellWidth: 130 }, 1: { cellWidth: 139, halign: "right" } },
+    margin: { top: y + 2, left: 14, right: 14, bottom: PDF_FOOTER_RESERVE_MM },
     didParseCell: (data) => {
       if (data.section === "body" && data.row.index === summaryRows.length - 1) {
         data.cell.styles.fillColor = [230, 238, 231];
         data.cell.styles.textColor = [29, 70, 38];
         data.cell.styles.fontStyle = "bold";
+        data.cell.styles.fontSize = 8.5;
       }
     },
     willDrawPage: () => { drawPageHeader(); },

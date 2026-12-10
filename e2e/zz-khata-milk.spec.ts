@@ -62,3 +62,60 @@ test("Khata milk sale receives extra cash, spends the advance, and downloads the
   const issuedReceipt = await downloadFromPdfPreview(page, page.getByRole("button", { name: "Receipt PDF dekhein" }).first());
   expect(readFileSync(await issuedReceipt.path()).subarray(0, 5).toString()).toBe("%PDF-");
 });
+
+test("closing a Khata preserves its saved milk and keeps it out of later allocations", async ({ page }, info) => {
+  const closedName = testId(info, "Closed Khata allocation");
+  const activeName = testId(info, "Active Khata allocation");
+  await signIn(page);
+  await go(page, "Khata");
+
+  for (const name of [closedName, activeName]) {
+    await page.getByRole("button", { name: "Customer", exact: true }).click();
+    const create = section(page, "Naya customer");
+    await create.getByRole("textbox", { name: "Naam" }).fill(name);
+    await create.getByRole("button", { name: "Customer save karein" }).click();
+    await expect(page.getByRole("status").filter({ hasText: "Customer save ho gaya." })).toBeVisible();
+  }
+
+  await go(page, "Doodh");
+  const allocation = section(page, "Milk Allocation / Usage");
+  await allocation.getByRole("button", { name: /Khata Sale/ }).click();
+  await allocation.getByRole("searchbox", { name: "Khata customer search" }).fill(closedName);
+  const customerList = allocation.getByRole("listbox", { name: "Khata customers" });
+  await customerList.getByRole("option", { name: new RegExp(closedName) }).click();
+  await allocation.getByRole("spinbutton", { name: "Customer Rate" }).fill("100");
+  await allocation.getByRole("spinbutton", { name: "Khata quantity" }).fill("1");
+  await allocation.getByRole("button", { name: /Save Allocation/ }).click();
+  await expect(page.getByRole("article", { name: "Khata sale receipt" })).toContainText(closedName);
+
+  await go(page, "Khata");
+  await page.getByRole("searchbox", { name: "Customer dhoondein" }).fill(closedName);
+  await page.getByRole("link").filter({ hasText: closedName }).first().click();
+  await page.getByRole("button", { name: "Mazeed options" }).first().click();
+  await page.getByRole("menuitem", { name: "Khata band karein" }).click();
+  await page.getByRole("combobox", { name: "Aakhri account" }).selectOption({ index: 1 });
+  await page.getByPlaceholder(/Misal: customer/).fill("QA close before later allocation");
+  await page.getByRole("button", { name: "Agay barhein" }).click();
+  const closeDialog = page.getByRole("dialog", { name: /Khata band karein/ });
+  await closeDialog.getByRole("checkbox", { name: "Main samajhta hoon" }).check();
+  await closeDialog.getByRole("button", { name: /Aakhri hisaab save/ }).click();
+  await expect(page.getByRole("status").filter({ hasText: "Khata band ho gaya." })).toBeVisible();
+
+  await go(page, "Doodh");
+  const historyRow = page.getByRole("row").filter({ hasText: closedName });
+  await expect(historyRow.getByText("Band · history")).toBeVisible();
+  await expect(historyRow.getByRole("button", { name: "Edit" })).toHaveCount(0);
+
+  const nextAllocation = section(page, "Milk Allocation / Usage");
+  await nextAllocation.getByRole("button", { name: /Khata Sale/ }).click();
+  const search = nextAllocation.getByRole("searchbox", { name: "Khata customer search" });
+  await search.fill(closedName);
+  await expect(nextAllocation.getByRole("listbox", { name: "Khata customers" }).getByRole("option")).toHaveCount(0);
+  await search.fill(activeName);
+  await nextAllocation.getByRole("option", { name: new RegExp(activeName) }).click();
+  await nextAllocation.getByRole("spinbutton", { name: "Customer Rate" }).fill("100");
+  await nextAllocation.getByRole("spinbutton", { name: "Khata quantity" }).fill("1");
+  await nextAllocation.getByRole("button", { name: /Save Allocation/ }).click();
+  await expect(page.getByRole("article", { name: "Khata sale receipt" })).toContainText(activeName);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(await page.evaluate(() => innerWidth));
+});

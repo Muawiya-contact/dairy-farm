@@ -51,6 +51,7 @@ const messages: [RegExp, string][] = [
   [/CUSTOMER_REQUEST_CHANGED/i, "Customer ki entry badli hai. Form dobara check karein."],
   [/CUSTOMER_CLOSE_USE_FINALIZE/i, "Khata band karne ke liye aakhri hisaab wala form istemal karein."],
   [/CUSTOMER_REOPEN_USE_RPC|CUSTOMER_ALREADY_CLOSED/i, "Khata ka record badal gaya hai. Page dobara kholein."],
+  [/CUSTOMER_CLOSED_MILK_ALLOCATION/i, "Khata band hai. Purani delivery mehfooz hai; tabdeeli se pehle Khata dobara Chalu karein."],
   [/CLOSURE_SETTLEMENT_IMMUTABLE/i, "Band Khata ka aakhri settlement badalne se pehle Khata dobara Chalu karein."],
   [/CLOSURE_INVALID/i, "Khata band ki tareekh aur wajah dobara check karein."],
   [/CLOSURE_ACTION_INVALID/i, "Aakhri raqam aur chuna hua tareeqa mail nahi khata."],

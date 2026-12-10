@@ -43,11 +43,10 @@ export function validateWorker(input: Record<string, string>, today: string): Wo
 }
 
 export async function loadWorkers(): Promise<{ workers: Worker[]; isTrueOwner: boolean }> {
-  const [{ data, error }, owner] = await Promise.all([
-    getSupabase().from("staff").select("*").order("name"),
-    (getSupabase() as unknown as { rpc: (name: string) => Promise<{ data: boolean | null }> }).rpc("can_manage_staff_private"),
-  ]);
+  const db = getSupabase();
+  const [{ data, error }, user] = await Promise.all([db.from("staff").select("*").order("name"), db.auth.getUser()]);
   if (error) throw error;
+  const owner = user.data.user ? await (db as unknown as { rpc: (name: string) => Promise<{ data: boolean | null }> }).rpc("can_manage_staff_private") : { data: false };
   return { workers: data ?? [], isTrueOwner: owner.data === true };
 }
 

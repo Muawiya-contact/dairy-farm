@@ -1,7 +1,7 @@
 -- Workers phase 1: enrich the existing staff register without changing salary history.
 alter table public.staff
   add column if not exists email text,
-  add column if not exists joined_on date,
+  add column if not exists joined_on date default public.farm_today(),
   add column if not exists retired_on date,
   add column if not exists photo_path text;
 
@@ -11,10 +11,11 @@ update public.staff set retired_on = created_at::date where active = false and r
 
 alter table public.staff
   alter column joined_on set not null,
-  alter column role set not null;
+  alter column role drop not null,
+  alter column role set default 'Mulazim';
 
 alter table public.staff
-  add constraint staff_role_trimmed_check check (length(btrim(role)) between 1 and 30),
+  add constraint staff_role_trimmed_check check (role is null or length(btrim(role)) between 1 and 30),
   add constraint staff_joined_not_future check (joined_on <= public.farm_today()),
   add constraint staff_retirement_state_check check ((active and retired_on is null) or (not active and retired_on is not null)),
   add constraint staff_photo_path_check check (photo_path is null or (
@@ -50,7 +51,7 @@ grant execute on function private.is_true_owner() to authenticated;
 create or replace function public.can_manage_staff_private() returns boolean
 language sql stable security definer set search_path = '' as $$ select private.is_true_owner() $$;
 revoke all on function public.can_manage_staff_private() from public;
-grant execute on function public.can_manage_staff_private() to authenticated, anon;
+grant execute on function public.can_manage_staff_private() to authenticated;
 
 alter table public.staff_private enable row level security;
 create policy staff_private_owner_only on public.staff_private for all to authenticated

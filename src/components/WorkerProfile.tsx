@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo, useState, type FormEvent } from "react";
+import { useSearchParams } from "next/navigation";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Body, PageHeader, Panel } from "./ui";
 import { WorkerFormDrawer } from "./WorkerFormDrawer";
@@ -16,6 +17,12 @@ import { refreshFarmViews } from "@/lib/query-refresh";
 const labels: Record<string, string> = { salary: "Salary Payment", loan: "Advance / Loan", loan_cash_repayment: "Loan Repayment", loan_salary_deduction: "Salary se loan cut", deduction: "Deduction", bonus: "Bonus" };
 const chips: Record<string, string> = { salary: "bg-berseem-soft text-berseem-deep", loan: "bg-udhaar-soft text-udhaar", loan_cash_repayment: "bg-neel-soft text-neel", loan_salary_deduction: "bg-neel-soft text-neel", deduction: "bg-haldi-soft text-haldi-ink", bonus: "bg-[#eee3f3] text-[#65417d]" };
 const input = "mt-1 min-h-11 w-full rounded-xl border border-line bg-paper px-3";
+
+export function WorkerProfileFromSearch() {
+  const id = useSearchParams().get("id");
+  if (!id || !/^[0-9a-f-]{36}$/i.test(id)) return <><PageHeader title="Worker profile" back="/workers/" /><Body><p role="alert">Sahi mulazim chunein.</p></Body></>;
+  return <WorkerProfile id={id} />;
+}
 
 export default function WorkerProfile({ id }: { id: string }) {
   const today = todayPK(), month = today.slice(0, 7), client = useQueryClient();

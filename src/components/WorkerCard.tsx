@@ -1,4 +1,5 @@
 "use client";
+/* eslint-disable @next/next/no-img-element -- Signed private Storage URLs cannot use Next's static image loader. */
 
 import { useEffect, useRef, useState } from "react";
 import type { Worker } from "@/lib/workers";

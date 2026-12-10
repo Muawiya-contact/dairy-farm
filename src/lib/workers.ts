@@ -5,7 +5,7 @@ export type Worker = Database["public"]["Tables"]["staff"]["Row"];
 export type WorkerPrivate = Database["public"]["Tables"]["staff_private"]["Row"];
 export const WORKER_ROLES = ["Munshi", "Gwala", "Chara", "Safai", "Driver", "Mulazim"] as const;
 
-export type WorkerFields = Pick<Worker, "name" | "phone" | "email" | "role" | "joined_on" | "monthly_salary">;
+export type WorkerFields = Pick<Worker, "name" | "phone" | "email" | "role" | "joined_on" | "monthly_salary" | "address">;
 
 export function normalizeWorkerPhone(value: string): string {
   const compact = value.replace(/[\s-]/g, "");
@@ -28,6 +28,7 @@ export function validateWorker(input: Record<string, string>, today: string): Wo
   const name = (input.name ?? "").trim();
   const role = (input.role ?? "").trim();
   const email = (input.email ?? "").trim().toLowerCase();
+  const address = (input.address ?? "").trim();
   const joined_on = input.joined_on ?? "";
   const salaryText = (input.monthly_salary ?? "").trim();
   const problems: string[] = [];
@@ -36,10 +37,11 @@ export function validateWorker(input: Record<string, string>, today: string): Wo
   let phone = "";
   try { phone = normalizeWorkerPhone(input.phone ?? ""); } catch (error) { problems.push(error instanceof Error ? error.message : "Phone sahi likhein."); }
   if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) problems.push("Email sahi format mein likhein.");
+  if (address.length > 150) problems.push("Pata 150 huroof tak likhein.");
   if (!/^\d{4}-\d{2}-\d{2}$/.test(joined_on) || joined_on > today) problems.push("Joining date aaj ya purani chunein.");
   if (!/^\d+$/.test(salaryText) || Number(salaryText) > 9_999_999_999) problems.push("Mahana tankhwah poore Rs mein 0 ya zyada likhein.");
   if (problems.length) throw new RangeError(problems.join("\n"));
-  return { name, phone, email: email || null, role, joined_on, monthly_salary: Number(salaryText) };
+  return { name, phone, email: email || null, address: address || null, role, joined_on, monthly_salary: Number(salaryText) };
 }
 
 export async function loadWorkers(): Promise<{ workers: Worker[]; isTrueOwner: boolean }> {

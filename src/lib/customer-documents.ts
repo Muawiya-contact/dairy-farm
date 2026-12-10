@@ -401,7 +401,11 @@ export async function buildCustomerPeriodStatementPdf(input: {
     head: [["Grand Summary", "Kul raqam"]],
     body: summaryRows,
     theme: "grid",
-    styles: { font: "NotoSans", fontSize: 7.2, cellPadding: 1.1, lineColor: [226, 229, 223], lineWidth: 0.15 },
+    styles: {
+      font: "NotoSans", fontSize: 7.2,
+      cellPadding: { top: 0.8, right: 1.1, bottom: 0.8, left: 1.1 },
+      lineColor: [226, 229, 223], lineWidth: 0.15,
+    },
     headStyles: { fillColor: [29, 70, 38], textColor: [255, 255, 255], font: "NotoSans", fontStyle: "bold" },
     columnStyles: { 0: { cellWidth: 74 }, 1: { cellWidth: 76, halign: "right" } },
     margin: { left: 14, right: 133, bottom: PDF_FOOTER_RESERVE_MM },
@@ -418,7 +422,7 @@ export async function buildCustomerPeriodStatementPdf(input: {
   if (input.farm.whatsapp_footer) {
     const footerLines = pdf.splitTextToSize(input.farm.whatsapp_footer, 145) as string[];
     const lineHeight = 4.5;
-    let footerY = lastSummaryY + 7;
+    let footerY = lastSummaryY + 3;
     let lineIndex = 0;
     while (lineIndex < footerLines.length) {
       if (footerY + lineHeight > contentBottom) {

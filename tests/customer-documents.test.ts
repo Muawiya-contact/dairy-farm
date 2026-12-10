@@ -194,6 +194,26 @@ it("paginates a long statement and keeps the farm thank-you message printable", 
   expect(pdf).toContain("/Subtype /Image");
 });
 
+it("keeps a short thank-you with the last page instead of creating a footer-only page", async () => {
+  const lines: CustomerPeriodLedgerLine[] = Array.from({ length: 35 }, (_, index) => ({
+    entry_date: `2026-12-${String((index % 9) + 1).padStart(2, "0")}`,
+    entry_kind: "delivery", detail: "Subah doodh", litres: 2, charge: 360, credit: 0, payment: 0,
+    discount: 0, refund: 0, balance_adjustment: 0, running_balance: 360 * (index + 1), reference_id: `delivery-${index}`,
+  }));
+  const build = (farmSettings: FarmSettings) => buildCustomerPeriodStatementPdf({
+    farm: farmSettings, customer, from: "2026-12-01", to: "2026-12-09",
+    report: periodReport({ litres: 70, charges: 12_600, closing_balance: 12_600 }),
+    lines, deliveryRates: new Map(lines.map((line) => [line.reference_id, 180])),
+  });
+  const [withoutFooter, withShortFooter] = await Promise.all([
+    build({ ...farm, whatsapp_footer: "" } as FarmSettings),
+    build(farm),
+  ]);
+  const pageCount = (bytes: Uint8Array) => Number(new TextDecoder().decode(bytes).match(/\/Count (\d+)/)?.[1] ?? 0);
+
+  expect(pageCount(withShortFooter)).toBe(pageCount(withoutFooter));
+});
+
 it("generates separate readable statement and payment PDFs", async () => {
   const statement = await buildCustomerStatementPdf({ farm, customer, month: "2026-10", report, lines: statementLines(data, "c1", "2026-10") });
   const receipt = await buildPaymentReceiptPdf({ farm, customer, payment });

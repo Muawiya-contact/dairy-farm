@@ -20,7 +20,7 @@ type EditTarget = { kind: "production" | "delivery" | "disposition"; id: string;
 type SavedDelivery = Pick<MilkDelivery, "id" | "customer_id" | "litres" | "rate" | "amount" | "amount_override" | "receipt_account_id">;
 type MilkActivity = {
   id: string; date: string; at: string | null; shift: MilkShiftName | null; category: string;
-  details: string; quantity: number; amount: number | null; edit: EditTarget | null; readOnly?: boolean;
+  details: string; quantity: number; amount: number | null; edit: EditTarget | null;
 };
 
 const control = "min-h-11 w-full rounded-xl border border-line bg-white px-3 text-sm text-ink shadow-sm outline-none focus:border-berseem focus:ring-2 focus:ring-berseem/15 disabled:cursor-not-allowed disabled:bg-ground";
@@ -99,8 +99,7 @@ function activityRows(data: FarmData, date: string): MilkActivity[] {
     rows.push({ id: row.id, date, at: row.created_at ?? null, shift: row.shift,
       category: customer?.kind === "cash" ? "Cash Sale" : customer?.kind === "free" ? "Purani Free Entry" : "Khata Sale",
       details: customer?.name ?? "Customer", quantity: -row.litres, amount: customer?.kind === "free" ? null : row.amount,
-      edit: category && customer?.active !== false ? { kind: "delivery", id: row.id, category } : null,
-      readOnly: customer?.active === false });
+      edit: category ? { kind: "delivery", id: row.id, category } : null });
   }
   for (const row of data.dispositions.filter((entry) => entry.milk_date === date)) {
     const shift = row.shift_id ? shifts.get(row.shift_id)?.shift ?? null : null;
@@ -138,7 +137,7 @@ function RecentMilkActivity({ data, date, onEdit }: { data: FarmData; date: stri
           <td className="max-w-48 truncate px-2 py-1" title={row.details}>{row.details}</td>
           <td className="whitespace-nowrap px-2 py-1 font-semibold">{row.quantity < 0 ? "−" : "+"}{litres(Math.abs(row.quantity))}</td>
           <td className="whitespace-nowrap px-2 py-1">{row.amount === null ? "—" : money(row.amount)}</td>
-          <td className="px-2 py-1">{row.edit && <button type="button" onClick={() => onEdit(row)} className="min-h-8 rounded-md px-2 font-semibold text-berseem-deep underline">Edit</button>}{row.readOnly && <span className="whitespace-nowrap px-2 text-xs text-muted" title="Purani delivery history ke liye mehfooz hai">Band · history</span>}</td>
+          <td className="px-2 py-1">{row.edit && <button type="button" onClick={() => onEdit(row)} className="min-h-8 rounded-md px-2 font-semibold text-berseem-deep underline">Edit</button>}</td>
         </tr>)}</tbody>
       </table>
     </div>}
@@ -252,11 +251,8 @@ function AllocationForm({ data, date, shift, summary, version, savedDeliveries, 
   const [search, setSearch] = useState("");
   const [customerId, setCustomerId] = useState(deliveryTarget && editTarget?.category === "khata" ? deliveryTarget.customer_id : "");
   const [khataQuantity, setKhataQuantity] = useState(deliveryTarget && editTarget?.category === "khata" ? String(deliveryTarget.litres) : "");
-  const availableCreditCustomers = creditCustomers.filter((customer) => customer.active);
-  const selectedCustomer = availableCreditCustomers.find((customer) => customer.id === customerId);
+  const selectedCustomer = creditCustomers.find((customer) => customer.id === customerId);
   const savedKhata = savedDeliveries.find((row) => row.customer_id === customerId);
-  const closedDeliveryEdit = Boolean(deliveryTarget && editTarget?.category === "khata" && category === "khata"
-    && customerId === deliveryTarget.customer_id && data.customers.find((customer) => customer.id === deliveryTarget.customer_id)?.active === false);
   const [khataRateInput, setKhataRateInput] = useState("");
   const khataRate = savedKhata?.rate ?? (khataRateInput === "" ? customerRate(data, customerId, date) : Number(khataRateInput));
   const [received, setReceived] = useState("");
@@ -289,7 +285,7 @@ function AllocationForm({ data, date, shift, summary, version, savedDeliveries, 
   const [message, setMessage] = useState("");
   const [editingDeliveryId, setEditingDeliveryId] = useState(deliveryTarget?.id ?? "");
   const [editingDispositionId, setEditingDispositionId] = useState(dispositionTarget?.id ?? "");
-  const filteredCustomers = availableCreditCustomers.filter((customer) => `${customer.name} ${customer.phone ?? ""} ${customer.id}`.toLocaleLowerCase().includes(search.trim().toLocaleLowerCase())).slice(0, 6);
+  const filteredCustomers = creditCustomers.filter((customer) => `${customer.name} ${customer.phone ?? ""} ${customer.id}`.toLocaleLowerCase().includes(search.trim().toLocaleLowerCase())).slice(0, 6);
   const dayRemaining = summary?.remaining_litres ?? 0;
   const allocated = summary?.allocated_litres ?? 0;
   const quantityFor = () => {
@@ -323,7 +319,6 @@ function AllocationForm({ data, date, shift, summary, version, savedDeliveries, 
   const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault(); setError(""); setMessage("");
     if (!summary) { setError("Milk stock ka saved hisaab load hone dein."); return; }
-    if (closedDeliveryEdit) { setError("Khata band hai. Purani delivery badalne se pehle Khata dobara Chalu karein."); return; }
     let quantity: number;
     try { quantity = quantityFor(); }
     catch (problem) { setError(friendlyError(problem)); return; }
@@ -401,7 +396,6 @@ function AllocationForm({ data, date, shift, summary, version, savedDeliveries, 
     <div role="group" aria-label="Allocation category" className="mb-2 grid grid-cols-2 gap-1.5 sm:grid-cols-3 lg:grid-cols-5">
       {categories.map((item) => <button key={item.id} type="button" aria-pressed={category === item.id} onClick={() => { if (category !== item.id) { setEditingDeliveryId(""); setEditingDispositionId(""); } setCategory(item.id); setError(""); setMessage(""); }} className={`flex min-h-10 items-center justify-center gap-2 rounded-xl border px-2 text-sm font-bold transition-colors ${category === item.id ? "border-berseem-deep bg-berseem-deep text-white shadow-sm" : "border-line bg-white text-ink hover:bg-berseem-soft"}`}><span aria-hidden="true" className={`text-lg leading-none ${item.id === "wastage" ? "text-red-500" : ""}`}>{item.icon}</span>{item.label}</button>)}
     </div>
-    {closedDeliveryEdit && <p role="status" className="mb-2 rounded-lg bg-ground px-3 py-2 text-sm text-muted">Yeh Khata band hai. Purani delivery mehfooz hai; tabdeeli se pehle Khata dobara Chalu karein.</p>}
     <form onSubmit={submit} className="grid min-w-0 items-end gap-2">
       {category === "cash" && <div className="grid min-w-0 items-end gap-2 sm:grid-cols-2 lg:grid-cols-[1fr_1fr_1fr_1.35fr_auto]">
         <Labeled label="Quantity (Litres)"><input aria-label="Cash sale quantity" type="number" min="0.01" max="3000" step="0.01" inputMode="decimal" value={cashQuantity} onChange={(event) => { const nextQuantity = event.target.value; setCashQuantity(nextQuantity); if (cashPriceMode === "amount" && Number(nextQuantity) > 0) setCashRateInput(String(Number((cashAmount / Number(nextQuantity)).toFixed(6)))); }} className={control} placeholder="0.00" /></Labeled>
@@ -434,7 +428,7 @@ function AllocationForm({ data, date, shift, summary, version, savedDeliveries, 
           </>}
           {khataBill > 0 && <p className="col-span-full flex flex-wrap gap-x-5 text-sm"><span>Is bill par baqi: <strong>{money(Math.max(0, khataBill - advanceUsed - Number(received)))}</strong></span><span>Naya Khata baqi: <strong>{money(Math.max(0, previous + khataBill - Number(received)))}</strong></span><span>Naya advance: <strong>{money(Math.max(0, Number(received) - previous - khataBill))}</strong></span></p>}
         </div>}
-        <button type="submit" disabled={busy || !summary || closedDeliveryEdit || (smartKhata && balance.data === undefined)} className="min-h-11 rounded-xl bg-berseem px-4 font-bold text-white shadow-sm hover:bg-berseem-deep disabled:opacity-50">{busy ? "Saving…" : "▣  Save Allocation"}</button>
+        <button type="submit" disabled={busy || !summary || (smartKhata && balance.data === undefined)} className="min-h-11 rounded-xl bg-berseem px-4 font-bold text-white shadow-sm hover:bg-berseem-deep disabled:opacity-50">{busy ? "Saving…" : "▣  Save Allocation"}</button>
       </div>}
       {category === "free" && <div className="grid min-w-0 items-end gap-2 sm:grid-cols-2 lg:grid-cols-[1.4fr_1fr_1.5fr_auto]">
         <Labeled label="Recipient / Relevant Details"><input aria-label="Free recipient" value={freeRecipient} onChange={(event) => setFreeRecipient(event.target.value)} maxLength={200} readOnly={!!isLegacyFreeDelivery} className={`${control} ${isLegacyFreeDelivery ? "bg-ground" : ""}`} placeholder="Kis ko doodh diya?" /></Labeled>

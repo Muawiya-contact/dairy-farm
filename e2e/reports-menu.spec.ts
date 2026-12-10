@@ -35,7 +35,7 @@ test("Reports menu groups all nine categories and routes each group to its exist
 
   const feedGroup = menu.locator("section").filter({ has: page.getByRole("heading", { name: "Feed & Inventory Reports", exact: true }) });
   await feedGroup.getByRole("link", { name: "Per-animal feed history", exact: true }).click();
-  await expect(page.getByRole("heading", { name: "Janwar", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Chara aur khurak", exact: true })).toBeVisible();
   await go(page, "Reports");
 
   const viewportWidth = page.viewportSize()?.width ?? 360;

@@ -8,7 +8,7 @@ test("ultrasound reminder dismisses for today and an empty result offers a new A
   const today = todayPK();
   await signIn(page);
   await go(page, "Janwar");
-  await page.getByRole("button", { name: "Naya" }).click();
+  await page.getByRole("link", { name: "Naya janwar", exact: true }).click();
   const create = section(page, "Naya janwar");
   await create.getByRole("textbox", { name: "Tag number" }).fill(tag);
   await create.getByRole("combobox", { name: "Aane ka zariya" }).selectOption({ label: "Tohfa" });

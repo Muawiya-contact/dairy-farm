@@ -63,7 +63,7 @@ const REPORT_GROUPS = [
     description: "Stock, feed purchases, usage, wastage aur low stock dekhein. Har janwar ka feed record aur muddat ka miqdar uske profile mein milega.",
     reports: [
       ["Stock ki Report", "/reports/inventory/"],
-      ["Per-animal feed history", "/janwar/"],
+      ["Per-animal feed history", "/janwar/?view=feed"],
     ],
   },
   {

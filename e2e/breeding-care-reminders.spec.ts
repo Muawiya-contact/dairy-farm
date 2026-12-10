@@ -9,7 +9,7 @@ test("manual breeding dates and care reminders survive dismissal until completed
   const manualCalving = addDays(today, 120);
   await signIn(page);
   await go(page, "Janwar");
-  await page.getByRole("button", { name: "Naya" }).click();
+  await page.getByRole("link", { name: "Naya janwar", exact: true }).click();
   const create = section(page, "Naya janwar");
   await create.getByRole("textbox", { name: "Tag number" }).fill(tag);
   await create.getByRole("combobox", { name: "Aane ka zariya" }).selectOption({ label: "Tohfa" });

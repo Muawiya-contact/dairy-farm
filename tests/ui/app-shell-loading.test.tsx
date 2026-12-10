@@ -6,7 +6,7 @@ import { renderWithQuery } from "./utils";
 
 const route = vi.hoisted(() => ({ pathname: "/" }));
 
-vi.mock("next/navigation", () => ({ usePathname: () => route.pathname }));
+vi.mock("next/navigation", () => ({ usePathname: () => route.pathname, useSearchParams: () => new URLSearchParams() }));
 vi.mock("next/link", () => ({
   default: ({ href, children, ...props }: AnchorHTMLAttributes<HTMLAnchorElement> & { href: string }) => <a href={href} {...props}>{children}</a>,
 }));
@@ -55,7 +55,7 @@ it("shares sidebar width, resizing, and collapse state across every section", ()
 
   route.pathname = "/janwar";
   view.rerender(<AppShell><h1>Janwar</h1></AppShell>);
-  expect(content).toHaveClass("max-w-5xl");
+  expect(content).toHaveClass("max-w-none");
   expect(sidebar).toHaveStyle({ width: "288px" });
 
   const resize = screen.getByRole("separator", { name: "Sidebar ki chaudai badlein" });

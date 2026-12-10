@@ -42,7 +42,7 @@ test("shows a shift-specific production drop in the reminder bell and dismisses 
 
   const tag = testId(info, "MILK-DROP-PROFILE");
   await go(page, "Janwar");
-  await page.getByRole("button", { name: "Naya" }).click();
+  await page.getByRole("link", { name: "Naya janwar", exact: true }).click();
   const create = section(page, "Naya janwar");
   await create.getByRole("textbox", { name: "Tag number" }).fill(tag);
   await create.getByLabel("Farm mein aane ki tareekh").fill(todayPK());

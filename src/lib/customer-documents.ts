@@ -422,7 +422,7 @@ export async function buildCustomerPeriodStatementPdf(input: {
   if (input.farm.whatsapp_footer) {
     const footerLines = pdf.splitTextToSize(input.farm.whatsapp_footer, 145) as string[];
     const lineHeight = 4.5;
-    let footerY = lastSummaryY + 2;
+    let footerY = lastSummaryY + 5;
     let lineIndex = 0;
     while (lineIndex < footerLines.length) {
       if (footerY + lineHeight > contentBottom) {

@@ -49,7 +49,7 @@ export default function FarmAnimals() {
   const id = searchParams.get("id") ?? "";
   const query = useFarmData("animals", id);
   const qc = useQueryClient();
-  const [add, setAdd] = useState(false);
+  const [add, setAdd] = useState(view === "add");
   const [newSource, setNewSource] = useState<AnimalSource>("purchased");
   const [newSex, setNewSex] = useState<Animal["sex"]>("female");
   const [milkLimit, setMilkLimit] = useState(20);

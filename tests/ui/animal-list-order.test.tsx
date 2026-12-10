@@ -1,10 +1,12 @@
 import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { expect, it, vi } from "vitest";
+import { afterEach, expect, it, vi } from "vitest";
 import { fixtures, farmMocks, makeFarmData, renderWithQuery, supabaseMocks } from "./utils";
 import FarmAnimals from "@/components/FarmAnimals";
 
-vi.mock("next/navigation", () => ({ useSearchParams: () => new URLSearchParams() }));
+const route = vi.hoisted(() => ({ search: "" }));
+vi.mock("next/navigation", () => ({ useSearchParams: () => new URLSearchParams(route.search) }));
+afterEach(() => { route.search = ""; });
 
 it("orders numeric tags before text tags and uses category when name is missing", () => {
   const cow = fixtures.cow;
@@ -50,7 +52,8 @@ it("shows ten animals per page and resets pagination when searching", async () =
   expect(screen.getByText("Janwar 1–10 / 11 · Safha 1 / 2")).toBeInTheDocument();
 });
 
-it("shows a newly added animal on its page", async () => {
+it("opens the dashboard add form directly and shows a newly added animal on its page", async () => {
+  route.search = "view=add";
   const user = userEvent.setup();
   let data = makeFarmData({ animals: Array.from({ length: 20 }, (_, index) => ({
     ...fixtures.cow, id: `animal-${index + 1}`, tag: String(101 + index), name: `Animal ${index + 1}`,
@@ -66,7 +69,6 @@ it("shows a newly added animal on its page", async () => {
   }) as never);
   renderWithQuery(<FarmAnimals />);
 
-  await user.click(screen.getByRole("button", { name: "Naya" }));
   await user.type(screen.getByRole("textbox", { name: "Tag number" }), "Z-CREATED");
   await user.type(screen.getByLabelText("Farm mein aane ki tareekh"), fixtures.today);
   await user.click(screen.getByRole("button", { name: "Janwar save karein" }));

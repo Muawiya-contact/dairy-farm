@@ -160,7 +160,7 @@ export async function loadHerdAlerts(date: string): Promise<HerdAlert[]> {
   ];
 }
 
-export type FarmScope = "dashboard" | "animals" | "milk" | "customers" | "expenses" | "breeding";
+export type FarmScope = "herd" | "dashboard" | "animals" | "milk" | "customers" | "expenses" | "breeding";
 const only = <T>(needed: boolean, load: () => Promise<T[]>) => needed ? load() : Promise.resolve([] as T[]);
 const eq = (column: string, value: string): RowFilter[] => [{ column, op: "eq", value }];
 const since = (column: string, from: string): RowFilter[] => [{ column, op: "gte", value: from }];
@@ -172,6 +172,7 @@ const monthRows = (column: string, month: string): RowFilter[] => [
 export async function loadFarmData(scope: FarmScope, id = "", date = farmToday()): Promise<FarmData> {
   const today = farmToday();
   const month = today.slice(0, 7);
+  const herd = scope === "herd";
   const detail = scope === "animals" && !!id;
   const customerDetail = scope === "customers" && !!id;
   const monthStart = `${month}-01`;
@@ -179,15 +180,15 @@ export async function loadFarmData(scope: FarmScope, id = "", date = farmToday()
   const [settings, animals, animalStatus, health, inseminations, calvings, customers, rates, shifts, deliveries, dispositions, milkShiftConfig,
     payments, categories, expenses, accounts, companyBills, otherIncome, reports, balances, alerts, pnl] = await Promise.all([
     getSettings(),
-    only(["dashboard", "animals", "milk", "breeding"].includes(scope), () => allRows<Animal>("animals")),
-    only(scope === "dashboard" || scope === "animals", () => allViewRows<AnimalStatus>("animal_status", "id")),
+    only(herd || ["dashboard", "animals", "milk", "breeding"].includes(scope), () => allRows<Animal>("animals")),
+    only(herd || scope === "dashboard" || scope === "animals", () => allViewRows<AnimalStatus>("animal_status", "id")),
     only(detail || scope === "expenses", () => allRows<HealthEvent>("health_events", "id", detail ? eq("animal_id", id) : monthRows("event_date", month))),
     only(detail || scope === "breeding", () => allRows<Insemination>("inseminations", "id", detail ? eq("animal_id", id) : [])),
     only(detail, () => allRows<Calving>("calvings", "id", eq("animal_id", id))),
     only(scope === "milk" || scope === "customers" || scope === "dashboard", () => allRows<Customer>("customers")),
     only(scope === "milk" || customerDetail, () => allRows<CustomerRate>("customer_rates", "id", customerDetail ? eq("customer_id", id) : [])),
-    only(scope === "dashboard" || scope === "milk" || detail, () => allRows<MilkShift>("milk_shifts", "id",
-      detail ? [
+    only(herd || scope === "dashboard" || scope === "milk" || detail, () => allRows<MilkShift>("milk_shifts", "id",
+      detail || herd ? [
         { column: "milk_date", op: "gte", value: addDays(today, -6) },
         { column: "milk_date", op: "lt", value: addDays(today, 1) },
       ] : scope === "dashboard" ? since("milk_date", addDays(today, -1)) : eq("milk_date", date))),
@@ -205,11 +206,11 @@ export async function loadFarmData(scope: FarmScope, id = "", date = farmToday()
     only(scope === "dashboard", () => allRows<OtherIncome>("other_income", "id", monthRows("income_date", month))),
     only(scope === "customers", () => report<CustomerReport>("customer_month_report", { p_month: today })),
     only(scope === "customers", () => allViewRows<CustomerBalance>("customer_balances", "customer_id")),
-    only(scope === "dashboard" || detail, () => loadHerdAlerts(today)),
+    only(herd || scope === "dashboard" || detail, () => loadHerdAlerts(today)),
     Promise.all(months.map(async (item) => ({ month: item, data: (await report<Pnl>("pnl_month", { p_month: item }))[0] }))),
   ]);
   const [animalMilk, calvingOffspring, animalCareTasks, animalWeights, animalFeedEntries, animalIncome, healthAttachments, healthDetails] = await Promise.all([
-    only(detail || scope === "milk", () => allRows<AnimalMilk>("animal_milk", "id",
+    only(herd || detail || scope === "milk", () => allRows<AnimalMilk>("animal_milk", "id",
       detail ? eq("animal_id", id) : shifts.length ? [{ column: "shift_id", op: "in", value: `(${shifts.map((s) => s.id).join(",")})` }] : eq("shift_id", "00000000-0000-0000-0000-000000000000"))),
     only(detail, async () => {
       const related = await allRows<CalvingOffspring>("calving_offspring", "id", eq("animal_id", id));
@@ -224,8 +225,16 @@ export async function loadFarmData(scope: FarmScope, id = "", date = farmToday()
     only(detail && health.length > 0, () => rowsForIds<HealthEventAttachment>("health_event_attachments", "health_event_id", health.map((event) => event.id))),
     only(detail && health.length > 0, () => rowsForIds<HealthEventDetails>("health_event_details", "health_event_id", health.map((event) => event.id), "health_event_id")),
   ]);
-  const detailsByEvent = new Map(healthDetails.map(({ health_event_id, ...details }) => [health_event_id, details]));
-  const detailedHealth: HealthEvent[] = health.map((event) => ({ ...event, ...detailsByEvent.get(event.id) }));
+  // These dates are visible only to roles already allowed to read veterinary details.
+  const currentTreatments = herd ? await allRows<HealthEventDetails>("health_event_details", "health_event_id", [
+    { column: "treatment_start_date", op: "lt", value: addDays(today, 1) },
+    ...since("treatment_end_date", today),
+  ]) : [];
+  const treatmentEvents = currentTreatments.length
+    ? await rowsForIds<HealthEvent>("health_events", "id", currentTreatments.map((row) => row.health_event_id))
+    : [];
+  const detailsByEvent = new Map([...healthDetails, ...currentTreatments].map(({ health_event_id, ...details }) => [health_event_id, details]));
+  const detailedHealth: HealthEvent[] = [...health, ...treatmentEvents].map((event) => ({ ...event, ...detailsByEvent.get(event.id) }));
   const feedItems = animalFeedEntries.length
     ? await rowsForIds<Database["public"]["Views"]["inventory_items"]["Row"]>("inventory_items" as Table, "id", animalFeedEntries.map((entry) => entry.inventory_item_id))
     : [];

@@ -30,6 +30,7 @@ import { animalPhotoDataUrl } from "@/lib/animal-photos";
 import { animalWeightHistory } from "@/lib/animal-weight-history";
 import { downloadBlob } from "@/lib/export-data";
 import { sharePdfFile } from "@/lib/pdf-share";
+import { janwarFeatures } from "./janwar-navigation";
 import { SaveErrorDialog } from "./SaveErrorDialog";
 
 const field = "min-h-11 w-full rounded-xl border border-line bg-paper px-3";
@@ -43,6 +44,8 @@ const printedSeverity: Record<string, string> = { mild: "Halki", moderate: "Darm
 
 export default function FarmAnimals() {
   const searchParams = useSearchParams();
+  const view = searchParams.get("view");
+  const feature = janwarFeatures.find((entry) => entry.key === view);
   const id = searchParams.get("id") ?? "";
   const query = useFarmData("animals", id);
   const qc = useQueryClient();
@@ -51,7 +54,7 @@ export default function FarmAnimals() {
   const [newSex, setNewSex] = useState<Animal["sex"]>("female");
   const [milkLimit, setMilkLimit] = useState(20);
   const [term, setTerm] = useState("");
-  const [filter, setFilter] = useState(() => searchParams.get("filter") ?? "active");
+  const [filter, setFilter] = useState(() => searchParams.get("filter") ?? (view === "calves" || view === "trade" ? "all" : "active"));
   const [page, setPage] = useState(1);
   const [recentlyCreatedTag, setRecentlyCreatedTag] = useState("");
   const [dossierBusy, setDossierBusy] = useState(false);
@@ -72,6 +75,7 @@ export default function FarmAnimals() {
     catch (e) { setError(friendlyError(e)); if (e instanceof Error && /STALE/.test(e.message)) await refreshFarmViews(qc, "animal"); }
     finally { busyRef.current = false; setBusy(false); }
   };
+  if (id && !selected) return <><PageHeader title="Janwar nahi mila" back="/janwar/?view=all" /><Body><p>Yeh record dastiyab nahi.</p></Body></>;
   if (selected) {
     const status = d.animalStatus.find((x) => x.id === selected.id);
     const history = d.animalMilk.filter((x) => x.animal_id === selected.id).map((x) => ({ ...x, shift: d.shifts.find((s) => s.id === x.shift_id) })).sort((a,b) => (b.shift?.milk_date ?? "").localeCompare(a.shift?.milk_date ?? ""));
@@ -85,10 +89,28 @@ export default function FarmAnimals() {
     const animalFeed = d.animalFeed.filter((entry) => entry.animal_id === selected.id);
     const animalIncome = d.animalIncome.filter((entry) => entry.animal_id === selected.id);
     const animalWeights = d.animalWeights.filter((record) => record.animal_id === selected.id);
+    const shared = { animal: selected, today: d.today, busy, run };
+    const management = <AnimalManagement key={selected.id} animal={selected} animals={d.animals} accounts={d.accounts} today={d.today} linkedBirth={d.calvingOffspring.some((child) => child.animal_id === selected.id)} />;
+    const healthHistory = <AnimalHealthHistory animalId={selected.id} events={health} attachments={d.healthAttachments} categories={d.categories} accounts={d.accounts} today={d.today} active={selected.life_status === "active"} busy={busy} run={run} />;
+    const feeding = <AnimalFeeding {...shared} records={animalFeed} />;
     const birthRecord = d.calvingOffspring.find((child) => child.animal_id === selected.id);
     const birthCalving = birthRecord ? d.calvings.find((calving) => calving.id === birthRecord.calving_id) : undefined;
     const weightHistory = animalWeightHistory(animalWeights, birthRecord?.birth_weight_kg != null && birthCalving
       ? { date: birthCalving.calving_date, weight_kg: Number(birthRecord.birth_weight_kg) } : null);
+    const weight = <AnimalWeightHistory {...shared} history={weightHistory} />;
+    const section = view === "health" ? healthHistory : view === "feed" ? feeding : view === "weight" ? weight : view === "trade" ? management : null;
+    if (section && feature) return <>
+      <PageHeader title={feature.title} sub={animalLabel(selected)} back={feature.href} />
+      <Body className="grid gap-4">{view === "trade" && selected.source === "purchased" && <Panel title="Khareed ka record">
+        <dl className="grid gap-3 sm:grid-cols-2 text-sm">
+          <div><dt className="text-muted">Khareed ki tareekh</dt><dd>{selected.purchase_date ? longDate(selected.purchase_date) : "Darj nahi"}</dd></div>
+          <div><dt className="text-muted">Khareed qeemat</dt><dd>{selected.purchase_price == null ? "Darj nahi" : money(selected.purchase_price)}</dd></div>
+          <div><dt className="text-muted">Bechne wala</dt><dd>{selected.seller_name || "Darj nahi"}</dd></div>
+          <div><dt className="text-muted">Mandi / jagah</dt><dd>{selected.purchase_location || "Darj nahi"}</dd></div>
+        </dl>
+      </Panel>}{section}<Link href={`/janwar/?id=${selected.id}`} className="inline-flex min-h-11 items-center font-semibold text-berseem">Mukammal record dekhein</Link></Body>
+      {error && <SaveErrorDialog error={error} onClose={() => setError("")} />}
+    </>;
     const dueTasks = selected.life_status === "active"
       ? animalDueTasks({ today: d.today, health, cycle: currentCycle, milking: selected.milking_status === "milking", careTasks })
       : [];
@@ -184,13 +206,13 @@ export default function FarmAnimals() {
         <div><dt className="text-muted">Maujooda nasl kashi</dt><dd>{currentCycle ? `${breedingLabel} · ${longDate(currentCycle.service_date)}` : "Nasl kashi ka khula record nahi"}</dd></div>
       </dl><div className="mt-3 border-t border-line pt-3"><h3 className="font-semibold">Agla due kaam</h3>{dueTasks.length ? <ul className="mt-1 divide-y divide-line text-sm">{dueTasks.map((task) => <li key={`${task.label}-${task.date}`} className="flex flex-wrap justify-between gap-1 py-1"><span>{task.label}{task.overdue ? " · Tareekh guzar gayi" : ""}</span><time>{longDate(task.date)}</time></li>)}</ul> : <p className="mt-1 text-sm text-muted">Koi due tareekh darj nahi.</p>}</div><div className="mt-3 border-t border-line pt-3"><h3 className="font-semibold">Qareebi aham reminders</h3>{dossierInput.activeAlerts.length ? <ul className="mt-1 divide-y divide-line text-sm">{dossierInput.activeAlerts.map((alert) => <li key={`${alert.alert_kind}-${alert.due_date}`} className="py-1">{alert.message}</li>)}</ul> : <p className="mt-1 text-sm text-muted">Is janwar ka koi qareebi reminder nahi.</p>}</div></Panel>
       <AnimalCareTasks animalId={selected.id} tasks={careTasks} today={d.today} active={selected.life_status === "active"} busy={busy} run={run} />
-      <AnimalWeightHistory animal={selected} history={weightHistory} today={d.today} busy={busy} run={run} />
-      <AnimalFeeding animal={selected} records={animalFeed} today={d.today} busy={busy} run={run} />
+      {weight}
+      {feeding}
       <AnimalFinancialSummary animal={selected} health={health} income={animalIncome} milk={history} feed={animalFeed} currentMilkRate={d.settings.default_milk_rate} />
-      <div className="print:hidden"><AnimalManagement key={selected.id} animal={selected} animals={d.animals} accounts={d.accounts} today={d.today} linkedBirth={d.calvingOffspring.some((child) => child.animal_id === selected.id)} /></div>
+      <div className="print:hidden">{management}</div>
       <Panel title="Farm mein zindagi ka record" className="lg:col-span-2">{!selected.arrival_date && <p className="mb-2 text-sm text-muted">Is purane janwar ki aane ki tareekh darj nahi. Maloom ho to record mein likhein.</p>}{lifeEvents.length ? <ol className="divide-y divide-line">{lifeEvents.map((event) => <li key={event.id} className="grid gap-1 py-2 text-sm sm:grid-cols-[8rem_9rem_1fr]"><time className="text-muted">{longDate(event.date)}</time><strong>{event.title}</strong><span>{event.detail}</span></li>)}</ol> : <p className="text-sm text-muted">Abhi zindagi ka koi tareekhwar record nahi.</p>}</Panel>
       <Panel title={`Doodh ka record (${history.length})`}>{history.length ? <><ul className="divide-y divide-line">{history.slice(0, milkLimit).map((x) => <li key={x.id} className="flex justify-between py-2 text-sm"><span>{x.shift ? shortDate(x.shift.milk_date) : ""} · {x.shift ? SHIFT_LABELS[x.shift.shift] : ""}</span><strong>{amount(x.litres)} L</strong></li>)}</ul>{history.length > milkLimit && <button type="button" onClick={() => setMilkLimit((count) => count + 50)} className="mt-2 min-h-10 rounded-xl border border-line px-3 text-sm font-semibold">Mazeed {Math.min(50, history.length - milkLimit)} entries dekhein</button>}</> : <p className="text-sm text-muted">Abhi per-janwar doodh entry nahi.</p>}</Panel>
-      <AnimalHealthHistory animalId={selected.id} events={health} attachments={d.healthAttachments} categories={d.categories} accounts={d.accounts} today={d.today} active={selected.life_status === "active"} busy={busy} run={run} />
+      {healthHistory}
       <div className="print:hidden"><AnimalBreeding animal={selected} animals={d.animals} records={breeding} calvings={d.calvings.filter((x) => x.animal_id === selected.id)} offspring={d.calvingOffspring} today={d.today} busy={busy} run={run} /></div>
       <Panel title="Record ki tafseel" className="hidden print:block lg:col-span-2">
         <h3 className="font-semibold">Tareekh aur shift ke mutabiq doodh</h3><ul className="divide-y divide-line text-sm">{dossierInput.milk.length ? dossierInput.milk.map((row, index) => <li key={`${row.date}-${row.shift}-${index}`} className="flex justify-between py-1"><span>{longDate(row.date)} · {row.shift}</span><strong>{row.litres} L</strong></li>) : <li className="py-1">Doodh ka record nahi.</li>}</ul>
@@ -223,15 +245,16 @@ export default function FarmAnimals() {
       </Panel>
       </Body>{error && <SaveErrorDialog error={error} onClose={() => setError("")} />}</>;
   }
-  const list = d.animals.filter((a) => matchesAnimalFilter(a, filter) && `${a.tag} ${a.name ?? ""} ${a.breed ?? ""}`.toLowerCase().includes(term.toLowerCase())).sort(compareAnimalTags);
+  const inSection = (animal: Animal) => view === "calves" ? animal.category === "calf" : view === "trade" ? animal.source === "purchased" || animal.life_status === "sold" || animal.life_status === "active" : true;
+  const list = d.animals.filter((a) => inSection(a) && matchesAnimalFilter(a, filter) && `${a.tag} ${a.name ?? ""} ${a.breed ?? ""}`.toLowerCase().includes(term.toLowerCase())).sort(compareAnimalTags);
   const pageCount = Math.max(1, Math.ceil(list.length / ANIMALS_PER_PAGE));
   const createdAnimalIndex = recentlyCreatedTag ? list.findIndex((animal) => animal.tag === recentlyCreatedTag) : -1;
   const requestedPage = createdAnimalIndex >= 0 ? Math.floor(createdAnimalIndex / ANIMALS_PER_PAGE) + 1 : page;
   const visiblePage = Math.max(1, Math.min(requestedPage, pageCount));
   const pageStart = (visiblePage - 1) * ANIMALS_PER_PAGE;
   const visibleAnimals = list.slice(pageStart, pageStart + ANIMALS_PER_PAGE);
-  return <><PageHeader title="Janwar" sub={`${active.length} farm par hain, ${active.filter((a) => a.milking_status === "milking").length} doodh de rahe`} action={<button onClick={() => setAdd(!add)} className="flex min-h-11 items-center gap-1 rounded-xl bg-berseem px-4 font-semibold text-white"><PlusIcon width={18} />Naya</button>} />
-    <Body><Link href="/nasl/" className="inline-flex min-h-11 items-center rounded-xl border border-berseem px-4 font-semibold text-berseem">Nasl kashi register aur due kaam</Link>{add && <Panel title="Naya janwar"><form onSubmit={(e: FormEvent<HTMLFormElement>) => { e.preventDefault(); const f = new FormData(e.currentTarget); const tag = String(f.get("tag") ?? "").trim(); void run(async () => { const dates = parseAnimalDates({ source: newSource, arrival: String(f.get("arrival") ?? ""), birth: String(f.get("birth") ?? ""), estimatedYears: String(f.get("ageYears") ?? ""), estimatedMonths: String(f.get("ageMonths") ?? ""), purchaseDate: String(f.get("purchaseDate") ?? ""), today: d.today }); await insertRow("animals", { tag, name: String(f.get("name") || "").trim() || null, species: String(f.get("species")), breed: String(f.get("breed") || "").trim() || null, sex: newSex, category: String(f.get("category")), milking_status: newSex === "male" ? "none" : String(f.get("milking")), source: newSource, ...dates, purchase_price: newSource === "purchased" && String(f.get("purchasePrice") || "").trim() ? parseAmount(String(f.get("purchasePrice"))) : null, seller_name: newSource === "purchased" ? String(f.get("seller") || "").trim() || null : null, purchase_location: newSource === "purchased" ? String(f.get("purchaseLocation") || "").trim() || null : null, notes: String(f.get("notes") || "").trim() || null }); setRecentlyCreatedTag(tag); setTerm(""); setFilter("active"); }); }} className="grid gap-3 sm:grid-cols-2">
+  return <><PageHeader title={feature?.title ?? "Sab janwar"} sub={feature?.description} back="/janwar/" action={!add && (!view || view === "all" || view === "trade" || view === "add") && <button onClick={() => setAdd(true)} className="flex min-h-11 items-center gap-1 rounded-xl bg-berseem px-4 font-semibold text-white"><PlusIcon width={18} />Naya</button>} />
+    <Body>{add && <Panel title="Naya janwar"><form onSubmit={(e: FormEvent<HTMLFormElement>) => { e.preventDefault(); const f = new FormData(e.currentTarget); const tag = String(f.get("tag") ?? "").trim(); void run(async () => { const dates = parseAnimalDates({ source: newSource, arrival: String(f.get("arrival") ?? ""), birth: String(f.get("birth") ?? ""), estimatedYears: String(f.get("ageYears") ?? ""), estimatedMonths: String(f.get("ageMonths") ?? ""), purchaseDate: String(f.get("purchaseDate") ?? ""), today: d.today }); await insertRow("animals", { tag, name: String(f.get("name") || "").trim() || null, species: String(f.get("species")), breed: String(f.get("breed") || "").trim() || null, sex: newSex, category: String(f.get("category")), milking_status: newSex === "male" ? "none" : String(f.get("milking")), source: newSource, ...dates, purchase_price: newSource === "purchased" && String(f.get("purchasePrice") || "").trim() ? parseAmount(String(f.get("purchasePrice"))) : null, seller_name: newSource === "purchased" ? String(f.get("seller") || "").trim() || null : null, purchase_location: newSource === "purchased" ? String(f.get("purchaseLocation") || "").trim() || null : null, notes: String(f.get("notes") || "").trim() || null }); setRecentlyCreatedTag(tag); setTerm(""); setFilter("active"); }); }} className="grid gap-3 sm:grid-cols-2">
       <input name="tag" required placeholder="Tag number" aria-label="Tag number" className={field} /><input name="name" placeholder="Naam (optional)" aria-label="Naam" className={field} /><input name="breed" placeholder="Nasl" aria-label="Nasl" className={field} />
       <select name="species" aria-label="Janwar ki qism" className={field}><option value="cow">Gaye</option><option value="buffalo">Bhains</option></select><select name="sex" aria-label="Jins" value={newSex} onChange={(e) => setNewSex(e.target.value as Animal["sex"])} className={field}><option value="female">Mada</option><option value="male">Nar</option></select><select name="category" aria-label="Umar ka group" className={field}><option value="cow">Bari</option><option value="heifer">Bachhi</option><option value="calf">Bacha</option><option value="bull">Saand</option></select>
       <select name="milking" aria-label="Milk status" disabled={newSex === "male"} className={field}><option value="none">Doodh nahi</option><option value="milking">Doodh de rahi</option><option value="dry">Khushk</option></select>
@@ -240,16 +263,16 @@ export default function FarmAnimals() {
       {newSource !== "born" && <><label className="grid gap-1 text-sm text-muted">Farm mein aane ki tareekh<input name="arrival" type="date" max={d.today} required className={field} /></label><div className="grid gap-2 sm:col-span-2"><p className="text-sm text-muted">Paidaish maloom nahi? Aane ke waqt ki taqreebi umar optional likhein.</p><div className="grid grid-cols-2 gap-2"><input name="ageYears" type="number" min="0" max="50" step="1" aria-label="Taqreebi umar saal" placeholder="Saal" className={field} /><input name="ageMonths" type="number" min="0" max="11" step="1" aria-label="Taqreebi umar maheene" placeholder="Maheene" className={field} /></div></div></>}
       {newSource === "purchased" && <><label className="grid gap-1 text-sm text-muted">Kharid ki tareekh (optional)<input name="purchaseDate" type="date" max={d.today} className={field} /></label><input name="purchasePrice" type="number" min="0" step="0.01" aria-label="Kharid qeemat" placeholder="Kharid qeemat Rs (optional)" className={field} /><input name="seller" maxLength={120} aria-label="Bechne wala" placeholder="Bechne wala (optional)" className={field} /><input name="purchaseLocation" maxLength={160} aria-label="Mandi / khareed ki jagah" placeholder="Mandi / jagah (optional)" className={field} /></>}
       <textarea name="notes" aria-label="Janwar ke notes" placeholder="Janwar ke notes (optional)" className={`${field} min-h-24 py-2 sm:col-span-2`} />
-      <button disabled={busy} className="min-h-11 rounded-xl bg-berseem font-bold text-white disabled:opacity-50 sm:col-span-2">Janwar save karein</button></form></Panel>}
-    <label className="mt-4 flex min-h-12 items-center gap-2 rounded-xl border border-line bg-paper px-3"><SearchIcon className="text-muted" /><input value={term} onChange={(e) => { setTerm(e.target.value); setPage(1); setRecentlyCreatedTag(""); }} placeholder="Tag ya nasal" className="min-w-0 flex-1 bg-transparent outline-none" /></label>
-    <div className="my-3 flex gap-2 overflow-x-auto">{[["active",UI_TEXT.active],["all","Sab"],["cow","Gayein"],["buffalo","Bhainsein"],["milking","Doodh"],["heifer","Heifer"],["calf","Bachray"],["dry","Khushk"],["sold","Farokht"],["dead","Wafat"],["removed","Doosre niklay"]].map(([value,label]) => <button key={value} onClick={() => { setFilter(value); setPage(1); setRecentlyCreatedTag(""); }} className={`min-h-10 shrink-0 rounded-full border px-4 text-sm font-semibold ${filter === value ? "border-ink bg-ink text-white" : "border-line bg-paper"}`}>{label}</button>)}</div>
-    <ul className="overflow-hidden rounded-2xl border border-line bg-paper lg:grid lg:grid-cols-2">{visibleAnimals.map((a) => <li key={a.id} className="min-w-0 border-b border-line"><Link href={`/janwar/?id=${a.id}`} className="flex min-w-0 items-center gap-3 px-4 py-3 hover:bg-ground"><span className="flex min-h-12 min-w-14 max-w-32 shrink-0 items-center justify-center break-all rounded-lg border-2 border-berseem px-2 py-1 text-center font-display font-bold leading-tight">{a.tag}</span><span className="min-w-0 flex-1"><strong className="block truncate">{a.name || animalCategoryTitle(a)}</strong><span className="block truncate text-sm text-muted">{a.species === "buffalo" ? "Bhains" : "Gaye"} · {a.breed ?? "Nasl nahi"}</span></span><StatusTag status={a.life_status !== "active" ? a.life_status : a.category === "calf" ? "calf" : a.milking_status} /></Link></li>)}{list.length === 0 && <li className="p-6 text-muted">Koi janwar nahi mila.</li>}</ul>
+      <div className="flex flex-wrap gap-2 sm:col-span-2"><button disabled={busy} className="min-h-11 rounded-xl bg-berseem px-4 font-bold text-white disabled:opacity-50">Janwar save karein</button><button type="button" disabled={busy} onClick={() => setAdd(false)} className="min-h-11 rounded-xl border border-line px-4">Wapas</button></div></form></Panel>}
+    {(!add || view !== "add") && <><label className="mt-4 flex min-h-12 items-center gap-2 rounded-xl border border-line bg-paper px-3"><SearchIcon className="text-muted" /><input value={term} onChange={(e) => { setTerm(e.target.value); setPage(1); setRecentlyCreatedTag(""); }} aria-label="Janwar dhoondein" placeholder="Tag ya nasal" className="min-w-0 flex-1 bg-transparent outline-none" /></label>
+    <div className="my-3 flex gap-2 overflow-x-auto">{[["active",UI_TEXT.active],["all","Sab"],["cow","Gayein"],["buffalo","Bhainsein"],["milking","Doodh"],["heifer","Heifer"],["calf","Bachray"],["dry","Khushk"],["sold","Farokht"],["dead","Wafat"],["removed","Doosre niklay"]].map(([value,label]) => <button key={value} onClick={() => { setFilter(value); setPage(1); setRecentlyCreatedTag(""); }} aria-pressed={filter === value} className={`min-h-11 shrink-0 rounded-full border px-4 text-sm font-semibold ${filter === value ? "border-ink bg-ink text-white" : "border-line bg-paper"}`}>{label}</button>)}</div>
+    <ul className="overflow-hidden rounded-2xl border border-line bg-paper lg:grid lg:grid-cols-2">{visibleAnimals.map((a) => <li key={a.id} className="min-w-0 border-b border-line"><Link href={`/janwar/?id=${a.id}${view && ["health", "feed", "weight", "trade"].includes(view) ? `&view=${view}` : ""}`} className="flex min-w-0 items-center gap-3 px-4 py-3 hover:bg-ground"><span className="flex min-h-12 min-w-14 max-w-32 shrink-0 items-center justify-center break-all rounded-lg border-2 border-berseem px-2 py-1 text-center font-display font-bold leading-tight">{a.tag}</span><span className="min-w-0 flex-1"><strong className="block truncate">{a.name || animalCategoryTitle(a)}</strong><span className="block truncate text-sm text-muted">{a.species === "buffalo" ? "Bhains" : "Gaye"} · {a.breed ?? "Nasl nahi"}</span></span><StatusTag status={a.life_status !== "active" ? a.life_status : a.category === "calf" ? "calf" : a.milking_status} /></Link></li>)}{list.length === 0 && <li className="p-6 text-muted">Koi janwar nahi mila.</li>}</ul>
     {pageCount > 1 && <nav aria-label="Janwaron ke safhe" className="mt-3 flex flex-col gap-3 rounded-xl border border-line bg-paper p-3 sm:flex-row sm:items-center sm:justify-between">
       <p aria-live="polite" className="text-sm text-muted">Janwar {pageStart + 1}–{Math.min(pageStart + ANIMALS_PER_PAGE, list.length)} / {list.length} · Safha {visiblePage} / {pageCount}</p>
       <div className="flex gap-2 sm:justify-end">
         <button type="button" aria-label="Pichhla safha" disabled={visiblePage === 1} onClick={() => { setRecentlyCreatedTag(""); setPage(visiblePage - 1); }} className="min-h-11 rounded-lg border border-line px-4 font-semibold text-ink disabled:cursor-not-allowed disabled:opacity-50">Pichhla</button>
         <button type="button" aria-label="Agla safha" disabled={visiblePage === pageCount} onClick={() => { setRecentlyCreatedTag(""); setPage(visiblePage + 1); }} className="min-h-11 rounded-lg border border-line px-4 font-semibold text-ink disabled:cursor-not-allowed disabled:opacity-50">Agla</button>
       </div>
-    </nav>}
+    </nav>}</>}
     </Body>{error && <SaveErrorDialog error={error} onClose={() => setError("")} />}</>;
 }

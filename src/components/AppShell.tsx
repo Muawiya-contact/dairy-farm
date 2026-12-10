@@ -1,8 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname } from "next/navigation";
-import { useEffect, useRef, useState, useSyncExternalStore, type KeyboardEvent, type MouseEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
+import { usePathname, useSearchParams } from "next/navigation";
+import { Fragment, Suspense, useEffect, useRef, useState, useSyncExternalStore, type KeyboardEvent, type MouseEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 import { BackIcon, BookIcon, ChartIcon, PeopleIcon, BoxesIcon, CanIcon, CoinsIcon, CowIcon, HomeIcon, ReportIcon, SettingsIcon, SignOutIcon, WalletIcon } from "./icons";
 import { useQuery } from "@tanstack/react-query";
 import { getSettings } from "@/lib/settings";
@@ -12,6 +12,21 @@ import { CalendarIcon } from "./InventoryIcons";
 import LogoMark from "./LogoMark";
 import SubscriptionNotice from "./SubscriptionNotice";
 import PdfPreviewHost from "./PdfPreviewHost";
+import { janwarNav } from "./janwar-navigation";
+
+function JanwarSubmenu({ route }: { route: string }) {
+  const params = useSearchParams();
+  const active = route || (params.get("view") ?? (params.has("id") || params.has("filter") ? "all" : ""));
+  return <ul aria-label="Janwar ka menu" className="ml-4 border-l border-emerald-500/40 pl-2">
+    {janwarNav.map(({ key, title, href, Icon }) => {
+      const current = active === key || (active === "add" && key === "all");
+      return <li key={key}><Link href={href} aria-current={current ? "page" : undefined}
+        className={`flex min-h-11 items-center gap-2 rounded-md px-2 text-sm ${current ? "bg-emerald-700 font-semibold text-white" : "text-emerald-50 hover:bg-emerald-900"}`}>
+        <Icon width={17} height={17} className="shrink-0" />{title}
+      </Link></li>;
+    })}
+  </ul>;
+}
 
 const NAV = [
   { href: "/", label: "Home", Icon: HomeIcon },
@@ -115,6 +130,8 @@ export default function AppShell({ children }: { children: ReactNode }) {
   };
 
   const inventory = path.replace(/\/$/, "") === "/inventory";
+  const janwarRoute = isActive(path, "/nasl/") ? "breeding" : isActive(path, "/reports/animal/") ? "reports" : "";
+  const janwar = Boolean(janwarRoute) || isActive(path, "/janwar/");
   const collapsed = sidebarCollapsed;
   const desktopNav = inventory ? [
     ...NAV.filter(({ href }) => href !== "/galla/" && href !== "/kharcha/").map((item) =>
@@ -123,12 +140,12 @@ export default function AppShell({ children }: { children: ReactNode }) {
       item.href === "/reports/" ? { ...item, Icon: ChartIcon } : item),
     { href: "/settings/", label: "Settings", Icon: SettingsIcon },
   ] : NAV;
-  const contentWidth = inventory ? "max-w-none" : sidebarCollapsed ? "max-w-screen-2xl" : "max-w-5xl";
+  const contentWidth = inventory || janwar ? "max-w-none" : sidebarCollapsed ? "max-w-screen-2xl" : "max-w-5xl";
 
   return (
     <div className="min-h-dvh lg:flex">
       {/* Laptop: side menu */}
-      <aside style={{ width: sidebarCollapsed ? 64 : sidebarWidth }} className={`hidden lg:sticky lg:top-0 lg:h-dvh lg:shrink-0 lg:flex-col lg:border-r lg:py-6 lg:border-line lg:bg-paper lg:flex ${sidebarCollapsed ? "lg:px-2" : "lg:px-4"}`}>
+      <aside style={{ width: sidebarCollapsed ? 64 : sidebarWidth }} className={`hidden lg:sticky lg:top-0 lg:h-dvh lg:shrink-0 lg:flex-col lg:border-r lg:py-6 lg:border-line lg:flex ${janwar ? "lg:bg-[#073d2c] text-white [&_.text-muted]:text-emerald-100 [&_.text-berseem]:text-emerald-100" : "lg:bg-paper"} ${sidebarCollapsed ? "lg:px-2" : "lg:px-4"}`}>
         <div className={`flex items-start pb-6 ${inventory && !sidebarCollapsed ? "justify-start gap-2 border-b border-line px-2" : sidebarCollapsed ? "justify-center" : "justify-between gap-2 px-3"}`}>
           {!collapsed && <div className="flex min-w-0 items-center gap-2">
             <LogoMark size={36} />
@@ -149,20 +166,21 @@ export default function AppShell({ children }: { children: ReactNode }) {
             <BackIcon width={18} height={18} className={sidebarCollapsed ? "rotate-180" : undefined} />
           </button>
         </div>
-        <nav id="desktop-main-nav" aria-label="Main" className={collapsed ? "hidden" : `flex flex-col gap-1 ${inventory ? "mt-3" : ""}`}>
+        <nav id="desktop-main-nav" aria-label="Main" className={collapsed ? "hidden" : `flex min-h-0 flex-col gap-1 overflow-y-auto ${inventory ? "mt-3" : ""}`}>
           {desktopNav.map(({ href, label, Icon }) => {
-            const on = isActive(path, href);
+            const on = janwar ? href === "/janwar/" : isActive(path, href);
             return (
-              <Link
-                key={href}
+              <Fragment key={href}><Link
                 href={href}
                 onClick={(event) => showNavigation(event, href)}
-                aria-current={on ? "page" : undefined}
-                className={`flex min-h-11 items-center gap-3 rounded-xl px-3 py-2.5 text-[15px] font-semibold ${on ? "bg-berseem-soft text-berseem-deep" : "text-muted hover:bg-ground hover:text-ink"}`}
+                aria-current={on && !janwar ? "page" : undefined}
+                className={`flex min-h-11 items-center gap-3 rounded-xl px-3 py-2.5 text-[15px] font-semibold ${janwar ? on ? "bg-emerald-700 text-white" : "text-emerald-50 hover:bg-emerald-900" : on ? "bg-berseem-soft text-berseem-deep" : "text-muted hover:bg-ground hover:text-ink"}`}
               >
                 <Icon className="nav-icon" />
                 {label}
               </Link>
+              {janwar && href === "/janwar/" && <Suspense><JanwarSubmenu route={janwarRoute} /></Suspense>}
+              </Fragment>
             );
           })}
         </nav>

@@ -8,7 +8,7 @@ test("insemination becomes pregnant, then calving creates a tagged calf", async 
   const today = todayPK();
   await signIn(page);
   await go(page, "Janwar");
-  await page.getByRole("button", { name: "Naya" }).click();
+  await page.getByRole("link", { name: "Naya janwar", exact: true }).click();
   const create = section(page, "Naya janwar");
   await create.getByRole("textbox", { name: "Tag number" }).fill(tag);
   await create.getByRole("combobox", { name: "Aane ka zariya" }).selectOption({ label: "Tohfa" });
@@ -41,6 +41,7 @@ test("insemination becomes pregnant, then calving creates a tagged calf", async 
   await dialog.getByRole("button", { name: "Paidaish darj karein" }).click();
   await expect(breeding.getByRole("link", { name: `Tag: ${calf}` })).toBeVisible();
   await go(page, "Janwar");
+  await page.getByRole("region", { name: "Zaroori sahulatein" }).getByRole("link", { name: /Sab janwar/ }).click();
   await page.getByPlaceholder("Tag ya nasal").fill(calf);
   await expect(page.getByRole("link").filter({ hasText: calf })).toBeVisible();
 });

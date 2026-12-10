@@ -8,7 +8,7 @@ test("a new cow is sold only after confirmation, leaves active list, and credits
   await go(page, "Galla");
   const bankBefore = await accountBalance(page, "Test bank");
   await go(page, "Janwar");
-  await page.getByRole("button", { name: "Naya" }).click();
+  await page.getByRole("link", { name: "Naya janwar", exact: true }).click();
   const create = section(page, "Naya janwar");
   await create.getByRole("textbox", { name: "Tag number" }).fill(tag);
   await create.getByRole("combobox", { name: "Aane ka zariya" }).selectOption({ label: "Tohfa" });
@@ -29,6 +29,7 @@ test("a new cow is sold only after confirmation, leaves active list, and credits
   await expect(section(page, "Janwar ka ikhtitam")).toContainText("Farokht");
 
   await go(page, "Janwar");
+  await page.getByRole("region", { name: "Zaroori sahulatein" }).getByRole("link", { name: /Sab janwar/ }).click();
   await page.getByPlaceholder("Tag ya nasal").fill(tag);
   await expect(page.getByText("Koi janwar nahi mila.")).toBeVisible();
   await page.getByRole("button", { name: "Farokht", exact: true }).click();
@@ -41,7 +42,7 @@ test("animal profile keeps statuses independent, manages private photos, and exp
   const tag = testId(info, "PROFILE");
   await signIn(page);
   await go(page, "Janwar");
-  await page.getByRole("button", { name: "Naya" }).click();
+  await page.getByRole("link", { name: "Naya janwar", exact: true }).click();
   const create = section(page, "Naya janwar");
   await create.getByRole("textbox", { name: "Tag number" }).fill(tag);
   await create.getByLabel("Farm mein aane ki tareekh").fill(todayPK());

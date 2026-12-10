@@ -149,6 +149,10 @@ test("template imports link only a matching selected customer and are safe to re
       .toEqual([{ source_label: "Demo Khata Buyer", demo: "true" }]);
     const changed = { ...row, row_sha256: "b".repeat(64), charged_rs: "901.00" };
     await expect(db.query("select public.import_historical_records($1::jsonb)", [JSON.stringify([changed])])).rejects.toThrow(/IMPORT_SOURCE_CONFLICT/);
+    const forgedDigest = { ...row, charged_rs: "902.00" };
+    await expect(db.query("select public.import_historical_records($1::jsonb)", [JSON.stringify([forgedDigest])])).rejects.toThrow(/IMPORT_SOURCE_CONFLICT/);
+    expect((await db.query("select charged_rs::text from historical_records where source_cell = 'row:bill-001'")).rows)
+      .toEqual([{ charged_rs: "900.00" }]);
     const mismatch = { ...row, source_key: "c".repeat(64), source_cell: "row:bill-002", details: { ...row.details, source_id: "bill-002" }, source_label: "Wrong Buyer", canonical_label: "Wrong Buyer" };
     await expect(db.query("select public.import_historical_records($1::jsonb)", [JSON.stringify([mismatch])])).rejects.toThrow(/IMPORT_VALIDATION_FAILED/);
     await db.exec("reset role");

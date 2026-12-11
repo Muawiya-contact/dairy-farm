@@ -90,8 +90,8 @@ test("total-only production is held conservatively, overlapping periods use the 
   await db.exec("set constraints all immediate");
   expect((await db.query(`select litres::text from milk_dispositions where milk_date='2026-12-11' and disposition_type='withheld'`)).rows)
     .toEqual([{litres:"50.00"}]);
-  expect((await db.query(`select count(*)::int count from milk_dispositions where milk_date='2026-12-11' and disposition_type='withheld'`)).rows[0].count).toBe(1);
-  expect((await db.query(`select sum(withheld_litres)::text held from milk_withdrawal_report_distribution('2026-12-11','2026-12-11')`)).rows[0].held).toBe("50.00");
+  expect((await db.query<{ count: number }>(`select count(*)::int count from milk_dispositions where milk_date='2026-12-11' and disposition_type='withheld'`)).rows[0].count).toBe(1);
+  expect((await db.query<{ held: string }>(`select sum(withheld_litres)::text held from milk_withdrawal_report_distribution('2026-12-11','2026-12-11')`)).rows[0].held).toBe("50.00");
 
   expect((await db.query(`select withdrawal_until::text,period_count::int from milk_withdrawal_animals('2026-12-12')`)).rows[0])
     .toEqual({withdrawal_until:"2026-12-14",period_count:2});
@@ -170,7 +170,7 @@ test("withdrawal correction requires a reason, checks version and month lock, an
   expect(shortened.rows[0].version).toBe(3);
   const cancelled = await db.query<{ version: number }>(`select public.correct_milk_withdrawal($1,3,null,null,true,'Vet confirmed no milk hold needed') version`,[withdrawal.id]);
   expect(cancelled.rows[0].version).toBe(4);
-  expect((await db.query(`select count(*)::int count from milk_withdrawal_animals('2026-12-11') where animal_id=$1`,[auditAnimal])).rows[0].count).toBe(0);
+  expect((await db.query<{ count: number }>(`select count(*)::int count from milk_withdrawal_animals('2026-12-11') where animal_id=$1`,[auditAnimal])).rows[0].count).toBe(0);
   const reopened = await db.query<{ version: number }>(`select public.correct_milk_withdrawal($1,4,'2026-12-10','2026-12-12',false,'Owner confirmed label dates') version`,[withdrawal.id]);
   expect(reopened.rows[0].version).toBe(5);
   expect((await db.query(`select reason,before_row->>'until_date' before_until,after_row->>'until_date' after_until,
@@ -285,7 +285,7 @@ test("Dopehr holds only the attributed animal and appears once in shift stock", 
   expect((await db.query(`select disposition_type,litres::text from milk_dispositions d join milk_shifts s on s.id=d.shift_id
     where s.milk_date='2026-12-15' and s.shift='noon'`)).rows)
     .toEqual([{disposition_type:"withheld",litres:"3.00"}]);
-  const noonStock = (await db.query(`select opening_litres::text,produced_litres::text,allocated_litres::text,remaining_litres::text
+  const noonStock = (await db.query<{ opening_litres: string; produced_litres: string; allocated_litres: string; remaining_litres: string }>(`select opening_litres::text,produced_litres::text,allocated_litres::text,remaining_litres::text
     from milk_report_distribution_shifts('2026-12-15','2026-12-15') where milk_shift='noon'`)).rows[0];
   expect(noonStock).toMatchObject({produced_litres:"5.00",allocated_litres:"3.00"});
   expect(Number(noonStock.remaining_litres)).toBe(Number(noonStock.opening_litres) + 2);
@@ -331,9 +331,9 @@ test("report range beginning on the second hold day carries the prior closing ba
     expect(shift).toEqual({opening_litres:"13.00",produced_litres:"8.00",allocated_litres:"8.00",remaining_litres:"13.00"});
     expect((await reportDb.query(`select withheld_litres::text from milk_withdrawal_report_distribution('2026-12-08','2026-12-08')`)).rows)
       .toEqual([{withheld_litres:"3.00"}]);
-    expect((await reportDb.query(`select remaining_litres::text from milk_day_distribution_summary('2026-12-08')`)).rows[0].remaining_litres).toBe("13.00");
+    expect((await reportDb.query<{ remaining_litres: string }>(`select remaining_litres::text from milk_day_distribution_summary('2026-12-08')`)).rows[0].remaining_litres).toBe("13.00");
     expect((await reportDb.query(`select withheld_litres::text from milk_withdrawal_report_distribution('2026-12-06','2026-12-06')`)).rows).toEqual([]);
-    expect((await reportDb.query(`select closing_litres::text from milk_report_daily('2026-12-06','2026-12-06')`)).rows[0].closing_litres).toBe("10.00");
+    expect((await reportDb.query<{ closing_litres: string }>(`select closing_litres::text from milk_report_daily('2026-12-06','2026-12-06')`)).rows[0].closing_litres).toBe("10.00");
   } finally { await reportDb.close(); }
 }, 60_000);
 
@@ -368,7 +368,7 @@ test("cancelling a hold removes it from reports and restores only unsold held mi
     await reportDb.query(`select public.correct_milk_withdrawal($1,$2,null,null,true,'Vet confirmed no hold')`,[hold.id,hold.version]);
     await reportDb.exec("set constraints all immediate");
     expect((await reportDb.query(`select * from milk_withdrawal_report_distribution('2026-12-13','2026-12-13')`)).rows).toEqual([]);
-    expect((await reportDb.query(`select count(*)::int count from milk_dispositions
+    expect((await reportDb.query<{ count: number }>(`select count(*)::int count from milk_dispositions
       where disposition_type='withheld' and milk_date='2026-12-13'`)).rows[0].count).toBe(0);
     expect((await reportDb.query(`select remaining_litres::text from milk_day_distribution_summary('2026-12-13')`)).rows[0])
       .toEqual({remaining_litres:"6.00"});
@@ -423,7 +423,7 @@ test("demo mode allows the preview owner flow without enabling production anonym
     await demoDb.query(`select public.record_treatment_withdrawal_event(
       $1,'2026-12-15','treatment','Demo hold',0,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,
       '2026-12-15','2026-12-15')`,[animal]);
-    expect((await demoDb.query("select count(*)::int count from public.milk_withdrawal_periods")).rows[0].count).toBe(1);
+    expect((await demoDb.query<{ count: number }>("select count(*)::int count from public.milk_withdrawal_periods")).rows[0].count).toBe(1);
     await demoDb.exec("reset role;");
   } finally { await demoDb.close(); }
 }, 30_000);

@@ -57,8 +57,13 @@ export function validateSettings(input: Omit<FarmSettings, "id">): string | null
 const columns = "id,farm_name,owner_name,contact_phone,go_live_date,default_milk_rate,ultrasound_days,checkup_days,dry_off_days,calving_days,fresh_days,reminder_days,calving_reminder_days,milk_drop_threshold_percent,whatsapp_footer,gyarhwin_reminder_enabled,hijri_date_adjustment,eid_fitr_start_date,eid_adha_start_date";
 
 export async function getSettings(): Promise<LoadedFarmSettings> {
-  const { data, error } = await getSupabase().from("settings").select(columns).eq("id", 1).single()
-    .abortSignal(AbortSignal.timeout(30_000));
+  const query = getSupabase().from("settings").select(columns).eq("id", 1).single() as unknown as {
+    abortSignal: (signal: AbortSignal) => PromiseLike<{
+      data: Record<string, unknown> & Pick<SettingsRow, "default_milk_rate">;
+      error: Error | null;
+    }>;
+  };
+  const { data, error } = await query.abortSignal(AbortSignal.timeout(30_000));
   if (error) throw error;
   return { ...data, id: 1, default_milk_rate: Number(data.default_milk_rate) } as LoadedFarmSettings;
 }

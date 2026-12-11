@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo, useState, type FormEvent } from "react";
+import { createPortal } from "react-dom";
 import { useSearchParams } from "next/navigation";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Body, PageHeader, Panel } from "./ui";
@@ -77,9 +78,11 @@ function Summary({ title, value, note, tone = "green" }: { title: string; value:
 
 export function WorkerStatement({ farm, worker, rows, filter }: { farm: LoadedFarmSettings; worker: Worker; rows: WorkerTransaction[]; filter: string }) {
   const filterLabel = filter === "month" ? "This month" : filter === "year" ? "This year" : "All transactions";
-  return <section className="worker-statement-print hidden" aria-label="Worker salary receipt">
+  const printedRows = rows.slice(0, 10);
+  if (typeof document === "undefined") return null;
+  return createPortal(<section className="worker-statement-print" aria-label="Worker salary receipt">
     <header className="flex items-center gap-3 border-b-2 border-berseem pb-4"><LogoMark size={48} /><div><h1 className="font-display text-2xl font-bold">{farm.farm_name}</h1><p>{farm.owner_name}{farm.contact_phone ? ` · ${farm.contact_phone}` : ""}</p></div></header>
-    <div className="mt-5 border-b border-line pb-4"><h2 className="font-display text-xl font-bold">Worker salary statement</h2><p className="mt-1"><b>Worker:</b> {worker.name} · {worker.role ?? "Mulazim"}</p><p><b>Selected filter:</b> {filterLabel}</p></div>
-    <table className="mt-5 w-full border-collapse text-left"><thead><tr className="border-y border-line bg-ground"><th className="p-2">Date</th><th className="p-2">Type</th><th className="p-2">Description</th><th className="p-2">Amount</th><th className="p-2">Account</th></tr></thead><tbody>{rows.map((row) => <tr key={`${row.entry_type}:${row.ref_id}`} className="border-b border-line"><td className="p-2">{formatDay(row.entry_date)}</td><td className="p-2">{labels[row.entry_type] ?? row.entry_type}</td><td className="p-2">{row.description}</td><td className="p-2 font-semibold">{money(row.amount)}</td><td className="p-2">{row.account_name ?? "—"}</td></tr>)}{!rows.length && <tr><td colSpan={5} className="p-4 text-center">Is filter mein koi salary transaction nahi.</td></tr>}</tbody></table>
-  </section>;
+    <div className="mt-4 border-b border-line pb-3"><h2 className="font-display text-xl font-bold">Worker salary statement</h2><p className="mt-1"><b>Worker:</b> {worker.name} · {worker.role ?? "Mulazim"}</p><p><b>Selected filter:</b> {filterLabel} · Latest {printedRows.length} transactions</p></div>
+    <table className="mt-4 w-full border-collapse text-left"><thead><tr className="border-y border-line bg-ground"><th className="p-2">Date</th><th className="p-2">Type</th><th className="p-2">Description</th><th className="p-2">Amount</th><th className="p-2">Account</th></tr></thead><tbody>{printedRows.map((row) => <tr key={`${row.entry_type}:${row.ref_id}`} className="border-b border-line"><td className="p-2">{formatDay(row.entry_date)}</td><td className="p-2">{labels[row.entry_type] ?? row.entry_type}</td><td className="p-2">{row.description}</td><td className="p-2 font-semibold">{money(row.amount)}</td><td className="p-2">{row.account_name ?? "—"}</td></tr>)}{!printedRows.length && <tr><td colSpan={5} className="p-4 text-center">Is filter mein koi salary transaction nahi.</td></tr>}</tbody></table>
+  </section>, document.body);
 }

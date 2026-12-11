@@ -140,9 +140,9 @@ body {
 
 @page worker-statement { size: A4 portrait; margin: 14mm; }
 @media print {
-  body.worker-statement-active * { visibility: hidden; }
-  body.worker-statement-active .worker-statement-print,
-  body.worker-statement-active .worker-statement-print * { visibility: visible; }
-  body.worker-statement-active .worker-statement-print { display: block !important; position: absolute; inset: 0 0 auto; margin: 0; page: worker-statement; }
+  body > .worker-statement-print { display: none; }
+  body.worker-statement-active > *:not(.worker-statement-print) { display: none !important; }
+  body.worker-statement-active > .worker-statement-print { display: block; margin: 0; page: worker-statement; font-size: 10pt; line-height: 1.3; }
   .worker-statement-print tr { break-inside: avoid; }
+  .worker-statement-print th, .worker-statement-print td { padding: 5px 6px; vertical-align: top; }
 }

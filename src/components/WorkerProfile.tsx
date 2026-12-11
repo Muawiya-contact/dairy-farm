@@ -18,6 +18,7 @@ import { refreshFarmViews } from "@/lib/query-refresh";
 import { getSettings } from "@/lib/settings";
 import { buildWorkerStatementPdf } from "@/lib/worker-documents";
 import { sharePdfFile } from "@/lib/pdf-share";
+import { replaceWorkerPhoto } from "@/lib/worker-photos";
 
 const labels: Record<string, string> = { salary: "Salary Payment", loan: "Advance / Loan", loan_cash_repayment: "Loan Repayment", loan_salary_deduction: "Salary se loan cut", deduction: "Deduction", bonus: "Bonus" };
 const chips: Record<string, string> = { salary: "bg-berseem-soft text-berseem-deep", loan: "bg-udhaar-soft text-udhaar", loan_cash_repayment: "bg-neel-soft text-neel", loan_salary_deduction: "bg-neel-soft text-neel", deduction: "bg-haldi-soft text-haldi-ink", bonus: "bg-[#eee3f3] text-[#65417d]" };
@@ -52,7 +53,7 @@ export default function WorkerProfile({ id }: { id: string }) {
     } catch (error) { setProblems([friendlyError(error)]); }
     finally { setPdfBusy(false); }
   };
-  const saveEdit = async (fields: WorkerFields) => { setBusy(true); try { await saveWorker(worker.id, fields, worker.updated_at); await refresh(); setEditing(false); setNotice("Mulazim ki maloomat save ho gayi."); } catch (error) { setProblems([friendlyError(error)]); } finally { setBusy(false); } };
+  const saveEdit = async (fields: WorkerFields, photo: File | null) => { setBusy(true); try { const saved = await saveWorker(worker.id, fields, worker.updated_at); let photoWarning = false; if (photo) { try { await replaceWorkerPhoto(saved, photo); } catch { photoWarning = true; } } await refresh(); setEditing(false); setNotice(photoWarning ? "Mulazim ki maloomat save ho gayi, lekin tasveer upload nahi hui. Edit se dobara try karein." : "Mulazim ki maloomat save ho gayi."); } catch (error) { setProblems([friendlyError(error)]); } finally { setBusy(false); } };
   const retire = async () => { setBusy(true); try { await setWorkerRetired(worker, true, today); await refresh(); setRetiring(false); setNotice("Mulazim retire ho gaya. Purana hisaab mehfooz hai."); } catch (error) { setProblems([friendlyError(error)]); } finally { setBusy(false); } };
   const savePayment = async (payload: PaymentPayload) => { setBusy(true); try { if (payload.kind === "salary") await recordWorkerSalary({ id: crypto.randomUUID(), staff: worker, month, date: payload.date, accountId: payload.accountId!, amount: payload.amount, note: payload.note, options: options.data! }); else await recordWorkerMoney({ id: crypto.randomUUID(), staffId: worker.id, kind: payload.kind, amount: payload.amount, date: payload.date, accountId: payload.accountId, salaryMonth: payload.salaryMonth, note: payload.note }); await refresh(); setNotice("Worker ki entry save ho gayi."); } catch (error) { setProblems([friendlyError(error)]); } finally { setBusy(false); } };
   return <>
@@ -66,7 +67,7 @@ export default function WorkerProfile({ id }: { id: string }) {
       <PaymentPanel worker={worker} summary={summary} accounts={options.data?.accounts ?? []} busy={busy || options.isLoading} onSave={savePayment} />
     </Body>
     {details && <Details worker={worker} onClose={() => setDetails(false)} />}
-    {editing && <WorkerFormDrawer worker={worker} owner={false} today={today} busy={busy} onCancel={() => setEditing(false)} onSave={(fields) => void saveEdit(fields)} />}
+    {editing && <WorkerFormDrawer worker={worker} owner={false} today={today} busy={busy} onCancel={() => setEditing(false)} onSave={(fields, _privateFields, photo) => void saveEdit(fields, photo)} />}
     {retiring && <ConfirmActionDialog title={`${worker.name} ko retire karein?`} message={`Outstanding loan ${money(summary.outstanding_loan)} aur iss mahine ka due ${money(summary.salary_remaining)} profile par mehfooz rahega. Koi purana record delete nahi hoga.`} confirmLabel="Retire Worker" busy={busy} onCancel={() => setRetiring(false)} onConfirm={() => void retire()} />}
     {problems.length > 0 && <FormValidationDialog title="Worker entry save nahi hui" problems={problems} onClose={() => setProblems([])} />}
   </>;

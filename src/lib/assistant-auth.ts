@@ -1,7 +1,12 @@
 import { getSupabase } from "./supabase";
+import { assistantPinHelp, isSecureAssistantPin } from "./assistant-pin";
 
 export function validatePin(pin: string) {
   return /^\d{4}$/.test(pin) ? null : "PIN bilkul 4 digits ka likhein.";
+}
+
+export function validateNewPin(pin: string) {
+  return isSecureAssistantPin(pin) ? null : assistantPinHelp;
 }
 
 export async function assistantLogin(phone: string, pin: string) {
@@ -17,7 +22,7 @@ export async function assistantLogin(phone: string, pin: string) {
 }
 
 export async function changeAssistantPin(currentPin: string, newPin: string) {
-  const currentError = validatePin(currentPin), nextError = validatePin(newPin);
+  const currentError = validatePin(currentPin), nextError = validateNewPin(newPin);
   if (currentError || nextError) throw new RangeError(currentError ?? nextError ?? "PIN sahi nahi.");
   const { data, error } = await getSupabase().functions.invoke("assistant-change-pin", { body: { currentPin, newPin } });
   if (error) throw error;

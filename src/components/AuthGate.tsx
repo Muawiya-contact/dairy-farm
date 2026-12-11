@@ -3,10 +3,11 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import type { Session } from "@supabase/supabase-js";
+import { usePathname } from "next/navigation";
 import { getSupabase } from "@/lib/supabase";
 import { friendlyError } from "@/lib/errors";
 import { isPasswordSetupSession, passwordLinkError, passwordRecoveryRedirect, passwordSetupError } from "@/lib/auth-password";
-import { assistantLogin, changeAssistantPin, validatePin } from "@/lib/assistant-auth";
+import { assistantLogin, changeAssistantPin, validateNewPin, validatePin } from "@/lib/assistant-auth";
 import { FarmAccessProvider, loadFarmAccess } from "@/lib/farm-access";
 import LogoMark from "./LogoMark";
 import { UI_TEXT } from "@/lib/text";
@@ -15,6 +16,7 @@ const requireAuth = process.env.NEXT_PUBLIC_REQUIRE_AUTH === "true";
 const missingConfig = requireAuth && (!process.env.NEXT_PUBLIC_SUPABASE_URL || !process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY);
 
 export default function AuthGate({ children }: { children: ReactNode }) {
+  const pathname = usePathname();
   const queryClient = useQueryClient();
   const previousUser = useRef<string | null>(null);
   const [ready, setReady] = useState(!requireAuth || missingConfig);
@@ -44,6 +46,22 @@ export default function AuthGate({ children }: { children: ReactNode }) {
     enabled: requireAuth && !missingConfig && Boolean(userId) && !needsPassword,
     retry: false,
   });
+  const refetchAccess = access.refetch;
+
+  // Shared Super-worker permissions can be changed by the owner in another
+  // browser. Recheck them on navigation and when this tab regains focus so a
+  // revoked page is not left visible until the next full reload.
+  useEffect(() => {
+    if (!requireAuth || missingConfig || !userId || needsPassword) return;
+    void refetchAccess();
+  }, [pathname, userId, needsPassword, refetchAccess]);
+
+  useEffect(() => {
+    if (!requireAuth || missingConfig || !userId || needsPassword) return;
+    const refresh = () => { void refetchAccess(); };
+    window.addEventListener("focus", refresh);
+    return () => window.removeEventListener("focus", refresh);
+  }, [userId, needsPassword, refetchAccess]);
 
   useEffect(() => {
     if (!requireAuth || missingConfig) return;
@@ -149,7 +167,7 @@ export default function AuthGate({ children }: { children: ReactNode }) {
 
   const updateAssistantPin = async (event: FormEvent) => {
     event.preventDefault();
-    const pinError = validatePin(currentPin) ?? validatePin(newPin);
+    const pinError = validatePin(currentPin) ?? validateNewPin(newPin);
     if (pinError) { setError(pinError); return; }
     if (newPin !== confirmPin) { setError("Naya PIN dono jagah aik jaisa likhein."); return; }
     setBusy(true); setError("");
@@ -168,6 +186,7 @@ export default function AuthGate({ children }: { children: ReactNode }) {
         <form onSubmit={signInAssistant} className="mt-4 grid gap-3 rounded-2xl border border-line bg-paper p-5">
           <label className="grid gap-1 font-semibold">Phone number<input type="tel" autoComplete="tel" inputMode="tel" required placeholder="03001234567" value={phone} onChange={(event) => setPhone(event.target.value)} className="min-h-12 rounded-xl border border-line px-3" /></label>
           <label className="grid gap-1 font-semibold">4 digit PIN<input type="password" autoComplete="current-password" inputMode="numeric" pattern="[0-9]{4}" maxLength={4} required placeholder="••••" value={pin} onChange={(event) => setPin(event.target.value.replace(/\D/g, "").slice(0, 4))} className="min-h-12 rounded-xl border border-line px-3 text-center text-xl tracking-[0.45em]" /></label>
+          <p className="text-sm text-muted">PIN bhool gaye? Farm malik se rabta karein.</p>
           <button disabled={busy} className="min-h-12 rounded-xl bg-berseem font-bold text-white disabled:opacity-50">{busy ? "Dakhla ho raha hai…" : "Mulazim dakhla"}</button>
           {error && <p role="alert" className="text-udhaar">{error}</p>}
         </form>

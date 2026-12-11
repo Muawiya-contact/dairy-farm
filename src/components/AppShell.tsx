@@ -13,7 +13,7 @@ import LogoMark from "./LogoMark";
 import SubscriptionNotice from "./SubscriptionNotice";
 import PdfPreviewHost from "./PdfPreviewHost";
 import { can, useFarmAccess } from "@/lib/farm-access";
-import { changeAssistantPin, validatePin } from "@/lib/assistant-auth";
+import { changeAssistantPin, validateNewPin, validatePin } from "@/lib/assistant-auth";
 import { useLanguage } from "./LanguageProvider";
 
 const NAV = [
@@ -63,7 +63,7 @@ function AssistantPinButton() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const save = async () => {
-    const issue = validatePin(currentPin) ?? validatePin(newPin);
+    const issue = validatePin(currentPin) ?? validateNewPin(newPin);
     if (issue) { setError(issue); return; }
     if (newPin !== confirmPin) { setError("Naya PIN dono jagah aik jaisa likhein."); return; }
     setBusy(true); setError("");

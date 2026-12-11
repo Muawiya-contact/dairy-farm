@@ -1,5 +1,5 @@
 import bcrypt from "npm:bcryptjs@2.4.3";
-import { assistantAuthPassword, corsHeaders, json, requireUser, serviceClient, validPin } from "../_shared/assistant-auth.ts";
+import { assistantAuthPassword, corsHeaders, json, requireUser, secureNewPin, serviceClient, validPin } from "../_shared/assistant-auth.ts";
 
 Deno.serve(async (request) => {
   if (request.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
@@ -7,7 +7,8 @@ Deno.serve(async (request) => {
   try {
     const user = await requireUser(request);
     const { currentPin, newPin } = await request.json();
-    if (!validPin(currentPin) || !validPin(newPin)) return json({ error: "Current aur naya PIN dono 4 digit hon." }, 400);
+    if (!validPin(currentPin)) return json({ error: "Current PIN 4 digit hona chahiye." }, 400);
+    if (!secureNewPin(newPin)) return json({ error: "Naya PIN 4 digits ka mazboot PIN dein; 0000, 1111, 1234 aur 4321 allowed nahi hain." }, 400);
     if (currentPin === newPin) return json({ error: "Naya PIN puranay PIN se mukhtalif rakhein." }, 400);
     const db = serviceClient();
     const { data: records, error } = await db.rpc("assistant_for_auth_user", { p_auth_user_id: user.id });

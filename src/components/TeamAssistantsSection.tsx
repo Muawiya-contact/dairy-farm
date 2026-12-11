@@ -3,17 +3,20 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState, type FormEvent } from "react";
 import Link from "next/link";
+import { ConfirmActionDialog } from "./ConfirmActionDialog";
 import { getSupabase } from "@/lib/supabase";
 import { friendlyError } from "@/lib/errors";
-import { loadWorkers } from "@/lib/workers";
+import { hasSuperWorkerPhone, loadWorkers } from "@/lib/workers";
+import { assistantPinHelp, isSecureAssistantPin } from "@/lib/assistant-pin";
 
-type TeamMember = { id: string; staff_id: string; name: string; phone: string; role_preset: "standard" | "custom"; permissions: Record<string, boolean>; photo_path: string | null; is_active: boolean; must_change_pin: boolean; last_login_at: string | null; created_at: string };
+type TeamMember = { id: string; staff_id: string; name: string; phone: string; is_active: boolean; must_change_pin: boolean; last_login_at: string | null };
+type SharedAccess = { permissions: Record<string, boolean>; version: number; updated_at: string };
 
-const STANDARD: Record<string, boolean> = {
+export const STANDARD_SUPER_WORKER_PERMISSIONS: Record<string, boolean> = {
   "dashboard.view": true,
   "animals.view": true, "animals.create": true, "animals.edit": true, "animals.delete": false,
-  "milk.view": true, "milk.create": true, "milk.edit": false, "milk.delete": false,
-  "inventory.view": true, "inventory.create": false, "inventory.edit": false, "inventory.delete": false,
+  "milk.view": true, "milk.create": true, "milk.edit": true, "milk.delete": false,
+  "inventory.view": true, "inventory.create": true, "inventory.edit": true, "inventory.delete": false,
   "tasks.view": true, "tasks.create": true, "tasks.edit": true, "tasks.delete": false,
   "workers.view": false, "workers.create": false, "workers.edit": false, "workers.delete": false,
   "customers.view": false, "customers.create": false, "customers.edit": false, "customers.delete": false,
@@ -21,87 +24,53 @@ const STANDARD: Record<string, boolean> = {
   "expenses.view": false, "expenses.create": false, "expenses.edit": false, "expenses.delete": false,
   "reports.view": false, "reports.export": false, "settings.view": false, "settings.edit": false, "team.manage": false,
 };
-
-const permissions = [
-  ["animals", "Janwar"], ["milk", "Doodh"], ["inventory", "Inventory"], ["tasks", "Due kaam"], ["workers", "Workers / tankhwah"],
-  ["customers", "Customers / Khata"], ["galla", "Galla"], ["expenses", "Kharcha"], ["reports", "Reports"], ["settings", "Settings"],
-] as const;
-
-// Deploy previews deliberately have authentication disabled. This narrow mode
-// uses the staging-only Edge Function so the assistant-management UI can be
-// tested without ever weakening the production admin endpoint.
+const MODULES = [["animals", "🐄 Janwar"], ["milk", "🥛 Doodh"], ["tasks", "✓ Due kaam"], ["inventory", "▣ Inventory"], ["customers", "▤ Khata"], ["galla", "◉ Galla"], ["expenses", "▣ Kharcha"], ["workers", "♙ Workers"], ["reports", "▥ Reports"]] as const;
 const stagingDemoTeam = process.env.NEXT_PUBLIC_APP_ENV === "staging" && process.env.NEXT_PUBLIC_REQUIRE_AUTH === "false";
-
-async function loadTeam(): Promise<TeamMember[]> {
-  if (stagingDemoTeam) {
-    const { data, error } = await getSupabase().functions.invoke("assistant-demo-admin", { body: { action: "list" } });
-    if (error) throw error;
-    if (data?.error) throw new Error(data.error);
-    return data?.members ?? [];
-  }
-  const rpc = getSupabase().rpc.bind(getSupabase()) as unknown as (name: string) => Promise<{ data: TeamMember[] | null; error: Error | null }>;
-  const { data, error } = await rpc("team_members_for_admin");
-  if (error) throw error;
-  return data ?? [];
+const same = (a: Record<string, boolean>, b: Record<string, boolean>) => Object.keys(STANDARD_SUPER_WORKER_PERMISSIONS).every((key) => a[key] === b[key]);
+function generatePin() {
+  let pin = "";
+  do pin = String(1000 + Math.floor(Math.random() * 9000)); while (!isSecureAssistantPin(pin));
+  return pin;
 }
 
-function generatePin() { return String(1000 + Math.floor(Math.random() * 9000)); }
-const validAssistantPin = (value: string) => /^\d{4}$/.test(value);
-
 async function manage(body: Record<string, unknown>) {
-  const { data, error } = await getSupabase().functions.invoke(stagingDemoTeam ? "assistant-demo-admin" : "assistant-admin", { body });
+  const request = getSupabase().functions.invoke(stagingDemoTeam ? "assistant-demo-admin" : "assistant-admin", { body });
+  const result = await Promise.race([
+    request,
+    new Promise<never>((_, reject) => window.setTimeout(() => reject(new Error("REQUEST_TIMEOUT")), 20_000)),
+  ]);
+  const { data, error } = result;
   if (error) throw error;
   if (data?.error) throw new Error(data.error);
+  return data;
+}
+async function loadTeam(): Promise<TeamMember[]> {
+  if (stagingDemoTeam) return (await manage({ action: "list" })).members ?? [];
+  const rpc = getSupabase().rpc as unknown as (name: string) => Promise<{ data: unknown; error: Error | null }>;
+  const { data, error } = await rpc("team_members_for_admin"); if (error) throw error;
+  return (data ?? []) as TeamMember[];
+}
+async function loadAccess(): Promise<SharedAccess> {
+  if (stagingDemoTeam) { const value = (await manage({ action: "get-access" })).access; if (!value) throw new Error("Super worker ijazat load nahi hui."); return value as SharedAccess; }
+  const rpc = getSupabase().rpc as unknown as (name: string) => Promise<{ data: unknown; error: Error | null }>;
+  const { data, error } = await rpc("super_worker_access_for_admin"); if (error) throw error;
+  const value = (data as SharedAccess[] | null)?.[0]; if (!value) throw new Error("Super worker ijazat load nahi hui."); return value;
+}
+
+function AccessCard({ access, count, refresh, onSaved }: { access: SharedAccess; count: number; refresh: () => Promise<unknown>; onSaved: (message: string) => void }) {
+  const [draft, setDraft] = useState(access.permissions), [busy, setBusy] = useState(false), [error, setError] = useState(""), [confirm, setConfirm] = useState<"save" | "standard" | null>(null);
+  const notice = "";
+  const changed = !same(draft, access.permissions);
+  const save = async () => { setBusy(true); setError(""); try { await manage({ action: "set-access", permissions: draft, expectedVersion: access.version }); await refresh(); onSaved("Sab Super workers ki ijazat save ho gayi."); setConfirm(null); } catch (issue) { setError(friendlyError(issue)); setConfirm(null); } finally { setBusy(false); } };
+  return <section className="rounded-2xl border border-berseem bg-berseem-soft p-4"><div className="flex flex-wrap items-start justify-between gap-3"><div><h4 className="font-display text-xl font-bold">Sab Super workers ki ijazat</h4><p className="mt-1 text-sm text-berseem-deep">Yeh tabdeeli {count} Super workers par foran lagu hogi.</p></div><span className="rounded-full bg-paper px-3 py-1 text-xs font-bold text-berseem-deep">Shared rule</span></div><div className="mt-4 grid gap-3 md:grid-cols-2">{MODULES.map(([module, label]) => <fieldset key={module} className="rounded-xl border border-line bg-paper p-3"><legend className="px-1 font-semibold">{label}</legend><div className="mt-2 flex flex-wrap gap-2">{["view", "create", "edit", "delete"].filter((action) => Object.hasOwn(STANDARD_SUPER_WORKER_PERMISSIONS, `${module}.${action}`)).map((action) => { const key = `${module}.${action}`; const ownerOnly = action === "delete" && ["galla", "expenses"].includes(module); return <label key={key} className="flex min-h-11 items-center gap-2 rounded-lg bg-ground px-3 text-sm"><input type="checkbox" checked={draft[key] === true} disabled={busy || ownerOnly} onChange={(event) => setDraft((old) => ({ ...old, [key]: event.target.checked }))} />{ownerOnly ? "🔒 Delete" : action === "view" ? "Dekhein" : action === "create" ? "Add" : action === "edit" ? "Edit" : "Delete"}</label>; })}</div></fieldset>)}</div><p className="mt-3 rounded-xl border border-dashed border-line bg-paper px-3 py-2 text-sm text-muted">🔒 Settings, Team, PDF export, CNIC aur finance deletion sirf owner ke liye locked hain.</p><div className="mt-4 flex flex-wrap gap-2"><button type="button" disabled={busy || !changed} onClick={() => setConfirm("save")} className="min-h-11 rounded-xl bg-berseem px-4 font-bold text-white disabled:opacity-50">{busy ? "Save ho raha hai…" : "Ijazat save karein"}</button><button type="button" disabled={busy || same(draft, STANDARD_SUPER_WORKER_PERMISSIONS)} onClick={() => setConfirm("standard")} className="min-h-11 rounded-xl border border-berseem bg-paper px-4 font-semibold text-berseem-deep disabled:opacity-50">Standard par wapas</button></div>{notice && <p role="status" className="mt-3 text-sm font-semibold text-berseem-deep">{notice}</p>}{error && <p role="alert" className="mt-3 rounded-xl bg-red-50 p-3 text-sm text-udhaar">{error}</p>}{confirm && <ConfirmActionDialog title={confirm === "save" ? "Sab Super workers ki ijazat save karein?" : "Standard ijazat wapas lagayein?"} message={confirm === "save" ? `Yeh tabdeeli ${count} Super workers par foran lagu hogi.` : `Standard daily-work rule ${count} Super workers par foran lagu hoga.`} confirmLabel={confirm === "save" ? "Save ijazat" : "Standard lagayein"} busy={busy} onCancel={() => setConfirm(null)} onConfirm={() => confirm === "save" ? void save() : (setDraft({ ...STANDARD_SUPER_WORKER_PERMISSIONS }), setConfirm(null))} />}</section>;
 }
 
 export function TeamAssistantsSection() {
-  const client = useQueryClient();
-  const team = useQuery({ queryKey: ["team-members"], queryFn: loadTeam });
-  const workers = useQuery({ queryKey: ["workers"], queryFn: loadWorkers });
-  const [staffId, setStaffId] = useState(""); const [pin, setPin] = useState("");
-  const [busy, setBusy] = useState(false); const [error, setError] = useState(""); const [notice, setNotice] = useState("");
-  const selected = workers.data?.workers.find((worker) => worker.id === staffId);
-  const availableWorkers = (workers.data?.workers ?? []).filter((worker) => worker.active && !team.data?.some((member) => member.staff_id === worker.id));
-  const formReady = Boolean(selected) && validAssistantPin(pin);
-  const refresh = () => Promise.all([client.invalidateQueries({ queryKey: ["team-members"] }), client.invalidateQueries({ queryKey: ["workers"] })]);
-  const add = async (event: FormEvent) => {
-    event.preventDefault();
-    if (!selected) { setError("Kaam par maujood mulazim select karein."); return; }
-    if (!validAssistantPin(pin)) { setError("Temporary PIN poore 4 digits ka hona chahiye."); return; }
-    setBusy(true); setError(""); setNotice("");
-    try { await manage({ action: "create", staffId: selected.id, pin, permissions: STANDARD }); setStaffId(""); setPin(""); setNotice(`${selected.name} ab Super worker hai. Temporary PIN usay mehfooz tareeqay se bhej dein.`); await refresh(); }
-    catch (addError) { setError(friendlyError(addError)); } finally { setBusy(false); }
-  };
-  const update = async (member: TeamMember, next: Partial<Pick<TeamMember, "permissions" | "is_active" | "role_preset">>) => {
-    setBusy(true); setError(""); setNotice("");
-    try { await manage({ action: "update", memberId: member.id, name: member.name, permissions: next.permissions ?? member.permissions, rolePreset: next.role_preset ?? member.role_preset, isActive: next.is_active ?? member.is_active }); await refresh(); }
-    catch (updateError) { setError(friendlyError(updateError)); } finally { setBusy(false); }
-  };
-  const resetPin = async (member: TeamMember) => {
-    const temporaryPin = generatePin();
-    setBusy(true); setError(""); setNotice("");
-    try { await manage({ action: "reset-pin", memberId: member.id, phone: member.phone, pin: temporaryPin }); setNotice(`${member.name} ka naya temporary PIN: ${temporaryPin}. Isay ab mehfooz tareeqay se share karein.`); await refresh(); }
-    catch (resetError) { setError(friendlyError(resetError)); } finally { setBusy(false); }
-  };
-  const remove = async (member: TeamMember) => {
-    if (!window.confirm(`${member.name} ka access band kar dein? Unki purani history mehfooz rahegi.`)) return;
-    setBusy(true); setError("");
-    try { await manage({ action: "revoke", memberId: member.id }); await refresh(); }
-    catch (removeError) { setError(friendlyError(removeError)); } finally { setBusy(false); }
-    setNotice(`${member.name} ka access band ho gaya. History delete nahi hui.`);
-  };
-  return <div className="grid gap-5">
-    <div><h3 className="font-display text-lg font-bold">Team · Super workers <span className="text-muted">({team.data?.filter((member) => member.is_active).length ?? 0}/5)</span></h3><p className="mt-1 text-sm text-muted">Super worker aik hi mulazim record par login access hai. Tankhwah aur history kabhi duplicate nahi hoti.</p>{stagingDemoTeam && <p className="mt-2 rounded-lg bg-amber-50 p-2 text-sm text-amber-900">Staging demo: koi bhi preview visitor Super workers manage kar sakta hai. Production mein sirf signed-in farm admin ko yeh access milega.</p>}</div>
-    <form onSubmit={(event) => void add(event)} className="grid gap-3 rounded-xl border border-line bg-ground p-4 md:grid-cols-2">
-      <label className="text-sm font-semibold">Mulazim select karein<select required value={staffId} onChange={(event) => { setStaffId(event.target.value); setError(""); }} className="mt-1 min-h-11 w-full rounded-xl border border-line bg-paper px-3"><option value="">Kaam par maujood mulazim chunein</option>{availableWorkers.map((worker) => <option key={worker.id} value={worker.id}>{worker.name} · {worker.phone}</option>)}</select><Link href="/workers/" className="mt-1 inline-block text-xs font-semibold text-berseem-deep underline">Naya worker add karein →</Link></label>
-      <label className="text-sm font-semibold">Temporary PIN<div className="mt-1 flex gap-2"><input required inputMode="numeric" pattern="[0-9]{4}" maxLength={4} value={pin} onChange={(event) => { setPin(event.target.value.replace(/\D/g, "").slice(0, 4)); setError(""); }} placeholder="1234" className="min-h-11 min-w-0 flex-1 rounded-xl border border-line bg-paper px-3" /><button type="button" onClick={() => { setPin(generatePin()); setError(""); }} className="min-h-11 rounded-xl border border-line bg-paper px-3 text-sm font-semibold">Generate</button></div></label>
-      <button disabled={busy || !formReady || (team.data?.filter((member) => member.is_active).length ?? 0) >= 5} className="min-h-11 rounded-xl bg-berseem px-4 font-bold text-white disabled:opacity-50 md:col-span-2">{busy ? "Save ho raha hai…" : "⭐ Super worker banayein"}</button>
-    </form>
-    {notice && <p role="status" className="rounded-xl bg-berseem-soft p-3 text-sm text-berseem-deep">{notice}</p>}{error && <p role="alert" className="rounded-xl bg-red-50 p-3 text-sm text-udhaar">{error}</p>}
-    {team.isPending && <p role="status" className="text-muted">Team load ho rahi hai…</p>}
-    {team.data?.map((member) => <section key={member.id} className="rounded-xl border border-line bg-paper p-4">
-      <div className="flex flex-wrap items-center justify-between gap-3"><div className="flex min-w-0 items-center gap-3"><span aria-hidden="true" className="grid size-12 place-items-center rounded-full bg-haldi-soft text-xl">⭐</span><div><h4 className="font-display text-lg font-bold"><Link href={`/workers/profile/?id=${member.staff_id}`} className="hover:underline">{member.name}</Link> <span className={`ml-1 rounded-full px-2 py-1 text-xs ${member.is_active ? "bg-berseem-soft text-berseem-deep" : "bg-ground text-muted"}`}>{member.is_active ? "Access chalu" : "Login band"}</span></h4><p className="text-sm text-muted">{member.phone} · {member.role_preset === "standard" ? "Rozmarra" : "Apni marzi"}{member.must_change_pin ? " · PIN change baqi" : ""}{member.last_login_at ? ` · Aakhri login ${new Date(member.last_login_at).toLocaleDateString()}` : ""}</p></div></div><div className="flex flex-wrap gap-2"><button type="button" disabled={busy} onClick={() => void update(member, { is_active: !member.is_active })} className="min-h-10 rounded-xl border border-line px-3 text-sm font-semibold">{member.is_active ? "Access band" : "Access chalu"}</button>{member.is_active && <button type="button" disabled={busy} onClick={() => void remove(member)} className="min-h-10 rounded-xl border border-red-200 px-3 text-sm font-semibold text-udhaar">Mulazim banayein</button>}<button type="button" disabled={busy || !member.is_active} onClick={() => void resetPin(member)} className="min-h-10 rounded-xl border border-line px-3 text-sm font-semibold">PIN reset</button></div></div>
-      <details className="mt-3"><summary className="cursor-pointer font-semibold text-berseem-deep">Permissions badlein</summary><div className="mt-3 grid gap-2 sm:grid-cols-2">{permissions.map(([module, label]) => <div key={module} className="rounded-lg border border-line p-3"><p className="font-semibold">{label}</p><div className="mt-2 flex flex-wrap gap-2">{["view", "create", "edit", "delete"].filter((action) => STANDARD[`${module}.${action}`] !== undefined).map((action) => { const key = `${module}.${action}`; const allowed = member.permissions[key] === true; return <label key={key} className="flex min-h-10 items-center gap-2 rounded-lg bg-ground px-2 text-sm"><input type="checkbox" checked={allowed} disabled={busy} onChange={() => { const next = { ...member.permissions, [key]: !allowed }; const preset = JSON.stringify(next) === JSON.stringify(STANDARD) ? "standard" : "custom"; void update(member, { permissions: next, role_preset: preset }); }} />{action === "view" ? "Dekhein" : action === "create" ? "Add" : action === "edit" ? "Edit" : "Delete"}</label>; })}</div></div>)}</div><button type="button" disabled={busy} onClick={() => void update(member, { permissions: STANDARD, role_preset: "standard" })} className="mt-3 min-h-10 rounded-xl border border-berseem px-3 text-sm font-semibold text-berseem-deep">Reset to Standard</button></details>
-    </section>)}
-  </div>;
+  const client = useQueryClient(), team = useQuery({ queryKey: ["team-members"], queryFn: loadTeam }), workers = useQuery({ queryKey: ["workers"], queryFn: loadWorkers }), access = useQuery({ queryKey: ["super-worker-access"], queryFn: loadAccess });
+  const [staffId, setStaffId] = useState(""), [pin, setPin] = useState(""), [busy, setBusy] = useState(false), [error, setError] = useState(""), [notice, setNotice] = useState(""), [oneTimePin, setOneTimePin] = useState("");
+  const selected = workers.data?.workers.find((worker) => worker.id === staffId), unlinked = (workers.data?.workers ?? []).filter((worker) => worker.active && !team.data?.some((member) => member.staff_id === worker.id)), available = unlinked.filter((worker) => hasSuperWorkerPhone(worker.phone)), missingPhone = unlinked.length - available.length, activeCount = team.data?.filter((member) => member.is_active).length ?? 0;
+  const refresh = () => Promise.all([client.invalidateQueries({ queryKey: ["team-members"] }), client.invalidateQueries({ queryKey: ["worker-access"] }), client.invalidateQueries({ queryKey: ["workers"] }), client.invalidateQueries({ queryKey: ["super-worker-access"] })]);
+  const add = async (event: FormEvent) => { event.preventDefault(); if (!selected) return setError("Kaam par maujood mulazim select karein."); if (!isSecureAssistantPin(pin)) return setError(assistantPinHelp); setBusy(true); setError(""); setNotice(""); setOneTimePin(""); try { await manage({ action: "create", staffId: selected.id, pin }); setOneTimePin(pin); setStaffId(""); setPin(""); setNotice(`${selected.name} ab Super worker hai.`); await refresh(); } catch (issue) { setError(friendlyError(issue)); } finally { setBusy(false); } };
+  const setLogin = async (member: TeamMember, enabled: boolean) => { setBusy(true); setError(""); setNotice(""); try { await manage({ action: "update", memberId: member.id, isActive: enabled }); setNotice(`${member.name} ka login ${enabled ? "chalu" : "band"} ho gaya.`); await refresh(); } catch (issue) { setError(friendlyError(issue)); } finally { setBusy(false); } };
+  return <div className="grid gap-5"><div><h3 className="font-display text-lg font-bold">Team · Super workers <span className="text-muted">({activeCount}/5)</span></h3><p className="mt-1 text-sm text-muted">Har Super worker aik maujooda mulazim record se linked hota hai. Tankhwah aur history duplicate nahi hoti.</p>{stagingDemoTeam && <p className="mt-2 rounded-lg bg-amber-50 p-2 text-sm text-amber-900">Staging demo: koi bhi preview visitor Super workers manage kar sakta hai. Production mein sirf signed-in farm admin ko yeh access milega.</p>}</div>{access.data && <AccessCard key={access.data.version} access={access.data} count={activeCount} refresh={refresh} onSaved={setNotice} />}<form onSubmit={(event) => void add(event)} className="grid gap-3 rounded-xl border border-line bg-ground p-4 md:grid-cols-2"><label className="text-sm font-semibold">Mulazim select karein<select required value={staffId} onChange={(event) => { setStaffId(event.target.value); setError(""); }} className="mt-1 min-h-11 w-full rounded-xl border border-line bg-paper px-3"><option value="">Kaam par maujood mulazim chunein</option>{available.map((worker) => <option key={worker.id} value={worker.id}>{worker.name} · {worker.phone}</option>)}</select><Link href="/workers/" className="mt-1 inline-block text-xs font-semibold text-berseem-deep underline">Naya worker add karein →</Link>{missingPhone > 0 && <span className="mt-1 block text-xs text-muted">{missingPhone} mulazim ka phone missing ya ghalat hai. Pehle Workers mein unka 11 digit Pakistan mobile number save karein.</span>}</label><label className="text-sm font-semibold">Temporary PIN<div className="mt-1 flex gap-2"><input required inputMode="numeric" pattern="[0-9]{4}" maxLength={4} value={pin} onChange={(event) => { setPin(event.target.value.replace(/\D/g, "").slice(0, 4)); setError(""); }} placeholder="4 digits" className="min-h-11 min-w-0 flex-1 rounded-xl border border-line bg-paper px-3" /><button type="button" onClick={() => { setPin(generatePin()); setError(""); }} className="min-h-11 rounded-xl border border-line bg-paper px-3 text-sm font-semibold">Generate</button></div><span className="mt-1 block text-xs font-normal text-muted">{assistantPinHelp}</span></label><button disabled={busy || !selected || !isSecureAssistantPin(pin) || activeCount >= 5} className="min-h-11 rounded-xl bg-berseem px-4 font-bold text-white disabled:opacity-50 md:col-span-2">{busy ? "Save ho raha hai…" : "⭐ Super worker banayein"}</button></form>{oneTimePin && <section className="rounded-xl border border-haldi bg-haldi-soft p-4"><p className="font-bold">Temporary PIN: <span className="select-all text-xl">{oneTimePin}</span></p><p className="mt-1 text-sm text-haldi-ink">Yeh PIN dobara nazar nahi aayega. Super worker pehli login par isay badlega.</p><button type="button" onClick={() => void navigator.clipboard.writeText(oneTimePin).then(() => setNotice("Temporary PIN copy ho gaya.")).catch(() => setError("PIN copy nahi hua. Isay abhi likh lein; yeh dobara nazar nahi aayega."))} className="mt-2 min-h-11 rounded-xl border border-haldi px-3 font-semibold text-haldi-ink">Copy PIN</button></section>}{notice && <p role="status" className="rounded-xl bg-berseem-soft p-3 text-sm text-berseem-deep">{notice}</p>}{error && <p role="alert" className="rounded-xl bg-red-50 p-3 text-sm text-udhaar">{error}</p>}{team.data?.map((member) => <section key={member.id} className="rounded-xl border border-line bg-paper p-4"><div className="flex flex-wrap items-center justify-between gap-3"><div className="flex min-w-0 items-center gap-3"><span aria-hidden="true" className="grid size-12 place-items-center rounded-full bg-haldi-soft text-xl">⭐</span><div><h4 className="font-display text-lg font-bold"><Link href={`/workers/profile/?id=${member.staff_id}`} className="hover:underline">{member.name}</Link> <span className={`ml-1 rounded-full px-2 py-1 text-xs ${member.is_active ? "bg-berseem-soft text-berseem-deep" : "bg-ground text-muted"}`}>{member.is_active ? "Access chalu" : "Login band"}</span></h4><p className="text-sm text-muted">{member.phone}{member.must_change_pin ? " · PIN change baqi" : ""}{member.last_login_at ? ` · Aakhri login ${new Date(member.last_login_at).toLocaleDateString()}` : ""}</p></div></div><button type="button" disabled={busy} onClick={() => void setLogin(member, !member.is_active)} className="min-h-11 rounded-xl border border-line px-3 text-sm font-semibold disabled:opacity-50">{member.is_active ? "Login access band" : "Login access chalu"}</button></div></section>)}</div>;
 }

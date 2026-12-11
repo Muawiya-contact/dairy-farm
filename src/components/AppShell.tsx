@@ -260,7 +260,7 @@ export default function AppShell({ children }: { children: ReactNode }) {
               <span className={`flex h-7 w-9 items-center justify-center rounded-full ${on ? "bg-berseem-soft" : ""}`}>
                 <Icon className="nav-icon" width={21} height={21} />
               </span>
-              <span className="min-w-0 max-w-full truncate">{label === "Inventory" ? "Stock" : label}</span>
+              <span className="min-w-0 max-w-full truncate tracking-tight">{label === "Inventory" ? "Stock" : label}</span>
             </Link>
           );
         })}

@@ -17,6 +17,7 @@ import { isReportDateRange, loadMilkReportBounds, loadMilkReportCustomers, loadM
 import { sharePdfFile } from "@/lib/pdf-share";
 
 const field = "min-h-11 w-full rounded-xl border border-line bg-paper px-3";
+const reportPageSize = 50;
 const shiftLabel = (shift: string) => SHIFT_LABELS[shift as keyof typeof SHIFT_LABELS] ?? shift;
 
 const kindLabel = (kind: string) => kind === "free" ? "Muft" : kind === "company" ? "Company" : "Customer";
@@ -31,12 +32,28 @@ const detailsLabel = (details: MilkReportDistributionDetail[]) => details.map((d
   dispositionLabel(detail.category), detail.recipient, detail.note, `${litres(detail.litres)}`,
 ].filter(Boolean).join(" · ")).join("; ");
 
+function TablePagination({ label, page, totalRows, onPage }: { label: string; page: number; totalRows: number; onPage: (page: number) => void }) {
+  const pageCount = Math.ceil(totalRows / reportPageSize);
+  if (pageCount < 2) return null;
+  const firstRow = page * reportPageSize + 1;
+  const lastRow = Math.min(firstRow + reportPageSize - 1, totalRows);
+  return <nav aria-label={`${label} pagination`} className="no-print mt-3 flex flex-wrap items-center justify-between gap-2">
+    <button type="button" aria-label={`${label} pichla safha`} disabled={page === 0} onClick={() => onPage(Math.max(0, page - 1))} className="min-h-11 rounded-xl border border-line px-4 font-semibold disabled:opacity-50">Pichla safha</button>
+    <span aria-live="polite" className="text-sm text-muted">{label}: {firstRow}–{lastRow} / {totalRows} · Safha {page + 1} / {pageCount}</span>
+    <button type="button" aria-label={`${label} agla safha`} disabled={page + 1 >= pageCount} onClick={() => onPage(Math.min(page + 1, pageCount - 1))} className="min-h-11 rounded-xl border border-line px-4 font-semibold disabled:opacity-50">Agla safha</button>
+  </nav>;
+}
+
 export default function MilkReport() {
   const today = todayPK();
   const queryClient = useQueryClient();
   const [preset, setPreset] = useState<ReportPeriodPreset>("today");
   const [from, setFrom] = useState(today);
   const [to, setTo] = useState(today);
+  const [dailyPage, setDailyPage] = useState(0);
+  const [shiftPage, setShiftPage] = useState(0);
+  const [withdrawalPage, setWithdrawalPage] = useState(0);
+  const [customerPage, setCustomerPage] = useState(0);
   const [wasteDate, setWasteDate] = useState(today);
   const [wasteForm, setWasteForm] = useState<{ date: string; litres: string; reason: string } | null>(null);
   const [wasteBusy, setWasteBusy] = useState(false);
@@ -70,6 +87,10 @@ export default function MilkReport() {
   const wasteReason = wasteForm?.date === wasteDate ? wasteForm.reason : wasteQuery.data?.day_waste_reason ?? "";
 
   const choosePreset = (value: ReportPeriodPreset) => {
+    setDailyPage(0);
+    setShiftPage(0);
+    setWithdrawalPage(0);
+    setCustomerPage(0);
     setPreset(value);
     setPdfStatus("");
     if (value === "today") { setFrom(today); setTo(today); }
@@ -79,7 +100,14 @@ export default function MilkReport() {
     if (value === "year") { setFrom(`${today.slice(0, 4)}-01-01`); setTo(today); }
     if (value === "all") { setFrom(bounds.data?.first_date || today); setTo(today); }
   };
-  const setRange = (start: string, end: string) => { setFrom(start); setTo(end); };
+  const setRange = (start: string, end: string) => {
+    setDailyPage(0);
+    setShiftPage(0);
+    setWithdrawalPage(0);
+    setCustomerPage(0);
+    setFrom(start);
+    setTo(end);
+  };
 
   const onWasteSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -170,6 +198,12 @@ export default function MilkReport() {
   };
 
   const data = report.data;
+  const visibleRows = <T,>(rows: T[], page: number) => rows.slice(page * reportPageSize, (page + 1) * reportPageSize);
+  const visibleDaily = visibleRows(data?.daily ?? [], dailyPage);
+  const visibleShifts = visibleRows(data?.shifts ?? [], shiftPage);
+  const withdrawalRows = (data?.withdrawals ?? []).flatMap((row) => row.held_animals.map((animal, index) => ({ date: row.report_date, shift: row.milk_shift, animal, index })));
+  const visibleWithdrawals = visibleRows(withdrawalRows, withdrawalPage);
+  const visibleCustomers = visibleRows(data?.customers ?? [], customerPage);
   const heldByDate = new Map<string, number>();
   const heldByShift = new Map<string, number>();
   for (const row of data?.withdrawals ?? []) {
@@ -245,7 +279,7 @@ export default function MilkReport() {
         <Panel title="Rozana doodh ki taqseem aur wasooli">
           <p className="mb-3 text-sm text-muted">Milk Entry ke saved records se. Bacha hua doodh aglay din ke opening balance mein shamil hai. Milk hold ki litres alag dikhai gayi hain aur allocated/closing stock mein pehle se shamil hain; yeh sale, Khata, Galla ya income nahi. Khata billed mein delivery charges aur company bills shamil hain; wasooli asal payment date par dikhai jati hai.</p>
           <div className="overflow-x-auto"><table className="w-full min-w-[1980px] text-sm"><thead><tr>{["Tareekh", "Pichla balance", "Naya doodh", "Kul available", "Khata (L)", "Cash (L)", "Muft (L)", "Ghar / farm (L)", "Zaya (L)", "Milk hold (L)", "Allocated (L)", "Bacha (L)", "Khata delivery", "Company bill", "Khata billed", "Cash sale", "Kul sales", "Wasool", "Galla mein"].map((label) => <th key={label} className="border-b border-line px-2 py-2 text-right first:text-left">{label}</th>)}</tr></thead>
-            <tbody>{data.daily.map((row) => <tr key={row.report_date}>
+            <tbody>{visibleDaily.map((row) => <tr key={row.report_date}>
               <td className="border-b border-line px-2 py-2">{row.report_date}</td><td className="border-b border-line px-2 py-2 text-right">{litres(row.opening_litres)}</td>
               <td className="border-b border-line px-2 py-2 text-right">{litres(row.produced_litres)}</td><td className="border-b border-line px-2 py-2 text-right">{litres(row.available_litres)}</td>
               <td className="border-b border-line px-2 py-2 text-right">{litres(row.khata_litres)}</td><td className="border-b border-line px-2 py-2 text-right">{litres(row.cash_litres)}</td>
@@ -260,11 +294,12 @@ export default function MilkReport() {
               <td className="border-b border-line px-2 py-2 text-right">{rs(row.galla_cash_received)}</td>
             </tr>)}</tbody>
           </table></div>
+          <TablePagination label="Rozana" page={dailyPage} totalRows={data.daily.length} onPage={setDailyPage} />
         </Panel>
         <Panel title="Shift-wise milk distribution">
           <p className="mb-3 text-sm text-muted">Har shift ka chiller opening pichhli shift ke closing se aata hai. Milk hold allocated stock ka hissa hai, lekin sale ya aamdani nahi. Company bills shift se link nahi hotay. Shift ki wasooli usi din ki cash sale payment dikhati hai.</p>
           <div className="overflow-x-auto"><table className="w-full min-w-[1900px] text-sm"><thead><tr>{["Tareekh", "Shift", "Chiller opening", "Naya doodh", "Kul available", "Khata (L)", "Cash (L)", "Muft (L)", "Ghar / farm (L)", "Zaya (L)", "Milk hold (L)", "Allocated (L)", "Chiller baqi (L)", "Khata delivery amount", "Cash sale", "Cash wasool", "Galla mein"].map((label) => <th key={label} className="border-b border-line px-2 py-2 text-right first:text-left">{label}</th>)}</tr></thead>
-            <tbody>{data.shifts.map((row) => <tr key={`${row.report_date}-${row.milk_shift}`}>
+            <tbody>{visibleShifts.map((row) => <tr key={`${row.report_date}-${row.milk_shift}`}>
               <td className="border-b border-line px-2 py-2">{row.report_date}</td><td className="border-b border-line px-2 py-2">{shiftLabel(row.milk_shift)}</td>
               <td className="border-b border-line px-2 py-2 text-right">{litres(row.opening_litres)}</td><td className="border-b border-line px-2 py-2 text-right">{litres(row.produced_litres)}</td><td className="border-b border-line px-2 py-2 text-right">{litres(row.available_litres)}</td><td className="border-b border-line px-2 py-2 text-right">{litres(row.khata_litres)}</td>
               <td className="border-b border-line px-2 py-2 text-right">{litres(row.cash_litres)}</td>
@@ -276,20 +311,22 @@ export default function MilkReport() {
               <td className="border-b border-line px-2 py-2 text-right">{rs(row.khata_delivery_amount)}</td><td className="border-b border-line px-2 py-2 text-right">{rs(row.cash_sale_amount)}</td>
               <td className="border-b border-line px-2 py-2 text-right">{rs(row.cash_received)}</td><td className="border-b border-line px-2 py-2 text-right">{rs(row.galla_cash_received)}</td>
             </tr>)}</tbody></table></div>
+          <TablePagination label="Shift" page={shiftPage} totalRows={data.shifts.length} onPage={setShiftPage} />
           {!data.shifts.length && <p className="mt-3 text-sm text-muted">Is muddat mein koi saved milk shift nahi hai.</p>}
         </Panel>
         <Panel title="Milk hold">
           <p className="mb-3 text-sm text-muted">Yeh milk hold, allocated aur chiller closing mein shamil hai. Is se customer bill, cash sale, Galla receipt ya income nahi banti. Hold vet/product label ki darj aakhri tareekh par khud khatam hota hai.</p>
-          {data.withdrawals.length ? <div className="overflow-x-auto"><table className="w-full min-w-[760px] text-sm"><thead><tr>{["Tareekh", "Shift", "Janwar / scope", "Event type", "Held milk", "Aakhri hold din"].map((label) => <th key={label} className="border-b border-line px-2 py-2 text-left">{label}</th>)}</tr></thead><tbody>{data.withdrawals.flatMap((row) => row.held_animals.map((animal, index) => <tr key={`${row.report_date}-${row.milk_shift}-${animal.tag}-${index}`}><td className="border-b border-line px-2 py-2">{row.report_date}</td><td className="border-b border-line px-2 py-2">{shiftLabel(row.milk_shift)}</td><td className="border-b border-line px-2 py-2">{animal.tag}</td><td className="border-b border-line px-2 py-2">{withdrawalKindsLabel(animal.event_types)}</td><td className="border-b border-line px-2 py-2">{litres(animal.litres)}</td><td className="border-b border-line px-2 py-2">{animal.until ? shortDate(animal.until) : "See active period"}</td></tr>))}</tbody></table></div> : <p className="text-sm text-muted">Chuni hui muddat mein milk hold record nahi hai.</p>}
+          {withdrawalRows.length ? <><div className="overflow-x-auto"><table className="w-full min-w-[760px] text-sm"><thead><tr>{["Tareekh", "Shift", "Janwar / scope", "Event type", "Held milk", "Aakhri hold din"].map((label) => <th key={label} className="border-b border-line px-2 py-2 text-left">{label}</th>)}</tr></thead><tbody>{visibleWithdrawals.map(({ date, shift, animal, index }) => <tr key={`${date}-${shift}-${animal.tag}-${index}`}><td className="border-b border-line px-2 py-2">{date}</td><td className="border-b border-line px-2 py-2">{shiftLabel(shift)}</td><td className="border-b border-line px-2 py-2">{animal.tag}</td><td className="border-b border-line px-2 py-2">{withdrawalKindsLabel(animal.event_types)}</td><td className="border-b border-line px-2 py-2">{litres(animal.litres)}</td><td className="border-b border-line px-2 py-2">{animal.until ? shortDate(animal.until) : "See active period"}</td></tr>)}</tbody></table></div><TablePagination label="Milk hold" page={withdrawalPage} totalRows={withdrawalRows.length} onPage={setWithdrawalPage} /></> : <p className="text-sm text-muted">Chuni hui muddat mein milk hold record nahi hai.</p>}
         </Panel>
         <Panel title="Customer-wise sales aur baqaya">
           <div className="overflow-x-auto"><table className="w-full min-w-[760px] text-sm"><thead><tr>{["Customer", "Qism", "Doodh", "Kul raqam", "Wusooli", "Aakhir baqaya"].map((label) => <th key={label} className="border-b border-line px-2 py-2 text-right first:text-left">{label}</th>)}</tr></thead>
-            <tbody>{data.customers.map((row) => <tr key={row.customer_id}>
+            <tbody>{visibleCustomers.map((row) => <tr key={row.customer_id}>
               <td className="border-b border-line px-2 py-2"><Link className="font-semibold text-berseem underline" href={`/reports/customer/?id=${row.customer_id}&from=${from}&to=${to}`}>{row.name}</Link></td>
               <td className="border-b border-line px-2 py-2 text-right">{kindLabel(row.kind)}</td><td className="border-b border-line px-2 py-2 text-right">{litres(row.litres)}</td>
               <td className="border-b border-line px-2 py-2 text-right">{rs(row.charged)}</td><td className="border-b border-line px-2 py-2 text-right">{rs(row.paid)}</td>
               <td className="border-b border-line px-2 py-2 text-right font-bold">{rs(row.outstanding)}</td>
             </tr>)}</tbody></table></div>
+            <TablePagination label="Customer" page={customerPage} totalRows={data.customers.length} onPage={setCustomerPage} />
             {!data.customers.length && <p className="mt-3 text-sm text-muted">Is muddat mein koi customer report row nahi hai.</p>}
         </Panel>
         <Panel title={`${from} se ${to} ka grand summary`}>

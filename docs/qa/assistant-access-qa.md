@@ -24,4 +24,3 @@ Run these cases on a deploy preview or the local test database only. Never use a
 - A-01: passed on 11 Dec 2026 with one demo assistant.
 - A-06: passed; the assistant-login endpoint issued a session and required a PIN change.
 - A-02 and A-03: client validation added; focused database assistant-RBAC regression test passed.
-

@@ -6,6 +6,7 @@ export type WorkerPrivate = Database["public"]["Tables"]["staff_private"]["Row"]
 export const WORKER_ROLES = ["Munshi", "Gwala", "Chara", "Safai", "Driver", "Mulazim"] as const;
 
 export type WorkerFields = Pick<Worker, "name" | "phone" | "email" | "role" | "joined_on" | "monthly_salary" | "address">;
+export type WorkerAccess = { staff_id: string; id: string; is_active: boolean };
 
 export function normalizeWorkerPhone(value: string): string {
   const compact = value.replace(/[\s-]/g, "");
@@ -50,6 +51,20 @@ export async function loadWorkers(): Promise<{ workers: Worker[]; isTrueOwner: b
   if (error) throw error;
   const owner = user.data.user ? await (db as unknown as { rpc: (name: string) => Promise<{ data: boolean | null }> }).rpc("can_manage_staff_private") : { data: false };
   return { workers: data ?? [], isTrueOwner: owner.data === true };
+}
+
+export async function loadWorkerAccess(): Promise<WorkerAccess[]> {
+  const db = getSupabase();
+  const stagingDemo = process.env.NEXT_PUBLIC_APP_ENV === "staging" && process.env.NEXT_PUBLIC_REQUIRE_AUTH === "false";
+  if (stagingDemo) {
+    const { data, error } = await db.functions.invoke("assistant-demo-admin", { body: { action: "list" } });
+    if (error) throw error;
+    if (data?.error) throw new Error(data.error);
+    return (data?.members ?? []).map((member: WorkerAccess) => ({ staff_id: member.staff_id, id: member.id, is_active: member.is_active }));
+  }
+  const { data, error } = await (db.rpc as unknown as (name: string) => Promise<{ data: Array<{ staff_id: string; member_id: string; is_active: boolean }> | null; error: Error | null }>)("super_workers_for_admin");
+  if (error) throw error;
+  return (data ?? []).map((member) => ({ staff_id: member.staff_id, id: member.member_id, is_active: member.is_active }));
 }
 
 export async function saveWorker(id: string, fields: WorkerFields, version?: string): Promise<Worker> {

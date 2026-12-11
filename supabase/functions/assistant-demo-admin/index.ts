@@ -2,9 +2,9 @@
 // STAGING_DEMO_TEAM_ACCESS=true. It exists solely because deploy previews do
 // not require a user session. Production never receives that secret/function.
 import bcrypt from "npm:bcryptjs@2.4.3";
-import { assistantAuthPassword, corsHeaders, json, normalizePakistanPhone, serviceClient, validPin } from "../_shared/assistant-auth.ts";
+import { assistantAuthPassword, corsHeaders, json, serviceClient, validPin } from "../_shared/assistant-auth.ts";
 
-type Action = "list" | "create" | "update" | "reset-pin" | "signed-photo-url" | "upload-owner-photo";
+type Action = "list" | "create" | "update" | "reset-pin" | "revoke" | "signed-photo-url" | "upload-owner-photo";
 
 async function stagingAdminId() {
   if (Deno.env.get("STAGING_DEMO_TEAM_ACCESS") !== "true") throw new Error("Staging demo access is disabled.");
@@ -40,10 +40,6 @@ function decodeImage(value: unknown) {
   return bytes;
 }
 
-function validName(value: unknown) {
-  return /^[\p{L}][\p{L}\s.'-]{1,79}$/u.test(String(value ?? "").trim());
-}
-
 Deno.serve(async (request) => {
   if (request.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
   if (request.method !== "POST") return json({ error: "Method allowed nahi." }, 405);
@@ -77,9 +73,8 @@ Deno.serve(async (request) => {
       return json({ path });
     }
     if (action === "create") {
-      if (!validName(body.name)) return json({ error: "Naam 2 se 80 haroof ka hona chahiye." }, 400);
       if (!validPin(body.pin)) return json({ error: "Temporary PIN 4 digit hona chahiye." }, 400);
-      const phone = normalizePakistanPhone(body.phone);
+      if (typeof body.staffId !== "string") return json({ error: "Super worker select karein." }, 400);
       const { data: members, error: membersError } = await db.rpc("staging_demo_team_members", { p_admin_id: adminId });
       if (membersError) throw membersError;
       if ((members ?? []).filter((member) => member.is_active).length >= 5) return json({ error: "Zyada se zyada 5 active assistants rakh sakte hain." }, 400);
@@ -87,7 +82,7 @@ Deno.serve(async (request) => {
       const internalEmail = `assistant-${memberId}@dairyfarm.internal`;
       const { data: authData, error: authError } = await db.auth.admin.createUser({ email: internalEmail, password: await assistantAuthPassword(memberId, String(body.pin)), email_confirm: true, user_metadata: { assistant: true } });
       if (authError || !authData.user) throw authError ?? new Error("Assistant Auth account nahi bana.");
-      const { data: id, error } = await db.rpc("create_assistant_member", { p_member_id: memberId, p_admin_id: adminId, p_auth_user_id: authData.user.id, p_name: String(body.name).trim(), p_phone: phone, p_internal_email: internalEmail, p_pin_hash: bcrypt.hashSync(String(body.pin), 12), p_permissions: body.permissions ?? null });
+      const { data: id, error } = await db.rpc("create_super_worker", { p_member_id: memberId, p_admin_id: adminId, p_auth_user_id: authData.user.id, p_staff_id: body.staffId, p_internal_email: internalEmail, p_pin_hash: bcrypt.hashSync(String(body.pin), 12), p_permissions: body.permissions ?? null });
       if (error) { await db.auth.admin.deleteUser(authData.user.id); throw error; }
       return json({ id });
     }
@@ -102,15 +97,16 @@ Deno.serve(async (request) => {
       if (passwordError) throw passwordError;
       pinHash = bcrypt.hashSync(String(body.pin), 12);
     }
-    if (action !== "update" && action !== "reset-pin") return json({ error: "Action sahi nahi." }, 400);
-    const { data: updated, error } = await db.rpc("update_assistant_member", { p_admin_id: adminId, p_member_id: member.id, p_name: body.name ?? null, p_permissions: body.permissions ?? null, p_role_preset: body.rolePreset ?? null, p_is_active: body.isActive ?? null, p_pin_hash: pinHash, p_photo_path: null });
+    if (action !== "update" && action !== "reset-pin" && action !== "revoke") return json({ error: "Action sahi nahi." }, 400);
+    const { data: updated, error } = await db.rpc("update_assistant_member", { p_admin_id: adminId, p_member_id: member.id, p_name: null, p_permissions: body.permissions ?? null, p_role_preset: body.rolePreset ?? null, p_is_active: action === "revoke" ? false : body.isActive ?? null, p_pin_hash: pinHash, p_photo_path: null });
     if (error || !updated) throw error ?? new Error("Assistant update nahi hua.");
     return json({ ok: true });
   } catch (error) {
     console.error("assistant-demo-admin", error);
     const detail = error instanceof Error ? error.message : JSON.stringify(error);
     const message = /ASSISTANT_LIMIT_REACHED/.test(detail) ? "Zyada se zyada 5 active assistants rakh sakte hain."
-      : /23505|duplicate key|team_members_phone_key/.test(detail) ? "Is phone number ke saath assistant pehle se maujood hai."
+      : /SUPER_WORKER_PHONE_TAKEN|team_members_phone_key/.test(detail) ? "Yeh phone number pehle se kisi Super worker ka hai."
+      : /SUPER_WORKER_(EXISTS|STAFF_INACTIVE|PHONE_REQUIRED)/.test(detail) ? "Is worker ko abhi Super worker nahi banaya ja sakta."
         : "Staging team update nahi hui. Dobara koshish karein.";
     return json({ error: message }, 500);
   }

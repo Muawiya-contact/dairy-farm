@@ -73,7 +73,7 @@ const messages: [RegExp, string][] = [
   [/MILK_WITHDRAWAL_ALLOCATION_BLOCKED|MILK_WITHDRAWAL_ALLOCATION_CONFLICT/i, "Is doodh mein treatment withdrawal laga hai. Held litres kam karke baqi sale karein."],
   [/MILK_WITHDRAWAL_HOLD_MISMATCH/i, "Treatment hold ka stock record match nahi hua. Page refresh karke dobara koshish karein."],
   [/MILK_WITHDRAWAL_ANIMAL_ENTRY_REQUIRED/i, "Withdrawal par janwar ki litres darj karein; agar doodh nahi nikla to 0 likhein."],
-  [/MILK_WITHDRAWAL_DATES_INVALID/i, "Milk hold ki shuru aur aakhri tareekh check karein; aakhri din shuru se pehle nahi ho sakta."],
+  [/MILK_WITHDRAWAL_DATES_INVALID/i, "Milk hold ki tareekhein check karein: shuru health entry se pehle ya aaj se aage nahi, aur aakhri din shuru se pehle nahi ho sakta."],
   [/MILK_WITHDRAWAL_CORRECTION_REASON/i, "Hold ki tabdeeli ya band karne ki wajah kam az kam 3 harf likhein."],
   [/MILK_WITHDRAWAL_STALE/i, "Kisi ne withdrawal period badal diya. Page refresh karke current record dekhein."],
   [/KHATA_ADVANCE_CHANGED/i, "Customer ka advance badal gaya hai. Khata refresh karke dobara koshish karein."],

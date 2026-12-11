@@ -108,7 +108,7 @@ test("a backdated hold that conflicts with existing sales rolls back the treatme
   const priorHealthCount = (await db.query<{count:number}>("select count(*)::int count from health_events")).rows[0].count;
   const priorAuditCount = (await db.query<{count:number}>("select count(*)::int count from milk_withdrawal_audit")).rows[0].count;
 
-  await expect(treatment(heldAnimal,"2026-12-10","2026-12-09","2026-12-11","Backdated conflict"))
+  await expect(treatment(heldAnimal,"2026-12-09","2026-12-09","2026-12-11","Backdated conflict"))
     .rejects.toThrow("MILK_WITHDRAWAL_ALLOCATION_CONFLICT");
   expect((await db.query<{count:number}>("select count(*)::int count from health_events")).rows[0].count).toBe(priorHealthCount);
   expect((await db.query<{count:number}>("select count(*)::int count from milk_withdrawal_audit")).rows[0].count).toBe(priorAuditCount);
@@ -126,6 +126,8 @@ test("withdrawal correction requires a reason, checks version and month lock, an
   await expect(db.query(`select public.correct_milk_withdrawal($1,1,'2026-12-10','2026-12-13',false,'  ')`,[withdrawal.id]))
     .rejects.toThrow("MILK_WITHDRAWAL_CORRECTION_REASON");
   await db.query(`select public.correct_milk_withdrawal($1,$2,'2026-12-10','2026-12-13',false,'Vet label rechecked')`,[withdrawal.id,withdrawal.version]);
+  await expect(db.query(`select public.correct_milk_withdrawal($1,2,'2026-12-09','2026-12-13',false,'Start predates treatment')`,[withdrawal.id]))
+    .rejects.toThrow("MILK_WITHDRAWAL_DATES_INVALID");
   await expect(db.query(`select public.correct_milk_withdrawal($1,1,'2026-12-10','2026-12-13',false,'Stale update')`,[withdrawal.id]))
     .rejects.toThrow("MILK_WITHDRAWAL_STALE");
   expect((await db.query(`select reason,before_row->>'until_date' before_until,after_row->>'until_date' after_until,
@@ -137,6 +139,8 @@ test("withdrawal correction requires a reason, checks version and month lock, an
 
 test("database rejects future withdrawal start dates and missing per-animal attribution", async () => {
   await expect(treatment(healthyAnimal,"2026-12-15","2026-12-16","2026-12-20","Future hold"))
+    .rejects.toThrow("MILK_WITHDRAWAL_DATES_INVALID");
+  await expect(treatment(healthyAnimal,"2026-12-15","2026-12-14","2026-12-20","Hold predates treatment"))
     .rejects.toThrow("MILK_WITHDRAWAL_DATES_INVALID");
   await treatment(attributionAnimal,"2026-12-15","2026-12-15","2026-12-15","Missing animal attribution");
   await expect(save("2026-12-15",10,"per_animal",[{animal_id:healthyAnimal,litres:10}],[]))

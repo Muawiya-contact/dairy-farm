@@ -207,7 +207,7 @@ function ShiftProduction({ data, date, shift, summary, savedDeliveries, savedDis
       {activeWithdrawals.length > 0 && <div role="status" className="rounded-xl border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-950">
         <strong>Treatment milk hold is active through {shortDate(activeWithdrawals.reduce((latest, period) => period.until_date > latest ? period.until_date : latest, activeWithdrawals[0].until_date))}.</strong>
         {mode === "total"
-          ? <p className="mt-0.5">Total mode mein is shift ki poori nayi production hold hogi. Unaffected janwaron ka doodh sale karna ho to Per Animal mode chunein. Purana chiller stock alag se available reh sakta hai.</p>
+          ? <><p className="mt-0.5">Total mode mein is shift ki poori nayi production hold hogi. Unaffected janwaron ka doodh sale karna ho to Per Animal mode chunein. Purana chiller stock alag se available reh sakta hai.</p><button type="button" onClick={() => setMode("per_animal")} className="mt-2 min-h-10 rounded-lg border border-amber-800/40 bg-white px-3 font-semibold text-amber-950 underline">Per Animal par jayein</button></>
           : <p className="mt-0.5">Held janwaron ka doodh sale, Khata, company aur Galla se alag rahega. In litres se koi aamdani ya customer baqaya nahi banega.</p>}
       </div>}
       <div className="grid min-w-0 items-end gap-2 sm:grid-cols-2 lg:grid-cols-[minmax(118px,.8fr)_minmax(180px,1.35fr)_minmax(160px,1.1fr)_minmax(190px,1.35fr)_auto]">
@@ -495,7 +495,7 @@ export default function UniversalMilkManagement() {
   const [shift, setShift] = useState<MilkShiftName>("morning");
   const [editTarget, setEditTarget] = useState<EditTarget | null>(null);
   const chosen = date || query.data?.today || "";
-  const summaryQuery = useQuery({ queryKey: ["milk-day-distribution", chosen], queryFn: () => loadMilkDayDistribution(chosen), enabled: !!chosen, staleTime: 15_000 });
+  const summaryQuery = useQuery({ queryKey: ["milk-day-distribution", chosen], queryFn: () => loadMilkDayDistribution(chosen), enabled: !!chosen, staleTime: 15_000, retry: false });
   if (!query.data) return <FarmLoading error={query.error} retry={() => void query.refetch()} />;
   const data = query.data;
   const shifts = visibleShifts(chosen, data.milkShiftConfig, data.shifts);

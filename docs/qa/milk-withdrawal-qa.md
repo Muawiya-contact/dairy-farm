@@ -98,6 +98,8 @@ Checked the current head (`c92ecd5`) at `https://deploy-preview-152--demo-dairy-
 - CSV download and PDF download both contained the selected date, the same milk totals, and the held animal/shift/litres/through-date row. The PDF opened and rendered in its own tab. On the 360px emulated viewport, the inline PDF frame itself was blank; the visible “Naye tab mein kholein” fallback opened the same PDF successfully. A physical Android/iOS PDF reader was not tested.
 - At 390px and 360px, Janwar, Doodh, Khata, and Milk Report had no page-level horizontal overflow; at 360px the dialog actions stayed within the viewport. Browser console and unhandled-rejection checks were empty.
 - After the staging migration was applied, reopened Doodh and Milk Report at 360px. The active hold still displayed for animal 104, 5 L remained withheld, the sale allocation stayed at 13 L, and chiller closing remained 913.48 L; both routes still fit the viewport.
+- After syncing the latest #150 parent branch and its preview update, repeated the read-only Doodh and Milk Report check at 360px. The same hold and reconciled stock values remained visible without horizontal overflow.
+- Final UI regression pass used the PR #152 preview built from `f790cb8` at `https://pr152-qa-f790cb8--demo-dairy-app.netlify.app/reports/milk/`. At 360px and 390px, all nine bottom-navigation links fit with no clipped labels or page-level horizontal overflow. At 360px the report's CSV, PDF, View report, share, and Print actions all remained within the viewport; at 390px none overflowed. The read-only milk report still showed the same held milk and reconciled totals from the earlier checks. Browser console contained no errors; no preview records were changed.
 
 Screenshots from the Deploy Preview:
 

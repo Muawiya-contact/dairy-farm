@@ -2,6 +2,7 @@ import bcrypt from "npm:bcryptjs@2.4.3";
 import { assistantAuthPassword, corsHeaders, json, normalizePakistanPhone, requireUser, serviceClient, validPin } from "../_shared/assistant-auth.ts";
 
 type Action = "create" | "update" | "reset-pin";
+const validName = (value: unknown) => /^[\p{L}][\p{L}\s.'-]{1,79}$/u.test(String(value ?? "").trim());
 
 Deno.serve(async (request) => {
   if (request.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
@@ -15,7 +16,7 @@ Deno.serve(async (request) => {
     const body = await request.json();
     const action = body.action as Action;
     if (action === "create") {
-      if (!String(body.name ?? "").trim()) return json({ error: "Mulazim ka naam likhein." }, 400);
+      if (!validName(body.name)) return json({ error: "Naam 2 se 80 haroof ka hona chahiye." }, 400);
       if (!validPin(body.pin)) return json({ error: "Temporary PIN 4 digit hona chahiye." }, 400);
       const phone = normalizePakistanPhone(body.phone);
       const memberId = crypto.randomUUID();
@@ -57,7 +58,10 @@ Deno.serve(async (request) => {
     return json({ error: "Action sahi nahi." }, 400);
   } catch (error) {
     console.error("assistant-admin", error);
-    const message = error instanceof Error && /ASSISTANT_LIMIT_REACHED|duplicate key/.test(error.message) ? "Zyada se zyada 5 active assistants rakh sakte hain." : "Team update nahi hui. Dobara koshish karein.";
+    const detail = error instanceof Error ? error.message : JSON.stringify(error);
+    const message = /ASSISTANT_LIMIT_REACHED/.test(detail) ? "Zyada se zyada 5 active assistants rakh sakte hain."
+      : /23505|duplicate key|team_members_phone_key/.test(detail) ? "Is phone number ke saath assistant pehle se maujood hai."
+        : "Team update nahi hui. Dobara koshish karein.";
     return json({ error: message }, 500);
   }
 });

@@ -1,7 +1,7 @@
 -- Keep milk under a treatment withdrawal separate from sellable milk. The
 -- entered dates come from the veterinarian or product label; the app does not
 -- recommend or calculate medical treatment durations.
-create table public.milk_withdrawal_periods (
+create table if not exists public.milk_withdrawal_periods (
   id uuid primary key default gen_random_uuid(),
   health_event_id uuid not null unique references public.health_events(id) on delete restrict,
   animal_id uuid not null references public.animals(id) on delete restrict,
@@ -20,17 +20,20 @@ create table public.milk_withdrawal_periods (
     (voided_at is not null and void_reason is not null and length(trim(void_reason)) between 3 and 500)
   )
 );
-create index milk_withdrawal_animal_dates_idx
+create index if not exists milk_withdrawal_animal_dates_idx
   on public.milk_withdrawal_periods(animal_id, starts_on, until_date)
   where voided_at is null;
+drop trigger if exists subscription_write_guard on public.milk_withdrawal_periods;
 create trigger subscription_write_guard before insert or update or delete on public.milk_withdrawal_periods
   for each row execute function private.guard_subscription_write();
 
 alter table public.milk_withdrawal_periods enable row level security;
+drop policy if exists owner_all on public.milk_withdrawal_periods;
 create policy owner_all on public.milk_withdrawal_periods for all to authenticated
   using ((select private.is_app_owner())) with check ((select private.is_app_owner()));
 revoke all on public.milk_withdrawal_periods from public, anon, authenticated;
 grant select on public.milk_withdrawal_periods to authenticated;
+drop policy if exists demo_read on public.milk_withdrawal_periods;
 do $$ begin
   if (select enabled from private.demo_access where id = 1) then
     create policy demo_read on public.milk_withdrawal_periods for select to anon
@@ -39,7 +42,7 @@ do $$ begin
   end if;
 end $$;
 
-create table public.milk_withdrawal_audit (
+create table if not exists public.milk_withdrawal_audit (
   id uuid primary key default gen_random_uuid(),
   withdrawal_id uuid not null references public.milk_withdrawal_periods(id) on delete restrict,
   actor_id uuid default auth.uid(),
@@ -48,11 +51,13 @@ create table public.milk_withdrawal_audit (
   before_row jsonb,
   after_row jsonb not null
 );
-create index milk_withdrawal_audit_period_idx
+create index if not exists milk_withdrawal_audit_period_idx
   on public.milk_withdrawal_audit(withdrawal_id, changed_at desc);
+drop trigger if exists subscription_write_guard on public.milk_withdrawal_audit;
 create trigger subscription_write_guard before insert or update or delete on public.milk_withdrawal_audit
   for each row execute function private.guard_subscription_write();
 alter table public.milk_withdrawal_audit enable row level security;
+drop policy if exists owner_read on public.milk_withdrawal_audit;
 create policy owner_read on public.milk_withdrawal_audit for select to authenticated
   using ((select private.is_app_owner()));
 revoke all on public.milk_withdrawal_audit from public, anon, authenticated;
@@ -63,6 +68,7 @@ grant select on public.milk_withdrawal_audit to authenticated;
 -- wastage. It is written only by checked database functions.
 alter table public.milk_dispositions
   drop constraint if exists milk_dispositions_disposition_type_check,
+  drop constraint if exists milk_dispositions_category_check,
   drop constraint if exists milk_dispositions_check;
 alter table public.milk_dispositions
   add constraint milk_dispositions_disposition_type_check
@@ -74,7 +80,7 @@ alter table public.milk_dispositions
     (disposition_type = 'withheld' and category = 'treatment_withdrawal')
   );
 
-create function public.reconcile_milk_withdrawal_dispositions(p_from date, p_to date)
+create or replace function public.reconcile_milk_withdrawal_dispositions(p_from date, p_to date)
 returns void language plpgsql security definer set search_path = '' as $$
 declare
   v_shift record;
@@ -147,7 +153,7 @@ begin
 end $$;
 revoke all on function public.reconcile_milk_withdrawal_dispositions(date,date) from public, anon, authenticated;
 
-create function public.record_treatment_withdrawal_event(
+create or replace function public.record_treatment_withdrawal_event(
   p_animal_id uuid, p_event_date date, p_kind text, p_title text,
   p_cost numeric, p_next_due_date date, p_category_id uuid, p_account_id uuid,
   p_medicine text, p_vet text, p_notes text, p_symptoms text, p_diagnosis text,
@@ -169,7 +175,8 @@ begin
     raise exception 'MILK_WITHDRAWAL_DATES_INVALID' using errcode = 'P0001';
   end if;
   v_starts := coalesce(p_withdrawal_starts_on, p_event_date);
-  if p_withdrawal_until is not null and (v_starts is null or p_withdrawal_until < v_starts
+  if p_withdrawal_until is not null and (p_event_date is null or v_starts is null
+     or v_starts < p_event_date or p_withdrawal_until < v_starts
      or v_starts > public.farm_today() or p_withdrawal_until > public.farm_today() + 3650) then
     raise exception 'MILK_WITHDRAWAL_DATES_INVALID' using errcode = 'P0001';
   end if;
@@ -197,7 +204,7 @@ begin
   return v_event_id;
 end $$;
 
-create function public.correct_milk_withdrawal(
+create or replace function public.correct_milk_withdrawal(
   p_withdrawal_id uuid, p_expected_version integer, p_starts_on date,
   p_until_date date, p_void boolean, p_reason text
 ) returns integer language plpgsql security definer set search_path = '' as $$
@@ -207,6 +214,7 @@ declare
   v_after jsonb;
   v_from date;
   v_to date;
+  v_event_date date;
 begin
   if not (private.is_app_owner() or private.demo_access_enabled()) then
     raise exception 'NOT_ALLOWED' using errcode = '42501';
@@ -218,7 +226,9 @@ begin
   if v_period.id is null or v_period.version <> p_expected_version then
     raise exception 'MILK_WITHDRAWAL_STALE' using errcode = 'P0001';
   end if;
-  if not p_void and (p_starts_on is null or p_until_date is null or p_until_date < p_starts_on
+  select event_date into v_event_date from public.health_events where id=v_period.health_event_id;
+  if not p_void and (p_starts_on is null or p_until_date is null or v_event_date is null
+     or p_starts_on < v_event_date or p_until_date < p_starts_on
      or p_starts_on > public.farm_today() or p_until_date > public.farm_today() + 3650) then
     raise exception 'MILK_WITHDRAWAL_DATES_INVALID' using errcode = 'P0001';
   end if;
@@ -246,7 +256,7 @@ begin
   return v_period.version;
 end $$;
 
-create function public.milk_withdrawal_animals(p_date date)
+create or replace function public.milk_withdrawal_animals(p_date date)
 returns table(animal_id uuid, tag text, name text, withdrawal_until date, period_count bigint)
 language sql stable security invoker set search_path = public, pg_temp as $$
   select a.id,a.tag,a.name,max(w.until_date),count(*)
@@ -255,7 +265,7 @@ language sql stable security invoker set search_path = public, pg_temp as $$
   group by a.id,a.tag,a.name order by a.tag
 $$;
 
-create function public.milk_withdrawal_report_distribution(p_from date, p_to date)
+create or replace function public.milk_withdrawal_report_distribution(p_from date, p_to date)
 returns table(report_date date, milk_shift text, withheld_litres numeric, held_animals jsonb)
 language plpgsql stable security invoker set search_path = public, pg_temp as $$
 begin
@@ -398,6 +408,7 @@ grant execute on function public.correct_milk_withdrawal(uuid,integer,date,date,
 revoke all on function public.milk_withdrawal_animals(date), public.milk_withdrawal_report_distribution(date,date) from public, anon, authenticated;
 grant execute on function public.milk_withdrawal_animals(date), public.milk_withdrawal_report_distribution(date,date) to authenticated;
 revoke all on function public.record_treatment_withdrawal_event(uuid,date,text,text,numeric,date,uuid,uuid,text,text,text,text,text,text,text,text,text,text,date,date,date,date) from public, anon;
+drop policy if exists demo_read on public.milk_withdrawal_audit;
 do $$ begin
   if (select enabled from private.demo_access where id = 1) then
     grant execute on function public.record_treatment_withdrawal_event(uuid,date,text,text,numeric,date,uuid,uuid,text,text,text,text,text,text,text,text,text,text,date,date,date,date) to anon;

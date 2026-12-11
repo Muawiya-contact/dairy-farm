@@ -441,10 +441,20 @@ function SettingsWorkspace({ initialSettings }: { initialSettings: LoadedFarmSet
     setLogoutError("");
     setLogoutPending(true);
     try {
-      const { error } = await requestWithTimeout(() => getSupabase().auth.signOut(), undefined, undefined, "AUTH_SIGNOUT_TIMEOUT");
-      if (error) throw error;
+      const auth = getSupabase().auth;
+      const { error: othersError } = await requestWithTimeout(() => auth.signOut({ scope: "others" }), undefined, undefined, "AUTH_SIGNOUT_TIMEOUT");
+      if (othersError) throw othersError;
+      const { error: localError } = await requestWithTimeout(() => auth.signOut({ scope: "local" }), undefined, undefined, "AUTH_SIGNOUT_TIMEOUT");
+      if (localError) throw localError;
     } catch (error) {
-      setLogoutError(friendlyError(error));
+      // A failed remote revoke leaves the current session available for retry.
+      // A failed local sign-out clears this browser's session by design.
+      try {
+        const { data } = await getSupabase().auth.getSession();
+        if (data.session) setLogoutError(friendlyError(error));
+      } catch {
+        setLogoutError(friendlyError(error));
+      }
     } finally {
       setLogoutPending(false);
     }

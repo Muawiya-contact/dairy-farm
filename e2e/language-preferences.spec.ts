@@ -4,7 +4,7 @@ import { signIn } from "./helpers";
 test("language setting updates the app, survives reload, and can be switched back", async ({ page }) => {
   await signIn(page);
   await page.goto("/settings/");
-  await page.getByRole("button", { name: "Language & Localization", exact: true }).click();
+  await page.getByRole("button", { name: /Zabaan/ }).click();
 
   try {
     await page.getByRole("radio", { name: "English", exact: true }).check();

@@ -2,8 +2,9 @@ import { expect, test } from "@playwright/test";
 import { go, section, signIn, testId } from "./helpers";
 
 async function openMilkSettings(page: import("@playwright/test").Page) {
-  const section = page.getByRole("button", { name: "Doodh ke auqaat" });
-  if (await section.getAttribute("aria-expanded") !== "true") await section.click();
+  if (await page.getByRole("spinbutton", { name: "Doodh kam honay ka alert" }).count() === 0) {
+    await page.getByRole("button", { name: /Doodh ke auqaat/ }).first().click();
+  }
 }
 
 test("Dopehr toggle, customer default, milk can and bill stay in sync", async ({ page }, info) => {
@@ -12,17 +13,17 @@ test("Dopehr toggle, customer default, milk can and bill stay in sync", async ({
   await signIn(page);
   await page.goto("/settings/");
   await openMilkSettings(page);
-  const toggle = page.getByRole("checkbox", { name: /Dopehr ka doodh/ });
-  await expect(toggle).toBeChecked();
-  await toggle.uncheck();
-  await expect(toggle).not.toBeChecked();
+  const toggle = page.getByRole("switch", { name: "Dopehr shift" });
+  await expect(toggle).toHaveAttribute("aria-checked", "true");
+  await toggle.click();
+  await expect(toggle).toHaveAttribute("aria-checked", "false");
   await go(page, "Doodh");
   await expect(page.getByLabel("Shift", { exact: true }).locator('option[value="noon"]')).toHaveCount(0);
 
   await page.goto("/settings/");
   await openMilkSettings(page);
-  await toggle.check();
-  await expect(toggle).toBeChecked();
+  await toggle.click();
+  await expect(toggle).toHaveAttribute("aria-checked", "true");
   await go(page, "Khata");
   await page.getByRole("button", { name: "Customer", exact: true }).click();
   const create = section(page, "Naya customer");

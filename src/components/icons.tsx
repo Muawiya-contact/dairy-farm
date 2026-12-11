@@ -38,3 +38,10 @@ export const PeopleIcon = (p: P) => <svg {...base(p)}><circle cx="9" cy="8" r="3
 export const BoxesIcon = (p: P) => <svg {...base(p)}><path d="m12 3 8 4.5v9L12 21l-8-4.5v-9zM4 7.5l8 4.5 8-4.5M12 12v9" /></svg>;
 export const ChartIcon = (p: P) => <svg {...base(p)}><path d="M4 20V10M10 20V4M16 20v-7M22 20H2" /></svg>;
 export const BankIcon = (p: P) => <svg {...base(p)}><path d="m3 10 9-6 9 6M5 10v8M9 10v8M15 10v8M19 10v8M3 20h18" /></svg>;
+export const BarnIcon = (p: P) => <svg {...base(p)}><path d="M3 10 12 4l9 6v10H3z" /><path d="M8 20v-7h8v7M8 13l4 3 4-3M12 16v4" /></svg>;
+export const HeartIcon = (p: P) => <svg {...base(p)}><path d="M20.8 8.7c0 5.2-8.8 11-8.8 11s-8.8-5.8-8.8-11a4.7 4.7 0 0 1 8.8-2.3 4.7 4.7 0 0 1 8.8 2.3Z" /><path d="M3.6 12h4l1.5-3 3 6 1.5-3h6.8" /></svg>;
+export const CloudIcon = (p: P) => <svg {...base(p)}><path d="M7 18h10a4 4 0 0 0 .4-8A5.7 5.7 0 0 0 6.7 9 4.5 4.5 0 0 0 7 18Z" /><path d="M12 12v7m-3-3 3 3 3-3" /></svg>;
+export const LockIcon = (p: P) => <svg {...base(p)}><rect x="4" y="10" width="16" height="11" rx="2" /><path d="M8 10V7a4 4 0 0 1 8 0v3M12 14v3" /></svg>;
+export const UnlockIcon = (p: P) => <svg {...base(p)}><rect x="4" y="10" width="16" height="11" rx="2" /><path d="M8 10V7a4 4 0 0 1 7.6-1.7M12 14v3" /></svg>;
+export const PhoneIcon = (p: P) => <svg {...base(p)}><rect x="6" y="2.5" width="12" height="19" rx="2" /><path d="M10 18.5h4" /></svg>;
+export const BuildingIcon = (p: P) => <svg {...base(p)}><path d="M4 21V5l8-3 8 3v16M2 21h20" /><path d="M9 8h.01M15 8h.01M9 12h.01M15 12h.01M10 21v-5h4v5" strokeWidth="2.8" /></svg>;

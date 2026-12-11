@@ -207,7 +207,7 @@ export default function AppShell({ children }: { children: ReactNode }) {
           })}
         </nav>
         {!inventory && <div className={`mt-auto flex flex-col gap-2 ${sidebarCollapsed ? "items-center" : "px-3"}`}>
-          {access.role === "assistant" && !sidebarCollapsed && <AssistantPinButton />}
+          {access.role === "assistant" && !sidebarCollapsed && <><p className="truncate px-2 text-sm font-semibold text-berseem-deep" title={access.name ?? "Super worker"}>⭐ {access.name ?? "Super worker"}</p><AssistantPinButton /></>}
           {can(access, "settings.view") && <Link href="/settings/" onClick={(event) => showNavigation(event, "/settings/")} aria-label="Settings" aria-current={isActive(path, "/settings/") ? "page" : undefined} title="Settings" className="flex min-h-10 w-10 items-center justify-center rounded-xl text-berseem hover:bg-berseem-soft">
             <SettingsIcon width={19} height={19} />
           </Link>}

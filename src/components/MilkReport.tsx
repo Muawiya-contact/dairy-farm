@@ -7,6 +7,7 @@ import { Body, PageHeader, Panel } from "./ui";
 import ReportPeriodPicker, { type ReportPeriodPreset } from "./ReportPeriodPicker";
 import { buildPdfReport, downloadBlob, downloadFile, toCsv, type PdfSection } from "@/lib/export-data";
 import { friendlyError } from "@/lib/errors";
+import { withTimeout } from "@/lib/async";
 import { litres, parseLitres, rs } from "@/lib/format";
 import { addDays, todayPK } from "@/lib/dates";
 import { SHIFT_LABELS } from "@/lib/milk-shifts";
@@ -153,16 +154,16 @@ export default function MilkReport() {
         { title: "Treatment withdrawal hold (included in allocated; not sold or income)", columns: ["report_date", "shift", "animal_or_scope", "held_litres", "hold_through"], rows: withdrawalRows },
         { title: "Customer sales and outstanding", columns: ["name", "kind", "litres", "charged", "paid", "outstanding"], rows: customerRows },
       ];
-      const bytes = await buildPdfReport(`Milk Report — ${from} se ${to}`, sections, settings.data!.farm_name);
+      const bytes = await withTimeout(buildPdfReport(`Milk Report — ${from} se ${to}`, sections, settings.data!.farm_name), 30_000);
       const filename = `milk-report-${from}-to-${to}.pdf`;
       if (action === "download") {
         const previewed = downloadBlob(filename, new Blob([bytes], { type: "application/pdf" }));
         setPdfStatus(previewed ? "PDF preview khul gaya hai. Dekhne ke baad PDF download karein." : "Milk Report PDF download ho gayi.");
       } else {
-        const outcome = await sharePdfFile(filename, bytes, `${settings.data!.farm_name} Milk Report`, `${from} se ${to} ka Milk Report.`);
+        const outcome = await withTimeout(sharePdfFile(filename, bytes, `${settings.data!.farm_name} Milk Report`, `${from} se ${to} ka Milk Report.`), 90_000);
         setPdfStatus(outcome === "shared" ? "Share sheet khul gayi. File aur recipient check karke Send karein." : outcome === "cancelled" ? "Share cancel ho gaya." : outcome === "previewed" ? "PDF preview khul gaya hai. Dekhne ke baad PDF download karein." : "File share dastiyab nahi thi; PDF download ho gayi.");
       }
-    } catch (error) { setPdfStatus(`PDF nahi bani: ${friendlyError(error)}`); }
+    } catch (error) { setPdfStatus(`${action === "share" ? "PDF nahi share hui" : "PDF nahi bani"}: ${friendlyError(error)}`); }
     finally { setPdfBusy(false); }
   };
 

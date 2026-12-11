@@ -8,7 +8,7 @@ test("a closed month rejects milk edits and can reopen only with the typed month
   const month = lastDay.slice(0, 7);
   const name = formatMonth(`${month}-01`);
   await page.goto("/settings/");
-  await page.getByRole("button", { name: "Maheena band", exact: true }).click();
+  await page.getByRole("button", { name: /Maheena band/ }).click();
   const close = section(page, "Maheena band karein");
   // The mobile and desktop projects share a disposable database. If an earlier
   // viewport was interrupted after closing this month, restore the precondition
@@ -22,7 +22,8 @@ test("a closed month rejects milk edits and can reopen only with the typed month
   }
   await expect(close.getByText("Band karne se pehle hisaab dekhein")).toBeVisible();
   await close.getByRole("checkbox", { name: "Maine is maheene ka hisaab dekh liya hai." }).check();
-  await close.getByRole("button", { name: "Maheena band karein" }).click();
+  await close.getByRole("textbox", { name: "Band karne ki wajah (zaroori)" }).fill("E2E month close check");
+  await close.getByRole("button", { name: "Wajah ke sath maheena band karein" }).click();
   await expect(close.getByRole("status").filter({ hasText: "Maheena band ho gaya." })).toBeVisible();
 
   await go(page, "Doodh");
@@ -41,8 +42,8 @@ test("a closed month rejects milk edits and can reopen only with the typed month
   await expect(page.getByRole("alert").filter({ hasText: "Yeh maheena band hai." })).toBeVisible();
 
   await page.goto("/settings/");
-  const settingsToggle = page.getByRole("button", { name: "Maheena band", exact: true });
-  if (await settingsToggle.getAttribute("aria-expanded") !== "true") await settingsToggle.click();
+  const settingsToggle = page.getByRole("button", { name: /Maheena band/ }).first();
+  await settingsToggle.click();
   const reopen = section(page, "Maheena band karein");
   await expect(reopen.getByText(`${name}: Band`, { exact: false })).toBeVisible();
   await reopen.getByRole("textbox", { name: "Dobara kholne ki wajah" }).fill("E2E month test finished");

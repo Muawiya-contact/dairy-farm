@@ -28,7 +28,8 @@ it("refuses to close when the server summary changed after review", async () => 
   renderWithQuery(<MonthCloseSection />);
   await screen.findByText("Paida hua doodh");
   await user.click(screen.getByRole("checkbox", { name: /Maine is maheene ka hisaab/ }));
-  await user.click(screen.getByRole("button", { name: "Maheena band karein" }));
+  await user.type(screen.getByRole("textbox", { name: "Band karne ki wajah (zaroori)" }), "Hisaab milaya");
+  await user.click(screen.getByRole("button", { name: "Wajah ke sath maheena band karein" }));
   await waitFor(() => expect(monthMocks.getMonthCloseSummary.mock.calls.length).toBeGreaterThanOrEqual(2));
   expect(monthMocks.closeFarmMonth).not.toHaveBeenCalled();
   expect(await screen.findByRole("alert")).toHaveTextContent(/hisaab badal gaya/);

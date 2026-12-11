@@ -33,7 +33,7 @@ it("permits reads but blocks direct and RPC writes after expiry; browser roles c
     await expect(db.exec("update accounts set name = 'Changed' where is_farm_cash")).rejects.toThrow(/SUBSCRIPTION_EXPIRED/);
     await expect(db.exec("delete from accounts where is_farm_cash")).rejects.toThrow(/SUBSCRIPTION_EXPIRED/);
     await expect(db.exec("select create_customer('Test','regular','',0,0,150,0,farm_today(),null)")).rejects.toThrow(/SUBSCRIPTION_EXPIRED/);
-    await expect(db.exec("select close_farm_month(date_trunc('month', farm_today() - interval '1 month')::date, 'test')"))
+    await expect(db.exec("select close_farm_month(date_trunc('month', farm_today() - interval '1 month')::date, 'month close expiry check')"))
       .rejects.toThrow(/SUBSCRIPTION_EXPIRED/);
     await expect(db.exec("select reopen_farm_month(date_trunc('month', farm_today() - interval '2 months')::date, 'Annual lock test')"))
       .rejects.toThrow(/SUBSCRIPTION_EXPIRED/);
@@ -48,8 +48,12 @@ it("permits reads but blocks direct and RPC writes after expiry; browser roles c
     expect((await db.query<{ days_remaining: number; read_only: boolean }>("select days_remaining, read_only from subscription_status()")).rows)
       .toEqual([{ days_remaining: 7, read_only: false }]);
     await db.exec("insert into animals(tag, arrival_date) values ('ALLOWED', farm_today())");
-    expect((await db.query<{ close_farm_month: boolean }>("select close_farm_month(date_trunc('month', farm_today() - interval '1 month')::date, 'test')")).rows)
+    await expect(db.exec("select close_farm_month(date_trunc('month', farm_today() - interval '1 month')::date, null)"))
+      .rejects.toThrow(/MONTH_REASON_REQUIRED/);
+    expect((await db.query<{ close_farm_month: boolean }>("select close_farm_month(date_trunc('month', farm_today() - interval '1 month')::date, 'valid month reason')")).rows)
       .toEqual([{ close_farm_month: true }]);
+    expect((await db.query<{ close_farm_month: boolean }>("select close_farm_month(date_trunc('month', farm_today() - interval '1 month')::date, null)")).rows)
+      .toEqual([{ close_farm_month: false }]);
     expect((await db.query<{ reopen_farm_month: boolean }>("select reopen_farm_month(date_trunc('month', farm_today() - interval '2 months')::date, 'Annual lock test')")).rows)
       .toEqual([{ reopen_farm_month: true }]);
   } finally { await db.close(); }

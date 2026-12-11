@@ -7,6 +7,7 @@ import { friendlyError } from "@/lib/errors";
 import { formatMonth, todayPK } from "@/lib/dates";
 import { litres, rs } from "@/lib/format";
 import { DateFormatHint } from "./DateFormatHint";
+import { CheckIcon, LockIcon, UnlockIcon } from "./icons";
 
 const field = "mt-1 min-h-11 w-full rounded-xl border border-line bg-paper px-3";
 
@@ -21,6 +22,8 @@ export function MonthCloseSection() {
   const locks = useQuery({ queryKey: ["month-locks"], queryFn: getMonthLocks });
   const events = useQuery({ queryKey: ["month-lock-events"], queryFn: getMonthLockEvents });
   const selected = locks.data?.find((item) => item.month === `${month}-01`);
+  const currentMonth = todayPK().slice(0, 7);
+  const monthTiles = [currentMonth, ...recentClosedMonths().slice(0, 11)];
   const closeIssue = validateMonthClose(month, todayPK());
   const summary = useQuery({ queryKey: ["month-close-summary", month], queryFn: () => getMonthCloseSummary(month),
     enabled: !!locks.data && !selected && !closeIssue });
@@ -54,15 +57,24 @@ export function MonthCloseSection() {
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault(); setMessage("");
     if (selected && confirmMonth !== formatMonth(`${month}-01`)) { setMessage("Dobara kholne se pehle wohi maheena likhein."); return; }
+    if (!selected && note.trim().length < 5) { setMessage("Band karne ki wajah kam az kam 5 harf likhein."); return; }
     if (!selected && !canClose) { setMessage("Pehle naya hisaab dekh kar tasdeeq karein."); return; }
     mutation.mutate({ month, action: selected ? "reopen" : "close", note, reason, reviewed });
   };
   return <section className="w-full rounded-2xl border border-line bg-paper p-5">
     <h2 className="font-display text-xl font-bold">Maheena band karein</h2>
-    <p className="mt-1 text-sm text-muted">Guzra hua maheena band karne se us ki doodh, payment, kharcha aur galla entries badal nahi sakti. Zaroorat par wajah likh kar dobara kholein. Har faisla record hota hai.</p>
+    <p className="mt-1 text-sm text-muted">Guzra hua maheena band karne se us ki doodh, payment, kharcha aur galla entries badal nahi sakti. Band ya dobara kholne ki wajah zaroor likhein; har faisla record hota hai.</p>
     <form onSubmit={submit} className="mt-4 grid gap-3">
       <label className="font-semibold">Maheena<input type="month" required max={previousMonth()} value={month} onChange={(event) => { setMonth(event.target.value); setReviewed(null); setMessage(""); mutation.reset(); }} className={`${field} block`} /><DateFormatHint kind="month" /></label>
-      {locks.data && <div><p className="text-sm font-semibold">Pichhle 12 maheenay</p><div className="mt-2 flex flex-wrap gap-2">{recentClosedMonths().map((item) => <button type="button" key={item} onClick={() => { setMonth(item); setReviewed(null); setMessage(""); mutation.reset(); }} aria-pressed={item === month} className={`min-h-11 rounded-xl border px-3 text-sm ${item === month ? "border-berseem bg-berseem-soft" : "border-line"}`}>{formatMonth(`${item}-01`)} · {locks.data.some((row) => row.month === `${item}-01`) ? "Band" : "Khula"}</button>)}</div></div>}
+      {locks.data && <div><p className="text-sm font-semibold">Yeh saal aur pichhlay maheenay</p><div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-4">{monthTiles.map((item) => {
+        const isCurrent = item === currentMonth;
+        const isLocked = locks.data.some((row) => row.month === `${item}-01`);
+        const Icon = isCurrent ? CheckIcon : isLocked ? LockIcon : UnlockIcon;
+        const status = isCurrent ? "Chal raha hai" : isLocked ? "Band" : "Khula";
+        return <button type="button" key={item} onClick={() => { setMonth(item); setReviewed(null); setMessage(""); mutation.reset(); }} aria-pressed={item === month} className={`flex min-h-[4.5rem] items-center gap-2 rounded-xl border px-3 py-2 text-left text-sm ${item === month ? "border-settings-month bg-settings-month-soft text-settings-month" : "border-line bg-paper hover:bg-ground"}`}>
+          <Icon className="shrink-0" width={20} height={20} /><span className="min-w-0"><span className="block truncate font-bold">{formatMonth(`${item}-01`)}</span><span className="text-xs text-muted">{status}</span></span>
+        </button>;
+      })}</div></div>}
       {locks.isPending && <p role="status" className="text-muted">Band maheenay load ho rahe hain…</p>}
       {locks.isError && <p role="alert" className="text-udhaar">Haalat nahi mili: {friendlyError(locks.error)} <button type="button" onClick={() => void locks.refetch()} className="underline">Dobara koshish</button></p>}
       {locks.data && <p className="text-sm font-semibold">{month ? formatMonth(`${month}-01`) : "Maheena"}: {selected ? "Band" : "Khula"}{selected?.locked_at ? ` · ${new Date(selected.locked_at).toLocaleString("en-PK", { timeZone: "Asia/Karachi" })}` : ""}</p>}
@@ -75,8 +87,9 @@ export function MonthCloseSection() {
         {summary.isError && <p role="alert" className="text-sm text-udhaar">Hisaab nahi mila: {friendlyError(summary.error)} <button type="button" className="underline" onClick={() => void summary.refetch()}>Dobara koshish</button></p>}
         {summary.data && <div className="rounded-xl bg-ground p-4 text-sm"><p className="font-bold">Band karne se pehle hisaab dekhein</p><dl className="mt-2 grid grid-cols-2 gap-2"><dt>Paida hua doodh</dt><dd className="text-right">{litres(summary.data.produced)}</dd><dt>Doodh ki sale</dt><dd className="text-right">{rs(summary.data.sales)}</dd><dt>Farm kharcha</dt><dd className="text-right">{rs(summary.data.expenses)}</dd><dt>Munafa / nuqsaan</dt><dd className="text-right">{rs(summary.data.profit)}</dd><dt>Farm galla closing</dt><dd className="text-right">{summary.data.gallaClosing === null ? "Account nahi mila" : rs(summary.data.gallaClosing)}</dd></dl>{summary.data.missingShifts > 0 && <p role="alert" className="mt-3 font-semibold text-udhaar">{summary.data.missingShifts} subah, dopehr ya shaam ki entries nahi milin. Band karne se pehle jaanch lein.</p>}</div>}
         {summary.data && <label className="flex items-start gap-2 text-sm font-semibold"><input type="checkbox" checked={reviewedCurrent} onChange={(event) => setReviewed(event.target.checked ? summary.data ?? null : null)} className="mt-1" /> Maine is maheene ka hisaab dekh liya hai.</label>}
-        <label className="font-semibold">Band karne ka note (optional)<input maxLength={500} value={note} onChange={(event) => setNote(event.target.value)} placeholder="Misal: hisaab mil gaya" className={field} /></label>
-        <button disabled={mutation.isPending || !!closeIssue || !canClose} className="min-h-11 rounded-xl bg-berseem px-4 font-bold text-white disabled:opacity-50">{mutation.isPending ? "Band ho raha hai…" : "Maheena band karein"}</button>
+        <p className="rounded-xl bg-settings-month-soft p-3 text-sm font-semibold text-settings-month">Band hone ke baad is maheene ki entries tab tak nahi badalengi jab tak aap wajah de kar dobara na kholein.</p>
+        <label className="font-semibold">Band karne ki wajah (zaroori)<input required minLength={5} maxLength={500} value={note} onChange={(event) => setNote(event.target.value)} placeholder="Misal: maheene ka hisaab milaya" className={field} /></label>
+        <button disabled={mutation.isPending || !!closeIssue || !canClose || note.trim().length < 5} className="min-h-11 rounded-xl bg-settings-month px-4 font-bold text-white disabled:opacity-50">{mutation.isPending ? "Band ho raha hai…" : "Wajah ke sath maheena band karein"}</button>
       </>}
       {closeIssue && !selected && <p role="alert" className="text-udhaar">{closeIssue}</p>}
       {message && <p role="status" className="text-berseem-deep">{message}</p>}

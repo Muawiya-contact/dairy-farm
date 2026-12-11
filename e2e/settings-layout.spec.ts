@@ -59,7 +59,7 @@ test("desktop keeps the split menu and opens each available section", async ({ p
     { menu: /Doodh ke auqaat/, content: /Doodh kami alert/ },
     { menu: /Nasl ke din/, content: /Ultrasound/ },
     { menu: /Accounts/, content: /Khata accounts/ },
-    { menu: /Maheena band/, content: /Band karne ki wajah/ },
+    { menu: /Maheena band/, content: /Wajah \(zaroori\)/ },
     { menu: /Data · Backup · Import/, content: /Mukammal backup/ },
   ];
 

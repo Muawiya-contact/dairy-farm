@@ -121,7 +121,7 @@ it("paginates long report tables but keeps every row in CSV and PDF exports", as
   const dates = Array.from({ length: 61 }, (_, index) => new Date(Date.UTC(2026, 7, 17 + index)).toISOString().slice(0, 10));
   reportMocks.loadMilkReportBounds.mockResolvedValueOnce({ first_date: dates[0], last_date: "2026-10-16" });
 
-  renderWithQuery(<MilkReport />);
+  const { client } = renderWithQuery(<MilkReport />);
   await screen.findByRole("heading", { name: "2026-10-16 se 2026-10-16 ka grand summary" });
 
   reportMocks.loadMilkReportDistributionDaily.mockResolvedValueOnce(dates.map((report_date) => ({
@@ -190,6 +190,14 @@ it("paginates long report tables but keeps every row in CSV and PDF exports", as
   expect(sections.find((section) => section.title === "Shift distribution and collections")?.rows).toHaveLength(51);
   expect(sections.find((section) => section.title === "Milk hold (included in allocated; not sold or income)")?.rows).toHaveLength(51);
   expect(sections.find((section) => section.title === "Customer sales and outstanding")?.rows).toHaveLength(51);
+
+  const queryKey = ["milk-report", dates[0], "2026-10-16"] as const;
+  const currentReport = client.getQueryData<{ withdrawals: unknown[] } & Record<string, unknown>>(queryKey);
+  expect(currentReport?.withdrawals).toHaveLength(51);
+  client.setQueryData(queryKey, { ...currentReport, withdrawals: currentReport!.withdrawals.slice(0, 10) });
+  await waitFor(() => expect(within(holdPanel!).getAllByRole("row")).toHaveLength(11));
+  expect(within(holdPanel!).getByText("A10")).toBeInTheDocument();
+  expect(within(holdPanel!).queryByText("A51")).not.toBeInTheDocument();
 });
 
 it("waits for the database date bounds before enabling all-records period", async () => {

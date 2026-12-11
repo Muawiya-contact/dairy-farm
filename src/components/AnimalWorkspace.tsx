@@ -179,7 +179,8 @@ function WeightEntry({ t, saved }: { t: Translate; saved: () => void }) {
   const [busy, setBusy] = useState(false);
   const pending = useRef(false);
   const [error, setError] = useState("");
-  const query = useQuery({ queryKey: ["animal-workspace", "picker", search], queryFn: () => loadHerdPage(search, "tag", "", emptyHerdFilters, 1, false) });
+  const normalizedSearch = search.trim();
+  const query = useQuery({ queryKey: ["animal-workspace", "picker", normalizedSearch], queryFn: () => loadHerdPage(normalizedSearch, "tag", "", emptyHerdFilters, 1, false) });
   const options = query.data?.rows ?? [];
   const animal = options.find((entry) => entry.id === selected) ?? options[0];
   const last = animal?.history?.[0];

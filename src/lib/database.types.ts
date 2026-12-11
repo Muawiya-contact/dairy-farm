@@ -1523,6 +1523,113 @@ export type Database = {
         }
         Relationships: []
       }
+      milk_withdrawal_audit: {
+        Row: {
+          actor_id: string | null
+          after_row: NonNullable<Json>
+          before_row: Json | null
+          changed_at: string
+          id: string
+          reason: string
+          withdrawal_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          actor_id?: string | null
+          after_row: NonNullable<Json>
+          before_row?: Json | null
+          changed_at?: string
+          id?: string
+          reason: string
+          withdrawal_id: string
+        }
+        Update: {
+          actor_id?: string | null
+          after_row?: NonNullable<Json>
+          before_row?: Json | null
+          changed_at?: string
+          id?: string
+          reason?: string
+          withdrawal_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "milk_withdrawal_audit_withdrawal_id_fkey"
+            columns: ["withdrawal_id"]
+            isOneToOne: false
+            referencedRelation: "milk_withdrawal_periods"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      milk_withdrawal_periods: {
+        Row: {
+          animal_id: string
+          created_at: string
+          created_by: string | null
+          health_event_id: string
+          id: string
+          starts_on: string
+          until_date: string
+          updated_at: string
+          updated_by: string | null
+          version: number
+          void_reason: string | null
+          voided_at: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          animal_id: string
+          created_at?: string
+          created_by?: string | null
+          health_event_id: string
+          id?: string
+          starts_on: string
+          until_date: string
+          updated_at?: string
+          updated_by?: string | null
+          version?: number
+          void_reason?: string | null
+          voided_at?: string | null
+        }
+        Update: {
+          animal_id?: string
+          created_at?: string
+          created_by?: string | null
+          health_event_id?: string
+          id?: string
+          starts_on?: string
+          until_date?: string
+          updated_at?: string
+          updated_by?: string | null
+          version?: number
+          void_reason?: string | null
+          voided_at?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "milk_withdrawal_periods_animal_id_fkey"
+            columns: ["animal_id"]
+            isOneToOne: false
+            referencedRelation: "animal_status"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "milk_withdrawal_periods_animal_id_fkey"
+            columns: ["animal_id"]
+            isOneToOne: false
+            referencedRelation: "animals"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "milk_withdrawal_periods_health_event_id_fkey"
+            columns: ["health_event_id"]
+            isOneToOne: true
+            referencedRelation: "health_events"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       month_lock_events: {
         Row: {
           action: string

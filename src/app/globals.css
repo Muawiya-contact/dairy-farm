@@ -67,6 +67,22 @@ body {
 
 .tnum { font-variant-numeric: tabular-nums; }
 
+/* Super-worker permission names are regular card headers, not fieldset notches. */
+section.border-berseem > div > fieldset {
+  display: flex;
+  flex-direction: column;
+  gap: .5rem;
+}
+
+section.border-berseem > div > fieldset > legend {
+  margin: 0;
+  padding: 0;
+}
+
+section.border-berseem > div > fieldset > div {
+  margin-top: 0 !important;
+}
+
 /* Visible keyboard focus everywhere */
 :focus-visible {
   outline: 3px solid var(--color-haldi);

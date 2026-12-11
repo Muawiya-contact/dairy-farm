@@ -1,5 +1,9 @@
 "use client";
 
+import type { ComponentType, SVGProps } from "react";
+
+type SettingsFieldIcon = ComponentType<SVGProps<SVGSVGElement>>;
+
 type SwitchProps = {
   label: string;
   checked: boolean;
@@ -27,6 +31,7 @@ export function SettingsSwitch({ label, checked, onChange, disabled = false, id 
 type NumberStepperProps = {
   id: string;
   label: string;
+  icon?: SettingsFieldIcon;
   value: string;
   min: number;
   max: number;
@@ -36,7 +41,7 @@ type NumberStepperProps = {
   onChange: (value: string) => void;
 };
 
-export function NumberStepper({ id, label, value, min, max, step = 1, suffix, disabled = false, onChange }: NumberStepperProps) {
+export function NumberStepper({ id, label, icon: Icon, value, min, max, step = 1, suffix, disabled = false, onChange }: NumberStepperProps) {
   const parsed = Number(value);
   const canStep = Number.isFinite(parsed);
   const changeBy = (direction: -1 | 1) => {
@@ -46,7 +51,7 @@ export function NumberStepper({ id, label, value, min, max, step = 1, suffix, di
     onChange(next.toFixed(digits));
   };
   return <label htmlFor={id} className="block min-w-0 font-semibold">
-    <span>{label}</span>
+    <span className="flex items-center gap-2">{Icon && <Icon width={17} height={17} className="shrink-0 text-settings-farm" />}{label}</span>
     <span className="mt-1 flex min-h-12 items-stretch gap-2">
       <button type="button" aria-label={`${label}: kam karein`} disabled={disabled || (canStep && parsed <= min)}
         onClick={() => changeBy(-1)} className="min-h-11 min-w-11 rounded-xl border border-line bg-paper text-xl font-bold text-ink disabled:opacity-45">−</button>

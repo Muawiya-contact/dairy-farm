@@ -6,7 +6,7 @@ import Link from "next/link";
 import { Body, PageHeader } from "@/components/ui";
 import { AccountsPanel } from "@/components/settings/AccountsPanel";
 import { NumberStepper, SettingsSwitch as Switch } from "@/components/settings/controls";
-import { BackIcon, BarnIcon, BellIcon, BookIcon, BuildingIcon, CanIcon, ChartIcon, CloudIcon, HeartIcon, LockIcon, MoonIcon, PeopleIcon, PhoneIcon, ReportIcon, SearchIcon, SettingsIcon, SignOutIcon, SunIcon, WalletIcon } from "@/components/icons";
+import { BackIcon, BarnIcon, BellIcon, BookIcon, BuildingIcon, CanIcon, ChartIcon, CloudIcon, CoinsIcon, HeartIcon, LockIcon, MoonIcon, PeopleIcon, PhoneIcon, ReportIcon, SearchIcon, SettingsIcon, SignOutIcon, SunIcon, WalletIcon } from "@/components/icons";
 import { CodingMovesCredit } from "@/components/CodingMovesCredit";
 import { ConnectionCheckSection } from "@/components/ConnectionCheckSection";
 import { DateFormatHint } from "@/components/DateFormatHint";
@@ -177,7 +177,7 @@ function FarmFields({ draft, setDraft, pending }: { draft: SettingsDraft; setDra
       <label className="font-semibold"><SettingField icon={BuildingIcon}>Farm ka naam</SettingField><input required maxLength={120} disabled={pending} placeholder="Farm ka naam" value={draft.farm_name} onChange={(event) => setDraft("farm_name", event.target.value)} className={inputClass} /></label>
       <label className="font-semibold"><SettingField icon={PeopleIcon}>Maalik ka naam</SettingField><input maxLength={120} disabled={pending} placeholder="Maalik ka naam" value={draft.owner_name} onChange={(event) => setDraft("owner_name", event.target.value)} className={inputClass} /></label>
       <label className="font-semibold"><SettingField icon={PhoneIcon}>Contact number</SettingField><input type="tel" inputMode="tel" disabled={pending} placeholder="03xxxxxxxxx (optional)" value={draft.contact_phone} onChange={(event) => setDraft("contact_phone", event.target.value)} className={inputClass} /><span className="mt-1 block text-xs font-normal text-muted">Bill aur receipt PDF par nazar aayega.</span></label>
-      <NumberStepper id="settings-rate" label="Doodh ka default rate" value={draft.default_milk_rate} min={0.01} max={99_999_999.99} step={0.01} suffix="Rs/L" disabled={pending} onChange={(value) => setDraft("default_milk_rate", value)} />
+      <NumberStepper id="settings-rate" label="Doodh ka default rate" icon={CoinsIcon} value={draft.default_milk_rate} min={0.01} max={99_999_999.99} step={0.01} suffix="Rs/L" disabled={pending} onChange={(value) => setDraft("default_milk_rate", value)} />
       <label className="font-semibold sm:col-span-2"><SettingField icon={BookIcon}>WhatsApp bill ka paigham</SettingField><input maxLength={300} disabled={pending} placeholder="Bill ke neeche paigham" value={draft.whatsapp_footer} onChange={(event) => setDraft("whatsapp_footer", event.target.value)} className={inputClass} /></label>
     </div>
     <div className="rounded-2xl border border-settings-farm-soft bg-settings-farm-soft/50 p-4" aria-live="polite">

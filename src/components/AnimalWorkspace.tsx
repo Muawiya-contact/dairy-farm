@@ -181,15 +181,14 @@ function WeightEntry({ t, saved }: { t: Translate; saved: () => void }) {
   const [error, setError] = useState("");
   const normalizedSearch = search.trim();
   const query = useQuery({ queryKey: ["animal-workspace", "picker", normalizedSearch], queryFn: async () => {
-    const result = await loadHerdPage(normalizedSearch, "tag", "", emptyHerdFilters, 1, false);
-    if (!normalizedSearch || result.rows.some((item) => item.tag.toLowerCase().includes(normalizedSearch.toLowerCase()))) return result;
-    const pages = Math.ceil(result.herdSize / pageSize);
-    for (let page = 1; page <= pages; page += 1) {
-      const fallback = await loadHerdPage("", "tag", "", emptyHerdFilters, page, false);
-      const rows = fallback.rows.filter((item) => item.tag.toLowerCase().includes(normalizedSearch.toLowerCase()));
-      if (rows.length) return { ...fallback, rows, total: rows.length };
+    const matches = [] as HerdAnimal[];
+    const first = await loadHerdPage("", "tag", "", emptyHerdFilters, 1, false);
+    for (let page = 1; page <= Math.ceil(first.herdSize / pageSize); page += 1) {
+      const fallback = page === 1 ? first : await loadHerdPage("", "tag", "", emptyHerdFilters, page, false);
+      matches.push(...fallback.rows.filter((item) => !normalizedSearch || item.tag.toLowerCase().includes(normalizedSearch.toLowerCase())));
+      if (fallback.rows.length < pageSize) break;
     }
-    return { ...result, rows: [], total: 0 };
+    return { ...first, rows: matches, total: matches.length };
   } });
   const options = query.data?.rows ?? [];
   const animal = options.find((entry) => entry.id === selected) ?? options[0];

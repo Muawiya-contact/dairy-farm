@@ -37,7 +37,7 @@ export function MonthCloseSection() {
   const [confirmMonth, setConfirmMonth] = useState("");
   const [reviewed, setReviewed] = useState<MonthCloseSummary | null>(null);
   const [message, setMessage] = useState("");
-  const locks = useQuery({ queryKey: ["month-locks"], queryFn: ({ signal }) => getMonthLocksWithSignal(signal), retry: 1, retryDelay: 750 });
+  const locks = useQuery({ queryKey: ["month-locks"], queryFn: ({ signal }) => getMonthLocksWithSignal(signal), retry: false });
   const events = useQuery({ queryKey: ["month-lock-events"], queryFn: ({ signal }) => getMonthLockEventsWithSignal(signal), retry: 1, retryDelay: 750 });
   const selected = locks.data?.find((item) => item.month === `${month}-01`);
   const currentMonth = todayPK().slice(0, 7);

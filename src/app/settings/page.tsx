@@ -316,7 +316,7 @@ function SettingsWorkspace({ initialSettings }: { initialSettings: LoadedFarmSet
   const client = useQueryClient();
   const settings = { data: initialSettings, isPending: false };
   const accountPreview = useQuery({ queryKey: ["settings-accounts", 0, ""], queryFn: ({ signal }) => getAccountsPage(0, 20, "", signal), retry: 1, retryDelay: 750 });
-  const locks = useQuery({ queryKey: ["month-locks"], queryFn: ({ signal }) => getMonthLocksWithSignal(signal), retry: 1, retryDelay: 750 });
+  const locks = useQuery({ queryKey: ["month-locks"], queryFn: ({ signal }) => getMonthLocksWithSignal(signal), retry: false });
   const [draft, setDraft] = useState<SettingsDraft>(() => makeDraft(initialSettings));
   const [baseline, setBaseline] = useState<SettingsDraft>(() => makeDraft(initialSettings));
   const [activeSection, setActiveSection] = useState<SectionId | null>(null);

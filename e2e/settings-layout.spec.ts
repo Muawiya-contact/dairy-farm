@@ -63,7 +63,11 @@ test("desktop keeps the split menu and opens each available section", async ({ p
 
   for (const { menu: label, content } of checks) {
     await menu.getByRole("button", { name: label }).click();
-    await expect(page.getByText(content).first()).toBeVisible();
+    if (/Yaad-dihani/.test(label.source)) {
+      await expect(page.getByLabel("Eid ul Adha ka pehla din", { exact: true })).toBeVisible();
+    } else {
+      await expect(page.getByText(content).first()).toBeVisible();
+    }
     if (/Zabaan/.test(label.source)) {
       const info = page.locator('summary[aria-label="Zabaan ki maloomat"]');
       expect(await info.evaluate((button) => button.getBoundingClientRect().height)).toBeGreaterThanOrEqual(44);
@@ -169,7 +173,7 @@ test("month lock list recovers after a failed request", async ({ page }, info) =
   await page.goto("/settings/?section=month");
   const error = page.getByRole("alert").filter({ hasText: "Maheenay nahi khulay" });
   await expect(error).toBeVisible();
-  expect(failures).toBeGreaterThanOrEqual(2);
+  expect(failures).toBeGreaterThanOrEqual(1);
   allowRecovery = true;
   await error.getByRole("button", { name: "Dobara koshish" }).click();
   await expect(page.getByRole("button", { name: /: Khula/ }).first()).toBeVisible();

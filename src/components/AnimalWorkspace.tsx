@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
+import Link from "next/link";
 import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
 import { animalStatuses, createHerdAnimal, emptyHerdFilters, loadHerdPage, pageSize, sexes, species, type HerdAnimal, type HerdFilters } from "@/lib/animal-workspace";
 import { formatDay, todayPK } from "@/lib/dates";
@@ -296,7 +297,7 @@ export default function AnimalWorkspace({ view = "list" }: { view?: "list" | "da
             {data.rows.map((animal, index) => {
               const path = animal.photo_thumb_path ?? animal.photo_path;
               const url = path ? data.photoUrls.get(path) : undefined;
-              return <article key={animal.id} className="flex min-h-[122px] min-w-0 overflow-hidden rounded-2xl border border-[#dfe5da] bg-white">
+              return <Link href={`/janwar/?id=${animal.id}`} key={animal.id} className="flex min-h-[122px] min-w-0 overflow-hidden rounded-2xl border border-[#dfe5da] bg-white">
                 <div className="grid w-[29%] max-w-28 shrink-0 place-items-center overflow-hidden" style={{ backgroundColor: placeholderColors[index % placeholderColors.length] }}>
                   {url ? <div aria-hidden="true" className="size-full bg-cover bg-center" style={{ backgroundImage: "url(" + JSON.stringify(url) + ")" }} /> : <AnimalIllustration type={animal.species} />}
                 </div>
@@ -306,7 +307,7 @@ export default function AnimalWorkspace({ view = "list" }: { view?: "list" | "da
                   <p>{t("age")}: {animal.age_months === null ? "—" : <bdi>{urdu ? `${Math.floor(animal.age_months / 12)} سال ${animal.age_months % 12} ماہ` : `${Math.floor(animal.age_months / 12)}Y ${animal.age_months % 12}M`}</bdi>}</p>
                   <div className="mt-1.5 flex flex-wrap gap-1.5 text-xs"><span className="rounded-full bg-[#e9ece5] px-2 py-1">{t(animal.sex)}</span><span className="rounded-full bg-[#dce8d7] px-2 py-1 text-[#1e583b]">{t(animal.status)}</span></div>
                 </div>
-              </article>;
+              </Link>;
             })}
           </div>
           {!data.rows.length && <p className={panel}>{t("empty")}</p>}
@@ -334,7 +335,7 @@ export default function AnimalWorkspace({ view = "list" }: { view?: "list" | "da
         {data.rows.length > 0 && <div role="table">
           <div role="row" className="hidden grid-cols-[repeat(7,minmax(0,1fr))] gap-2 border-b border-[#dfe5da] p-2 text-sm font-bold lg:grid">{(["tag", "animal", "type", "date", "weight", "change", "trend"] as const).map((item) => <span key={item} role="columnheader">{t(item)}</span>)}</div>
           {data.rows.map((animal) => <div key={animal.id} role="row" className="grid grid-cols-2 items-center gap-2 border-b border-[#dfe5da] p-2 text-sm last:border-0 lg:grid-cols-[repeat(7,minmax(0,1fr))]">
-            <span role="cell"><button className="min-h-11 break-all font-bold text-[#1e583b] underline" onClick={() => setHistory(animal)}>{animal.tag}</button></span>
+            <span role="cell"><Link href={`/janwar/?id=${animal.id}`} className="min-h-11 break-all font-bold text-[#1e583b] underline">{animal.tag}</Link></span>
             <span role="cell" className="break-words">{animal.name || "—"}</span><span role="cell">{t(animal.species)}</span><span role="cell">{animal.history?.[0] ? formatDay(animal.history[0].weight_date) : "—"}</span>
             <span role="cell">{animal.weight} kg</span><span role="cell" className={animal.change != null && animal.change < 0 ? "font-semibold text-orange-800" : "font-semibold text-[#1e583b]"}>{animal.change === null ? "—" : signed(animal.change) + " kg"}</span><span role="cell"><Trend animal={animal} title={t("trend")} /></span>
           </div>)}

@@ -640,7 +640,9 @@ function CustomerDetail({ data, customer, save, busy, success, initialFrom, init
   const companyBills = data.companyBills.filter((bill) => bill.customer_id === c.id);
   const customerRates = data.rates.filter((item) => item.customer_id === c.id)
     .sort((a, b) => b.effective_from.localeCompare(a.effective_from));
-  const rangeStatus = !validPeriod ? "Muddat ki tareekhein durust chunein." : "";
+  const rangeBeforeOpening = /^\d{4}-\d{2}-\d{2}$/.test(periodFrom) && periodFrom < c.opening_date;
+  const rangeStatus = rangeBeforeOpening ? "Khata shuru hone se pehle ki tareekh par hisaab mojood nahi."
+    : !validPeriod ? "Muddat ki tareekhein durust chunein." : "";
   useEffect(() => { setLedgerLimit(25); setMilkLimit(25); setAuditLimit(25); }, [periodFrom, periodTo, month, hideUnchanged]);
 
   return <div className="customer-detail-shell flex min-w-0 flex-col gap-2 px-3 pb-4 sm:px-5 lg:px-7 xl:h-[calc(100dvh-230px)] xl:min-h-[650px] xl:gap-2 xl:overflow-hidden">

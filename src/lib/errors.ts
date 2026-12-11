@@ -58,6 +58,7 @@ const messages: [RegExp, string][] = [
   [/CLOSURE_ACCOUNT_REQUIRED/i, "Wusooli ya advance wapas karne ke liye active account aur tareeqa chunein."],
   [/Supabase URL aur publishable key set nahi hain/i, "App ka data rabta set nahi. Farm admin se rabta karein."],
   [/REPORT_PERIOD_TOO_LONG/i, "Report aik dafa mein das saal tak dekh sakte hain. Chhoti tareekh chunein."],
+  [/CUSTOMER_PERIOD_BEFORE_OPENING_DATE/i, "Khata shuru hone se pehle ki tareekh par hisaab mojood nahi. Opening date ya us ke baad ki tareekh chunein."],
   [/REPORT_PERIOD_INVALID/i, "Shuru aur aakhir ki tareekh dobara check karein."],
   [/MONTH_LOCKED/i, "Yeh maheena band hai. Settings mein ja kar kholein."],
   [/COUNT_REASON_REQUIRED/i, "Cash ginti mein farq ho to us ki wajah likhein."],

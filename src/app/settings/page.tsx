@@ -441,9 +441,23 @@ function SettingsWorkspace({ initialSettings }: { initialSettings: LoadedFarmSet
     setLogoutError("");
     setLogoutPending(true);
     try {
-      const auth = getSupabase().auth;
-      const { error: othersError } = await requestWithTimeout(() => auth.signOut({ scope: "others" }), undefined, undefined, "AUTH_SIGNOUT_TIMEOUT");
-      if (othersError) throw othersError;
+      const supabase = getSupabase();
+      const auth = supabase.auth;
+      const { data, error: sessionError } = await auth.getSession();
+      if (sessionError) throw sessionError;
+      if (!data.session) return;
+      const response = await requestWithTimeout((signal) => fetch(
+        `${(process.env.NEXT_PUBLIC_SUPABASE_URL ?? "").replace(/\/+$/, "")}/auth/v1/logout?scope=others`,
+        {
+          method: "POST",
+          headers: {
+            apikey: process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY ?? "",
+            Authorization: `Bearer ${data.session.access_token}`,
+          },
+          signal,
+        },
+      ), undefined, undefined, "AUTH_SIGNOUT_TIMEOUT");
+      if (!response.ok) throw new Error("AUTH_SIGNOUT_FAILED");
       const { error: localError } = await requestWithTimeout(() => auth.signOut({ scope: "local" }), undefined, undefined, "AUTH_SIGNOUT_TIMEOUT");
       if (localError) throw localError;
     } catch (error) {

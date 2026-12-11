@@ -23,6 +23,7 @@ test("wrong password is explained in Roman Urdu, then login and logout work", as
   });
   await page.locator("main").getByRole("button", { name: "Bahar niklein" }).click();
   await expect(page.getByRole("alert").filter({ hasText: "Bahar nahi nikalay" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Login karein", exact: true })).toHaveCount(0);
   await expect(page.locator("main").getByRole("button", { name: "Bahar niklein" })).toBeEnabled();
   await page.unroute("**/auth/v1/logout**");
   page.once("dialog", async (dialog) => {

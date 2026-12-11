@@ -174,6 +174,7 @@ const messages: [RegExp, string][] = [
   [/foreign key|23503/i, "Yeh mita nahi sakte, is se juri entries hain."],
   [/failed to fetch|networkerror|network request failed|fetch failed|offline/i, "Internet nahi chal raha. Entry save nahi hui, dobara koshish karein."],
   [/AUTH_SIGNOUT_TIMEOUT/i, "Bahar nikalne mein dair ho rahi hai. Internet check karke dobara koshish karein."],
+  [/AUTH_SIGNOUT_FAILED/i, "Bahar nikalne ki darkhwast server tak nahi pohanchi. Internet check karke dobara koshish karein."],
   [/SETTINGS_WRITE_TIMEOUT/i, "Server ka jawab der se aaya. Fehrist refresh karke pehle check karein ke save hua ya nahi."],
   [/SETTINGS_REQUEST_TIMEOUT|timed? ?out|timeout/i, "Data aane mein dair ho rahi hai. Internet check karke dobara koshish karein."],
   [/jwt expired|invalid jwt|401|session.*expired/i, "Dobara login karein."],

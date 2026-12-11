@@ -6,6 +6,8 @@ test("phone Settings opens, saves, restores, and returns to the tile home", asyn
   await signIn(page);
   await page.setViewportSize({ width: 360, height: 780 });
   await page.goto("/settings/");
+  await expect(page.getByTestId("mobile-settings-shortcut")).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "Settings", level: 1 })).toBeVisible();
 
   const settingsSearch = page.getByRole("searchbox", { name: "Setting dhoondein" });
   await expect(settingsSearch).toBeVisible();

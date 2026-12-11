@@ -39,6 +39,17 @@ beforeAll(async () => {
 afterAll(async () => { await db?.close(); });
 
 describe("salary periods and payments", () => {
+  it("does not create a salary due merely when a worker is added", async () => {
+    const newWorker = (await db.query<{ id: string }>(
+      "insert into staff(name, monthly_salary, joined_on) values ('Owner controlled salary worker', 25000, farm_today()) returning id",
+    )).rows[0].id;
+
+    expect(
+      (await db.query("select id from salary_periods where staff_id = $1", [newWorker]))
+        .rows,
+    ).toEqual([]);
+  });
+
   it("backfills old salary expenses without inventing an unpaid balance", async () => {
     const rows = (await db.query<{ agreed_amount: string; paid: string }>(`
       select p.agreed_amount, sum(e.amount) as paid

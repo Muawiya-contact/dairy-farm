@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { formatWorkerPhone, hasSuperWorkerPhone, normalizeCnic, normalizeWorkerPhone, validateWorker } from "@/lib/workers";
 import { validateWorkerPhoto } from "@/lib/worker-photos";
+import { isSecureAssistantPin } from "@/lib/assistant-pin";
 
 describe("worker form validation", () => {
   it("normalizes accepted Pakistan mobile formats", () => {
@@ -22,6 +23,11 @@ describe("worker form validation", () => {
     expect(hasSuperWorkerPhone(null)).toBe(false);
     expect(hasSuperWorkerPhone("03001234")).toBe(false);
     expect(hasSuperWorkerPhone("0421234567")).toBe(false);
+  });
+
+  it("rejects obvious PINs when creating or resetting Super worker access", () => {
+    for (const pin of ["0000", "1111", "1234", "4321", "12a4", "12345"]) expect(isSecureAssistantPin(pin)).toBe(false);
+    expect(isSecureAssistantPin("4829")).toBe(true);
   });
 
   it("requires a non-future date, whole salary and role", () => {

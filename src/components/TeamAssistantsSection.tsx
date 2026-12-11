@@ -6,6 +6,7 @@ import Link from "next/link";
 import { getSupabase } from "@/lib/supabase";
 import { friendlyError } from "@/lib/errors";
 import { hasSuperWorkerPhone, loadWorkers } from "@/lib/workers";
+import { assistantPinHelp, isSecureAssistantPin } from "@/lib/assistant-pin";
 
 type TeamMember = { id: string; staff_id: string; name: string; phone: string; role_preset: "standard" | "custom"; permissions: Record<string, boolean>; photo_path: string | null; is_active: boolean; must_change_pin: boolean; last_login_at: string | null; created_at: string };
 
@@ -46,7 +47,6 @@ async function loadTeam(): Promise<TeamMember[]> {
 }
 
 function generatePin() { return String(1000 + Math.floor(Math.random() * 9000)); }
-const validAssistantPin = (value: string) => /^\d{4}$/.test(value);
 
 async function manage(body: Record<string, unknown>) {
   const { data, error } = await getSupabase().functions.invoke(stagingDemoTeam ? "assistant-demo-admin" : "assistant-admin", { body });
@@ -64,12 +64,12 @@ export function TeamAssistantsSection() {
   const unlinkedWorkers = (workers.data?.workers ?? []).filter((worker) => worker.active && !team.data?.some((member) => member.staff_id === worker.id));
   const availableWorkers = unlinkedWorkers.filter((worker) => hasSuperWorkerPhone(worker.phone));
   const missingLoginPhoneCount = unlinkedWorkers.length - availableWorkers.length;
-  const formReady = Boolean(selected) && validAssistantPin(pin);
+  const formReady = Boolean(selected) && isSecureAssistantPin(pin);
   const refresh = () => Promise.all([client.invalidateQueries({ queryKey: ["team-members"] }), client.invalidateQueries({ queryKey: ["workers"] })]);
   const add = async (event: FormEvent) => {
     event.preventDefault();
     if (!selected) { setError("Kaam par maujood mulazim select karein."); return; }
-    if (!validAssistantPin(pin)) { setError("Temporary PIN poore 4 digits ka hona chahiye."); return; }
+    if (!isSecureAssistantPin(pin)) { setError(assistantPinHelp); return; }
     setBusy(true); setError(""); setNotice("");
     try { await manage({ action: "create", staffId: selected.id, pin, permissions: STANDARD }); setStaffId(""); setPin(""); setNotice(`${selected.name} ab Super worker hai. Temporary PIN usay mehfooz tareeqay se bhej dein.`); await refresh(); }
     catch (addError) { setError(friendlyError(addError)); } finally { setBusy(false); }
@@ -96,7 +96,7 @@ export function TeamAssistantsSection() {
     <div><h3 className="font-display text-lg font-bold">Team · Super workers <span className="text-muted">({team.data?.filter((member) => member.is_active).length ?? 0}/5)</span></h3><p className="mt-1 text-sm text-muted">Super worker aik hi mulazim record par login access hai. Tankhwah aur history kabhi duplicate nahi hoti.</p>{stagingDemoTeam && <p className="mt-2 rounded-lg bg-amber-50 p-2 text-sm text-amber-900">Staging demo: koi bhi preview visitor Super workers manage kar sakta hai. Production mein sirf signed-in farm admin ko yeh access milega.</p>}</div>
     <form onSubmit={(event) => void add(event)} className="grid gap-3 rounded-xl border border-line bg-ground p-4 md:grid-cols-2">
       <label className="text-sm font-semibold">Mulazim select karein<select required value={staffId} onChange={(event) => { setStaffId(event.target.value); setError(""); }} className="mt-1 min-h-11 w-full rounded-xl border border-line bg-paper px-3"><option value="">Kaam par maujood mulazim chunein</option>{availableWorkers.map((worker) => <option key={worker.id} value={worker.id}>{worker.name} · {worker.phone}</option>)}</select><Link href="/workers/" className="mt-1 inline-block text-xs font-semibold text-berseem-deep underline">Naya worker add karein →</Link>{missingLoginPhoneCount > 0 && <span className="mt-1 block text-xs text-muted">{missingLoginPhoneCount} mulazim ka phone missing ya ghalat hai. Pehle Workers mein unka 11 digit Pakistan mobile number save karein.</span>}</label>
-      <label className="text-sm font-semibold">Temporary PIN<div className="mt-1 flex gap-2"><input required inputMode="numeric" pattern="[0-9]{4}" maxLength={4} value={pin} onChange={(event) => { setPin(event.target.value.replace(/\D/g, "").slice(0, 4)); setError(""); }} placeholder="1234" className="min-h-11 min-w-0 flex-1 rounded-xl border border-line bg-paper px-3" /><button type="button" onClick={() => { setPin(generatePin()); setError(""); }} className="min-h-11 rounded-xl border border-line bg-paper px-3 text-sm font-semibold">Generate</button></div></label>
+      <label className="text-sm font-semibold">Temporary PIN<div className="mt-1 flex gap-2"><input required inputMode="numeric" pattern="[0-9]{4}" maxLength={4} value={pin} onChange={(event) => { setPin(event.target.value.replace(/\D/g, "").slice(0, 4)); setError(""); }} placeholder="4 digits" aria-describedby="assistant-pin-help" className="min-h-11 min-w-0 flex-1 rounded-xl border border-line bg-paper px-3" /><button type="button" onClick={() => { setPin(generatePin()); setError(""); }} className="min-h-11 rounded-xl border border-line bg-paper px-3 text-sm font-semibold">Generate</button></div><span id="assistant-pin-help" className="mt-1 block text-xs font-normal text-muted">{assistantPinHelp}</span></label>
       <button disabled={busy || !formReady || (team.data?.filter((member) => member.is_active).length ?? 0) >= 5} className="min-h-11 rounded-xl bg-berseem px-4 font-bold text-white disabled:opacity-50 md:col-span-2">{busy ? "Save ho raha hai…" : "⭐ Super worker banayein"}</button>
     </form>
     {notice && <p role="status" className="rounded-xl bg-berseem-soft p-3 text-sm text-berseem-deep">{notice}</p>}{error && <p role="alert" className="rounded-xl bg-red-50 p-3 text-sm text-udhaar">{error}</p>}

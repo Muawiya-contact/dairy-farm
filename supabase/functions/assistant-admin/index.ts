@@ -1,5 +1,5 @@
 import bcrypt from "npm:bcryptjs@2.4.3";
-import { assistantAuthPassword, corsHeaders, json, normalizePakistanPhone, requireUser, serviceClient, validPin } from "../_shared/assistant-auth.ts";
+import { assistantAuthPassword, corsHeaders, json, normalizePakistanPhone, requireUser, secureNewPin, serviceClient } from "../_shared/assistant-auth.ts";
 
 type Action = "create" | "update" | "reset-pin" | "revoke";
 
@@ -15,7 +15,7 @@ Deno.serve(async (request) => {
     const body = await request.json();
     const action = body.action as Action;
     if (action === "create") {
-      if (!validPin(body.pin)) return json({ error: "Temporary PIN 4 digit hona chahiye." }, 400);
+      if (!secureNewPin(body.pin)) return json({ error: "4 digits ka mazboot PIN dein; 0000, 1111, 1234 aur 4321 allowed nahi hain." }, 400);
       if (typeof body.staffId !== "string") return json({ error: "Super worker select karein." }, 400);
       const { data: worker, error: workerError } = await db.from("staff").select("id, phone, active").eq("id", body.staffId).maybeSingle();
       if (workerError || !worker) return json({ error: "Mulazim nahi mila. Page dobara load karein." }, 400);
@@ -37,8 +37,8 @@ Deno.serve(async (request) => {
     }
     if (action === "update" || action === "reset-pin" || action === "revoke") {
       if (!body.memberId) return json({ error: "Assistant select karein." }, 400);
-      const pinHash = action === "reset-pin" ? (validPin(body.pin) ? bcrypt.hashSync(String(body.pin), 12) : null) : null;
-      if (action === "reset-pin" && !pinHash) return json({ error: "Naya temporary PIN 4 digit hona chahiye." }, 400);
+      const pinHash = action === "reset-pin" ? (secureNewPin(body.pin) ? bcrypt.hashSync(String(body.pin), 12) : null) : null;
+      if (action === "reset-pin" && !pinHash) return json({ error: "4 digits ka mazboot PIN dein; 0000, 1111, 1234 aur 4321 allowed nahi hain." }, 400);
       if (action === "reset-pin") {
         const phone = normalizePakistanPhone(body.phone);
         const { data: records, error: lookupError } = await db.rpc("assistant_login_record", { p_phone: phone });

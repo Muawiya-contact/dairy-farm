@@ -34,6 +34,12 @@ export function validPin(value: unknown) {
   return /^\d{4}$/.test(String(value ?? ""));
 }
 
+/** Only use this for a new or reset PIN. Login accepts legacy 4-digit PINs. */
+export function secureNewPin(value: unknown) {
+  const pin = String(value ?? "");
+  return validPin(pin) && !/^(\d)\1{3}$/.test(pin) && pin !== "1234" && pin !== "4321";
+}
+
 // Supabase Auth deliberately rejects four-character passwords. The public
 // credential remains a 4-digit PIN, while the actual Auth password is a
 // deterministic high-entropy value available only to Edge Functions.

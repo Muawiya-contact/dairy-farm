@@ -2,7 +2,7 @@
 // STAGING_DEMO_TEAM_ACCESS=true. It exists solely because deploy previews do
 // not require a user session. Production never receives that secret/function.
 import bcrypt from "npm:bcryptjs@2.4.3";
-import { assistantAuthPassword, corsHeaders, json, normalizePakistanPhone, serviceClient, validPin } from "../_shared/assistant-auth.ts";
+import { assistantAuthPassword, corsHeaders, json, normalizePakistanPhone, secureNewPin, serviceClient } from "../_shared/assistant-auth.ts";
 
 type Action = "list" | "create" | "update" | "reset-pin" | "revoke" | "signed-photo-url" | "upload-owner-photo";
 
@@ -73,7 +73,7 @@ Deno.serve(async (request) => {
       return json({ path });
     }
     if (action === "create") {
-      if (!validPin(body.pin)) return json({ error: "Temporary PIN 4 digit hona chahiye." }, 400);
+      if (!secureNewPin(body.pin)) return json({ error: "4 digits ka mazboot PIN dein; 0000, 1111, 1234 aur 4321 allowed nahi hain." }, 400);
       if (typeof body.staffId !== "string") return json({ error: "Super worker select karein." }, 400);
       const { data: worker, error: workerError } = await db.from("staff").select("id, phone, active").eq("id", body.staffId).maybeSingle();
       if (workerError || !worker) return json({ error: "Mulazim nahi mila. Page dobara load karein." }, 400);
@@ -96,7 +96,7 @@ Deno.serve(async (request) => {
     if (memberError || !member) throw memberError ?? new Error("Assistant nahi mila.");
     let pinHash: string | null = null;
     if (action === "reset-pin") {
-      if (!validPin(body.pin)) return json({ error: "Naya temporary PIN 4 digit hona chahiye." }, 400);
+      if (!secureNewPin(body.pin)) return json({ error: "4 digits ka mazboot PIN dein; 0000, 1111, 1234 aur 4321 allowed nahi hain." }, 400);
       const { error: passwordError } = await db.auth.admin.updateUserById(member.auth_user_id, { password: await assistantAuthPassword(member.id, String(body.pin)) });
       if (passwordError) throw passwordError;
       pinHash = bcrypt.hashSync(String(body.pin), 12);

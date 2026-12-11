@@ -42,9 +42,8 @@ test("a closed month rejects milk edits and can reopen only with the typed month
   await expect(page.getByRole("alert").filter({ hasText: "Yeh maheena band hai." })).toBeVisible();
 
   await page.goto("/settings/");
-  const settingsToggle = page.getByRole("button", { name: /Maheena band/ }).first();
-  await settingsToggle.click();
   const reopen = section(page, "Maheena band karein");
+  if (!(await reopen.isVisible())) await page.getByRole("button", { name: /Maheena band/ }).first().click();
   await expect(reopen.getByText(`${name}: Band`, { exact: false })).toBeVisible();
   await reopen.getByRole("textbox", { name: "Dobara kholne ki wajah" }).fill("E2E month test finished");
   const confirm = reopen.getByRole("textbox", { name: `Tasdeeq ke liye ${name} likhein` });

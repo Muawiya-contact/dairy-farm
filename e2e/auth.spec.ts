@@ -13,6 +13,10 @@ test("wrong password is explained in Roman Urdu, then login and logout work", as
   await page.getByRole("button", { name: "Login karein", exact: true }).click();
   await expect(page.getByRole("heading", { name: /Assalam o Alaikum/ })).toBeVisible();
   await page.goto("/settings/");
+  page.once("dialog", async (dialog) => {
+    expect(dialog.message()).toContain("app se bahar");
+    await dialog.accept();
+  });
   await page.locator("main").getByRole("button", { name: "Bahar niklein" }).click();
   await expect(page.getByRole("button", { name: "Login karein", exact: true })).toBeVisible();
 });

@@ -242,8 +242,8 @@ export default function AppShell({ children }: { children: ReactNode }) {
       {/* Phone: bottom menu */}
       <nav
         aria-label="Main"
-        style={{ gridTemplateColumns: `repeat(${visibleNav.length}, minmax(44px, 1fr))` }}
-        className="fixed inset-x-0 bottom-0 z-20 grid overflow-x-auto border-t border-line bg-paper/95 px-0.5 pt-1 pb-[max(10px,env(safe-area-inset-bottom))] backdrop-blur lg:hidden"
+        style={{ gridTemplateColumns: `repeat(${visibleNav.length}, minmax(0, 1fr))` }}
+        className="fixed inset-x-0 bottom-0 z-20 grid border-t border-line bg-paper/95 px-0.5 pt-1 pb-[max(10px,env(safe-area-inset-bottom))] backdrop-blur lg:hidden"
       >
         {visibleNav.map(({ href, label, Icon }) => {
           const on = isActive(path, href);
@@ -260,7 +260,7 @@ export default function AppShell({ children }: { children: ReactNode }) {
               <span className={`flex h-7 w-9 items-center justify-center rounded-full ${on ? "bg-berseem-soft" : ""}`}>
                 <Icon className="nav-icon" width={21} height={21} />
               </span>
-              <span className="truncate">{label === "Inventory" ? "Stock" : label}</span>
+              <span className="min-w-0 max-w-full truncate">{label === "Inventory" ? "Stock" : label}</span>
             </Link>
           );
         })}

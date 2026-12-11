@@ -10,7 +10,7 @@ export type FarmSettings = Pick<SettingsRow,
   "reminder_days" | "calving_reminder_days" | "milk_drop_threshold_percent" |
   "gyarhwin_reminder_enabled" | "hijri_date_adjustment" |
   "eid_fitr_start_date" | "eid_adha_start_date"> & { id: 1 };
-export type LoadedFarmSettings = FarmSettings & Pick<SettingsRow, "go_live_date">;
+export type LoadedFarmSettings = FarmSettings & Pick<SettingsRow, "go_live_date" | "last_backup_at">;
 
 export const breedingFields = [
   { key: "ultrasound_days", label: "Ultrasound", min: 1, max: 400 },
@@ -54,7 +54,7 @@ export function validateSettings(input: Omit<FarmSettings, "id">): string | null
   return null;
 }
 
-const columns = "id,farm_name,owner_name,contact_phone,go_live_date,default_milk_rate,ultrasound_days,checkup_days,dry_off_days,calving_days,fresh_days,reminder_days,calving_reminder_days,milk_drop_threshold_percent,whatsapp_footer,gyarhwin_reminder_enabled,hijri_date_adjustment,eid_fitr_start_date,eid_adha_start_date";
+const columns = "id,farm_name,owner_name,contact_phone,go_live_date,last_backup_at,default_milk_rate,ultrasound_days,checkup_days,dry_off_days,calving_days,fresh_days,reminder_days,calving_reminder_days,milk_drop_threshold_percent,whatsapp_footer,gyarhwin_reminder_enabled,hijri_date_adjustment,eid_fitr_start_date,eid_adha_start_date";
 
 export async function getSettings(): Promise<LoadedFarmSettings> {
   const { data, error } = await getSupabase().from("settings").select(columns).eq("id", 1).single();
@@ -69,4 +69,14 @@ export async function updateSettings(settings: Omit<FarmSettings, "id">): Promis
     .update({ ...settings, contact_phone: normalizePhone(settings.contact_phone) }).eq("id", 1).select(columns).single();
   if (error) throw error;
   return { ...data, id: 1, default_milk_rate: Number(data.default_milk_rate) } as LoadedFarmSettings;
+}
+
+/** Records a backup only after its browser download has been initiated. */
+export async function markBackupDownloaded(): Promise<string> {
+  const completedAt = new Date().toISOString();
+  const { data, error } = await getSupabase().from("settings")
+    .update({ last_backup_at: completedAt }).eq("id", 1).select("last_backup_at").single();
+  if (error) throw error;
+  if (!data.last_backup_at) throw new Error("Backup ki tareekh save nahi hui.");
+  return data.last_backup_at;
 }

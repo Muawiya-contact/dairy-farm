@@ -1697,6 +1697,7 @@ export type Database = {
           gyarhwin_reminder_enabled: boolean
           hijri_date_adjustment: number
           id: number
+          last_backup_at: string | null
           owner_name: string
           owner_photo_path: string | null
           ultrasound_days: number
@@ -1719,6 +1720,7 @@ export type Database = {
           gyarhwin_reminder_enabled?: boolean
           hijri_date_adjustment?: number
           id?: number
+          last_backup_at?: string | null
           owner_name?: string
           owner_photo_path?: string | null
           ultrasound_days?: number
@@ -1741,6 +1743,7 @@ export type Database = {
           gyarhwin_reminder_enabled?: boolean
           hijri_date_adjustment?: number
           id?: number
+          last_backup_at?: string | null
           owner_name?: string
           owner_photo_path?: string | null
           ultrasound_days?: number

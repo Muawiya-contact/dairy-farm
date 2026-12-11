@@ -1,11 +1,12 @@
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { expect, it, vi } from "vitest";
+import { beforeEach, expect, it, vi } from "vitest";
 import { ExportPanel } from "@/components/ExportPanel";
+import { renderWithQuery } from "./utils";
 
 const exportMocks = vi.hoisted(() => ({
   downloadFile: vi.fn(), exportRows: vi.fn(), fetchDataset: vi.fn(),
-  fetchReport: vi.fn(), fetchBreedingRegister: vi.fn(), buildFarmBackup: vi.fn(),
+  fetchReport: vi.fn(), fetchBreedingRegister: vi.fn(), buildFarmBackup: vi.fn(), markBackupDownloaded: vi.fn(),
 }));
 
 vi.mock("@/lib/export-data", () => ({
@@ -15,7 +16,10 @@ vi.mock("@/lib/export-data", () => ({
   ...exportMocks,
 }));
 vi.mock("@/lib/backup", () => ({ buildFarmBackup: exportMocks.buildFarmBackup }));
+vi.mock("@/lib/settings", () => ({ markBackupDownloaded: exportMocks.markBackupDownloaded }));
 vi.mock("@/lib/dates", () => ({ todayPK: () => "2026-10-25" }));
+
+beforeEach(() => vi.clearAllMocks());
 
 it("keeps the complete JSON backup separate from the selected report/table format", async () => {
   exportMocks.buildFarmBackup.mockResolvedValue({ format: "dairy-farm-data-v1", tables: {} });
@@ -23,7 +27,8 @@ it("keeps the complete JSON backup separate from the selected report/table forma
   exportMocks.fetchReport.mockResolvedValue([{ produced: 7.5 }]);
   exportMocks.fetchBreedingRegister.mockResolvedValue([{ tag: "101" }]);
   exportMocks.exportRows.mockResolvedValue(undefined);
-  render(<ExportPanel />);
+  exportMocks.markBackupDownloaded.mockResolvedValue("2026-10-25T12:00:00.000Z");
+  renderWithQuery(<ExportPanel />);
   const backup = screen.getByRole("region", { name: "Mukammal farm backup (JSON)" });
   const formats = screen.getByRole("region", { name: "Reports aur tables export karein" });
   expect(within(backup).getByRole("button", { name: "Mukammal backup · JSON download" })).toBeInTheDocument();
@@ -46,4 +51,21 @@ it("keeps the complete JSON backup separate from the selected report/table forma
   await waitFor(() => expect(exportMocks.downloadFile).toHaveBeenCalledWith(
     "dairy-backup-2026-10-25.json", expect.stringContaining('"dairy-farm-data-v1"'), "application/json;charset=utf-8",
   ));
+  await waitFor(() => expect(exportMocks.markBackupDownloaded).toHaveBeenCalledOnce());
+});
+
+it("does not record a backup when building or starting its download fails", async () => {
+  exportMocks.buildFarmBackup.mockRejectedValueOnce(new Error("backup read failed"));
+  exportMocks.downloadFile.mockImplementationOnce(() => { throw new Error("download blocked"); });
+  renderWithQuery(<ExportPanel initialMode="backup" />);
+  const button = screen.getByRole("button", { name: "Mukammal backup · JSON download" });
+  await userEvent.click(button);
+  await screen.findByRole("alert");
+  exportMocks.buildFarmBackup.mockResolvedValueOnce({ format: "dairy-farm-data-v1", tables: {} });
+  exportMocks.downloadFile.mockImplementationOnce(() => { throw new Error("download blocked"); });
+  await waitFor(() => expect(button).not.toBeDisabled());
+  await userEvent.click(button);
+  await screen.findByRole("alert");
+  expect(exportMocks.downloadFile).toHaveBeenCalledOnce();
+  expect(exportMocks.markBackupDownloaded).not.toHaveBeenCalled();
 });

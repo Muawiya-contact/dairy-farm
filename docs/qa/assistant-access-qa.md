@@ -24,3 +24,20 @@ Run these cases on a deploy preview or the local test database only. Never use a
 - A-01: passed on 11 Dec 2026 with one demo assistant.
 - A-06: passed; the assistant-login endpoint issued a session and required a PIN change.
 - A-02 and A-03: client validation added; focused database assistant-RBAC regression test passed.
+
+## Worker QA
+
+Workers and assistants are deliberately different records: a worker is an employment and salary profile in `staff`; an assistant is an optional login account in `team_members`. Creating one must not silently create the other, because that could grant access or create payroll records without the owner choosing it. A future “link worker to assistant login” flow needs an explicit product decision.
+
+| ID | Case | Expected | Result on 11 Dec 2026 |
+| --- | --- | --- | --- |
+| W-01 | Required worker fields | Missing name, phone, role, or salary blocks save with a clear correction dialog. | Passed in preview. |
+| W-02 | Worker creation and refresh | A valid worker appears once in the Workers list and remains after reload. | Passed with staging-only `PR150 Worker QA`. |
+| W-03 | Phone, salary, and date types | Pakistan mobile format, whole non-negative salary, and non-future joining date are required. | Unit and preview validation passed. |
+| W-04 | PNG worker portrait | A valid PNG uploads, persists, and renders after refresh. | Passed in preview. |
+| W-05 | JPEG worker portrait | A valid JPEG replaces the existing portrait and stores as a JPEG path. | Passed in preview. |
+| W-06 | Unsupported worker image | GIF/other unsupported types block save before any staff or storage write. | Passed in preview after the validation fix. |
+| W-07 | Owner profile photo | A valid staging PNG saves through the safe staging helper and can be read again by a signed URL. | Passed; visible success confirmation added. |
+| W-08 | Mobile layout | At 390 px wide, Workers has no horizontal overflow and the add button remains reachable. | Passed. |
+
+The staging-only worker photo constraint migration `20261211000009` has been applied. Production was not changed.

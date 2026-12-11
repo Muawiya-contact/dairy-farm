@@ -8,11 +8,13 @@ import { friendlyError } from "@/lib/errors";
 import { isPasswordSetupSession, passwordLinkError, passwordRecoveryRedirect, passwordSetupError } from "@/lib/auth-password";
 import LogoMark from "./LogoMark";
 import { UI_TEXT } from "@/lib/text";
+import { useLanguage } from "./LanguageProvider";
 
 const requireAuth = process.env.NEXT_PUBLIC_REQUIRE_AUTH === "true";
 const missingConfig = requireAuth && (!process.env.NEXT_PUBLIC_SUPABASE_URL || !process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY);
 
 export default function AuthGate({ children }: { children: ReactNode }) {
+  const { translate } = useLanguage();
   const queryClient = useQueryClient();
   const previousUser = useRef<string | null>(null);
   const [ready, setReady] = useState(!requireAuth || missingConfig);
@@ -134,25 +136,25 @@ export default function AuthGate({ children }: { children: ReactNode }) {
     }
   };
 
-  if (!ready) return <main className="mx-auto max-w-sm p-8 text-muted">Account check ho raha hai…</main>;
+  if (!ready) return <main className="mx-auto max-w-sm p-8 text-muted">{translate("auth.checking")}</main>;
   if (!signedIn) return (
     <main className="mx-auto max-w-sm px-5 py-16">
       <h1 className="flex items-center gap-3 font-display text-3xl font-bold"><LogoMark size={48} />Dairy Farm</h1>
-      <p className="mt-2 text-muted">{forgotPassword ? "Apna email likhein; password badalne ka link bheja jayega." : "Farm ke asal data ke liye apne account se sign in karein."}</p>
+      <p className="mt-2 text-muted">{forgotPassword ? translate("auth.resetDescription") : translate("auth.signInDescription")}</p>
       {forgotPassword ? (
         <form onSubmit={sendPasswordReset} className="mt-6 grid gap-3 rounded-2xl border border-line bg-paper p-5">
-          <label className="grid gap-1 font-semibold">Email<input type="email" autoComplete="email" required placeholder="name@example.com" value={email} onChange={(event) => { setEmail(event.target.value); setResetSent(false); }} className="min-h-12 rounded-xl border border-line px-3" /></label>
-          <button disabled={busy || resetSent} className="min-h-12 rounded-xl bg-berseem font-bold text-white disabled:opacity-50">{busy ? "Bheja ja raha hai…" : "Reset link bhejein"}</button>
+          <label className="grid gap-1 font-semibold">{translate("auth.email")}<input type="email" autoComplete="email" required placeholder="name@example.com" value={email} onChange={(event) => { setEmail(event.target.value); setResetSent(false); }} className="min-h-12 rounded-xl border border-line px-3" /></label>
+          <button disabled={busy || resetSent} className="min-h-12 rounded-xl bg-berseem font-bold text-white disabled:opacity-50">{busy ? translate("auth.sendingReset") : translate("auth.sendReset")}</button>
           {resetSent && <p role="status" className="text-muted">Agar is email ka farm account hai to reset link bhej diya gaya hai. Inbox aur Spam check karein.</p>}
           {error && <p role="alert" className="text-udhaar">{error}</p>}
-          <button type="button" disabled={busy} onClick={() => { setForgotPassword(false); setError(""); setResetSent(false); }} className="min-h-12 rounded-xl border border-line font-semibold disabled:opacity-50">Wapas sign in</button>
+          <button type="button" disabled={busy} onClick={() => { setForgotPassword(false); setError(""); setResetSent(false); }} className="min-h-12 rounded-xl border border-line font-semibold disabled:opacity-50">{translate("auth.backToSignIn")}</button>
         </form>
       ) : (
         <form onSubmit={signIn} className="mt-6 grid gap-3 rounded-2xl border border-line bg-paper p-5">
-          <label className="grid gap-1 font-semibold">Email<input type="email" autoComplete="email" required placeholder="name@example.com" value={email} onChange={(event) => setEmail(event.target.value)} className="min-h-12 rounded-xl border border-line px-3" /></label>
-          <label className="grid gap-1 font-semibold">Password<input type="password" autoComplete="current-password" required placeholder="Password" value={password} onChange={(event) => setPassword(event.target.value)} className="min-h-12 rounded-xl border border-line px-3" /></label>
-          <button disabled={busy} className="min-h-12 rounded-xl bg-berseem font-bold text-white disabled:opacity-50">{busy ? UI_TEXT.signingIn : UI_TEXT.signIn}</button>
-          <button type="button" disabled={busy} onClick={() => { setForgotPassword(true); setError(""); }} className="min-h-12 font-semibold text-berseem disabled:opacity-50">Password bhool gaye?</button>
+          <label className="grid gap-1 font-semibold">{translate("auth.email")}<input type="email" autoComplete="email" required placeholder="name@example.com" value={email} onChange={(event) => setEmail(event.target.value)} className="min-h-12 rounded-xl border border-line px-3" /></label>
+          <label className="grid gap-1 font-semibold">{translate("auth.password")}<input type="password" autoComplete="current-password" required placeholder={translate("auth.password")} value={password} onChange={(event) => setPassword(event.target.value)} className="min-h-12 rounded-xl border border-line px-3" /></label>
+          <button disabled={busy} className="min-h-12 rounded-xl bg-berseem font-bold text-white disabled:opacity-50">{busy ? translate("auth.signingIn") : translate("auth.signIn")}</button>
+          <button type="button" disabled={busy} onClick={() => { setForgotPassword(true); setError(""); }} className="min-h-12 font-semibold text-berseem disabled:opacity-50">{translate("auth.forgotPassword")}</button>
           {error && <p role="alert" className="text-udhaar">{error}</p>}
         </form>
       )}

@@ -12,17 +12,18 @@ import { CalendarIcon } from "./InventoryIcons";
 import LogoMark from "./LogoMark";
 import SubscriptionNotice from "./SubscriptionNotice";
 import PdfPreviewHost from "./PdfPreviewHost";
+import { useLanguage } from "./LanguageProvider";
 
 const NAV = [
-  { href: "/", label: "Home", Icon: HomeIcon },
-  { href: "/janwar/", label: "Animal", Icon: CowIcon },
-  { href: "/doodh/", label: "Doodh", Icon: CanIcon },
-  { href: "/khata/", label: "Khata", Icon: BookIcon },
-  { href: "/galla/", label: "Galla", Icon: CoinsIcon },
-  { href: "/kharcha/", label: "Kharcha", Icon: WalletIcon },
-  { href: "/inventory/", label: "Inventory", Icon: BoxesIcon },
-  { href: "/workers/", label: "Workers", Icon: PeopleIcon },
-  { href: "/reports/", label: "Reports", Icon: ReportIcon },
+  { href: "/", key: "nav.home", Icon: HomeIcon },
+  { href: "/janwar/", key: "nav.animals", Icon: CowIcon },
+  { href: "/doodh/", key: "nav.milk", Icon: CanIcon },
+  { href: "/khata/", key: "nav.khata", Icon: BookIcon },
+  { href: "/galla/", key: "nav.galla", Icon: CoinsIcon },
+  { href: "/kharcha/", key: "nav.expenses", Icon: WalletIcon },
+  { href: "/inventory/", key: "nav.inventory", Icon: BoxesIcon },
+  { href: "/workers/", key: "nav.workers", Icon: PeopleIcon },
+  { href: "/reports/", key: "nav.reports", Icon: ReportIcon },
 ];
 
 const isActive = (path: string, href: string) => (href === "/" ? path === "/" : path.startsWith(href.replace(/\/$/, "")));
@@ -47,6 +48,7 @@ const subscribeAnimalLanguage = (notify: () => void) => {
 const animalLanguageIsUrdu = () => localStorage.getItem("animal-language") === "ur";
 
 export default function AppShell({ children }: { children: ReactNode }) {
+  const { translate } = useLanguage();
   const path = usePathname() || "/";
   const hydrated = useSyncExternalStore(subscribeHydration, clientHydrated, serverHydrated);
   const settings = useQuery({ queryKey: ["settings"], queryFn: getSettings });
@@ -137,13 +139,14 @@ export default function AppShell({ children }: { children: ReactNode }) {
 
   const inventory = path.replace(/\/$/, "") === "/inventory";
   const collapsed = sidebarCollapsed;
+  const localizedNav = NAV.map((item) => ({ ...item, label: translate(item.key) }));
   const desktopNav = inventory ? [
-    ...NAV.filter(({ href }) => href !== "/galla/" && href !== "/kharcha/").map((item) =>
-      item.href === "/" ? { ...item, label: "Dashboard" } :
+    ...localizedNav.filter(({ href }) => href !== "/galla/" && href !== "/kharcha/").map((item) =>
+      item.href === "/" ? { ...item, label: translate("nav.home") } :
       item.href === "/khata/" ? { ...item, Icon: WalletIcon } :
       item.href === "/reports/" ? { ...item, Icon: ChartIcon } : item),
-    { href: "/settings/", label: "Settings", Icon: SettingsIcon },
-  ] : NAV;
+    { href: "/settings/", label: translate("nav.settings"), Icon: SettingsIcon },
+  ] : localizedNav;
   const contentWidth = inventory || sidebarCollapsed ? "max-w-none" : "max-w-[1536px]";
 
   return (
@@ -155,7 +158,7 @@ export default function AppShell({ children }: { children: ReactNode }) {
             <LogoMark size={36} />
             <div className="min-w-0 max-w-full">
               <div className="truncate font-display text-base font-bold leading-tight" title={settings.data?.farm_name || "Dairy Farm"}>{settings.data?.farm_name || "Dairy Farm"}</div>
-              <div className="text-xs text-muted">Hisaab kitaab</div>
+              <div className="text-xs text-muted">{translate("shell.bookkeeping")}</div>
             </div>
           </div>}
           <button
@@ -211,14 +214,15 @@ export default function AppShell({ children }: { children: ReactNode }) {
           })}
         </nav>
         {!inventory && <div className={`mt-auto flex flex-col gap-2 ${sidebarCollapsed ? "items-center" : "px-3"}`}>
-          <Link href="/settings/" onClick={(event) => showNavigation(event, "/settings/")} aria-label="Settings" aria-current={isActive(path, "/settings/") ? "page" : undefined} title="Settings" className="flex min-h-10 w-10 items-center justify-center rounded-xl text-berseem hover:bg-berseem-soft">
+          <Link href="/settings/" onClick={(event) => showNavigation(event, "/settings/")} aria-label={translate("nav.settings")} aria-current={isActive(path, "/settings/") ? "page" : undefined} title={translate("nav.settings")} className="flex min-h-10 w-10 items-center justify-center rounded-xl text-berseem hover:bg-berseem-soft">
             <SettingsIcon width={19} height={19} />
           </Link>
-          {process.env.NEXT_PUBLIC_REQUIRE_AUTH === "true" && <button type="button" onClick={() => void getSupabase().auth.signOut()} aria-label="Bahar niklein" title={sidebarCollapsed ? "Bahar niklein" : undefined} className={`flex min-h-10 items-center gap-2 rounded-xl text-sm font-semibold text-berseem hover:bg-berseem-soft ${sidebarCollapsed ? "w-10 justify-center" : "px-2"}`}><SignOutIcon width={19} height={19} />{!sidebarCollapsed && "Bahar niklein"}</button>}
-          {!sidebarCollapsed && <p className="text-xs text-muted">Farm ka hisaab</p>}
+          {process.env.NEXT_PUBLIC_REQUIRE_AUTH === "true" && <button type="button" onClick={() => void getSupabase().auth.signOut()} aria-label={translate("nav.signOut")} title={sidebarCollapsed ? translate("nav.signOut") : undefined} className={`flex min-h-10 items-center gap-2 rounded-xl text-sm font-semibold text-berseem hover:bg-berseem-soft ${sidebarCollapsed ? "w-10 justify-center" : "px-2"}`}><SignOutIcon width={19} height={19} />{!sidebarCollapsed && translate("nav.signOut")}</button>}
+          {!sidebarCollapsed && <p className="text-xs text-muted">{translate("nav.farmAccounts")}</p>}
         </div>}
         {!sidebarCollapsed && <div role="separator" aria-label="Sidebar ki chaudai badlein" aria-orientation="vertical" aria-valuemin={SIDEBAR_MIN_WIDTH} aria-valuemax={SIDEBAR_MAX_WIDTH} aria-valuenow={sidebarWidth} tabIndex={0} onPointerDown={beginSidebarResize} onKeyDown={resizeWithKeyboard} className="absolute inset-y-0 -end-1 z-20 hidden w-2 cursor-col-resize touch-none outline-none after:absolute after:inset-y-0 after:left-1/2 after:w-px after:-translate-x-1/2 after:bg-transparent hover:after:bg-berseem focus-visible:after:bg-berseem lg:block" />}
-        {inventory && !sidebarCollapsed && <div className="mt-auto border-t border-line px-2 pt-4 text-center text-sm text-muted">Farm ka hisaab kitaab</div>}
+        {!sidebarCollapsed && <div role="separator" aria-label="Sidebar ki chaudai badlein" aria-orientation="vertical" aria-valuemin={SIDEBAR_MIN_WIDTH} aria-valuemax={SIDEBAR_MAX_WIDTH} aria-valuenow={sidebarWidth} tabIndex={0} onPointerDown={beginSidebarResize} onKeyDown={resizeWithKeyboard} className="absolute inset-y-0 -right-1 z-20 hidden w-2 cursor-col-resize touch-none outline-none after:absolute after:inset-y-0 after:left-1/2 after:w-px after:-translate-x-1/2 after:bg-transparent hover:after:bg-berseem focus-visible:after:bg-berseem lg:block" />}
+        {inventory && !sidebarCollapsed && <div className="mt-auto border-t border-line px-2 pt-4 text-center text-sm text-muted">{translate("shell.bookkeeping")}</div>}
       </aside>
 
       <main className={`min-w-0 flex-1 pb-28 ${inventory ? "bg-ground lg:pb-0" : "lg:pb-12"}`}>
@@ -226,17 +230,17 @@ export default function AppShell({ children }: { children: ReactNode }) {
           <div className="flex items-center gap-4">
             <span className="flex items-center gap-2"><CalendarIcon width={19} height={19} />{hydrated && formatDay(todayPK())}</span>
             <details className="relative border-l border-[#d4dce1] pl-3">
-              <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2 font-semibold"><span className="grid size-8 place-items-center rounded-full bg-berseem text-white"><PeopleIcon width={18} height={18} /></span> Farm khata <BackIcon width={14} height={14} className="-rotate-90" /></summary>
+              <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2 font-semibold"><span className="grid size-8 place-items-center rounded-full bg-berseem text-white"><PeopleIcon width={18} height={18} /></span> {translate("nav.farmAccounts")} <BackIcon width={14} height={14} className="-rotate-90" /></summary>
               <div className="absolute right-0 z-10 grid min-w-40 rounded-lg border border-line bg-paper p-1 shadow-lg">
-                <Link href="/galla/" className="p-3" onClick={(event) => showNavigation(event, "/galla/")}>Galla</Link>
-                <Link href="/kharcha/" className="p-3" onClick={(event) => showNavigation(event, "/kharcha/")}>Kharcha</Link>
-                {process.env.NEXT_PUBLIC_REQUIRE_AUTH === "true" && <button type="button" onClick={() => void getSupabase().auth.signOut()} className="min-h-11 p-3 text-left">Bahar niklein</button>}
+                <Link href="/galla/" className="p-3" onClick={(event) => showNavigation(event, "/galla/")}>{translate("nav.galla")}</Link>
+                <Link href="/kharcha/" className="p-3" onClick={(event) => showNavigation(event, "/kharcha/")}>{translate("nav.expenses")}</Link>
+                {process.env.NEXT_PUBLIC_REQUIRE_AUTH === "true" && <button type="button" onClick={() => void getSupabase().auth.signOut()} className="min-h-11 p-3 text-left">{translate("nav.signOut")}</button>}
               </div>
             </details>
           </div>
         </header>}
-        {process.env.NEXT_PUBLIC_APP_ENV === "staging" && stagingNoticeVisible && <div role="status" className="flex items-center justify-center gap-3 border-b border-amber-300 bg-amber-50 px-4 py-2 text-center text-sm font-semibold text-amber-950"><span>DEMO: yeh asli data nahi. Asli maloomat yahan na likhein.</span><button type="button" aria-label="Demo warning band karein" onClick={() => setStagingNoticeVisible(false)} className="flex min-h-8 min-w-8 shrink-0 items-center justify-center rounded-full text-lg leading-none hover:bg-amber-100">×</button></div>}
-        <div className="flex items-center gap-3 px-4 pt-2 lg:hidden"><div className="flex min-w-0 flex-1 items-center gap-2"><LogoMark size={32} /><span className="truncate font-display text-sm font-bold">{settings.data?.farm_name || "Dairy Farm"}</span></div><Link href="/settings/" onClick={(event) => showNavigation(event, "/settings/")} aria-label="Settings kholein" className="flex min-h-11 min-w-11 items-center justify-center rounded-full border border-line bg-paper text-berseem"><SettingsIcon width={21} height={21} /></Link></div>
+        {process.env.NEXT_PUBLIC_APP_ENV === "staging" && stagingNoticeVisible && <div role="status" className="flex items-center justify-center gap-3 border-b border-amber-300 bg-amber-50 px-4 py-2 text-center text-sm font-semibold text-amber-950"><span>{translate("shell.demoWarning")}</span><button type="button" aria-label={translate("shell.closeDemoWarning")} onClick={() => setStagingNoticeVisible(false)} className="flex min-h-8 min-w-8 shrink-0 items-center justify-center rounded-full text-lg leading-none hover:bg-amber-100">×</button></div>}
+        <div className="flex items-center gap-3 px-4 pt-2 lg:hidden"><div className="flex min-w-0 flex-1 items-center gap-2"><LogoMark size={32} /><span className="truncate font-display text-sm font-bold">{settings.data?.farm_name || "Dairy Farm"}</span></div><Link href="/settings/" onClick={(event) => showNavigation(event, "/settings/")} aria-label={translate("settings.open")} className="flex min-h-11 min-w-11 items-center justify-center rounded-full border border-line bg-paper text-berseem"><SettingsIcon width={21} height={21} /></Link></div>
         {animalRoute && <div className="px-4 pt-2 lg:hidden">
           <button type="button" className="min-h-11 rounded-lg border border-line bg-paper px-3 font-semibold" aria-haspopup="dialog"
             aria-controls="animal-mobile-menu" onClick={() => animalDrawer.current?.showModal()}>{animalUrdu ? "جانوروں کا مینو" : "Animal menu"}</button>
@@ -244,7 +248,7 @@ export default function AppShell({ children }: { children: ReactNode }) {
             className="fixed inset-y-0 start-0 m-0 h-dvh max-h-none w-[min(280px,90vw)] overflow-y-auto bg-paper p-4 text-ink shadow-xl backdrop:bg-black/40">
             <nav aria-label={animalLabel}>
               <button type="button" className="min-h-11 px-2" onClick={() => animalDrawer.current?.close()}>{animalUrdu ? "بند کریں" : "Close"}</button>
-              {[{ href: "/janwar/", label: animalLabel }, ...animalLinks, ...NAV.filter(({ href }) => href !== "/janwar/")].map((item) => <Link key={item.href} href={item.href} aria-current={path.replace(/\/$/, "") === item.href.replace(/\/$/, "") ? "page" : undefined}
+              {[{ href: "/janwar/", label: animalLabel }, ...animalLinks, ...localizedNav.filter(({ href }) => href !== "/janwar/")].map((item) => <Link key={item.href} href={item.href} aria-current={path.replace(/\/$/, "") === item.href.replace(/\/$/, "") ? "page" : undefined}
                 className="flex min-h-11 items-center rounded-lg px-3 font-semibold aria-[current=page]:bg-berseem-soft"
                 onClick={(event) => { showNavigation(event, item.href); animalDrawer.current?.close(); }}>{animalLinks.some((link) => link.href === item.href) ? "– " : ""}{item.label}</Link>)}
             </nav>
@@ -259,22 +263,22 @@ export default function AppShell({ children }: { children: ReactNode }) {
         style={{ gridTemplateColumns: `repeat(${NAV.length}, minmax(44px, 1fr))` }}
         className="fixed inset-x-0 bottom-0 z-20 grid overflow-x-auto border-t border-line bg-paper/95 px-0.5 pt-1 pb-[max(10px,env(safe-area-inset-bottom))] backdrop-blur lg:hidden"
       >
-        {NAV.map(({ href, label, Icon }) => {
+        {localizedNav.map(({ href, label, Icon }) => {
           const on = isActive(path, href);
           return (
             <Link
               key={href}
               href={href}
               onClick={(event) => showNavigation(event, href)}
-              aria-label={label === "Inventory" ? "Farm Inventory" : label}
-              title={label === "Inventory" ? "Farm Inventory" : undefined}
+              aria-label={label}
+              title={label}
               aria-current={on ? "page" : undefined}
               className={`flex min-h-[54px] min-w-0 flex-col items-center justify-center gap-0.5 text-[10px] font-semibold ${on ? "text-berseem" : "text-muted"}`}
             >
               <span className={`flex h-7 w-9 items-center justify-center rounded-full ${on ? "bg-berseem-soft" : ""}`}>
                 <Icon className="nav-icon" width={21} height={21} />
               </span>
-              <span className="truncate">{label === "Inventory" ? "Stock" : label}</span>
+              <span className="truncate">{label}</span>
             </Link>
           );
         })}
@@ -282,7 +286,7 @@ export default function AppShell({ children }: { children: ReactNode }) {
 
       {isNavigating && <div role="status" aria-live="polite" className="pointer-events-none fixed bottom-[calc(5rem+env(safe-area-inset-bottom))] right-3 z-50 flex items-center gap-2 rounded-full border border-line bg-paper px-3 py-2 text-xs font-semibold text-ink shadow-lg lg:bottom-4 lg:right-4">
         <span aria-hidden="true" className="h-4 w-4 animate-spin rounded-full border-2 border-berseem/25 border-t-berseem motion-reduce:animate-none" />
-        <span>Page khul raha hai…</span>
+        <span>{translate("nav.loading")}</span>
       </div>}
       <PdfPreviewHost />
     </div>

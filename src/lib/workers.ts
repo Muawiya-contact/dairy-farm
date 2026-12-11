@@ -43,7 +43,7 @@ export function validateWorker(input: Record<string, string>, today: string): Wo
   const joined_on = input.joined_on ?? "";
   const salaryText = (input.monthly_salary ?? "").trim();
   const problems: string[] = [];
-  if (name.length < 2 || name.length > 60) problems.push("Naam 2 se 60 huroof tak likhein.");
+  if (name.length < 2 || name.length > 60 || !/^\p{L}[\p{L}\s.'-]*$/u.test(name)) problems.push("Naam 2 se 60 huroof tak, sirf letters aur spaces mein likhein.");
   if (!role || role.length > 30) problems.push("Kaam chunein ya 30 huroof tak naya kaam likhein.");
   let phone = "";
   try { phone = normalizeWorkerPhone(input.phone ?? ""); } catch (error) { problems.push(error instanceof Error ? error.message : "Phone sahi likhein."); }

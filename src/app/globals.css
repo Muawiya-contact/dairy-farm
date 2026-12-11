@@ -137,3 +137,12 @@ body {
   body .khata-receipt-print, body .khata-receipt-print * { visibility: visible; }
   body .khata-receipt-print { position: absolute; inset: 0 0 auto; margin: 0; }
 }
+
+@page worker-statement { size: A4 portrait; margin: 14mm; }
+@media print {
+  body.worker-statement-active * { visibility: hidden; }
+  body.worker-statement-active .worker-statement-print,
+  body.worker-statement-active .worker-statement-print * { visibility: visible; }
+  body.worker-statement-active .worker-statement-print { display: block !important; position: absolute; inset: 0 0 auto; margin: 0; page: worker-statement; }
+  .worker-statement-print tr { break-inside: avoid; }
+}

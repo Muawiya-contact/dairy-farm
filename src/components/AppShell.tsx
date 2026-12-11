@@ -12,17 +12,19 @@ import { CalendarIcon } from "./InventoryIcons";
 import LogoMark from "./LogoMark";
 import SubscriptionNotice from "./SubscriptionNotice";
 import PdfPreviewHost from "./PdfPreviewHost";
+import { can, useFarmAccess } from "@/lib/farm-access";
+import { changeAssistantPin, validatePin } from "@/lib/assistant-auth";
 
 const NAV = [
-  { href: "/", label: "Home", Icon: HomeIcon },
-  { href: "/janwar/", label: "Janwar", Icon: CowIcon },
-  { href: "/doodh/", label: "Doodh", Icon: CanIcon },
-  { href: "/khata/", label: "Khata", Icon: BookIcon },
-  { href: "/galla/", label: "Galla", Icon: CoinsIcon },
-  { href: "/kharcha/", label: "Kharcha", Icon: WalletIcon },
-  { href: "/inventory/", label: "Inventory", Icon: BoxesIcon },
-  { href: "/workers/", label: "Workers", Icon: PeopleIcon },
-  { href: "/reports/", label: "Reports", Icon: ReportIcon },
+  { href: "/", label: "Home", Icon: HomeIcon, permission: "dashboard.view" },
+  { href: "/janwar/", label: "Janwar", Icon: CowIcon, permission: "animals.view" },
+  { href: "/doodh/", label: "Doodh", Icon: CanIcon, permission: "milk.view" },
+  { href: "/khata/", label: "Khata", Icon: BookIcon, permission: "customers.view" },
+  { href: "/galla/", label: "Galla", Icon: CoinsIcon, permission: "galla.view" },
+  { href: "/kharcha/", label: "Kharcha", Icon: WalletIcon, permission: "expenses.view" },
+  { href: "/inventory/", label: "Inventory", Icon: BoxesIcon, permission: "inventory.view" },
+  { href: "/workers/", label: "Workers", Icon: PeopleIcon, permission: "workers.view" },
+  { href: "/reports/", label: "Reports", Icon: ReportIcon, permission: "reports.view" },
 ];
 
 const isActive = (path: string, href: string) => (href === "/" ? path === "/" : path.startsWith(href.replace(/\/$/, "")));
@@ -37,7 +39,42 @@ const subscribeHydration = () => () => {};
 const clientHydrated = () => true;
 const serverHydrated = () => false;
 
+function assistantRoutePermission(path: string) {
+  const clean = path.replace(/\/$/, "") || "/";
+  if (clean === "/") return "dashboard.view";
+  if (clean.startsWith("/janwar")) return "animals.view";
+  if (clean.startsWith("/doodh")) return "milk.view";
+  if (clean.startsWith("/inventory")) return "inventory.view";
+  if (clean.startsWith("/workers")) return "workers.view";
+  if (clean.startsWith("/khata")) return "customers.view";
+  if (clean.startsWith("/galla")) return "galla.view";
+  if (clean.startsWith("/kharcha")) return "expenses.view";
+  if (clean.startsWith("/reports")) return "reports.view";
+  if (clean.startsWith("/settings") || clean.startsWith("/history")) return "settings.view";
+  return "dashboard.view";
+}
+
+function AssistantPinButton() {
+  const [open, setOpen] = useState(false);
+  const [currentPin, setCurrentPin] = useState("");
+  const [newPin, setNewPin] = useState("");
+  const [confirmPin, setConfirmPin] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const save = async () => {
+    const issue = validatePin(currentPin) ?? validatePin(newPin);
+    if (issue) { setError(issue); return; }
+    if (newPin !== confirmPin) { setError("Naya PIN dono jagah aik jaisa likhein."); return; }
+    setBusy(true); setError("");
+    try { await changeAssistantPin(currentPin, newPin); setOpen(false); setCurrentPin(""); setNewPin(""); setConfirmPin(""); }
+    catch (saveError) { setError(saveError instanceof Error ? saveError.message : "PIN save nahi hua."); }
+    finally { setBusy(false); }
+  };
+  return <><button type="button" onClick={() => setOpen(true)} className="min-h-10 rounded-xl px-2 text-left text-sm font-semibold text-berseem hover:bg-berseem-soft">PIN badlein</button>{open && <div role="dialog" aria-modal="true" aria-label="PIN badlein" className="fixed inset-0 z-[70] grid place-items-center bg-ink/40 p-4"><form onSubmit={(event) => { event.preventDefault(); void save(); }} className="w-full max-w-sm rounded-2xl bg-paper p-5 shadow-xl"><h2 className="font-display text-xl font-bold">Apna PIN badlein</h2><p className="mt-1 text-sm text-muted">4 digit ka naya PIN sirf aap ko maloom ho.</p><div className="mt-4 grid gap-3"><label className="font-semibold">Maujooda PIN<input autoFocus required inputMode="numeric" maxLength={4} type="password" value={currentPin} onChange={(event) => setCurrentPin(event.target.value.replace(/\D/g, "").slice(0, 4))} className="mt-1 min-h-11 w-full rounded-xl border border-line px-3" /></label><label className="font-semibold">Naya PIN<input required inputMode="numeric" maxLength={4} type="password" value={newPin} onChange={(event) => setNewPin(event.target.value.replace(/\D/g, "").slice(0, 4))} className="mt-1 min-h-11 w-full rounded-xl border border-line px-3" /></label><label className="font-semibold">Naya PIN dobara<input required inputMode="numeric" maxLength={4} type="password" value={confirmPin} onChange={(event) => setConfirmPin(event.target.value.replace(/\D/g, "").slice(0, 4))} className="mt-1 min-h-11 w-full rounded-xl border border-line px-3" /></label>{error && <p role="alert" className="text-sm text-udhaar">{error}</p>}<div className="flex gap-2"><button type="button" onClick={() => setOpen(false)} disabled={busy} className="min-h-11 flex-1 rounded-xl border border-line font-semibold">Cancel</button><button disabled={busy} className="min-h-11 flex-1 rounded-xl bg-berseem font-bold text-white disabled:opacity-50">{busy ? "Save ho raha hai…" : "PIN save karein"}</button></div></div></form></div>}</>;
+}
+
 export default function AppShell({ children }: { children: ReactNode }) {
+  const access = useFarmAccess();
   const path = usePathname() || "/";
   const hydrated = useSyncExternalStore(subscribeHydration, clientHydrated, serverHydrated);
   const settings = useQuery({ queryKey: ["settings"], queryFn: getSettings });
@@ -117,13 +154,15 @@ export default function AppShell({ children }: { children: ReactNode }) {
 
   const inventory = path.replace(/\/$/, "") === "/inventory";
   const collapsed = sidebarCollapsed;
+  const visibleNav = NAV.filter((item) => can(access, item.permission));
+  const routeAllowed = can(access, assistantRoutePermission(path));
   const desktopNav = inventory ? [
-    ...NAV.filter(({ href }) => href !== "/galla/" && href !== "/kharcha/").map((item) =>
+    ...visibleNav.filter(({ href }) => href !== "/galla/" && href !== "/kharcha/").map((item) =>
       item.href === "/" ? { ...item, label: "Dashboard" } :
       item.href === "/khata/" ? { ...item, Icon: WalletIcon } :
       item.href === "/reports/" ? { ...item, Icon: ChartIcon } : item),
-    { href: "/settings/", label: "Settings", Icon: SettingsIcon },
-  ] : NAV;
+    ...(can(access, "settings.view") ? [{ href: "/settings/", label: "Settings", Icon: SettingsIcon, permission: "settings.view" }] : []),
+  ] : visibleNav;
   const contentWidth = inventory || sidebarCollapsed ? "max-w-none" : "max-w-[1536px]";
 
   return (
@@ -168,9 +207,10 @@ export default function AppShell({ children }: { children: ReactNode }) {
           })}
         </nav>
         {!inventory && <div className={`mt-auto flex flex-col gap-2 ${sidebarCollapsed ? "items-center" : "px-3"}`}>
-          <Link href="/settings/" onClick={(event) => showNavigation(event, "/settings/")} aria-label="Settings" aria-current={isActive(path, "/settings/") ? "page" : undefined} title="Settings" className="flex min-h-10 w-10 items-center justify-center rounded-xl text-berseem hover:bg-berseem-soft">
+          {access.role === "assistant" && !sidebarCollapsed && <AssistantPinButton />}
+          {can(access, "settings.view") && <Link href="/settings/" onClick={(event) => showNavigation(event, "/settings/")} aria-label="Settings" aria-current={isActive(path, "/settings/") ? "page" : undefined} title="Settings" className="flex min-h-10 w-10 items-center justify-center rounded-xl text-berseem hover:bg-berseem-soft">
             <SettingsIcon width={19} height={19} />
-          </Link>
+          </Link>}
           {process.env.NEXT_PUBLIC_REQUIRE_AUTH === "true" && <button type="button" onClick={() => void getSupabase().auth.signOut()} aria-label="Bahar niklein" title={sidebarCollapsed ? "Bahar niklein" : undefined} className={`flex min-h-10 items-center gap-2 rounded-xl text-sm font-semibold text-berseem hover:bg-berseem-soft ${sidebarCollapsed ? "w-10 justify-center" : "px-2"}`}><SignOutIcon width={19} height={19} />{!sidebarCollapsed && "Bahar niklein"}</button>}
           {!sidebarCollapsed && <p className="text-xs text-muted">Farm ka hisaab</p>}
         </div>}
@@ -193,17 +233,17 @@ export default function AppShell({ children }: { children: ReactNode }) {
           </div>
         </header>}
         {process.env.NEXT_PUBLIC_APP_ENV === "staging" && stagingNoticeVisible && <div role="status" className="flex items-center justify-center gap-3 border-b border-amber-300 bg-amber-50 px-4 py-2 text-center text-sm font-semibold text-amber-950"><span>DEMO: yeh asli data nahi. Asli maloomat yahan na likhein.</span><button type="button" aria-label="Demo warning band karein" onClick={() => setStagingNoticeVisible(false)} className="flex min-h-8 min-w-8 shrink-0 items-center justify-center rounded-full text-lg leading-none hover:bg-amber-100">×</button></div>}
-        <div className="flex items-center gap-3 px-4 pt-2 lg:hidden"><div className="flex min-w-0 flex-1 items-center gap-2"><LogoMark size={32} /><span className="truncate font-display text-sm font-bold">{settings.data?.farm_name || "Dairy Farm"}</span></div><Link href="/settings/" onClick={(event) => showNavigation(event, "/settings/")} aria-label="Settings kholein" className="flex min-h-11 min-w-11 items-center justify-center rounded-full border border-line bg-paper text-berseem"><SettingsIcon width={21} height={21} /></Link></div>
-        <div className={`mx-auto w-full ${path.startsWith("/doodh") ? "max-w-none" : contentWidth} transition-[max-width] duration-300 motion-reduce:transition-none`}><SubscriptionNotice>{children}</SubscriptionNotice></div>
+        <div className="flex items-center gap-3 px-4 pt-2 lg:hidden"><div className="flex min-w-0 flex-1 items-center gap-2"><LogoMark size={32} /><span className="truncate font-display text-sm font-bold">{settings.data?.farm_name || "Dairy Farm"}</span></div>{can(access, "settings.view") && <Link href="/settings/" onClick={(event) => showNavigation(event, "/settings/")} aria-label="Settings kholein" className="flex min-h-11 min-w-11 items-center justify-center rounded-full border border-line bg-paper text-berseem"><SettingsIcon width={21} height={21} /></Link>}</div>
+        <div className={`mx-auto w-full ${path.startsWith("/doodh") ? "max-w-none" : contentWidth} transition-[max-width] duration-300 motion-reduce:transition-none`}><SubscriptionNotice>{routeAllowed ? children : <section className="mx-auto max-w-lg p-8"><h1 className="font-display text-2xl font-bold">Is hissa ka access nahi hai</h1><p className="mt-2 text-muted">Farm admin se permission mangain. Aap ke Standard role mein yeh section shamil nahi hai.</p><Link href="/" className="mt-5 inline-flex min-h-11 items-center rounded-xl bg-berseem px-4 font-semibold text-white">Home par jayein</Link></section>}</SubscriptionNotice></div>
       </main>
 
       {/* Phone: bottom menu */}
       <nav
         aria-label="Main"
-        style={{ gridTemplateColumns: `repeat(${NAV.length}, minmax(44px, 1fr))` }}
+        style={{ gridTemplateColumns: `repeat(${visibleNav.length}, minmax(44px, 1fr))` }}
         className="fixed inset-x-0 bottom-0 z-20 grid overflow-x-auto border-t border-line bg-paper/95 px-0.5 pt-1 pb-[max(10px,env(safe-area-inset-bottom))] backdrop-blur lg:hidden"
       >
-        {NAV.map(({ href, label, Icon }) => {
+        {visibleNav.map(({ href, label, Icon }) => {
           const on = isActive(path, href);
           return (
             <Link

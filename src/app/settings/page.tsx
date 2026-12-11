@@ -1,7 +1,7 @@
 "use client";
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState, useSyncExternalStore, type FormEvent, type ReactNode } from "react";
+import { useRef, useState, useSyncExternalStore, type FormEvent, type ReactNode } from "react";
 import { Body, PageHeader } from "@/components/ui";
 import { breedingFields, getSettings, updateSettings, validateSettings, type FarmSettings } from "@/lib/settings";
 import { parseAmount } from "@/lib/format";
@@ -20,9 +20,12 @@ import { SignOutIcon } from "@/components/icons";
 import Link from "next/link";
 import { DateFormatHint } from "@/components/DateFormatHint";
 import { CodingMovesCredit } from "@/components/CodingMovesCredit";
+import { TeamAssistantsSection } from "@/components/TeamAssistantsSection";
+import { useFarmAccess } from "@/lib/farm-access";
+import { removeProfilePhoto, signedProfilePhotoUrl, uploadProfilePhoto } from "@/lib/profile-photos";
 
 const inputClass = "mt-1 min-h-12 w-full rounded-xl border border-line bg-paper px-3 outline-none focus:border-berseem";
-type SettingsSectionId = "farm" | "milk" | "breeding" | "accounts" | "month" | "data";
+type SettingsSectionId = "farm" | "milk" | "breeding" | "accounts" | "month" | "team" | "data";
 const subscribeHydration = () => () => {};
 const clientSnapshot = () => true;
 const serverSnapshot = () => false;
@@ -37,6 +40,36 @@ function SettingsSection({ id, title, open, onToggle, children }: {
     </button></h2>
     <div id={`settings-${id}`} hidden={!open} className="border-t border-line p-5">{open ? children : null}</div>
   </section>;
+}
+
+function AdminProfilePhoto() {
+  const client = useQueryClient();
+  const input = useRef<HTMLInputElement>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const photo = useQuery({ queryKey: ["owner-profile-photo"], queryFn: async () => {
+    const { data, error } = await getSupabase().from("settings").select("owner_photo_path" as never).eq("id", 1).single() as unknown as { data: { owner_photo_path: string | null } | null; error: Error | null };
+    if (error) throw error;
+    return data?.owner_photo_path ?? null;
+  } });
+  const signedPhoto = useQuery({ queryKey: ["owner-profile-photo-url", photo.data], queryFn: () => signedProfilePhotoUrl(photo.data ?? ""), enabled: Boolean(photo.data), retry: false });
+  const save = async (file: File) => {
+    setBusy(true); setError("");
+    let newPath: string | null = null;
+    try {
+      const { data: userData, error: userError } = await getSupabase().auth.getUser();
+      if (userError || !userData.user) throw userError ?? new Error("Dakhla zaroori hai.");
+      newPath = await uploadProfilePhoto(`owners/${userData.user.id}`, file);
+      const { error: saveError } = await getSupabase().from("settings").update({ owner_photo_path: newPath } as never).eq("id", 1);
+      if (saveError) throw saveError;
+      if (photo.data && photo.data !== newPath) await removeProfilePhoto(photo.data).catch(() => undefined);
+      await client.invalidateQueries({ queryKey: ["owner-profile-photo"] });
+    } catch (saveError) {
+      if (newPath) await removeProfilePhoto(newPath).catch(() => undefined);
+      setError(friendlyError(saveError));
+    } finally { setBusy(false); if (input.current) input.current.value = ""; }
+  };
+  return <section className="rounded-xl border border-line bg-ground p-4"><div className="flex flex-wrap items-center gap-4">{signedPhoto.data ? <img src={signedPhoto.data} alt="Maalik profile" className="size-16 rounded-full border border-line object-cover" /> : <span aria-hidden="true" className="grid size-16 place-items-center rounded-full bg-berseem-soft font-display text-2xl font-bold text-berseem-deep">M</span>}<div><h3 className="font-display text-lg font-bold">Maalik ki profile photo</h3><p className="text-sm text-muted">JPEG, PNG ya WebP · zyada se zyada 2 MB.</p><input ref={input} type="file" accept="image/jpeg,image/png,image/webp" className="sr-only" onChange={(event) => { const file = event.target.files?.[0]; if (file) void save(file); }} /><button type="button" disabled={busy} onClick={() => input.current?.click()} className="mt-2 min-h-10 rounded-xl border border-line bg-paper px-3 text-sm font-semibold disabled:opacity-50">{busy ? "Upload ho raha hai…" : "Photo badlein"}</button></div></div>{error && <p role="alert" className="mt-3 text-sm text-udhaar">{error}</p>}</section>;
 }
 
 function SettingsForm({ initial, open, onToggle }: { initial: FarmSettings; open: SettingsSectionId | null; onToggle: (id: SettingsSectionId) => void }) {
@@ -105,6 +138,7 @@ function SettingsForm({ initial, open, onToggle }: { initial: FarmSettings; open
   return (
     <form noValidate onSubmit={submit} className="grid gap-4">
       <SettingsSection id="farm" title="Farm" open={open === "farm"} onToggle={onToggle}>
+      <AdminProfilePhoto />
       <div className="grid gap-4 sm:grid-cols-2">
         <label className="font-semibold">Farm ka naam<input required disabled={mutation.isPending} placeholder="Farm ka naam" value={farm} onChange={(event) => { edit(); setFarm(event.target.value); }} className={inputClass} /></label>
         <label className="font-semibold">Maalik ka naam<input disabled={mutation.isPending} placeholder="Maalik ka naam" value={owner} onChange={(event) => { edit(); setOwner(event.target.value); }} className={inputClass} /></label>
@@ -235,12 +269,13 @@ function AccountsSection() {
 }
 
 export default function SettingsPage() {
+  const access = useFarmAccess();
   const query = useQuery({ queryKey: ["settings"], queryFn: getSettings });
   const [logoutError, setLogoutError] = useState("");
   const [open, setOpen] = useState<SettingsSectionId | null>(() => {
     try {
       const saved = localStorage.getItem("farm-settings-section");
-      return saved === null ? "farm" : ["farm", "milk", "breeding", "accounts", "month", "data"].includes(saved) ? saved as SettingsSectionId : null;
+      return saved === null ? "farm" : ["farm", "milk", "breeding", "accounts", "month", "team", "data"].includes(saved) ? saved as SettingsSectionId : null;
     } catch { return "farm"; }
   });
   const hydrated = useSyncExternalStore(subscribeHydration, clientSnapshot, serverSnapshot);
@@ -259,6 +294,7 @@ export default function SettingsPage() {
         {query.data && <SettingsForm initial={query.data} open={visibleOpen} onToggle={toggle} />}
         <SettingsSection id="accounts" title="Accounts" open={visibleOpen === "accounts"} onToggle={toggle}><AccountsSection /></SettingsSection>
         <SettingsSection id="month" title="Maheena band" open={visibleOpen === "month"} onToggle={toggle}><MonthCloseSection /></SettingsSection>
+        {access.role === "admin" && <SettingsSection id="team" title="Team & Assistants" open={visibleOpen === "team"} onToggle={toggle}><TeamAssistantsSection /></SettingsSection>}
         <SettingsSection id="data" title="Import / Backup / Export" open={visibleOpen === "data"} onToggle={toggle}>
           <div className="grid min-w-0 gap-5"><Link href="/history/" className="inline-flex min-h-11 max-w-full items-center justify-center justify-self-start rounded-xl border border-berseem px-4 text-center font-semibold text-berseem-deep">Purana record dekhein</Link><HistoricalImportSection /><ImportPreviewSection /><ConnectionCheckSection /><ExportPanel /></div>
         </SettingsSection>

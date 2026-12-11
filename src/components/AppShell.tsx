@@ -14,17 +14,18 @@ import SubscriptionNotice from "./SubscriptionNotice";
 import PdfPreviewHost from "./PdfPreviewHost";
 import { can, useFarmAccess } from "@/lib/farm-access";
 import { changeAssistantPin, validatePin } from "@/lib/assistant-auth";
+import { useLanguage } from "./LanguageProvider";
 
 const NAV = [
-  { href: "/", label: "Home", Icon: HomeIcon, permission: "dashboard.view" },
-  { href: "/janwar/", label: "Janwar", Icon: CowIcon, permission: "animals.view" },
-  { href: "/doodh/", label: "Doodh", Icon: CanIcon, permission: "milk.view" },
-  { href: "/khata/", label: "Khata", Icon: BookIcon, permission: "customers.view" },
-  { href: "/galla/", label: "Galla", Icon: CoinsIcon, permission: "galla.view" },
-  { href: "/kharcha/", label: "Kharcha", Icon: WalletIcon, permission: "expenses.view" },
-  { href: "/inventory/", label: "Inventory", Icon: BoxesIcon, permission: "inventory.view" },
-  { href: "/workers/", label: "Workers", Icon: PeopleIcon, permission: "workers.view" },
-  { href: "/reports/", label: "Reports", Icon: ReportIcon, permission: "reports.view" },
+  { href: "/", key: "nav.home", Icon: HomeIcon, permission: "dashboard.view" },
+  { href: "/janwar/", key: "nav.animals", Icon: CowIcon, permission: "animals.view" },
+  { href: "/doodh/", key: "nav.milk", Icon: CanIcon, permission: "milk.view" },
+  { href: "/khata/", key: "nav.khata", Icon: BookIcon, permission: "customers.view" },
+  { href: "/galla/", key: "nav.galla", Icon: CoinsIcon, permission: "galla.view" },
+  { href: "/kharcha/", key: "nav.expenses", Icon: WalletIcon, permission: "expenses.view" },
+  { href: "/inventory/", key: "nav.inventory", Icon: BoxesIcon, permission: "inventory.view" },
+  { href: "/workers/", key: "nav.workers", Icon: PeopleIcon, permission: "workers.view" },
+  { href: "/reports/", key: "nav.reports", Icon: ReportIcon, permission: "reports.view" },
 ];
 
 const isActive = (path: string, href: string) => (href === "/" ? path === "/" : path.startsWith(href.replace(/\/$/, "")));
@@ -74,6 +75,7 @@ function AssistantPinButton() {
 }
 
 export default function AppShell({ children }: { children: ReactNode }) {
+  const { translate } = useLanguage();
   const access = useFarmAccess();
   const path = usePathname() || "/";
   const hydrated = useSyncExternalStore(subscribeHydration, clientHydrated, serverHydrated);
@@ -154,7 +156,7 @@ export default function AppShell({ children }: { children: ReactNode }) {
 
   const inventory = path.replace(/\/$/, "") === "/inventory";
   const collapsed = sidebarCollapsed;
-  const visibleNav = NAV.filter((item) => can(access, item.permission));
+  const visibleNav = NAV.filter((item) => can(access, item.permission)).map((item) => ({ ...item, label: translate(item.key) }));
   const routeAllowed = can(access, assistantRoutePermission(path));
   const desktopNav = inventory ? [
     ...visibleNav.filter(({ href }) => href !== "/galla/" && href !== "/kharcha/").map((item) =>

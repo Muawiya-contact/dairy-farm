@@ -23,6 +23,12 @@ beforeAll(async () => {
 afterAll(async () => { await db?.close(); });
 
 describe("worker profile financial ledger", () => {
+  it("accepts a valid private worker photo path", async () => {
+    const path = `${staffId}/11111111-1111-4111-8111-111111111111.png`;
+    await db.query("update staff set photo_path = $1 where id = $2", [path, staffId]);
+    expect((await db.query<{ photo_path: string }>("select photo_path from staff where id = $1", [staffId])).rows[0].photo_path).toBe(path);
+  });
+
   it("keeps loans out of profit/loss and records bonuses once as farm expense", async () => {
     const balanceBefore = Number((await db.query<{ balance: string }>("select account_balance_on($1, farm_today()) balance", [accountId])).rows[0].balance);
     const pnlBefore = Number((await db.query<{ farm_expenses: string }>("select farm_expenses from pnl_month(farm_today())")).rows[0].farm_expenses);

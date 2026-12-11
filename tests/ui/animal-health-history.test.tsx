@@ -5,6 +5,11 @@ import { farmMocks, renderWithQuery, supabaseMocks } from "./utils";
 import { AnimalHealthHistory } from "@/components/AnimalHealthHistory";
 import type { HealthEvent } from "@/lib/farm-data";
 
+const rpcResponse = (data: unknown, error: unknown = null) => {
+  const response = Promise.resolve({ data, error });
+  return Object.assign(response, { abortSignal: () => response });
+};
+
 const event = (overrides: Partial<HealthEvent> = {}): HealthEvent => ({
   id: "health-1", animal_id: "animal-1", event_date: "2026-10-20", kind: "treatment", title: "Vet visit",
   medicine: null, vet: null, notes: null, cost: 300, next_due_date: null, expense_id: "expense-1", created_at: "2026-10-20T10:00:00Z",
@@ -15,7 +20,7 @@ const event = (overrides: Partial<HealthEvent> = {}): HealthEvent => ({
 
 beforeEach(() => {
   supabaseMocks.getSupabase.mockReturnValue({
-    rpc: vi.fn().mockResolvedValue({ data: true, error: null }),
+    rpc: vi.fn(() => rpcResponse(true)),
   } as never);
 });
 
@@ -45,7 +50,7 @@ it("keeps private attachment open, refresh, and download controls at least 44px 
   const user = userEvent.setup();
   const createSignedUrl = vi.fn().mockResolvedValue({ data: { signedUrl: "https://example.test/private-file" }, error: null });
   supabaseMocks.getSupabase.mockReturnValue({
-    rpc: vi.fn().mockResolvedValue({ data: true, error: null }),
+    rpc: vi.fn(() => rpcResponse(true)),
     storage: { from: vi.fn(() => ({ createSignedUrl })) },
   } as never);
   const attachment = {
@@ -99,7 +104,7 @@ it("records optional vet details and one linked health expense through the atomi
 
 it("lets an editor save the shared health event while hiding private clinical fields", async () => {
   const user = userEvent.setup();
-  const rpc = vi.fn().mockResolvedValue({ data: false, error: null });
+  const rpc = vi.fn(() => rpcResponse(false));
   supabaseMocks.getSupabase.mockReturnValue({ rpc } as never);
   farmMocks.recordHealthEvent.mockReset().mockResolvedValue(undefined);
   const run = vi.fn(async (task: () => Promise<void>) => task());
@@ -137,6 +142,9 @@ it("saves veterinarian-entered milk withdrawal dates with a treatment", async ()
   await user.selectOptions(screen.getByLabelText("Health record type"), "treatment");
   await user.click(screen.getByRole("checkbox", { name: /Is janwar ka doodh kuch din/ }));
   expect(screen.getByLabelText("Hold shuru")).toHaveAttribute("min", "2026-10-20");
+  expect(screen.getByLabelText("Hold shuru")).toHaveAttribute("max", "2026-10-20");
+  expect(screen.getByLabelText("Milk sale hold aakhri din")).toBeRequired();
+  expect(screen.getByLabelText("Milk sale hold aakhri din")).toHaveAttribute("max", "2036-10-17");
   fireEvent.change(screen.getByLabelText("Milk sale hold aakhri din"), { target: { value: "2026-10-23" } });
   fireEvent.submit(screen.getByRole("button", { name: "Health entry save" }).closest("form")!);
 
@@ -144,6 +152,62 @@ it("saves veterinarian-entered milk withdrawal dates with a treatment", async ()
     animalId: "animal-1", kind: "treatment", title: "Vet recorded treatment",
     withdrawalStartsOn: "2026-10-20", withdrawalUntil: "2026-10-23",
   })));
+});
+
+it("requires an end date, rejects future or too-long holds, and removes the control for non-treatment", async () => {
+  const user = userEvent.setup();
+  farmMocks.recordHealthEvent.mockReset().mockResolvedValue(undefined);
+  const run = vi.fn(async (task: () => Promise<void>) => task());
+  renderWithQuery(<AnimalHealthHistory animalId="animal-1" events={[]} attachments={[]} categories={[]} accounts={[]} today="2026-10-20" active busy={false} run={run} />);
+  await user.type(screen.getByLabelText("Entry ka naam"), "Hold validation check");
+  await user.selectOptions(screen.getByLabelText("Health record type"), "treatment");
+  await user.click(screen.getByRole("checkbox", { name: /Is janwar ka doodh kuch din/ }));
+  const form = screen.getByRole("button", { name: "Health entry save" }).closest("form")!;
+
+  fireEvent.submit(form);
+  expect(await screen.findByRole("alert")).toHaveTextContent("aaj se aage");
+  expect(farmMocks.recordHealthEvent).not.toHaveBeenCalled();
+  fireEvent.change(screen.getByLabelText("Milk sale hold aakhri din"), { target: { value: "2036-10-18" } });
+  fireEvent.submit(form);
+  expect(screen.getByRole("alert")).toHaveTextContent("dates check karein");
+  expect(farmMocks.recordHealthEvent).not.toHaveBeenCalled();
+  fireEvent.change(screen.getByLabelText("Milk sale hold aakhri din"), { target: { value: "2026-10-23" } });
+  await user.selectOptions(screen.getByLabelText("Health record type"), "vaccine");
+  expect(screen.queryByRole("checkbox", { name: /Is janwar ka doodh kuch din/ })).not.toBeInTheDocument();
+  fireEvent.submit(form);
+  await waitFor(() => expect(farmMocks.recordHealthEvent).toHaveBeenCalledWith(expect.objectContaining({
+    kind: "vaccine", withdrawalStartsOn: null, withdrawalUntil: null,
+  })));
+});
+
+it("validates hold correction reasons, prevents repeat submissions, and reopens a cancelled hold", async () => {
+  const user = userEvent.setup();
+  const priorPeriod = {
+    id: "withdrawal-1", health_event_id: "health-1", animal_id: "animal-1",
+    starts_on: "2026-10-20", until_date: "2026-10-23", voided_at: "2026-10-21T10:00:00Z", void_reason: "Vet updated label",
+    created_by: null, created_at: "2026-10-20T10:00:00Z", updated_by: null,
+    updated_at: "2026-10-21T10:00:00Z", version: 2,
+  };
+  farmMocks.correctMilkWithdrawal.mockReset();
+  let finish: (() => void) | undefined;
+  farmMocks.correctMilkWithdrawal.mockImplementation(() => new Promise<void>((resolve) => { finish = resolve; }));
+  const run = vi.fn(async (task: () => Promise<void>) => task());
+  renderWithQuery(<AnimalHealthHistory animalId="animal-1" events={[event({ milk_withdrawal: priorPeriod })]} attachments={[]} categories={[]} accounts={[]} today="2026-10-20" active={false} busy={false} run={run} />);
+
+  await user.click(await screen.findByRole("button", { name: "Hold dobara kholein" }));
+  const form = screen.getByRole("button", { name: "Wapas" }).closest("form")!;
+  fireEvent.submit(form);
+  expect(await screen.findByRole("alert")).toHaveTextContent("kam az kam 3 harf");
+  expect(farmMocks.correctMilkWithdrawal).not.toHaveBeenCalled();
+  await user.type(screen.getByLabelText("Withdrawal correction reason"), "Vet confirmed treatment label");
+  fireEvent.submit(form);
+  fireEvent.submit(form);
+  await waitFor(() => expect(farmMocks.correctMilkWithdrawal).toHaveBeenCalledOnce());
+  expect(screen.getByRole("button", { name: "Save ho raha hai…" })).toBeDisabled();
+  expect(farmMocks.correctMilkWithdrawal).toHaveBeenCalledWith({ withdrawalId: "withdrawal-1", expectedVersion: 2,
+    startsOn: "2026-10-20", untilDate: "2026-10-23", void: false, reason: "Vet confirmed treatment label" });
+  finish?.();
+  expect(await screen.findByRole("status")).toHaveTextContent("Milk withdrawal dates update ho gayin.");
 });
 
 it("does not let a withdrawal begin before its health event date when creating or correcting", async () => {

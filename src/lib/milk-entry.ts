@@ -56,7 +56,7 @@ export function parseMilkDispositions(rows: MilkDispositionDraft[]): MilkDisposi
     }
     const quantity = milkLitres(row.litres, 5000);
     if (quantity === 0) return [];
-    if (row.disposition_type === "withheld") throw new RangeError("Treatment withdrawal hold database khud save karti hai.");
+    if (row.disposition_type === "withheld") throw new RangeError("Milk hold database khud save karti hai.");
     if (recipientValue.length > 200 || noteValue.length > 500) throw new RangeError("Naam 200 aur note 500 harf tak rakhein.");
     if (row.disposition_type === "wastage" && noteValue.length < 3) throw new RangeError("Zaya doodh ki kam az kam 3 harf ki wajah likhein.");
     if (row.disposition_type === "free" && recipientValue.length < 3 && noteValue.length < 3) {

@@ -22,7 +22,7 @@ import { DateFormatHint } from "@/components/DateFormatHint";
 import { CodingMovesCredit } from "@/components/CodingMovesCredit";
 import { TeamAssistantsSection } from "@/components/TeamAssistantsSection";
 import { useFarmAccess } from "@/lib/farm-access";
-import { removeProfilePhoto, signedProfilePhotoUrl, uploadProfilePhoto } from "@/lib/profile-photos";
+import { removeProfilePhoto, signedProfilePhotoUrl, uploadProfilePhoto, uploadStagingOwnerPhoto } from "@/lib/profile-photos";
 
 const inputClass = "mt-1 min-h-12 w-full rounded-xl border border-line bg-paper px-3 outline-none focus:border-berseem";
 type SettingsSectionId = "farm" | "milk" | "breeding" | "accounts" | "month" | "team" | "data";
@@ -57,12 +57,16 @@ function AdminProfilePhoto() {
     setBusy(true); setError("");
     let newPath: string | null = null;
     try {
-      const { data: userData, error: userError } = await getSupabase().auth.getUser();
-      if (userError || !userData.user) throw userError ?? new Error("Dakhla zaroori hai.");
-      newPath = await uploadProfilePhoto(`owners/${userData.user.id}`, file);
-      const { error: saveError } = await getSupabase().from("settings").update({ owner_photo_path: newPath }).eq("id", 1);
-      if (saveError) throw saveError;
-      if (photo.data && photo.data !== newPath) await removeProfilePhoto(photo.data).catch(() => undefined);
+      const stagingDemo = process.env.NEXT_PUBLIC_APP_ENV === "staging" && process.env.NEXT_PUBLIC_REQUIRE_AUTH === "false";
+      if (stagingDemo) newPath = await uploadStagingOwnerPhoto(file);
+      else {
+        const { data: userData, error: userError } = await getSupabase().auth.getUser();
+        if (userError || !userData.user) throw userError ?? new Error("Dakhla zaroori hai.");
+        newPath = await uploadProfilePhoto(`owners/${userData.user.id}`, file);
+        const { error: saveError } = await getSupabase().from("settings").update({ owner_photo_path: newPath }).eq("id", 1);
+        if (saveError) throw saveError;
+        if (photo.data && photo.data !== newPath) await removeProfilePhoto(photo.data).catch(() => undefined);
+      }
       await client.invalidateQueries({ queryKey: ["owner-profile-photo"] });
     } catch (saveError) {
       if (newPath) await removeProfilePhoto(newPath).catch(() => undefined);

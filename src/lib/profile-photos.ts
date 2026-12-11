@@ -15,8 +15,24 @@ function extension(file: Pick<File, "type">) {
 
 export async function signedProfilePhotoUrl(path: string): Promise<string> {
   const { data, error } = await getSupabase().storage.from("profile-photos").createSignedUrl(path, 60 * 30);
+  if (error && process.env.NEXT_PUBLIC_APP_ENV === "staging" && process.env.NEXT_PUBLIC_REQUIRE_AUTH === "false") {
+    const response = await getSupabase().functions.invoke("assistant-demo-admin", { body: { action: "signed-photo-url", path } });
+    if (response.error || response.data?.error || !response.data?.signedUrl) throw response.error ?? new Error(response.data?.error ?? "Photo URL nahi bani.");
+    return response.data.signedUrl;
+  }
   if (error) throw error;
   return data.signedUrl;
+}
+
+export async function uploadStagingOwnerPhoto(file: File): Promise<string> {
+  const issue = validateProfilePhoto(file);
+  if (issue) throw new RangeError(issue);
+  const bytes = new Uint8Array(await file.arrayBuffer());
+  let binary = "";
+  for (const byte of bytes) binary += String.fromCharCode(byte);
+  const { data, error } = await getSupabase().functions.invoke("assistant-demo-admin", { body: { action: "upload-owner-photo", contentType: file.type, fileBase64: btoa(binary) } });
+  if (error || data?.error || !data?.path) throw error ?? new Error(data?.error ?? "Photo upload nahi hui.");
+  return data.path;
 }
 
 export async function uploadProfilePhoto(folder: string, file: File): Promise<string> {

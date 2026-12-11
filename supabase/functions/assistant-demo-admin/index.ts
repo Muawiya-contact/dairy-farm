@@ -4,14 +4,33 @@
 import bcrypt from "npm:bcryptjs@2.4.3";
 import { assistantAuthPassword, corsHeaders, json, normalizePakistanPhone, serviceClient, validPin } from "../_shared/assistant-auth.ts";
 
-type Action = "list" | "create" | "update" | "reset-pin";
+type Action = "list" | "create" | "update" | "reset-pin" | "signed-photo-url" | "upload-owner-photo";
 
 async function stagingAdminId() {
   if (Deno.env.get("STAGING_DEMO_TEAM_ACCESS") !== "true") throw new Error("Staging demo access is disabled.");
   const db = serviceClient();
-  const { data, error } = await db.schema("private").from("app_owner").select("user_id").limit(1).maybeSingle();
-  if (error || !data?.user_id) throw error ?? new Error("Staging owner not configured.");
-  return { db, adminId: data.user_id as string };
+  const { data: users, error: usersError } = await db.auth.admin.listUsers({ perPage: 100 });
+  if (usersError) throw usersError;
+  for (const user of users.users) {
+    const { data: isOwner, error } = await db.rpc("team_admin_for_user", { p_user_id: user.id });
+    if (error) throw error;
+    if (isOwner) return { db, adminId: user.id };
+  }
+  throw new Error("Staging owner not configured.");
+}
+
+function imageExtension(contentType: unknown) {
+  if (contentType === "image/png") return "png";
+  if (contentType === "image/webp") return "webp";
+  if (contentType === "image/jpeg") return "jpg";
+  throw new Error("JPEG, PNG ya WebP photo chunein.");
+}
+
+function decodeImage(value: unknown) {
+  if (typeof value !== "string" || !value || value.length > 2_800_000) throw new Error("Photo 2 MB ya us se chhoti honi chahiye.");
+  const bytes = Uint8Array.from(atob(value), (character) => character.charCodeAt(0));
+  if (!bytes.byteLength || bytes.byteLength > 2 * 1024 * 1024) throw new Error("Photo 2 MB ya us se chhoti honi chahiye.");
+  return bytes;
 }
 
 Deno.serve(async (request) => {
@@ -25,6 +44,26 @@ Deno.serve(async (request) => {
       const { data, error } = await db.schema("private").from("team_members").select("id,name,phone,role_preset,permissions,photo_path,is_active,must_change_pin,created_at").eq("admin_id", adminId).order("created_at");
       if (error) throw error;
       return json({ members: data ?? [] });
+    }
+    if (action === "signed-photo-url") {
+      const path = String(body.path ?? "");
+      if (!/^(owners|assistants)\/[0-9a-zA-Z/_-]+\.(jpg|png|webp)$/.test(path)) return json({ error: "Photo path sahi nahi." }, 400);
+      const { data, error } = await db.storage.from("profile-photos").createSignedUrl(path, 60 * 30);
+      if (error || !data?.signedUrl) throw error ?? new Error("Photo URL nahi bani.");
+      return json({ signedUrl: data.signedUrl });
+    }
+    if (action === "upload-owner-photo") {
+      const extension = imageExtension(body.contentType);
+      const bytes = decodeImage(body.fileBase64);
+      const { data: current, error: currentError } = await db.from("settings").select("owner_photo_path").eq("id", 1).single();
+      if (currentError) throw currentError;
+      const path = `owners/staging-demo/${crypto.randomUUID()}.${extension}`;
+      const { error: uploadError } = await db.storage.from("profile-photos").upload(path, bytes, { contentType: String(body.contentType), upsert: false });
+      if (uploadError) throw uploadError;
+      const { error: saveError } = await db.from("settings").update({ owner_photo_path: path }).eq("id", 1);
+      if (saveError) { await db.storage.from("profile-photos").remove([path]); throw saveError; }
+      if (current?.owner_photo_path && current.owner_photo_path !== path) await db.storage.from("profile-photos").remove([current.owner_photo_path]);
+      return json({ path });
     }
     if (action === "create") {
       if (!String(body.name ?? "").trim()) return json({ error: "Mulazim ka naam likhein." }, 400);

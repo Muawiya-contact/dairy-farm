@@ -78,6 +78,32 @@ it("offers a one-tap Per Animal switch when Total mode would hold the whole shif
   expect(screen.getByRole("spinbutton", { name: "101 litres" })).toBeInTheDocument();
 });
 
+it("keeps the Per Animal list usable with 12 held animals and shows the latest hold date", async () => {
+  const user = userEvent.setup();
+  const animals = Array.from({ length: 12 }, (_, index) => ({
+    ...fixtures.cow,
+    id: `animal-${index + 1}`,
+    tag: `A${index + 1}`,
+    name: `Gaye A${index + 1}`,
+  }));
+  const milkWithdrawals = animals.map((animal, index) => ({
+    id: `hold-${index + 1}`,
+    animal_id: animal.id,
+    starts_on: fixtures.today,
+    until_date: `2026-10-${String(20 + index).padStart(2, "0")}`,
+    voided_at: null,
+  }));
+  farmMocks.useFarmData.mockReturnValue({ data: makeFarmData({ animals, milkWithdrawals }), error: null });
+  renderWithQuery(<FarmMilk />);
+
+  expect(await screen.findByRole("status")).toHaveTextContent("Milk sale hold is active through 31 Oct");
+  await user.click(screen.getByRole("button", { name: "Per Animal" }));
+
+  expect(screen.getAllByRole("spinbutton", { name: /litres$/ })).toHaveLength(12);
+  expect(screen.getByRole("spinbutton", { name: "A12 litres" })).toBeInTheDocument();
+  expect(screen.getByText("Hold · 31 Oct tak")).toBeInTheDocument();
+});
+
 it("sends a treatment hold once when the owner submits twice and shows its pending state", async () => {
   animalRoute.id = fixtures.cow.id;
   const user = userEvent.setup();

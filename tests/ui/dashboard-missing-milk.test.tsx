@@ -70,3 +70,12 @@ it("shows today's held animals on Home and warns on the last hold day", async ()
   expect(alert).toHaveTextContent("101: kal se doodh bech sakte hain");
   expect(within(alert).getByRole("link")).toHaveAttribute("href", "/doodh");
 });
+
+it("keeps Home usable when the milk-hold overview cannot load", async () => {
+  farmMocks.loadMilkWithdrawalOverview.mockRejectedValueOnce(new Error("offline"));
+  farmMocks.useFarmData.mockReturnValue({ data: makeFarmData({ ...base }), error: null });
+  renderWithQuery(<FarmDashboard />);
+
+  expect(await screen.findByRole("heading", { name: /Assalam o Alaikum/ })).toBeVisible();
+  expect(screen.queryByRole("region", { name: "Aaj doodh hold par janwar" })).not.toBeInTheDocument();
+});

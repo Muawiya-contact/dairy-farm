@@ -367,6 +367,7 @@ test("cancelling a hold removes it from reports and restores only unsold held mi
 
     await reportDb.query(`select public.correct_milk_withdrawal($1,$2,null,null,true,'Vet confirmed no hold')`,[hold.id,hold.version]);
     await reportDb.exec("set constraints all immediate");
+    expect((await reportDb.query(`select * from public.milk_withdrawal_overview('2026-12-13')`)).rows).toEqual([]);
     expect((await reportDb.query(`select * from milk_withdrawal_report_distribution('2026-12-13','2026-12-13')`)).rows).toEqual([]);
     expect((await reportDb.query<{ count: number }>(`select count(*)::int count from milk_dispositions
       where disposition_type='withheld' and milk_date='2026-12-13'`)).rows[0].count).toBe(0);
@@ -448,6 +449,7 @@ test("vaccine and deworming holds reconcile milk, appear on the herd overview, a
 
     expect((await reportDb.query(`select tag,withdrawal_until::text from public.milk_withdrawal_overview('2026-12-15')`)).rows)
       .toEqual([{tag:"DEWORM-HOLD",withdrawal_until:"2026-12-15"},{tag:"VAX-HOLD",withdrawal_until:"2026-12-15"}]);
+    expect((await reportDb.query(`select * from public.milk_withdrawal_overview('2026-12-16')`)).rows).toEqual([]);
     const report = (await reportDb.query<{ withheld_litres: string; held_animals: { tag: string; event_types: string[] }[] }>(
       `select withheld_litres::text,held_animals from public.milk_withdrawal_report_distribution('2026-12-15','2026-12-15')`)).rows[0];
     expect(report.withheld_litres).toBe("5.00");

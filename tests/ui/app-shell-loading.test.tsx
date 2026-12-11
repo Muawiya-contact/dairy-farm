@@ -28,7 +28,7 @@ it("shows a brief loader on refresh and while a main section changes", async () 
   await act(async () => { await vi.advanceTimersByTimeAsync(250); });
   expect(screen.queryByText("Page khul raha hai…")).not.toBeInTheDocument();
 
-  fireEvent.click(screen.getAllByRole("link", { name: "Janwar" })[0]);
+  fireEvent.click(screen.getAllByRole("link", { name: "Animal" })[0]);
   expect(screen.getByText("Page khul raha hai…")).toBeInTheDocument();
 
   route.pathname = "/janwar";
@@ -41,7 +41,7 @@ it("does not show the loader when opening a navigation item in a new tab", () =>
   renderWithQuery(<AppShell><h1>Home</h1></AppShell>);
   act(() => { vi.advanceTimersByTime(250); });
   expect(screen.queryByText("Page khul raha hai…")).not.toBeInTheDocument();
-  fireEvent.click(screen.getAllByRole("link", { name: "Janwar" })[0], { button: 0, ctrlKey: true });
+  fireEvent.click(screen.getAllByRole("link", { name: "Animal" })[0], { button: 0, ctrlKey: true });
   expect(screen.queryByText("Page khul raha hai…")).not.toBeInTheDocument();
 });
 

@@ -19,7 +19,13 @@ export async function signIn(page: Page): Promise<void> {
 }
 
 export async function go(page: Page, name: string): Promise<void> {
-  await page.getByRole("link", { name, exact: true }).first().click();
+  if (name === "Janwar") {
+    await page.goto("/janwar/?records=1");
+    return;
+  }
+  const animalMenu = page.getByRole("button", { name: "Animal menu", exact: true });
+  if (await animalMenu.isVisible()) await animalMenu.click();
+  await page.getByRole("link", { name, exact: true }).filter({ visible: true }).first().click();
 }
 
 export async function downloadFromPdfPreview(page: Page, action: Locator): Promise<Download> {

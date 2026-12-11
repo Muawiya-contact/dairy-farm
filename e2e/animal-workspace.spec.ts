@@ -1,0 +1,40 @@
+import { expect, test } from "@playwright/test";
+import { signIn, testId } from "./helpers";
+
+test("animal workspace filters, creates, weighs and switches to RTL", async ({ page }, info) => {
+  const tag = testId(info, "ANIMAL-WORKSPACE");
+  await signIn(page);
+  await page.getByRole("link", { name: "Animal", exact: true }).filter({ visible: true }).click();
+  await expect(page.getByRole("heading", { name: "Animal List" })).toBeVisible();
+  await page.getByRole("button", { name: "Add Animal", exact: true }).click();
+  const add = page.getByRole("dialog", { name: "Add Animal" });
+  await add.getByLabel("Gender").selectOption("female");
+  await add.getByRole("button", { name: "Save animal" }).click();
+  await expect(add.getByText("Enter a tag number.")).toBeVisible();
+  await add.getByLabel("Tag number").fill(tag);
+  await add.getByLabel("Current status").selectOption("dry");
+  await add.getByLabel("Weight (kg), optional").fill("430");
+  await add.getByRole("button", { name: "Save animal" }).click();
+  await expect(page.getByRole("status").filter({ hasText: "Animal saved." })).toBeVisible();
+  await expect(page.locator("article").filter({ hasText: tag })).toContainText("430.00 kg");
+
+  await page.getByRole("button", { name: "Filter", exact: true }).click();
+  const filter = page.getByRole("dialog", { name: "Animal Filter Options" });
+  await filter.getByLabel("Type").selectOption("buffalo");
+  await filter.getByRole("button", { name: "Apply Filters" }).click();
+  await expect(page.getByText("No animals match.")).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Animals by Type" })).toBeVisible();
+
+  const mobileMenu = page.getByRole("button", { name: "Animal menu" });
+  if (await mobileMenu.isVisible()) await mobileMenu.click();
+  await page.getByRole("link", { name: "Add Weight" }).filter({ visible: true }).click();
+  await page.getByLabel("Search by tag number").fill(tag);
+  await expect(page.getByLabel("Animal", { exact: true })).toContainText(tag);
+  await page.getByLabel("Weight (kg)").fill("437.50");
+  await expect(page.getByText("+7.5 kg")).toBeVisible();
+  await page.getByRole("button", { name: "Save weight" }).click();
+  await expect(page.getByRole("status").filter({ hasText: "Weight saved." })).toBeVisible();
+  await page.getByRole("button", { name: "اردو" }).click();
+  await expect(page.locator("section[lang=ur]")).toHaveAttribute("dir", "rtl");
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(await page.evaluate(() => window.innerWidth));
+});

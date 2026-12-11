@@ -15,7 +15,7 @@ import PdfPreviewHost from "./PdfPreviewHost";
 
 const NAV = [
   { href: "/", label: "Home", Icon: HomeIcon },
-  { href: "/janwar/", label: "Janwar", Icon: CowIcon },
+  { href: "/janwar/", label: "Animal", Icon: CowIcon },
   { href: "/doodh/", label: "Doodh", Icon: CanIcon },
   { href: "/khata/", label: "Khata", Icon: BookIcon },
   { href: "/galla/", label: "Galla", Icon: CoinsIcon },
@@ -36,6 +36,15 @@ const clampSidebarWidth = (value: number) => Math.max(SIDEBAR_MIN_WIDTH, Math.mi
 const subscribeHydration = () => () => {};
 const clientHydrated = () => true;
 const serverHydrated = () => false;
+const subscribeAnimalLanguage = (notify: () => void) => {
+  window.addEventListener("animal-language", notify);
+  window.addEventListener("storage", notify);
+  return () => {
+    window.removeEventListener("animal-language", notify);
+    window.removeEventListener("storage", notify);
+  };
+};
+const animalLanguageIsUrdu = () => localStorage.getItem("animal-language") === "ur";
 
 export default function AppShell({ children }: { children: ReactNode }) {
   const path = usePathname() || "/";
@@ -83,7 +92,7 @@ export default function AppShell({ children }: { children: ReactNode }) {
   const beginSidebarResize = (startEvent: ReactPointerEvent<HTMLDivElement>) => {
     if (startEvent.button !== 0) return;
     startEvent.preventDefault();
-    const onMove = (event: PointerEvent) => updateSidebarWidth(event.clientX);
+    const onMove = (event: PointerEvent) => updateSidebarWidth(animalRoute && animalUrdu ? window.innerWidth - event.clientX : event.clientX);
     const onEnd = () => {
       window.removeEventListener("pointermove", onMove);
       window.removeEventListener("pointerup", onEnd);
@@ -115,6 +124,17 @@ export default function AppShell({ children }: { children: ReactNode }) {
     }, 10_000);
   };
 
+  const animalUrdu = useSyncExternalStore(subscribeAnimalLanguage, animalLanguageIsUrdu, serverHydrated);
+  const animalLabel = animalUrdu ? "جانور" : "Animal";
+  const animalRoute = isActive(path, "/janwar/");
+  const [animalMenuOverride, setAnimalMenuOverride] = useState<boolean>();
+  const animalDrawer = useRef<HTMLDialogElement>(null);
+  const animalExpanded = animalRoute && (animalMenuOverride ?? true);
+  const animalLinks = [
+    { href: "/janwar/weight/", label: animalUrdu ? "وزن کا ڈیش بورڈ" : "Weight Dashboard" },
+    { href: "/janwar/add-weight/", label: animalUrdu ? "وزن درج کریں" : "Add Weight" },
+  ];
+
   const inventory = path.replace(/\/$/, "") === "/inventory";
   const collapsed = sidebarCollapsed;
   const desktopNav = inventory ? [
@@ -127,9 +147,9 @@ export default function AppShell({ children }: { children: ReactNode }) {
   const contentWidth = inventory || sidebarCollapsed ? "max-w-none" : "max-w-[1536px]";
 
   return (
-    <div className="min-h-dvh lg:flex">
+    <div dir={animalRoute && animalUrdu ? "rtl" : undefined} className="min-h-dvh lg:flex">
       {/* Laptop: side menu */}
-      <aside style={{ width: sidebarCollapsed ? 64 : sidebarWidth }} className={`hidden lg:sticky lg:top-0 lg:h-dvh lg:shrink-0 lg:flex-col lg:border-r lg:py-6 lg:border-line lg:bg-paper lg:flex ${sidebarCollapsed ? "lg:px-2" : "lg:px-4"}`}>
+      <aside style={{ width: sidebarCollapsed ? 64 : sidebarWidth }} className={`hidden lg:sticky lg:top-0 lg:h-dvh lg:shrink-0 lg:flex-col lg:border-e lg:py-6 lg:border-line lg:bg-paper lg:flex ${sidebarCollapsed ? "lg:px-2" : "lg:px-4"}`}>
         <div className={`flex items-start pb-6 ${inventory && !sidebarCollapsed ? "justify-start gap-2 border-b border-line px-2" : sidebarCollapsed ? "justify-center" : "justify-between gap-2 px-3"}`}>
           {!collapsed && <div className="flex min-w-0 items-center gap-2">
             <LogoMark size={36} />
@@ -153,6 +173,29 @@ export default function AppShell({ children }: { children: ReactNode }) {
         <nav id="desktop-main-nav" aria-label="Main" className={collapsed ? "hidden" : `flex flex-col gap-1 ${inventory ? "mt-3" : ""}`}>
           {desktopNav.map(({ href, label, Icon }) => {
             const on = isActive(path, href);
+            if (href === "/janwar/") return <div key={href} dir={animalUrdu ? "rtl" : "ltr"}>
+              <Link href={href} aria-expanded={animalExpanded} aria-controls="animal-nav" aria-current={path.replace(/\/$/, "") === "/janwar" ? "page" : undefined}
+                className={`flex min-h-11 items-center gap-3 rounded-xl px-3 py-2.5 text-[15px] font-semibold ${on ? "bg-berseem-soft text-berseem-deep" : "text-muted hover:bg-ground"}`}
+                onClick={(event) => {
+                  if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+                  if (path.replace(/\/$/, "") === "/janwar" && !window.location.search) {
+                    event.preventDefault();
+                    setAnimalMenuOverride(!animalExpanded);
+                  } else {
+                    setAnimalMenuOverride(true);
+                    showNavigation(event, href);
+                  }
+                }}>
+                <Icon className="nav-icon" /> {animalLabel}<BackIcon width={15} height={15} className={`ms-auto ${animalExpanded ? "rotate-90" : "-rotate-90"}`} />
+              </Link>
+              <div id="animal-nav" hidden={!animalExpanded}>
+                {animalLinks.map((item) => <Link key={item.href} href={item.href} aria-current={isActive(path, item.href) ? "page" : undefined}
+                  onClick={(event) => showNavigation(event, item.href)}
+                  className={`flex min-h-11 items-center gap-3 rounded-lg px-5 text-sm ${isActive(path, item.href) ? "bg-berseem-soft font-semibold text-berseem-deep" : "text-muted"}`}>
+                  <span aria-hidden="true">–</span>{item.label}
+                </Link>)}
+              </div>
+            </div>;
             return (
               <Link
                 key={href}
@@ -174,7 +217,7 @@ export default function AppShell({ children }: { children: ReactNode }) {
           {process.env.NEXT_PUBLIC_REQUIRE_AUTH === "true" && <button type="button" onClick={() => void getSupabase().auth.signOut()} aria-label="Bahar niklein" title={sidebarCollapsed ? "Bahar niklein" : undefined} className={`flex min-h-10 items-center gap-2 rounded-xl text-sm font-semibold text-berseem hover:bg-berseem-soft ${sidebarCollapsed ? "w-10 justify-center" : "px-2"}`}><SignOutIcon width={19} height={19} />{!sidebarCollapsed && "Bahar niklein"}</button>}
           {!sidebarCollapsed && <p className="text-xs text-muted">Farm ka hisaab</p>}
         </div>}
-        {!sidebarCollapsed && <div role="separator" aria-label="Sidebar ki chaudai badlein" aria-orientation="vertical" aria-valuemin={SIDEBAR_MIN_WIDTH} aria-valuemax={SIDEBAR_MAX_WIDTH} aria-valuenow={sidebarWidth} tabIndex={0} onPointerDown={beginSidebarResize} onKeyDown={resizeWithKeyboard} className="absolute inset-y-0 -right-1 z-20 hidden w-2 cursor-col-resize touch-none outline-none after:absolute after:inset-y-0 after:left-1/2 after:w-px after:-translate-x-1/2 after:bg-transparent hover:after:bg-berseem focus-visible:after:bg-berseem lg:block" />}
+        {!sidebarCollapsed && <div role="separator" aria-label="Sidebar ki chaudai badlein" aria-orientation="vertical" aria-valuemin={SIDEBAR_MIN_WIDTH} aria-valuemax={SIDEBAR_MAX_WIDTH} aria-valuenow={sidebarWidth} tabIndex={0} onPointerDown={beginSidebarResize} onKeyDown={resizeWithKeyboard} className="absolute inset-y-0 -end-1 z-20 hidden w-2 cursor-col-resize touch-none outline-none after:absolute after:inset-y-0 after:left-1/2 after:w-px after:-translate-x-1/2 after:bg-transparent hover:after:bg-berseem focus-visible:after:bg-berseem lg:block" />}
         {inventory && !sidebarCollapsed && <div className="mt-auto border-t border-line px-2 pt-4 text-center text-sm text-muted">Farm ka hisaab kitaab</div>}
       </aside>
 
@@ -194,11 +237,24 @@ export default function AppShell({ children }: { children: ReactNode }) {
         </header>}
         {process.env.NEXT_PUBLIC_APP_ENV === "staging" && stagingNoticeVisible && <div role="status" className="flex items-center justify-center gap-3 border-b border-amber-300 bg-amber-50 px-4 py-2 text-center text-sm font-semibold text-amber-950"><span>DEMO: yeh asli data nahi. Asli maloomat yahan na likhein.</span><button type="button" aria-label="Demo warning band karein" onClick={() => setStagingNoticeVisible(false)} className="flex min-h-8 min-w-8 shrink-0 items-center justify-center rounded-full text-lg leading-none hover:bg-amber-100">×</button></div>}
         <div className="flex items-center gap-3 px-4 pt-2 lg:hidden"><div className="flex min-w-0 flex-1 items-center gap-2"><LogoMark size={32} /><span className="truncate font-display text-sm font-bold">{settings.data?.farm_name || "Dairy Farm"}</span></div><Link href="/settings/" onClick={(event) => showNavigation(event, "/settings/")} aria-label="Settings kholein" className="flex min-h-11 min-w-11 items-center justify-center rounded-full border border-line bg-paper text-berseem"><SettingsIcon width={21} height={21} /></Link></div>
+        {animalRoute && <div className="px-4 pt-2 lg:hidden">
+          <button type="button" className="min-h-11 rounded-lg border border-line bg-paper px-3 font-semibold" aria-haspopup="dialog"
+            aria-controls="animal-mobile-menu" onClick={() => animalDrawer.current?.showModal()}>{animalUrdu ? "جانوروں کا مینو" : "Animal menu"}</button>
+          <dialog ref={animalDrawer} id="animal-mobile-menu" aria-label={animalLabel} dir={animalUrdu ? "rtl" : "ltr"}
+            className="fixed inset-y-0 start-0 m-0 h-dvh max-h-none w-[min(280px,90vw)] overflow-y-auto bg-paper p-4 text-ink shadow-xl backdrop:bg-black/40">
+            <nav aria-label={animalLabel}>
+              <button type="button" className="min-h-11 px-2" onClick={() => animalDrawer.current?.close()}>{animalUrdu ? "بند کریں" : "Close"}</button>
+              {[{ href: "/janwar/", label: animalLabel }, ...animalLinks, ...NAV.filter(({ href }) => href !== "/janwar/")].map((item) => <Link key={item.href} href={item.href} aria-current={path.replace(/\/$/, "") === item.href.replace(/\/$/, "") ? "page" : undefined}
+                className="flex min-h-11 items-center rounded-lg px-3 font-semibold aria-[current=page]:bg-berseem-soft"
+                onClick={(event) => { showNavigation(event, item.href); animalDrawer.current?.close(); }}>{animalLinks.some((link) => link.href === item.href) ? "– " : ""}{item.label}</Link>)}
+            </nav>
+          </dialog>
+        </div>}
         <div className={`mx-auto w-full ${path.startsWith("/doodh") ? "max-w-none" : contentWidth} transition-[max-width] duration-300 motion-reduce:transition-none`}><SubscriptionNotice>{children}</SubscriptionNotice></div>
       </main>
 
       {/* Phone: bottom menu */}
-      <nav
+      {!animalRoute && <nav
         aria-label="Main"
         style={{ gridTemplateColumns: `repeat(${NAV.length}, minmax(44px, 1fr))` }}
         className="fixed inset-x-0 bottom-0 z-20 grid overflow-x-auto border-t border-line bg-paper/95 px-0.5 pt-1 pb-[max(10px,env(safe-area-inset-bottom))] backdrop-blur lg:hidden"
@@ -222,7 +278,7 @@ export default function AppShell({ children }: { children: ReactNode }) {
             </Link>
           );
         })}
-      </nav>
+      </nav>}
 
       {isNavigating && <div role="status" aria-live="polite" className="pointer-events-none fixed bottom-[calc(5rem+env(safe-area-inset-bottom))] right-3 z-50 flex items-center gap-2 rounded-full border border-line bg-paper px-3 py-2 text-xs font-semibold text-ink shadow-lg lg:bottom-4 lg:right-4">
         <span aria-hidden="true" className="h-4 w-4 animate-spin rounded-full border-2 border-berseem/25 border-t-berseem motion-reduce:animate-none" />

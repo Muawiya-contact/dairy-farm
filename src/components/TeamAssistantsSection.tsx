@@ -24,7 +24,8 @@ export const STANDARD_SUPER_WORKER_PERMISSIONS: Record<string, boolean> = {
   "expenses.view": false, "expenses.create": false, "expenses.edit": false, "expenses.delete": false,
   "reports.view": false, "reports.export": false, "settings.view": false, "settings.edit": false, "team.manage": false,
 };
-const MODULES = [["animals", "🐄 Janwar"], ["milk", "🥛 Doodh"], ["tasks", "✓ Due kaam"], ["inventory", "▣ Inventory"], ["customers", "▤ Khata"], ["galla", "◉ Galla"], ["expenses", "▣ Kharcha"], ["workers", "♙ Workers"], ["reports", "▥ Reports"]] as const;
+// Text symbols have a stable baseline across browsers; color emoji did not.
+const MODULES = [["animals", "◉ Janwar"], ["milk", "▯ Doodh"], ["tasks", "✓ Due kaam"], ["inventory", "▣ Inventory"], ["customers", "▤ Khata"], ["galla", "◉ Galla"], ["expenses", "▣ Kharcha"], ["workers", "♙ Workers"], ["reports", "▥ Reports"]] as const;
 const stagingDemoTeam = process.env.NEXT_PUBLIC_APP_ENV === "staging" && process.env.NEXT_PUBLIC_REQUIRE_AUTH === "false";
 const same = (a: Record<string, boolean>, b: Record<string, boolean>) => Object.keys(STANDARD_SUPER_WORKER_PERMISSIONS).every((key) => a[key] === b[key]);
 function generatePin() {

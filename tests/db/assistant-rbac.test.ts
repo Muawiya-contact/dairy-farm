@@ -24,6 +24,13 @@ test("an active standard assistant gets only its allowed animal permissions and 
     expect((await db.query<{ allowed: boolean }>("select private.has_farm_permission('galla.view') as allowed")).rows).toEqual([{ allowed: false }]);
     expect((await db.query<{ allowed: boolean }>("select private.has_farm_permission('inventory.create') as allowed")).rows).toEqual([{ allowed: false }]);
 
+    // Staging has a synthetic demo owner. Its service-only helper changes the
+    // selected login state without weakening production's owner RPC.
+    await db.exec(`reset role; select public.staging_set_super_worker_login_access('${owner}', (select id from private.team_members where auth_user_id = '${assistant}'), false)`);
+    expect((await db.query<{ is_active: boolean }>(`select is_active from private.team_members where auth_user_id = '${assistant}'`)).rows)
+      .toEqual([{ is_active: false }]);
+    await db.exec(`select public.staging_set_super_worker_login_access('${owner}', (select id from private.team_members where auth_user_id = '${assistant}'), true)`);
+
     // A single audited rule controls every Super worker. Legacy per-member
     // permissions remain stored for compatibility but are not consulted.
     await db.exec(`

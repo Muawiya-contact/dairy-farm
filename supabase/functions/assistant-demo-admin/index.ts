@@ -109,7 +109,7 @@ Deno.serve(async (request) => {
     const member = members?.[0];
     if (memberError || !member) throw memberError ?? new Error("Assistant nahi mila.");
     if (action !== "update" && action !== "revoke") return json({ error: "Action sahi nahi." }, 400);
-    const { data: updated, error } = await db.rpc("update_assistant_member", { p_admin_id: adminId, p_member_id: member.id, p_name: null, p_permissions: null, p_role_preset: null, p_is_active: action === "revoke" ? false : body.isActive ?? null, p_pin_hash: null, p_photo_path: null });
+    const { data: updated, error } = await db.rpc("staging_set_super_worker_login_access", { p_admin_id: adminId, p_member_id: member.id, p_is_active: action === "revoke" ? false : body.isActive === true });
     if (error || !updated) throw error ?? new Error("Assistant update nahi hua.");
     return json({ ok: true });
   } catch (error) {

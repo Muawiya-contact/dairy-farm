@@ -65,7 +65,7 @@ test("desktop keeps the split menu and opens each available section", async ({ p
     await menu.getByRole("button", { name: label }).click();
     await expect(page.getByText(content).first()).toBeVisible();
     if (/Zabaan/.test(label.source)) {
-      const info = page.getByRole("button", { name: "Zabaan ki maloomat" });
+      const info = page.locator('summary[aria-label="Zabaan ki maloomat"]');
       expect(await info.evaluate((button) => button.getBoundingClientRect().height)).toBeGreaterThanOrEqual(44);
     }
   }
@@ -157,9 +157,10 @@ test("month lock list recovers after a failed request", async ({ page }, info) =
   test.skip(info.project.name !== "desktop");
   await signIn(page);
   let failures = 0;
+  let allowRecovery = false;
   await page.route("**/rest/v1/month_locks**", async (route) => {
     failures += 1;
-    if (failures <= 2) {
+    if (!allowRecovery) {
       await route.fulfill({ status: 503, contentType: "application/json", body: JSON.stringify({ message: "Temporary test failure" }) });
       return;
     }
@@ -168,6 +169,8 @@ test("month lock list recovers after a failed request", async ({ page }, info) =
   await page.goto("/settings/?section=month");
   const error = page.getByRole("alert").filter({ hasText: "Maheenay nahi khulay" });
   await expect(error).toBeVisible();
+  expect(failures).toBeGreaterThanOrEqual(2);
+  allowRecovery = true;
   await error.getByRole("button", { name: "Dobara koshish" }).click();
   await expect(page.getByRole("button", { name: /: Khula/ }).first()).toBeVisible();
 });

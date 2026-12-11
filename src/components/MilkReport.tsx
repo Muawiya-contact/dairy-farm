@@ -18,6 +18,8 @@ import { sharePdfFile } from "@/lib/pdf-share";
 
 const field = "min-h-11 w-full rounded-xl border border-line bg-paper px-3";
 const reportPageSize = 50;
+type MilkReportPageKey = "daily" | "shifts" | "withdrawals" | "customers";
+type MilkReportPages = { revision: number } & Record<MilkReportPageKey, number>;
 const shiftLabel = (shift: string) => SHIFT_LABELS[shift as keyof typeof SHIFT_LABELS] ?? shift;
 
 const kindLabel = (kind: string) => kind === "free" ? "Muft" : kind === "company" ? "Company" : "Customer";
@@ -50,10 +52,7 @@ export default function MilkReport() {
   const [preset, setPreset] = useState<ReportPeriodPreset>("today");
   const [from, setFrom] = useState(today);
   const [to, setTo] = useState(today);
-  const [dailyPage, setDailyPage] = useState(0);
-  const [shiftPage, setShiftPage] = useState(0);
-  const [withdrawalPage, setWithdrawalPage] = useState(0);
-  const [customerPage, setCustomerPage] = useState(0);
+  const [pagination, setPagination] = useState<MilkReportPages>({ revision: 0, daily: 0, shifts: 0, withdrawals: 0, customers: 0 });
   const [wasteDate, setWasteDate] = useState(today);
   const [wasteForm, setWasteForm] = useState<{ date: string; litres: string; reason: string } | null>(null);
   const [wasteBusy, setWasteBusy] = useState(false);
@@ -76,6 +75,18 @@ export default function MilkReport() {
       return { daily, shifts, customers, totals, withdrawals };
     },
   });
+  const currentPagination = pagination.revision === report.dataUpdatedAt
+    ? pagination
+    : { revision: report.dataUpdatedAt, daily: 0, shifts: 0, withdrawals: 0, customers: 0 };
+  const setTablePage = (key: MilkReportPageKey, page: number) => {
+    setPagination((current) => {
+      const base = current.revision === report.dataUpdatedAt
+        ? current
+        : { revision: report.dataUpdatedAt, daily: 0, shifts: 0, withdrawals: 0, customers: 0 };
+      return { ...base, [key]: page };
+    });
+  };
+  const resetPagination = () => setPagination({ revision: report.dataUpdatedAt, daily: 0, shifts: 0, withdrawals: 0, customers: 0 });
   const settings = useQuery({ queryKey: ["farm-settings"], queryFn: getSettings, retry: false });
   const validWasteDate = isReportDateRange(wasteDate, wasteDate, today);
   const wasteQuery = useQuery({
@@ -87,10 +98,7 @@ export default function MilkReport() {
   const wasteReason = wasteForm?.date === wasteDate ? wasteForm.reason : wasteQuery.data?.day_waste_reason ?? "";
 
   const choosePreset = (value: ReportPeriodPreset) => {
-    setDailyPage(0);
-    setShiftPage(0);
-    setWithdrawalPage(0);
-    setCustomerPage(0);
+    resetPagination();
     setPreset(value);
     setPdfStatus("");
     if (value === "today") { setFrom(today); setTo(today); }
@@ -101,10 +109,7 @@ export default function MilkReport() {
     if (value === "all") { setFrom(bounds.data?.first_date || today); setTo(today); }
   };
   const setRange = (start: string, end: string) => {
-    setDailyPage(0);
-    setShiftPage(0);
-    setWithdrawalPage(0);
-    setCustomerPage(0);
+    resetPagination();
     setFrom(start);
     setTo(end);
   };
@@ -198,6 +203,10 @@ export default function MilkReport() {
   };
 
   const data = report.data;
+  const dailyPage = currentPagination.daily;
+  const shiftPage = currentPagination.shifts;
+  const withdrawalPage = currentPagination.withdrawals;
+  const customerPage = currentPagination.customers;
   const visibleRows = <T,>(rows: T[], page: number) => rows.slice(page * reportPageSize, (page + 1) * reportPageSize);
   const visibleDaily = visibleRows(data?.daily ?? [], dailyPage);
   const visibleShifts = visibleRows(data?.shifts ?? [], shiftPage);
@@ -294,7 +303,7 @@ export default function MilkReport() {
               <td className="border-b border-line px-2 py-2 text-right">{rs(row.galla_cash_received)}</td>
             </tr>)}</tbody>
           </table></div>
-          <TablePagination label="Rozana" page={dailyPage} totalRows={data.daily.length} onPage={setDailyPage} />
+          <TablePagination label="Rozana" page={dailyPage} totalRows={data.daily.length} onPage={(page) => setTablePage("daily", page)} />
         </Panel>
         <Panel title="Shift-wise milk distribution">
           <p className="mb-3 text-sm text-muted">Har shift ka chiller opening pichhli shift ke closing se aata hai. Milk hold allocated stock ka hissa hai, lekin sale ya aamdani nahi. Company bills shift se link nahi hotay. Shift ki wasooli usi din ki cash sale payment dikhati hai.</p>
@@ -311,12 +320,12 @@ export default function MilkReport() {
               <td className="border-b border-line px-2 py-2 text-right">{rs(row.khata_delivery_amount)}</td><td className="border-b border-line px-2 py-2 text-right">{rs(row.cash_sale_amount)}</td>
               <td className="border-b border-line px-2 py-2 text-right">{rs(row.cash_received)}</td><td className="border-b border-line px-2 py-2 text-right">{rs(row.galla_cash_received)}</td>
             </tr>)}</tbody></table></div>
-          <TablePagination label="Shift" page={shiftPage} totalRows={data.shifts.length} onPage={setShiftPage} />
+          <TablePagination label="Shift" page={shiftPage} totalRows={data.shifts.length} onPage={(page) => setTablePage("shifts", page)} />
           {!data.shifts.length && <p className="mt-3 text-sm text-muted">Is muddat mein koi saved milk shift nahi hai.</p>}
         </Panel>
         <Panel title="Milk hold">
           <p className="mb-3 text-sm text-muted">Yeh milk hold, allocated aur chiller closing mein shamil hai. Is se customer bill, cash sale, Galla receipt ya income nahi banti. Hold vet/product label ki darj aakhri tareekh par khud khatam hota hai.</p>
-          {withdrawalRows.length ? <><div className="overflow-x-auto"><table className="w-full min-w-[760px] text-sm"><thead><tr>{["Tareekh", "Shift", "Janwar / scope", "Event type", "Held milk", "Aakhri hold din"].map((label) => <th key={label} className="border-b border-line px-2 py-2 text-left">{label}</th>)}</tr></thead><tbody>{visibleWithdrawals.map(({ date, shift, animal, index }) => <tr key={`${date}-${shift}-${animal.tag}-${index}`}><td className="border-b border-line px-2 py-2">{date}</td><td className="border-b border-line px-2 py-2">{shiftLabel(shift)}</td><td className="border-b border-line px-2 py-2">{animal.tag}</td><td className="border-b border-line px-2 py-2">{withdrawalKindsLabel(animal.event_types)}</td><td className="border-b border-line px-2 py-2">{litres(animal.litres)}</td><td className="border-b border-line px-2 py-2">{animal.until ? shortDate(animal.until) : "See active period"}</td></tr>)}</tbody></table></div><TablePagination label="Milk hold" page={withdrawalPage} totalRows={withdrawalRows.length} onPage={setWithdrawalPage} /></> : <p className="text-sm text-muted">Chuni hui muddat mein milk hold record nahi hai.</p>}
+          {withdrawalRows.length ? <><div className="overflow-x-auto"><table className="w-full min-w-[760px] text-sm"><thead><tr>{["Tareekh", "Shift", "Janwar / scope", "Event type", "Held milk", "Aakhri hold din"].map((label) => <th key={label} className="border-b border-line px-2 py-2 text-left">{label}</th>)}</tr></thead><tbody>{visibleWithdrawals.map(({ date, shift, animal, index }) => <tr key={`${date}-${shift}-${animal.tag}-${index}`}><td className="border-b border-line px-2 py-2">{date}</td><td className="border-b border-line px-2 py-2">{shiftLabel(shift)}</td><td className="border-b border-line px-2 py-2">{animal.tag}</td><td className="border-b border-line px-2 py-2">{withdrawalKindsLabel(animal.event_types)}</td><td className="border-b border-line px-2 py-2">{litres(animal.litres)}</td><td className="border-b border-line px-2 py-2">{animal.until ? shortDate(animal.until) : "See active period"}</td></tr>)}</tbody></table></div><TablePagination label="Milk hold" page={withdrawalPage} totalRows={withdrawalRows.length} onPage={(page) => setTablePage("withdrawals", page)} /></> : <p className="text-sm text-muted">Chuni hui muddat mein milk hold record nahi hai.</p>}
         </Panel>
         <Panel title="Customer-wise sales aur baqaya">
           <div className="overflow-x-auto"><table className="w-full min-w-[760px] text-sm"><thead><tr>{["Customer", "Qism", "Doodh", "Kul raqam", "Wusooli", "Aakhir baqaya"].map((label) => <th key={label} className="border-b border-line px-2 py-2 text-right first:text-left">{label}</th>)}</tr></thead>
@@ -326,7 +335,7 @@ export default function MilkReport() {
               <td className="border-b border-line px-2 py-2 text-right">{rs(row.charged)}</td><td className="border-b border-line px-2 py-2 text-right">{rs(row.paid)}</td>
               <td className="border-b border-line px-2 py-2 text-right font-bold">{rs(row.outstanding)}</td>
             </tr>)}</tbody></table></div>
-            <TablePagination label="Customer" page={customerPage} totalRows={data.customers.length} onPage={setCustomerPage} />
+            <TablePagination label="Customer" page={customerPage} totalRows={data.customers.length} onPage={(page) => setTablePage("customers", page)} />
             {!data.customers.length && <p className="mt-3 text-sm text-muted">Is muddat mein koi customer report row nahi hai.</p>}
         </Panel>
         <Panel title={`${from} se ${to} ka grand summary`}>

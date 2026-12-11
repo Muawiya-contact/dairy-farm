@@ -48,7 +48,7 @@ function AdminProfilePhoto() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const photo = useQuery({ queryKey: ["owner-profile-photo"], queryFn: async () => {
-    const { data, error } = await getSupabase().from("settings").select("owner_photo_path" as never).eq("id", 1).single() as unknown as { data: { owner_photo_path: string | null } | null; error: Error | null };
+    const { data, error } = await getSupabase().from("settings").select("owner_photo_path").eq("id", 1).single();
     if (error) throw error;
     return data?.owner_photo_path ?? null;
   } });
@@ -60,7 +60,7 @@ function AdminProfilePhoto() {
       const { data: userData, error: userError } = await getSupabase().auth.getUser();
       if (userError || !userData.user) throw userError ?? new Error("Dakhla zaroori hai.");
       newPath = await uploadProfilePhoto(`owners/${userData.user.id}`, file);
-      const { error: saveError } = await getSupabase().from("settings").update({ owner_photo_path: newPath } as never).eq("id", 1);
+      const { error: saveError } = await getSupabase().from("settings").update({ owner_photo_path: newPath }).eq("id", 1);
       if (saveError) throw saveError;
       if (photo.data && photo.data !== newPath) await removeProfilePhoto(photo.data).catch(() => undefined);
       await client.invalidateQueries({ queryKey: ["owner-profile-photo"] });

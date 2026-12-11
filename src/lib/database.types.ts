@@ -1679,6 +1679,7 @@ export type Database = {
           hijri_date_adjustment: number
           id: number
           owner_name: string
+          owner_photo_path: string | null
           ultrasound_days: number
           whatsapp_footer: string
         }
@@ -1700,6 +1701,7 @@ export type Database = {
           hijri_date_adjustment?: number
           id?: number
           owner_name?: string
+          owner_photo_path?: string | null
           ultrasound_days?: number
           whatsapp_footer?: string
         }
@@ -1721,6 +1723,7 @@ export type Database = {
           hijri_date_adjustment?: number
           id?: number
           owner_name?: string
+          owner_photo_path?: string | null
           ultrasound_days?: number
           whatsapp_footer?: string
         }

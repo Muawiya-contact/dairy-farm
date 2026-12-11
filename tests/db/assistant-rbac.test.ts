@@ -24,6 +24,33 @@ test("an active standard assistant gets only its allowed animal permissions and 
     expect((await db.query<{ allowed: boolean }>("select private.has_farm_permission('galla.view') as allowed")).rows).toEqual([{ allowed: false }]);
     expect((await db.query<{ allowed: boolean }>("select private.has_farm_permission('inventory.create') as allowed")).rows).toEqual([{ allowed: false }]);
 
+    // A single audited rule controls every Super worker. Legacy per-member
+    // permissions remain stored for compatibility but are not consulted.
+    await db.exec(`
+      reset role;
+      set role authenticated;
+      set request.jwt.claim.sub = '${owner}';
+      select public.set_super_worker_access(
+        jsonb_set((select permissions from public.super_worker_access_for_admin()), array['milk.create'], 'false'::jsonb), 1
+      );
+      set request.jwt.claim.sub = '${assistant}';
+    `);
+    expect((await db.query<{ allowed: boolean }>("select private.has_farm_permission('milk.create') as allowed")).rows)
+      .toEqual([{ allowed: false }]);
+    await db.exec("reset role");
+    expect((await db.query<{ count: number }>("select count(*)::int as count from private.super_worker_access_audit")).rows)
+      .toEqual([{ count: 1 }]);
+
+    await db.exec(`set role authenticated; set request.jwt.claim.sub = '${assistant}'`);
+    await expect(db.exec(`select public.set_super_worker_access(jsonb_build_object(), 2)`))
+      .rejects.toThrow(/SUPER_WORKER_NOT_ALLOWED/);
+    await db.exec(`set request.jwt.claim.sub = '${owner}'`);
+    await expect(db.exec(`select public.set_super_worker_access((select permissions from public.super_worker_access_for_admin()), 1)`))
+      .rejects.toThrow(/SUPER_WORKER_ACCESS_STALE/);
+    await expect(db.exec(`select public.set_super_worker_access(jsonb_build_object('all', true), 2)`))
+      .rejects.toThrow(/SUPER_WORKER_ACCESS_INVALID/);
+    await db.exec(`set request.jwt.claim.sub = '${assistant}'`);
+
     await db.exec("insert into animals(tag, arrival_date) values ('ASSISTANT-COW', farm_today())");
     expect((await db.query("select tag from animals where tag = 'ASSISTANT-COW'")).rows).toEqual([{ tag: "ASSISTANT-COW" }]);
     await db.exec("delete from animals where tag = 'ASSISTANT-COW'");

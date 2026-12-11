@@ -4,7 +4,7 @@
 import bcrypt from "npm:bcryptjs@2.4.3";
 import { assistantAuthPassword, corsHeaders, json, normalizePakistanPhone, secureNewPin, serviceClient } from "../_shared/assistant-auth.ts";
 
-type Action = "list" | "create" | "update" | "reset-pin" | "revoke" | "signed-photo-url" | "upload-owner-photo";
+type Action = "list" | "get-access" | "set-access" | "create" | "update" | "revoke" | "signed-photo-url" | "upload-owner-photo";
 
 async function stagingAdminId() {
   if (Deno.env.get("STAGING_DEMO_TEAM_ACCESS") !== "true") throw new Error("Staging demo access is disabled.");
@@ -52,6 +52,18 @@ Deno.serve(async (request) => {
       if (error) throw error;
       return json({ members: data ?? [] });
     }
+    if (action === "get-access") {
+      const { data, error } = await db.rpc("staging_demo_super_worker_access", { p_admin_id: adminId });
+      if (error) throw error;
+      return json({ access: data?.[0] ?? null });
+    }
+    if (action === "set-access") {
+      const { data, error } = await db.rpc("staging_set_super_worker_access", {
+        p_admin_id: adminId, p_permissions: body.permissions, p_expected_version: body.expectedVersion,
+      });
+      if (error) throw error;
+      return json({ version: data });
+    }
     if (action === "signed-photo-url") {
       const path = String(body.path ?? "");
       if (!/^(owners|assistants)\/[0-9a-zA-Z/_-]+\.(jpg|png|webp)$/.test(path)) return json({ error: "Photo path sahi nahi." }, 400);
@@ -94,25 +106,20 @@ Deno.serve(async (request) => {
     const { data: members, error: memberError } = await db.rpc("staging_demo_assistant_auth_user", { p_admin_id: adminId, p_member_id: body.memberId });
     const member = members?.[0];
     if (memberError || !member) throw memberError ?? new Error("Assistant nahi mila.");
-    let pinHash: string | null = null;
-    if (action === "reset-pin") {
-      if (!secureNewPin(body.pin)) return json({ error: "4 digits ka mazboot PIN dein; 0000, 1111, 1234 aur 4321 allowed nahi hain." }, 400);
-      const { error: passwordError } = await db.auth.admin.updateUserById(member.auth_user_id, { password: await assistantAuthPassword(member.id, String(body.pin)) });
-      if (passwordError) throw passwordError;
-      pinHash = bcrypt.hashSync(String(body.pin), 12);
-    }
-    if (action !== "update" && action !== "reset-pin" && action !== "revoke") return json({ error: "Action sahi nahi." }, 400);
-    const { data: updated, error } = await db.rpc("update_assistant_member", { p_admin_id: adminId, p_member_id: member.id, p_name: null, p_permissions: body.permissions ?? null, p_role_preset: body.rolePreset ?? null, p_is_active: action === "revoke" ? false : body.isActive ?? null, p_pin_hash: pinHash, p_photo_path: null });
+    if (action !== "update" && action !== "revoke") return json({ error: "Action sahi nahi." }, 400);
+    const { data: updated, error } = await db.rpc("update_assistant_member", { p_admin_id: adminId, p_member_id: member.id, p_name: null, p_permissions: null, p_role_preset: null, p_is_active: action === "revoke" ? false : body.isActive ?? null, p_pin_hash: null, p_photo_path: null });
     if (error || !updated) throw error ?? new Error("Assistant update nahi hua.");
     return json({ ok: true });
   } catch (error) {
     console.error("assistant-demo-admin", error);
     const detail = error instanceof Error ? error.message : JSON.stringify(error);
     const message = /ASSISTANT_LIMIT_REACHED/.test(detail) ? "Zyada se zyada 5 active assistants rakh sakte hain."
+      : /SUPER_WORKER_ACCESS_STALE/.test(detail) ? "Kisi aur ne ijazat badal di. Page refresh karein."
+      : /SUPER_WORKER_ACCESS_INVALID/.test(detail) ? "Super worker ki ijazat mukammal aur sahi honi chahiye."
       : /SUPER_WORKER_PHONE_TAKEN|team_members_phone_key/.test(detail) ? "Yeh phone number pehle se kisi Super worker ka hai."
       : /SUPER_WORKER_PHONE_REQUIRED/.test(detail) ? "Is mulazim ka 11 digit Pakistan mobile number Workers mein save karein, phir Super worker banayein."
       : /SUPER_WORKER_(EXISTS|STAFF_INACTIVE)/.test(detail) ? "Is worker ko abhi Super worker nahi banaya ja sakta."
-        : "Staging team update nahi hui. Dobara koshish karein.";
+        : "Staging team update nahi hui. Internet check karke dobara koshish karein.";
     return json({ error: message }, 500);
   }
 });

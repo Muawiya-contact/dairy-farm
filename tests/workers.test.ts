@@ -34,6 +34,7 @@ describe("worker form validation", () => {
     expect(validateWorker({ name: "Imran Ali", phone: "03001234567", role: "Gwala", email: "IMRAN@EXAMPLE.COM", joined_on: "2026-12-11", monthly_salary: "25000" }, "2026-12-11"))
       .toMatchObject({ phone: "03001234567", email: "imran@example.com", monthly_salary: 25000 });
     expect(() => validateWorker({ name: "I", phone: "0300", role: "", email: "no", joined_on: "2026-12-12", monthly_salary: "2.5" }, "2026-12-11")).toThrow();
+    expect(() => validateWorker({ name: "Imran123", phone: "03001234567", role: "Gwala", email: "", joined_on: "2026-12-11", monthly_salary: "25000" }, "2026-12-11")).toThrow(/Naam/);
   });
 
   it("accepts only non-empty JPEG or PNG worker photos up to 5 MB", () => {

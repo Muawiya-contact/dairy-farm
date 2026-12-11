@@ -1,0 +1,23 @@
+import { describe, expect, it } from "vitest";
+import { formatWorkerPhone, normalizeCnic, normalizeWorkerPhone, validateWorker } from "@/lib/workers";
+
+describe("worker form validation", () => {
+  it("normalizes accepted Pakistan mobile formats", () => {
+    expect(normalizeWorkerPhone("03001234567")).toBe("03001234567");
+    expect(normalizeWorkerPhone("0300-1234567")).toBe("03001234567");
+    expect(normalizeWorkerPhone("+923001234567")).toBe("03001234567");
+    expect(formatWorkerPhone("03001234567")).toBe("0300 1234567");
+  });
+
+  it("rejects non-mobile numbers and normalizes CNIC", () => {
+    expect(() => normalizeWorkerPhone("0421234567")).toThrow(/11 digit mobile/);
+    expect(normalizeCnic("1234512345671")).toBe("12345-1234567-1");
+    expect(() => normalizeCnic("123")).toThrow(/13 digits/);
+  });
+
+  it("requires a non-future date, whole salary and role", () => {
+    expect(validateWorker({ name: "Imran Ali", phone: "03001234567", role: "Gwala", email: "IMRAN@EXAMPLE.COM", joined_on: "2026-12-11", monthly_salary: "25000" }, "2026-12-11"))
+      .toMatchObject({ phone: "03001234567", email: "imran@example.com", monthly_salary: 25000 });
+    expect(() => validateWorker({ name: "I", phone: "0300", role: "", email: "no", joined_on: "2026-12-12", monthly_salary: "2.5" }, "2026-12-11")).toThrow();
+  });
+});

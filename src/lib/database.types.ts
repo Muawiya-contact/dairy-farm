@@ -1732,35 +1732,80 @@ export type Database = {
       staff: {
         Row: {
           active: boolean
+          address: string | null
           created_at: string
+          email: string | null
           id: string
+          joined_on: string
           monthly_salary: number
           name: string
           phone: string | null
+          photo_path: string | null
+          retired_on: string | null
           role: string | null
           updated_at: string
         }
         Insert: {
           active?: boolean
+          address?: string | null
           created_at?: string
+          email?: string | null
           id?: string
+          joined_on?: string
           monthly_salary?: number
           name: string
           phone?: string | null
+          photo_path?: string | null
+          retired_on?: string | null
           role?: string | null
           updated_at?: string
         }
         Update: {
           active?: boolean
+          address?: string | null
           created_at?: string
+          email?: string | null
           id?: string
+          joined_on?: string
           monthly_salary?: number
           name?: string
           phone?: string | null
+          photo_path?: string | null
+          retired_on?: string | null
           role?: string | null
           updated_at?: string
         }
         Relationships: []
+      }
+      staff_private: {
+        Row: {
+          cnic: string | null
+          cnic_back_path: string | null
+          cnic_front_path: string | null
+          staff_id: string
+          updated_at: string
+        }
+        Insert: {
+          cnic?: string | null
+          cnic_back_path?: string | null
+          cnic_front_path?: string | null
+          staff_id: string
+          updated_at?: string
+        }
+        Update: {
+          cnic?: string | null
+          cnic_back_path?: string | null
+          cnic_front_path?: string | null
+          staff_id?: string
+          updated_at?: string
+        }
+        Relationships: [{
+          foreignKeyName: "staff_private_staff_id_fkey"
+          columns: ["staff_id"]
+          isOneToOne: true
+          referencedRelation: "staff"
+          referencedColumns: ["id"]
+        }]
       }
       transfers: {
         Row: {

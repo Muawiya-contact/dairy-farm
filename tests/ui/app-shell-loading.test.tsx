@@ -141,6 +141,18 @@ it("keeps notification controls off module pages while retaining mobile settings
   }
 });
 
+it("fits every mobile navigation destination without horizontal scrolling", () => {
+  renderWithQuery(<AppShell><h1>Home</h1></AppShell>);
+  const navigation = screen.getAllByRole("navigation", { name: "Main" }).at(-1);
+  expect(navigation).toBeInTheDocument();
+  expect(navigation).not.toHaveClass("overflow-x-auto");
+  expect(navigation?.style.gridTemplateColumns).toMatch(/repeat\(9, minmax\(0(?:px)?, 1fr\)\)/);
+  expect(navigation?.querySelectorAll("a")).toHaveLength(9);
+  expect(navigation?.querySelector("a span.truncate")).toHaveClass("min-w-0", "max-w-full");
+  expect(screen.getByRole("link", { name: "Farm Inventory" })).toBeInTheDocument();
+  expect(navigation?.querySelector('a[href="/reports/"]')).not.toBeNull();
+});
+
 it("lets staging users dismiss the demo data notice", () => {
   const previousEnvironment = process.env.NEXT_PUBLIC_APP_ENV;
   process.env.NEXT_PUBLIC_APP_ENV = "staging";

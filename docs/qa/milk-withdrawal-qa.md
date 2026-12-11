@@ -4,17 +4,17 @@
 
 The task attachment referenced `PR152-QA-milk-hold-only.md`, but that file was not present in the supplied attachment directory. This is a **reconstructed 75-case matrix** from the pasted task's explicit required IDs and coverage. It is not represented as a verbatim copy of the missing checklist. The feature-only task text is the source for the IDs and intent below.
 
-Automated rows point to local PGlite, UI, or component tests. Manual rows give the steps to finish in the Deploy Preview. The PR preview is demo data; do not enter real farm records. Production was not accessed or changed.
+Results distinguish automated local database/UI tests from live PR-preview checks. The preview uses demo data; no real farm records were entered. Production was not accessed or changed.
 
 ## Results
 
 | ID | Case | Test or exact manual steps | Result |
 |---|---|---|---|
-| 0.1 | Open the PR preview and confirm the app renders | Browser Use: open `/reports/milk/`; confirm the title and report content load | Pass — desktop preview opened; rerun after latest push |
+| 0.1 | Open the PR preview and confirm the app renders | Browser Use: open `/reports/milk/`; confirm the title and report content load | Pass — current head `c92ecd5` loaded on the PR #152 preview |
 | 0.2 | Open an animal with health history | `tests/ui/animal-health-history.test.tsx` — history and treatment form cases | Automated pass |
-| 0.3 | Treatment form labels and keyboard-readable controls | `tests/ui/animal-health-history.test.tsx` — labeled fields; manual: tab through each field and action | Automated pass; keyboard pass pending |
-| 0.4 | Phone layout at 390px, no clipped actions or horizontal page scroll | Manual: set preview viewport to 390×844; open animal health, Doodh entry, and Milk Report; verify controls wrap and page has no horizontal overflow | Manual pending |
-| 0.5 | Preview has no browser console errors during navigation and actions | Manual: clear console; open animal → health history → Doodh → Milk Report; inspect errors | Manual pending |
+| 0.3 | Treatment form labels and keyboard-readable controls | `tests/ui/animal-health-history.test.tsx` — labeled fields; manual: tab through each field and action | Automated pass; a full manual keyboard-only pass was not run |
+| 0.4 | Phone layout at 390px, no clipped actions or horizontal page scroll | Browser Use at 390px and 360px on Janwar, Doodh, Khata, and Milk Report | Pass — document/body widths matched the viewport; report actions stayed in view. At 360px the embedded PDF frame was blank, but its “open in new tab” fallback opened and rendered the PDF. |
+| 0.5 | Preview has no browser console errors during navigation and actions | Instrumented preview navigation and form/report interactions; inspected console and unhandled rejections | Pass — no console errors or unhandled rejections observed |
 | 0.6 | Verify the QA uses staging/demo only | PR preview environment and local test DB; no production URL or production database used | Pass — production unchanged |
 | 1.1 | Save a treatment without a milk hold | `tests/ui/animal-health-history.test.tsx` — normal health event save | Automated pass |
 | 1.2 | Save a treatment with a withdrawal period | `tests/ui/animal-health-history.test.tsx`; `tests/db/milk-treatment-withdrawal.test.ts` — treatment event and hold | Automated pass |
@@ -84,18 +84,30 @@ Automated rows point to local PGlite, UI, or component tests. Manual rows give t
 | 8.1 | Normal milk entry without a hold remains unchanged | `tests/ui/workflows.test.tsx`; DB no-hold daily report case | Automated pass |
 | 8.2 | Existing milk correction/audit still works | `tests/ui/workflows.test.tsx`; `tests/db/milk-treatment-withdrawal.test.ts` — corrected historical milk | Automated pass |
 | 8.3 | Health entries without a hold still link medical cost once to expenses | `tests/ui/animal-health-history.test.tsx`; health-event DB regression tests | Automated pass |
-| 8.4 | Khata bills, dashboard, and finance remain unchanged on days without holds | General reporting/Khata regression suites plus no-hold DB rows; manual: compare preview summaries before/after no-hold test | Automated pass; visual comparison pending |
+| 8.4 | Khata bills, dashboard, and finance remain unchanged on days without holds | General reporting/Khata regression suites plus no-hold DB rows; manual: compare preview summaries before/after no-hold test | Automated pass; no before/after manual comparison was made because preview records were kept read-only |
 
-## Manual preview pass still required
+## Manual preview QA performed
 
-After the latest commit deploys to PR #152 preview:
+Checked the current head (`c92ecd5`) at `https://deploy-preview-152--demo-dairy-app.netlify.app` using the shared demo preview in read-only mode. No shared preview records were created, corrected, cancelled, or deleted.
 
-1. At desktop width, open animal 104 and inspect the existing demo treatment/hold card. Open Doodh and confirm the hold warning and Total/Per Animal switch; keep this pass read-only and do not create or delete shared demo records.
-2. Open Milk Report. Check the displayed hold row and closing balance, then export CSV/PDF; confirm the selected date range and visible report values in each file.
-3. At 390px, repeat the screens and verify every button is visible, fields wrap, and the page itself does not scroll horizontally.
-4. Inspect the browser console after each route and action.
+- Animal 104 showed the pre-existing active synthetic QA hold and a cancelled QA record. The active banner showed the hold-through date of 11 Dec 2026.
+- Opened the Treatment form and checked the milk-withdrawal option. The start date was bounded by the health-event date and today; the end date was required and bounded by the start date and ten-year maximum. Saving with required fields blank was blocked by browser validation (“Please fill out this field.”); no record was saved.
+- Changed the health-event type to Vaccine. The withdrawal option disappeared and reset; changing back to Treatment did not silently re-enable it.
+- Doodh showed the active hold notice and the total-production whole-shift warning. The one-tap Per Animal action switched the form to animal mode. No milk entry was saved.
+- Milk Report reconciled the current demo data: opening 903.48 L + 23 L production = 926.48 L available; 8 L sold + 5 L held = 13 L allocated; closing stock 913.48 L. Customer report row showed 8 L, Rs 1,440 billed, Rs 850 paid, and −Rs 30 adjustment.
+- CSV download and PDF download both contained the selected date, the same milk totals, and the held animal/shift/litres/through-date row. The PDF opened and rendered in its own tab. On the 360px emulated viewport, the inline PDF frame itself was blank; the visible “Naye tab mein kholein” fallback opened the same PDF successfully. A physical Android/iOS PDF reader was not tested.
+- At 390px and 360px, Janwar, Doodh, Khata, and Milk Report had no page-level horizontal overflow; at 360px the dialog actions stayed within the viewport. Browser console and unhandled-rejection checks were empty.
+- After the staging migration was applied, reopened Doodh and Milk Report at 360px. The active hold still displayed for animal 104, 5 L remained withheld, the sale allocation stayed at 13 L, and chiller closing remained 913.48 L; both routes still fit the viewport.
 
-Record screenshots from the Deploy Preview only. Keep this pass read-only; do not add, correct, or delete records in the shared preview. Do not add real farm data.
+Screenshots from the Deploy Preview:
+
+- [Milk entry at 390px](screenshots/pr152-milk-entry-390.png)
+- [Milk report at 390px](screenshots/pr152-milk-report-390.png)
+- [Treatment form at 390px](screenshots/pr152-treatment-form-390.png)
+- [PDF preview fallback at 360px](screenshots/pr152-pdf-preview-360.png)
+- [Rendered PDF tab at 360px](screenshots/pr152-pdf-tab-360.png)
+
+The preview's seeded data has an active synthetic QA hold. It was left untouched. Cases requiring new or modified data (such as overlapping holds, a fresh sale conflict, or correction/cancellation lifecycle) were validated by automated database/UI tests instead of mutating shared preview data. Physical mobile devices and the owner-only real-farm workflow remain outside this preview pass.
 
 ## Decisions for the PR
 
@@ -106,4 +118,6 @@ Record screenshots from the Deploy Preview only. Keep this pass read-only; do no
 
 ## Staging migration audit
 
-Read-only `supabase migration list --linked` against staging project `dairy-staging` (`dlirssfoazlxzyamsltv`) showed migrations matching through `20261211150000`. Staging also reports three remote migration versions without matching local files (`20261211000013`, `20261211130600`, `20261211130601`), and the new `20261211160000_milk_withdrawal_historical_attribution.sql` is pending remotely. The current CLI session does not expose a verifiable human Supabase operator identity, so the task's stop rule applies: this agent did **not** push migrations. An authorized project operator must reconcile the three remote-only versions and apply the pending migration to staging before live database QA. Production database was not touched.
+Applied the feature migration to staging project `dairy-staging` (`dlirssfoazlxzyamsltv`) after a dry run listed exactly one migration: `20261211160000_milk_withdrawal_historical_attribution.sql`. The authenticated Supabase CLI applied only that migration, with Muawiya Amir's staging authorization. A follow-up migration list shows `20261211160000` applied locally and remotely; a follow-up dry run reports `upToDate: true` and no pending migrations.
+
+The current stacked checkout is missing the source files for three already-applied versions (`20261211000013`, `20261211130600`, `20261211130601`). For the dry run and push only, their exact source files were materialized temporarily from commits `f226c45`, `0681ff6`, and `aec32f6`, then removed from the worktree. This let the CLI verify that no unrelated migrations would be pushed. Those files were not added to this PR. Production database was not accessed or changed.

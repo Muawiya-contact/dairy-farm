@@ -48,6 +48,10 @@ The production sign-in page also has **Password bhool gaye?**. It asks Supabase 
 
 Assistant accounts are created by the farm owner in **Settings → Team & Assistants**. They use a phone number and a four-digit PIN; the PIN is bcrypt-hashed, and Supabase Auth receives only a server-derived password. The database limits each owner to five active assistants. The Standard preset is intentionally conservative: dashboard, animal records, new milk entries, stock visibility, and care tasks are available; financial sections, exports, settings, staff/payroll, deletion, and historical corrections remain restricted.
 
+### Forgotten Super-worker PIN
+
+An owner cannot view, edit, reset, or reassign a Super worker’s PIN after creation. This is intentional: the temporary PIN is shown once and the Super worker must change it at first sign-in. If it is forgotten, the worker should contact the farm owner, who must verify the worker’s identity and contact the approved Coding Moves support/developer channel. The support process verifies the owner and worker identity, records the request in the access audit, and issues a replacement credential through the controlled support procedure; it must never expose the previous PIN or its hash. Do not add a browser-side admin PIN-reset screen.
+
 This feature also needs these Supabase Edge Functions in each environment:
 
 ```sh

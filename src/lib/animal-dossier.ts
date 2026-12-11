@@ -5,7 +5,7 @@ import { animalAge } from "./animal-life";
 import { latestHealthEvent, sevenDayMilkAverage, type AnimalProfileStatuses } from "./animal-profile";
 import { breedingDueDate } from "./breeding-register";
 import { sumMilkLitres } from "./milk-entry";
-import { addPdfDocumentFooter, loadPdfDeveloperLogo, loadPdfDeveloperQr, loadPdfLogo, pdfTrackingUrl, formatPdfPrintTimestamp } from "./pdf-brand";
+import { addPdfDocumentFooter, getPdfLogoFormat, loadPdfDeveloperLogo, loadPdfDeveloperQr, loadPdfLogo, pdfTrackingUrl, formatPdfPrintTimestamp } from "./pdf-brand";
 import { installPdfFonts } from "./pdf/fonts";
 import { PDF_FOOTER_RESERVE_MM } from "./pdf/layout";
 import { animalWeightChange, animalWeightHistory } from "./animal-weight-history";
@@ -301,7 +301,7 @@ export async function buildAnimalDossierPdf(input: AnimalDossier): Promise<Uint8
     const page = pdf.getNumberOfPages();
     if (headerPages.has(page)) return;
     headerPages.add(page);
-    pdf.addImage(logo, "PNG", margin, 10, 12, 12);
+    pdf.addImage(logo, getPdfLogoFormat(), margin, 10, 12, 12);
     pdf.setFont("BricolageGrotesque", "extrabold"); pdf.setTextColor(23, 41, 28); pdf.setFontSize(17); pdf.text(input.farm.farm_name, margin + 16, 17);
     pdf.setFont("NotoSans", "normal"); pdf.setTextColor(87, 99, 91); pdf.setFontSize(8);
     if (contact) pdf.text(`Maalik: ${contact}`, margin + 16, 22);

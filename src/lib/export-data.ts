@@ -1,6 +1,6 @@
 import { getSupabase } from "./supabase";
 import type { Database } from "./database.types";
-import { pdfTrackingUrl, loadPdfDeveloperLogo, loadPdfDeveloperQr, loadPdfLogo, addPdfDocumentFooter, formatPdfPrintTimestamp } from "./pdf-brand";
+import { pdfTrackingUrl, getPdfLogoFormat, loadPdfDeveloperLogo, loadPdfDeveloperQr, loadPdfLogo, addPdfDocumentFooter, formatPdfPrintTimestamp } from "./pdf-brand";
 import { installPdfFonts } from "./pdf/fonts";
 import {
   needsPdfSectionPageBreak, nextPdfSectionYAfterEmptyState,
@@ -40,7 +40,7 @@ export const DATASETS: { table: Table; label: string; key: string; columns: stri
   { table: "salary_periods", label: "Mahwari tankhwah", key: "id", columns: ["id", "staff_id", "salary_month", "agreed_amount", "created_at"] },
   { table: "month_locks", label: "Band maheenay", key: "month", columns: ["month", "locked_at", "note"] },
   { table: "month_lock_events", label: "Maheena band faislay", key: "id", columns: ["id", "month", "action", "reason", "actor_id", "created_at"] },
-  { table: "settings", label: "Farm settings", key: "id", columns: ["id", "farm_name", "owner_name", "contact_phone", "go_live_date", "default_milk_rate", "ultrasound_days", "checkup_days", "dry_off_days", "calving_days", "fresh_days", "whatsapp_footer"] },
+  { table: "settings", label: "Farm settings", key: "id", columns: ["id", "farm_name", "owner_name", "contact_phone", "go_live_date", "default_milk_rate", "ultrasound_days", "checkup_days", "dry_off_days", "calving_days", "fresh_days", "whatsapp_footer", "farm_logo_data"] },
   { table: "historical_records", label: "Purana record", key: "source_key", columns: ["source_key", "kind", "record_date", "source_label", "canonical_label", "customer_id", "source_workbook", "source_sheet", "source_cell", "source_file_sha256", "row_sha256", "litres", "charged_rs", "paid_rs", "remaining_rs", "farm_debit_rs", "home_debit_rs", "daily_credit_rs", "details", "flags", "imported_at"] },
 ];
 
@@ -371,7 +371,7 @@ export async function buildPdfReport(title: string, sections: PdfSection[], farm
     if (headerPages.has(page)) return;
     pdf.setPage(page);
     headerPages.add(page);
-    pdf.addImage(logo, "PNG", margin, 11, 12, 12);
+    pdf.addImage(logo, getPdfLogoFormat(), margin, 11, 12, 12);
     pdf.setFont("BricolageGrotesque", "extrabold"); pdf.setTextColor(23, 41, 28); pdf.setFontSize(17);
     pdf.text(reportFarmName, margin + 16, 17);
     pdf.setFont("NotoSans", "normal"); pdf.setFontSize(7.5); pdf.setTextColor(87, 99, 91);
@@ -478,4 +478,17 @@ export async function exportRows(filename: string, title: string, columns: strin
     const farm = await getSettings();
     downloadBlob(`${filename}.pdf`, new Blob([await buildPdf(title, columns, rows, farm.farm_name)], { type: "application/pdf" }));
   }
+}
+
+export async function previewPdfRows(title: string, columns: string[], rows: Record<string, unknown>[]): Promise<void> {
+  const farm = await getSettings();
+  const blob = new Blob([await buildPdf(title, columns, rows, farm.farm_name)], { type: "application/pdf" });
+  const url = URL.createObjectURL(blob);
+  const preview = window.open(url, "_blank");
+  if (!preview) {
+    URL.revokeObjectURL(url);
+    throw new Error("PDF preview nahi khula. Browser mein pop-up allow karein ya Download PDF dabayein.");
+  }
+  preview.opener = null;
+  window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
 }

@@ -1,14 +1,17 @@
 "use client";
 
-import { useState, type ChangeEvent } from "react";
+import { useRef, useState, type ChangeEvent } from "react";
 import { todayPK } from "@/lib/dates";
 import { downloadFile } from "@/lib/export-data";
 import { IMPORT_TEMPLATES, parseCsv, previewImport, type ImportKind, type ImportPreview } from "@/lib/import-preview";
 import { friendlyError } from "@/lib/errors";
+import { SettingsSelect } from "@/components/settings/SettingsSelect";
+import { CloudIcon, DownloadIcon } from "@/components/icons";
 
 const labels: Record<ImportKind, string> = { animals: "Janwar", customers: "Customers", accounts: "Accounts" };
 
 async function readFile(file: File): Promise<string[][]> {
+  if (!file.size) throw new RangeError("File khali hai. Data wali CSV ya Excel file chunein.");
   if (file.size > 2_000_000) throw new RangeError("File 2 MB se chhoti rakhein.");
   if (/\.csv$/i.test(file.name)) return parseCsv(await file.text());
   if (!/\.xlsx$/i.test(file.name)) throw new RangeError("CSV ya Excel .xlsx file chunein.");
@@ -33,31 +36,33 @@ async function readFile(file: File): Promise<string[][]> {
 }
 
 export function ImportPreviewSection() {
+  const input = useRef<HTMLInputElement>(null);
   const [kind, setKind] = useState<ImportKind>("animals");
   const [result, setResult] = useState<ImportPreview | null>(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [dragging, setDragging] = useState(false);
   const columns = [...IMPORT_TEMPLATES[kind]];
   const downloadTemplate = () => downloadFile(`dairy-${kind}-template.csv`, `${columns.join(",")}\r\n`, "text/csv;charset=utf-8");
-  const choose = async (event: ChangeEvent<HTMLInputElement>) => {
-    const file = event.target.files?.[0];
+  const processFile = async (file?: File) => {
     setResult(null); setError("");
     if (!file) return;
+    if (busy) return;
     setBusy(true);
     try { setResult(previewImport(await readFile(file), kind, todayPK())); }
     catch (cause) { setError(friendlyError(cause)); }
-    finally { setBusy(false); event.target.value = ""; }
+    finally { setBusy(false); if (input.current) input.current.value = ""; }
   };
-  return <section className="w-full rounded-2xl border border-line bg-paper p-5">
-    <h2 className="font-display text-xl font-bold">Purana data tayyar karein</h2>
-    <p className="mt-1 text-sm text-muted">Template mein records bharein. File yahan sirf is browser mein jaanchi jati hai; farm ke data mein koi entry save nahi hoti. Asal records lane se pehle unki tasdeeq zaroori hai.</p>
+  const choose = (event: ChangeEvent<HTMLInputElement>) => { void processFile(event.target.files?.[0]); };
+  return <section className="w-full min-w-0 rounded-2xl border border-line bg-paper p-4 sm:p-5">
+    <header className="flex min-w-0 items-start gap-3"><span className="grid size-11 shrink-0 place-items-center rounded-xl bg-settings-accounts-soft text-settings-accounts"><CloudIcon /></span><div className="min-w-0 flex-1"><h2 className="font-display text-xl font-bold">Naya data import</h2><p className="mt-1 text-sm text-muted">Janwar, customers, accounts · pehle file ka preview dekhein</p></div><button type="button" onClick={downloadTemplate} className="inline-flex min-h-11 shrink-0 items-center gap-2 rounded-xl px-3 font-semibold text-settings-accounts hover:bg-settings-accounts-soft"><DownloadIcon width={17} height={17} />Template</button></header>
+    <p className="mt-2 text-sm text-muted">File is browser mein validate hoti hai. Yeh preview flow records ko save nahi karta.</p>
     <div className="mt-4 grid gap-3 sm:grid-cols-2">
-      <label className="font-semibold">Data ki qism<select value={kind} onChange={(event) => { setKind(event.target.value as ImportKind); setResult(null); setError(""); }} className="mt-1 min-h-11 w-full rounded-xl border border-line bg-paper px-3"><option value="animals">Janwar</option><option value="customers">Customers</option><option value="accounts">Accounts</option></select></label>
-      <label className="font-semibold">CSV ya Excel file<input type="file" accept=".csv,.xlsx" disabled={busy} onChange={(event) => void choose(event)} className="mt-1 block w-full text-sm file:mr-3 file:min-h-11 file:rounded-xl file:border file:border-line file:bg-paper file:px-3" /></label>
+      <div className="min-w-0"><span className="mb-1 block font-semibold">Data ki qism</span><SettingsSelect label="Data ki qism" value={kind} options={[{ value: "animals", label: "Janwar" }, { value: "customers", label: "Customers" }, { value: "accounts", label: "Accounts" }]} onChange={(value) => { setKind(value as ImportKind); setResult(null); setError(""); }} /></div>
+      <div className="min-w-0"><span className="mb-1 block font-semibold">CSV ya Excel file</span><input ref={input} id="settings-import-file" aria-label="CSV ya Excel file" type="file" accept=".csv,.xlsx" disabled={busy} onChange={choose} className="sr-only" /><button type="button" data-testid="settings-import-dropzone" disabled={busy} onClick={() => input.current?.click()} onDragEnter={(event) => { event.preventDefault(); setDragging(true); }} onDragOver={(event) => { event.preventDefault(); setDragging(true); }} onDragLeave={(event) => { if (event.currentTarget === event.target) setDragging(false); }} onDrop={(event) => { event.preventDefault(); setDragging(false); void processFile(event.dataTransfer.files[0]); }} className={`flex min-h-32 w-full flex-col items-center justify-center gap-2 rounded-2xl border-2 border-dashed px-4 text-center transition-colors duration-150 disabled:cursor-wait disabled:opacity-60 ${dragging ? "border-settings-accounts bg-settings-accounts-soft text-settings-accounts" : "border-[#cbd9d4] bg-[#f7faf9] hover:bg-settings-accounts-soft/50"}`}><CloudIcon width={25} height={25} className={dragging ? "animate-bounce motion-reduce:animate-none" : "text-settings-accounts"} /><span className="font-semibold">File yahan chhorein ya <span className="text-settings-accounts">chunein</span></span><span className="text-xs text-muted">CSV / XLSX · zyada se zyada 2 MB</span></button></div>
     </div>
-    <button type="button" onClick={downloadTemplate} className="mt-3 min-h-11 rounded-xl border border-berseem px-4 font-semibold text-berseem">{labels[kind]} template CSV download</button>
-    <p className="mt-2 text-xs text-muted">Tareekhein YYYY-MM-DD mein likhein. Column names aur tartib template jaisi rakhein. Excel ki pehli sheet par data rakhein; formulas ki jagah plain values likhein. File 2 MB aur 5000 rows tak ho.</p>
-    {busy && <p role="status" className="mt-3 text-muted">File check ho rahi hai…</p>}
+    <p className="mt-2 text-xs text-muted">{labels[kind]} ke liye template download karein. Tareekhein YYYY-MM-DD; file 2 MB aur 5000 rows tak. Excel ki pehli sheet mein plain values rakhein.</p>
+    {busy && <div className="mt-3 grid gap-2"><p role="status" className="text-sm text-muted">File check ho rahi hai…</p><div role="progressbar" aria-label="File check progress" aria-valuetext="File check ho rahi hai" className="settings-file-progress h-2 overflow-hidden rounded-full bg-settings-accounts-soft"><span className="block h-full w-2/5 rounded-full bg-settings-accounts" /></div></div>}
     {error && <p role="alert" className="mt-3 text-udhaar">File nahi khuli: {error}</p>}
     {result && <div className="mt-4 border-t border-line pt-4">
       <p role="status" className="font-semibold">{result.count} entries dekhin · {result.issues.length} maslay · farm ke data mein kuch save nahi hua</p>

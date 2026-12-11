@@ -1,7 +1,7 @@
 "use client";
 
 import type { ComponentType, SVGProps } from "react";
-import { CalendarIcon } from "@/components/icons";
+import { CalendarIcon, MinusIcon, PlusIcon } from "@/components/icons";
 import { formatDay } from "@/lib/dates";
 
 type SettingsFieldIcon = ComponentType<SVGProps<SVGSVGElement>>;
@@ -39,11 +39,12 @@ type NumberStepperProps = {
   max: number;
   step?: number;
   suffix?: string;
+  compact?: boolean;
   disabled?: boolean;
   onChange: (value: string) => void;
 };
 
-export function NumberStepper({ id, label, icon: Icon, value, min, max, step = 1, suffix, disabled = false, onChange }: NumberStepperProps) {
+export function NumberStepper({ id, label, icon: Icon, value, min, max, step = 1, suffix, compact = false, disabled = false, onChange }: NumberStepperProps) {
   const parsed = Number(value);
   const canStep = Number.isFinite(parsed);
   const changeBy = (direction: -1 | 1) => {
@@ -52,21 +53,21 @@ export function NumberStepper({ id, label, icon: Icon, value, min, max, step = 1
     const digits = step < 1 ? String(step).split(".")[1]?.length ?? 0 : 0;
     onChange(next.toFixed(digits));
   };
-  return <label htmlFor={id} className="block min-w-0 font-semibold">
-    <span className="flex items-center gap-2">{Icon && <Icon width={17} height={17} className="shrink-0 text-settings-farm" />}{label}</span>
-    <span className="mt-1 flex min-h-12 items-stretch gap-2">
+  return <div className="block min-w-0 font-semibold">
+    <span className={`${compact ? "sr-only" : "flex items-center gap-2"}`}>{Icon && <Icon width={17} height={17} className="shrink-0 text-settings-farm" />}{label}</span>
+    <span className={`mt-1 flex items-stretch ${compact ? "min-h-8 gap-0.5" : "min-h-12 gap-2"}`}>
       <button type="button" aria-label={`${label}: kam karein`} disabled={disabled || (canStep && parsed <= min)}
-        onClick={() => changeBy(-1)} className="min-h-11 min-w-11 rounded-xl border border-line bg-paper text-xl font-bold text-ink disabled:opacity-45">−</button>
+        onClick={() => changeBy(-1)} className={`min-h-11 min-w-11 ${compact ? "rounded-lg" : "rounded-xl"} border border-line bg-paper text-ink transition-colors hover:bg-ground disabled:opacity-45 motion-reduce:transition-none`}><MinusIcon width={14} height={14} /></button>
       <span className="relative min-w-0 flex-1">
         <input id={id} type="number" inputMode="decimal" min={min} max={max} step={step} value={value} disabled={disabled}
           aria-label={label} onChange={(event) => onChange(event.target.value)}
-          className="min-h-12 w-full rounded-xl border border-line bg-paper px-3 pr-12 text-center outline-none focus:border-berseem" />
-        {suffix && <span aria-hidden="true" className="pointer-events-none absolute inset-y-0 right-3 flex items-center text-sm text-muted">{suffix}</span>}
+          className={`w-full rounded-xl border border-line bg-paper text-center tabular-nums outline-none transition-colors focus:border-berseem ${compact ? "min-h-11 min-w-10 rounded-lg px-1 text-sm" : "min-h-12 px-3 pr-12"}`} />
+        {suffix && <span aria-hidden="true" className={`pointer-events-none absolute inset-y-0 flex items-center text-sm text-muted ${compact ? "right-1.5" : "right-3"}`}>{suffix}</span>}
       </span>
       <button type="button" aria-label={`${label}: barhayein`} disabled={disabled || (canStep && parsed >= max)}
-        onClick={() => changeBy(1)} className="min-h-11 min-w-11 rounded-xl border border-line bg-paper text-xl font-bold text-ink disabled:opacity-45">+</button>
+        onClick={() => changeBy(1)} className={`min-h-11 min-w-11 ${compact ? "rounded-lg" : "rounded-xl"} border border-line bg-paper text-ink transition-colors hover:bg-ground disabled:opacity-45 motion-reduce:transition-none`}><PlusIcon width={14} height={14} /></button>
     </span>
-  </label>;
+  </div>;
 }
 
 type DateInputProps = {

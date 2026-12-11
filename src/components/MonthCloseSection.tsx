@@ -6,8 +6,9 @@ import { closeFarmMonth, getMonthCloseSummary, getMonthLockEventsWithSignal, get
 import { friendlyError } from "@/lib/errors";
 import { formatDay, formatMonth, todayPK } from "@/lib/dates";
 import { litres, rs } from "@/lib/format";
-import { CalendarIcon, CheckIcon, ClockIcon, HistoryIcon, LockIcon, UnlockIcon, WarningIcon } from "./icons";
+import { CalendarIcon, CheckIcon, ChevronDownIcon, ClockIcon, HistoryIcon, LockIcon, UnlockIcon, WarningIcon } from "./icons";
 import { InfoTip } from "./settings/InfoTip";
+import { SettingsSelect } from "./settings/SettingsSelect";
 
 const field = "mt-1 min-h-11 w-full rounded-xl border border-line bg-paper px-3";
 
@@ -95,8 +96,8 @@ export function MonthCloseSection() {
     <div className="flex flex-wrap items-center justify-between gap-3">
       <p className="flex items-center gap-2 font-semibold"><CalendarIcon className="text-settings-month" />Maheena chunein</p>
       <details className="relative">
-        <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2 rounded-xl border border-line bg-paper px-3 font-semibold">Purane maheene <span aria-hidden="true">▾</span></summary>
-        <label className="absolute right-0 top-full z-20 mt-1 grid min-w-52 gap-1 rounded-xl border border-line bg-paper p-3 text-sm shadow-lg">Saal chunein<select aria-label="Purane maheenon ka saal" value={yearChoice} onChange={(event) => { const next = event.target.value; setYearChoice(next); if (next !== "recent") selectMonth(monthTileList(next, currentMonth)[0] ?? previousMonth(`${next}-01`)); }} className={field}><option value="recent">Aakhri 12 maheene</option>{olderYears.map((year) => <option key={year} value={year}>{year}</option>)}</select></label>
+        <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2 rounded-xl border border-line bg-paper px-3 font-semibold">Purane maheene <ChevronDownIcon aria-hidden="true" width={16} height={16} /></summary>
+        <div className="absolute right-0 top-full z-20 mt-1 grid min-w-52 gap-1 rounded-xl border border-line bg-paper p-3 text-sm shadow-lg"><span className="font-semibold">Saal chunein</span><SettingsSelect label="Purane maheenon ka saal" value={yearChoice} options={[{ value: "recent", label: "Aakhri 12 maheene" }, ...olderYears.map((year) => ({ value: year, label: year }))]} onChange={(next) => { setYearChoice(next); if (next !== "recent") selectMonth(monthTileList(next, currentMonth)[0] ?? previousMonth(`${next}-01`)); }} /></div>
       </details>
     </div>
     {locks.isPending && <div role="status" aria-label="Maheene load ho rahe hain" className="grid grid-cols-3 gap-2 sm:grid-cols-4 xl:grid-cols-6">{Array.from({ length: 12 }, (_, index) => <div key={index} className="h-20 animate-pulse rounded-xl bg-ground motion-reduce:animate-none" />)}</div>}

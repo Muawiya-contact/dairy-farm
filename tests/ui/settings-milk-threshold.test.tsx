@@ -4,7 +4,7 @@ import { beforeEach, expect, it, vi } from "vitest";
 import { renderWithQuery, supabaseMocks } from "./utils";
 import SettingsPage from "@/app/settings/page";
 
-const settingsMocks = vi.hoisted(() => ({ getSettings: vi.fn(), getSettingsWithSignal: vi.fn(), updateSettings: vi.fn(), getAccountsPage: vi.fn(), getMonthLocks: vi.fn(), getMonthLocksWithSignal: vi.fn() }));
+const settingsMocks = vi.hoisted(() => ({ getSettings: vi.fn(), getSettingsWithSignal: vi.fn(), getSettingsWithLogoWithSignal: vi.fn(), updateSettings: vi.fn(), getAccountsPage: vi.fn(), getMonthLocks: vi.fn(), getMonthLocksWithSignal: vi.fn() }));
 vi.mock("@/lib/settings", async (original) => ({
   ...(await original<typeof import("@/lib/settings")>()),
   ...settingsMocks,
@@ -41,12 +41,15 @@ beforeEach(() => {
   localStorage.setItem("farm-settings-section", "milk");
   settingsMocks.getSettings.mockResolvedValue(settings);
   settingsMocks.getSettingsWithSignal.mockResolvedValue(settings);
+  settingsMocks.getSettingsWithLogoWithSignal.mockResolvedValue(settings);
   settingsMocks.updateSettings.mockImplementation(async (values) => ({ ...settings, ...values }));
   settingsMocks.getAccountsPage.mockResolvedValue({ accounts: [], count: 0, page: 0, pageSize: 20 });
   settingsMocks.getMonthLocks.mockResolvedValue([]);
   settingsMocks.getMonthLocksWithSignal.mockResolvedValue([]);
   supabaseMocks.getSupabase.mockReturnValue({
-    rpc: vi.fn().mockResolvedValue({ data: true, error: null }),
+    rpc: vi.fn().mockReturnValue({
+      abortSignal: vi.fn().mockResolvedValue({ data: true, error: null }),
+    }),
   } as never);
 });
 

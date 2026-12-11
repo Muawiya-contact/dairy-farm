@@ -3,23 +3,28 @@
 import { useEffect, useMemo, useRef, useState, type ComponentType } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
+import Image from "next/image";
 import { Body, PageHeader } from "@/components/ui";
+import { FileTypeBadge } from "@/components/icons/FileTypeBadge";
 import { AccountsPanel } from "@/components/settings/AccountsPanel";
 import { DateInput, NumberStepper, SettingsSwitch as Switch } from "@/components/settings/controls";
 import { InfoTip } from "@/components/settings/InfoTip";
-import { BabyIcon, BackIcon, BarnIcon, BellIcon, BookIcon, CalendarIcon, CanIcon, ChartIcon, CheckIcon, ClockIcon, CloudIcon, HeartIcon, LockIcon, MoonIcon, PauseIcon, PeopleIcon, PhoneIcon, ReportIcon, SaveIcon, SearchIcon, SettingsIcon, SignOutIcon, StarIcon, StethoscopeIcon, SunriseIcon, SunIcon, SyringeIcon, TagIcon, WalletIcon, WarningIcon, WhatsappIcon } from "@/components/icons";
+import { SettingsSectionBoundary } from "@/components/settings/SettingsSectionBoundary";
+import { ArrowRightIcon, BabyIcon, BackIcon, BarnIcon, BellIcon, BookIcon, CalendarIcon, CanIcon, ChartIcon, CheckIcon, ChevronRightIcon, ClockIcon, CloudIcon, HeartIcon, ImageUpIcon, LanguagesIcon, LockIcon, MoonIcon, PauseIcon, PeopleIcon, PhoneIcon, SaveIcon, SearchIcon, SettingsIcon, SignOutIcon, ShareIcon, StarIcon, StethoscopeIcon, SunriseIcon, SunIcon, SyringeIcon, TagIcon, TrashIcon, WalletIcon, WarningIcon, WhatsappIcon } from "@/components/icons";
 import { CodingMovesCredit } from "@/components/CodingMovesCredit";
 import { ConnectionCheckSection } from "@/components/ConnectionCheckSection";
 import { DateFormatHint } from "@/components/DateFormatHint";
-import { ExportPanel } from "@/components/ExportPanel";
+import { BackupActionButton, ExportPanel } from "@/components/ExportPanel";
 import { HistoricalImportSection } from "@/components/HistoricalImportSection";
 import { ImportPreviewSection } from "@/components/ImportPreviewSection";
 import { MonthCloseSection } from "@/components/MonthCloseSection";
-import { breedingFields, getSettingsWithSignal, updateSettings, validateSettings, type FarmSettings, type LoadedFarmSettings } from "@/lib/settings";
+import { breedingFields, getSettingsWithLogoWithSignal, updateSettings, validateSettings, type FarmSettings, type LoadedFarmSettings } from "@/lib/settings";
 import { estimatedHijriDate, formatHijriDate, nextGyarhwinDate } from "@/lib/gyarhwin";
 import { parseAmount } from "@/lib/format";
 import { friendlyError } from "@/lib/errors";
 import { daysBetween, formatDay, formatMonth, todayPK } from "@/lib/dates";
+import { compressFarmLogo } from "@/lib/farm-logo";
+import { setFarmPdfLogo } from "@/lib/pdf-brand";
 import { getAccountsPage } from "@/lib/accounts";
 import { getMonthLocksWithSignal, recentClosedMonths } from "@/lib/month-close";
 import { getSupabase } from "@/lib/supabase";
@@ -29,7 +34,7 @@ import type { Locale } from "@/lib/i18n";
 
 type SectionId = "farm" | "milk" | "breeding" | "reminders" | "accounts" | "month" | "data" | "language";
 type SettingsDraft = {
-  farm_name: string; owner_name: string; contact_phone: string; default_milk_rate: string; whatsapp_footer: string;
+  farm_name: string; owner_name: string; contact_phone: string; default_milk_rate: string; whatsapp_footer: string; farm_logo_data?: string | null;
   ultrasound_days: string; checkup_days: string; dry_off_days: string; calving_days: string; fresh_days: string;
   reminder_days: string; calving_reminder_days: string; milk_drop_threshold_percent: string;
   gyarhwin_reminder_enabled: boolean; hijri_date_adjustment: string; eid_fitr_start_date: string; eid_adha_start_date: string;
@@ -39,7 +44,7 @@ type SectionConfig = { id: SectionId; title: string; description: string; group:
 
 const SECTIONS: SectionConfig[] = [
   { id: "farm", title: "Farm ki pehchaan", description: "Naam, rabta, doodh ka rate", group: "Farm aur log", keywords: ["farm", "naam", "owner", "maalik", "contact", "phone", "number", "rate", "doodh", "whatsapp", "bill", "paigham"], color: "text-settings-farm", soft: "bg-settings-farm-soft", Icon: BarnIcon },
-  { id: "language", title: "Zabaan", description: "App ki zabaan chunein", group: "Farm aur log", keywords: ["language", "zabaan", "english", "roman urdu", "translate"], color: "text-settings-farm", soft: "bg-settings-farm-soft", Icon: BookIcon },
+  { id: "language", title: "Zabaan", description: "App ki zabaan chunein", group: "Farm aur log", keywords: ["language", "zabaan", "english", "roman urdu", "translate"], color: "text-settings-language", soft: "bg-settings-language-soft", Icon: LanguagesIcon },
   { id: "reminders", title: "Yaad-dihani", description: "Gyarhwin aur Eid ki tareekhein", group: "Farm aur log", keywords: ["reminder", "gyarhwin", "hijri", "eid", "fitr", "adha", "tareekh"], color: "text-settings-reminders", soft: "bg-settings-reminders-soft", Icon: BellIcon },
   { id: "milk", title: "Doodh ke auqaat", description: "Teen shifts aur alert ki had", group: "Rozana kaam", keywords: ["milk", "doodh", "shift", "subah", "dopehr", "shaam", "noon", "alert", "kami", "threshold", "percent"], color: "text-settings-milk", soft: "bg-settings-milk-soft", Icon: CanIcon },
   { id: "breeding", title: "Nasl ke din", description: "Tekka se bachhay tak ke din", group: "Rozana kaam", keywords: ["nasl", "breeding", "tekka", "ultrasound", "checkup", "khushk", "bachha", "fresh", "janwar", "calving"], color: "text-settings-breeding", soft: "bg-settings-breeding-soft", Icon: HeartIcon },
@@ -62,6 +67,7 @@ function makeDraft(settings: LoadedFarmSettings): SettingsDraft {
     calving_reminder_days: String(settings.calving_reminder_days), milk_drop_threshold_percent: String(settings.milk_drop_threshold_percent),
     gyarhwin_reminder_enabled: settings.gyarhwin_reminder_enabled, hijri_date_adjustment: String(settings.hijri_date_adjustment),
     eid_fitr_start_date: settings.eid_fitr_start_date ?? "", eid_adha_start_date: settings.eid_adha_start_date ?? "",
+    farm_logo_data: settings.farm_logo_supported === false ? undefined : settings.farm_logo_data ?? null,
   };
 }
 
@@ -74,6 +80,7 @@ function toSettings(draft: SettingsDraft): Omit<FarmSettings, "id"> {
     calving_reminder_days: Number(draft.calving_reminder_days), milk_drop_threshold_percent: Number(draft.milk_drop_threshold_percent),
     gyarhwin_reminder_enabled: draft.gyarhwin_reminder_enabled, hijri_date_adjustment: Number(draft.hijri_date_adjustment),
     eid_fitr_start_date: draft.eid_fitr_start_date || null, eid_adha_start_date: draft.eid_adha_start_date || null,
+    farm_logo_data: draft.farm_logo_data,
   };
 }
 
@@ -145,69 +152,95 @@ function LanguageSection() {
   </section>;
 }
 
-function BackupStatus({ lastBackupAt }: { lastBackupAt: string | null }) {
+function BackupStatus({ lastBackupAt, reminderSupported }: { lastBackupAt: string | null | undefined; reminderSupported: boolean }) {
   const age = backupAge(lastBackupAt);
-  const color = age === null ? "text-udhaar border-udhaar bg-udhaar-soft" : age <= 3 ? "text-settings-accounts border-settings-accounts bg-settings-accounts-soft" : "text-settings-reminders border-settings-reminders bg-settings-reminders-soft";
+  const color = !reminderSupported ? "text-settings-reminders border-settings-reminders/30 bg-settings-reminders-soft/55" : age === null ? "text-udhaar border-udhaar/30 bg-udhaar-soft/50" : age <= 7 ? "text-settings-accounts border-settings-accounts/30 bg-settings-accounts-soft/45" : "text-settings-reminders border-settings-reminders/30 bg-settings-reminders-soft/55";
   let backupDay = "";
   if (lastBackupAt && Number.isFinite(new Date(lastBackupAt).getTime())) {
     const parts = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Karachi", year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(new Date(lastBackupAt));
     const values = Object.fromEntries(parts.map(({ type, value }) => [type, value]));
     backupDay = `${values.year}-${values.month}-${values.day}`;
   }
-  const label = age === null ? "Kabhi nahi" : age === 0 ? "Aaj" : `${age} din pehle`;
-  return <div className={`flex min-w-0 items-center gap-3 rounded-2xl border p-3 ${color}`}>
-    <span role="img" aria-label={`Backup: ${label}`} className={`grid size-14 shrink-0 place-items-center rounded-full border-[5px] bg-paper ${age === null ? "border-udhaar/30" : age <= 3 ? "border-settings-accounts/40" : "border-settings-reminders/40"}`}><CloudIcon /></span>
-    <span className="min-w-0 flex-1"><span className="block text-xs font-bold uppercase tracking-wide">Backup</span><strong className="block">{label}</strong><span className="block text-xs">{backupDay ? formatDay(backupDay) : "Tareekh mojood nahi"}</span></span>
-    <InfoTip label="Backup ki maloomat">Mukammal JSON copy download karke mehfooz jagah rakhein. Is file se restore ka button filhal mojood nahi.</InfoTip>
-  </div>;
+  const label = !reminderSupported ? "Reminder abhi band hai" : age === null ? "Backup nahi liya" : age === 0 ? "Aaj backup liya" : `${age} din pehle`;
+  const hue = !reminderSupported ? "#b87800" : age === null ? "#a3302a" : age <= 7 ? "#1f7a6c" : "#b87800";
+  const arc = !reminderSupported ? 68 : age === null ? 82 : age <= 7 ? 100 : 68;
+  return <section className={`settings-card flex min-w-0 flex-col gap-4 p-4 sm:flex-row sm:items-center sm:p-5 ${color}`} aria-labelledby="backup-health-title">
+    <span role="img" aria-label={`Backup health: ${label}`} className="settings-backup-ring grid size-24 shrink-0 place-items-center rounded-full p-2" style={{ "--settings-backup-color": hue, "--settings-backup-target": `${arc}%` } as React.CSSProperties}><span className="grid size-full place-items-center rounded-full bg-white"><CloudIcon width={34} height={34} /></span></span>
+    <span className="min-w-0 flex-1"><span className="inline-flex items-center gap-2 rounded-full bg-current/10 px-3 py-1 text-xs font-bold"><WarningIcon width={16} height={16} />{label}</span><strong id="backup-health-title" className="mt-2 block font-display text-xl font-bold">Apne farm ki mukammal copy rakhein</strong><span className="mt-1 block text-sm text-muted">{reminderSupported ? `Har hafte aik dafa · aakhri backup: ${backupDay ? formatDay(backupDay) : "kabhi nahi"}` : "Backup ki tareekh yaad rakhne ka feature abhi dastiyab nahi."}</span><span className="block text-xs text-muted">Yeh download reminder hai; restore ka button filhal mojood nahi.</span></span>
+    <FileTypeBadge ext="JSON" className="hidden size-12 shrink-0 sm:block" />
+    <BackupActionButton />
+    <InfoTip label="Backup ki maloomat">Mukammal JSON copy ko mehfooz jagah rakhein. Yeh browser handoff ka waqt record karta hai; file rakhne ya restore hone ki tasdeeq nahi karta.</InfoTip>
+  </section>;
 }
 
-function DataSection({ lastBackupAt }: { lastBackupAt: string | null }) {
-  const age = backupAge(lastBackupAt);
-  const backupTone = age === null ? "text-udhaar" : age <= 3 ? "text-settings-accounts" : "text-settings-reminders";
-  const formats = <span className="mt-2 flex flex-wrap gap-1.5" aria-label="Available formats">{[["CSV", ReportIcon], ["Excel", ChartIcon], ["PDF", ReportIcon]].map(([label, Icon]) => {
-    const FormatIcon = Icon as SettingsIcon;
-    return <span key={label as string} className="inline-flex min-h-8 items-center gap-1 rounded-full bg-ground px-2.5 text-xs font-bold text-muted"><FormatIcon width={14} height={14} />{label as string}</span>;
-  })}</span>;
+function DataSection({ lastBackupAt, backupReminderSupported }: { lastBackupAt: string | null | undefined; backupReminderSupported: boolean }) {
   return <div className="grid min-w-0 gap-4">
-    <BackupStatus lastBackupAt={lastBackupAt} />
-    <details className="group rounded-2xl border border-line bg-paper p-4">
-      <summary className="flex min-h-28 cursor-pointer list-none flex-wrap items-center gap-3 rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-haldi"><span className="grid size-14 shrink-0 place-items-center rounded-2xl bg-settings-data-soft text-settings-data"><CloudIcon width={28} height={28} /></span><span className="min-w-0 flex-1"><span className="block font-display text-lg font-bold">Mukammal backup</span><span className="block text-sm text-muted">Poora farm · JSON</span><span className="mt-2 inline-flex min-h-11 items-center gap-2 rounded-xl bg-settings-farm px-4 font-bold text-white"><CloudIcon width={18} height={18} />Backup lein</span></span></summary>
-      <div className="mt-3 border-t border-line pt-3"><ExportPanel initialMode="backup" /></div>
-    </details>
-    <details className="group rounded-2xl border border-line bg-paper p-4">
-      <summary className="flex min-h-28 cursor-pointer list-none flex-wrap items-center gap-3 rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-haldi"><span className="grid size-14 shrink-0 place-items-center rounded-2xl bg-settings-milk-soft text-settings-milk"><ChartIcon width={28} height={28} /></span><span className="min-w-0 flex-1"><span className="block font-display text-lg font-bold">Reports export</span><span className="block text-sm text-muted">CSV, Excel, PDF</span>{formats}<span className="mt-2 inline-flex min-h-11 items-center gap-2 rounded-xl border border-line bg-paper px-4 font-bold">Export chunein</span></span></summary>
-      <div className="mt-3 border-t border-line pt-3"><ExportPanel initialMode="reports" /></div>
-    </details>
-    <details className="group rounded-2xl border border-line bg-paper p-4">
-      <summary className="flex min-h-28 cursor-pointer list-none flex-wrap items-center gap-3 rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-haldi"><span className="grid size-14 shrink-0 place-items-center rounded-2xl bg-settings-accounts-soft text-settings-accounts"><CloudIcon width={28} height={28} /></span><span className="min-w-0 flex-1"><span className="block font-display text-lg font-bold">Naya import</span><span className="block text-sm text-muted">Janwar, customers, accounts</span><span className="mt-2 inline-flex min-h-11 items-center gap-2 rounded-xl border border-line bg-paper px-4 font-bold"><CloudIcon width={18} height={18} />Template aur import</span></span></summary>
-      <div className="mt-3 grid gap-4 border-t border-line pt-3"><ImportPreviewSection /></div>
-    </details>
-    <details className="group rounded-2xl border border-line bg-paper p-4">
-      <summary className="flex min-h-28 cursor-pointer list-none flex-wrap items-center gap-3 rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-haldi"><span className="grid size-14 shrink-0 place-items-center rounded-2xl bg-settings-reminders-soft text-settings-reminders"><BookIcon width={28} height={28} /></span><span className="min-w-0 flex-1"><span className="block font-display text-lg font-bold">Purana record</span><span className="block text-sm text-muted">CSV aur Excel files</span><span className="mt-2 inline-flex min-h-11 items-center gap-2 rounded-xl border border-line bg-paper px-4 font-bold"><BookIcon width={18} height={18} />Record import</span></span></summary>
-      <div className="mt-3 grid gap-4 border-t border-line pt-3"><HistoricalImportSection /></div>
+    <BackupStatus lastBackupAt={lastBackupAt} reminderSupported={backupReminderSupported} />
+    <div className="grid min-w-0 gap-4 xl:grid-cols-2">
+      <div className="settings-card min-w-0 overflow-hidden p-4 sm:p-5"><ExportPanel initialMode="reports" /></div>
+      <ImportPreviewSection />
+    </div>
+    <details className="settings-card min-w-0 p-4 sm:p-5">
+      <summary className="flex min-h-12 cursor-pointer list-none items-center gap-3 rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-haldi"><span className="grid size-10 shrink-0 place-items-center rounded-xl bg-settings-reminders-soft text-settings-reminders"><BookIcon /></span><span className="min-w-0 flex-1"><strong className="block">Purana Khata / janwar record</strong><span className="block text-sm text-muted">Pichlay saalon ka history archive</span></span><span className="rounded-xl border border-line px-3 py-2 text-sm font-semibold">Kholein</span></summary>
+      <div className="mt-4 border-t border-line pt-4"><HistoricalImportSection /></div>
     </details>
     <div className="grid gap-3 sm:grid-cols-2">
-      <Link href="/history/" className="flex min-h-20 items-center gap-3 rounded-2xl border border-settings-data-soft bg-paper p-4 font-semibold text-settings-data hover:bg-settings-data-soft"><span className="grid size-10 shrink-0 place-items-center rounded-xl bg-settings-data-soft"><BookIcon /></span><span className="min-w-0 flex-1"><span className="block">Purana record</span><span className="block text-xs font-normal text-muted">Import ki hui history</span></span><span className="ml-auto rounded-full bg-ground px-2 py-1 text-xs" aria-hidden="true">Dekhein →</span></Link>
+      <Link href="/history/" className="flex min-h-20 items-center gap-3 rounded-2xl border border-settings-data-soft bg-paper p-4 font-semibold text-settings-data hover:bg-settings-data-soft"><span className="grid size-10 shrink-0 place-items-center rounded-xl bg-settings-data-soft"><BookIcon /></span><span className="min-w-0 flex-1"><span className="block">Purana record</span><span className="block text-xs font-normal text-muted">Import ki hui history</span></span><span className="ml-auto inline-flex items-center gap-1 rounded-full bg-ground px-2 py-1 text-xs" aria-hidden="true">Dekhein <ArrowRightIcon width={14} height={14} /></span></Link>
       <div className="rounded-2xl border border-line bg-paper p-3"><ConnectionCheckSection /></div>
     </div>
-    <p className={`sr-only ${backupTone}`}>Backup {age === null ? "kabhi nahi hua" : age <= 3 ? "haal hi mein hua" : "purana hai"}</p>
   </div>;
 }
 
-function FarmFields({ draft, setDraft, pending }: { draft: SettingsDraft; setDraft: (key: keyof SettingsDraft, value: SettingsDraft[keyof SettingsDraft]) => void; pending: boolean }) {
-  return <div className="grid gap-4">
-    <div className="grid gap-4 sm:grid-cols-2">
-      <label className="font-semibold"><SettingField icon={BarnIcon}>Farm ka naam</SettingField><input required maxLength={120} disabled={pending} placeholder="Farm ka naam" value={draft.farm_name} onChange={(event) => setDraft("farm_name", event.target.value)} className={inputClass} /></label>
-      <label className="font-semibold"><SettingField icon={PeopleIcon}>Maalik ka naam</SettingField><input maxLength={120} disabled={pending} placeholder="Maalik ka naam" value={draft.owner_name} onChange={(event) => setDraft("owner_name", event.target.value)} className={inputClass} /></label>
-      <label className="font-semibold"><SettingField icon={PhoneIcon}>Contact number</SettingField><input type="tel" inputMode="tel" disabled={pending} placeholder="03xxxxxxxxx (optional)" value={draft.contact_phone} onChange={(event) => setDraft("contact_phone", event.target.value)} className={inputClass} /><span className="mt-1 block text-xs font-normal text-muted">Bill aur receipt par nazar aayega.</span></label>
-      <NumberStepper id="settings-rate" label="Doodh ka rate" icon={TagIcon} value={draft.default_milk_rate} min={0.01} max={99_999_999.99} step={0.01} suffix="Rs/L" disabled={pending} onChange={(value) => setDraft("default_milk_rate", value)} />
-      <label className="font-semibold sm:col-span-2"><SettingField icon={WhatsappIcon}>WhatsApp paigham</SettingField><input maxLength={300} disabled={pending} placeholder="Bill ke neeche paigham" value={draft.whatsapp_footer} onChange={(event) => setDraft("whatsapp_footer", event.target.value)} className={inputClass} /></label>
+function FarmFields({ draft, setDraft, pending, logoSupported }: { draft: SettingsDraft; setDraft: (key: keyof SettingsDraft, value: SettingsDraft[keyof SettingsDraft]) => void; pending: boolean; logoSupported: boolean }) {
+  const logoInput = useRef<HTMLInputElement>(null);
+  const [logoBusy, setLogoBusy] = useState(false);
+  const [logoError, setLogoError] = useState("");
+  const rate = Number(draft.default_milk_rate) || 0;
+  const total = Math.round(rate * 90 * 100) / 100;
+  const sampleFooter = draft.whatsapp_footer.trim();
+  const changeLogo = async (file: File | undefined) => {
+    if (!file || !logoSupported || logoBusy) return;
+    setLogoError(""); setLogoBusy(true);
+    try { setDraft("farm_logo_data", await compressFarmLogo(file)); }
+    catch (error) { setLogoError(friendlyError(error)); }
+    finally { setLogoBusy(false); }
+  };
+  return <div className="grid min-w-0 gap-5 xl:grid-cols-[minmax(0,1.1fr)_minmax(18rem,.72fr)]">
+    <div className="grid min-w-0 content-start gap-5">
+      <article className="settings-card flex min-w-0 flex-wrap items-center gap-4 p-4 sm:p-5">
+        <span className="grid size-20 shrink-0 place-items-center overflow-hidden rounded-2xl border border-line bg-ground p-2"><Image src={draft.farm_logo_data || "/brand/icon-192.png"} alt="Farm ka logo" width={64} height={64} unoptimized className="size-16 object-contain" /></span>
+        <div className="min-w-0 flex-1"><h3 className="font-display text-lg font-bold">Farm ka logo</h3><p className="text-sm text-muted">Bill, receipt aur PDF ke upar</p><p className="mt-1 text-xs text-muted">{logoSupported ? "PNG, JPG ya WebP · 5 MB tak" : "Farm logo save karne ki sahulat abhi dastiyab nahi."}</p></div>
+        <input ref={logoInput} data-testid="farm-logo-file" type="file" accept="image/png,image/jpeg,image/webp" className="sr-only" disabled={!logoSupported || pending || logoBusy} onChange={(event) => { const file = event.currentTarget.files?.[0]; event.currentTarget.value = ""; void changeLogo(file); }} />
+        <button type="button" disabled={!logoSupported || pending || logoBusy} onClick={() => logoInput.current?.click()} className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-line bg-paper px-4 font-semibold transition-colors hover:bg-ground disabled:cursor-not-allowed disabled:opacity-50"><ImageUpIcon width={18} height={18} />{logoBusy ? "Logo tayyar ho raha hai…" : "Badlein"}</button>
+        <button type="button" aria-label="Farm logo hata dein" title="Logo hata dein" disabled={!logoSupported || pending || logoBusy || !draft.farm_logo_data} onClick={() => { if (window.confirm("Farm ka logo hatakar app ka default logo rakh dein?")) setDraft("farm_logo_data", null); }} className="grid min-h-11 min-w-11 place-items-center rounded-xl border border-line text-muted transition-colors hover:bg-udhaar-soft hover:text-udhaar disabled:cursor-not-allowed disabled:opacity-40"><TrashIcon width={18} height={18} /></button>
+        {logoError && <p role="alert" className="w-full text-sm text-udhaar">Logo tabdeel nahi hua: {logoError}</p>}
+      </article>
+      <div className="grid min-w-0 gap-4 sm:grid-cols-2">
+        <label className="min-w-0 font-semibold"><SettingField icon={BarnIcon}>Farm ka naam</SettingField><input required maxLength={120} disabled={pending} placeholder="Farm ka naam" value={draft.farm_name} onChange={(event) => setDraft("farm_name", event.target.value)} className={inputClass} /></label>
+        <label className="min-w-0 font-semibold"><SettingField icon={PeopleIcon}>Maalik ka naam</SettingField><input maxLength={120} disabled={pending} placeholder="Maalik ka naam" value={draft.owner_name} onChange={(event) => setDraft("owner_name", event.target.value)} className={inputClass} /></label>
+        <label className="min-w-0 font-semibold"><SettingField icon={PhoneIcon}>Contact number</SettingField><input type="tel" inputMode="tel" disabled={pending} placeholder="03xxxxxxxxx (optional)" value={draft.contact_phone} onChange={(event) => setDraft("contact_phone", event.target.value)} className={inputClass} /><span className="mt-1 block text-xs font-normal text-muted">Bill aur receipt par nazar aayega.</span></label>
+        <NumberStepper id="settings-rate" label="Doodh ka rate" icon={TagIcon} value={draft.default_milk_rate} min={0.01} max={99_999_999.99} step={0.01} suffix="Rs/L" disabled={pending} onChange={(value) => setDraft("default_milk_rate", value)} />
+        <label className="min-w-0 font-semibold sm:col-span-2"><SettingField icon={WhatsappIcon}>WhatsApp bill paigham</SettingField><input maxLength={300} disabled={pending} placeholder="Bill ke neeche paigham" value={draft.whatsapp_footer} onChange={(event) => setDraft("whatsapp_footer", event.target.value)} className={inputClass} /><span className="mt-1 block text-xs font-normal text-muted">Bill aur receipt ke akhir mein yahi paigham aayega.</span></label>
+      </div>
     </div>
-    <div className="rounded-2xl border border-settings-farm-soft bg-settings-farm-soft/50 p-4" aria-live="polite">
-      <p className="flex items-center gap-2 text-sm font-semibold text-settings-farm"><WhatsappIcon width={18} height={18} />Bill preview</p>
-      <div className="mt-2 max-w-xl rounded-2xl rounded-tl-sm border border-line bg-paper p-4 shadow-sm"><p className="font-display text-lg font-bold">{draft.farm_name.trim() || "Aap ki farm"}</p><p className="mt-1 whitespace-pre-wrap text-sm text-muted">{draft.whatsapp_footer.trim() || "Aap ke bharosay ka shukriya."}</p></div>
-    </div>
+    <aside className="min-w-0" aria-label="Live WhatsApp bill preview" aria-live="polite">
+      <div className="mb-3 flex justify-center"><span className="inline-flex min-h-9 items-center gap-2 rounded-full bg-[#e7f5ed] px-3 text-sm font-bold text-[#12804b]"><WhatsappIcon width={18} height={18} />Customer ko aisa dikhega</span></div>
+      <div className="settings-phone mx-auto flex min-h-[31rem] max-w-[21rem] flex-col overflow-hidden rounded-[2.4rem] border-[10px] border-[#151515] bg-[#f6f1e8] shadow-[0_20px_45px_rgba(16,24,40,.18)]">
+        <div className="flex min-h-[4.4rem] items-center gap-3 bg-[#075E54] px-4 text-white"><BackIcon width={20} height={20} /><span className="grid size-10 shrink-0 place-items-center rounded-full bg-berseem-deep"><Image src={draft.farm_logo_data || "/brand/icon-192.png"} alt="" width={28} height={28} unoptimized className="size-7 object-contain" /></span><span className="min-w-0 flex-1"><strong className="block truncate leading-5">{draft.farm_name.trim() || "Aap ki farm"}</strong><span className="text-xs text-white/75">Business account</span></span><PhoneIcon width={19} height={19} /></div>
+        <div className="flex flex-1 flex-col justify-end gap-4 bg-[radial-gradient(#e3d9ca_1px,transparent_1px)] bg-[length:14px_14px] p-3">
+          <span className="mx-auto rounded-full bg-white/80 px-3 py-1 text-xs text-muted">{formatMonth(todayPK())}</span>
+          <article className="ml-auto w-[92%] rounded-2xl rounded-tr-md bg-[#D9FDD3] p-3 shadow-sm">
+            <div className="flex items-center gap-3 rounded-xl bg-[#c8efc2] p-2.5"><FileTypeBadge ext="PDF" className="size-10 shrink-0" /><span className="min-w-0"><strong className="block truncate text-sm">{draft.farm_name.trim() || "Farm"} bill.pdf</strong><span className="text-xs text-muted">Misali bill · PDF</span></span></div>
+            <p className="mt-2 font-display font-bold">{draft.farm_name.trim() || "Aap ki farm"} — {formatMonth(todayPK())}</p>
+            <p className="text-sm">Doodh: 90 L × Rs {rate.toLocaleString("en-PK")}</p>
+            <p className="text-sm"><strong>Kul: Rs {total.toLocaleString("en-PK")}</strong></p>
+            {sampleFooter && <p className="mt-1 whitespace-pre-wrap text-sm">{sampleFooter}</p>}
+            <span className="mt-2 flex justify-end gap-1 text-[11px] text-[#536058]">9:41 <CheckIcon width={15} height={15} className="text-[#53BDEB]" /></span>
+          </article>
+        </div>
+        <div className="flex min-h-14 items-center gap-2 bg-[#f0f2f4] px-3"><span className="h-9 flex-1 rounded-full bg-white" /><span aria-hidden="true" className="grid size-10 place-items-center rounded-full bg-[#00a884] text-white"><ShareIcon width={18} height={18} /></span></div>
+      </div>
+    </aside>
   </div>;
 }
 
@@ -248,27 +281,49 @@ function BreedingFields({ draft, setDraft, pending }: { draft: SettingsDraft; se
   const icons: SettingsIcon[] = [StethoscopeIcon, StethoscopeIcon, PauseIcon, BabyIcon, StarIcon];
   const captions = ["din baad", "ultrasound ke baad", "din baad", "din baad", "bachhay ke baad"];
   const shortLabels: Record<string, string> = { ultrasound_days: "Ultrasound", checkup_days: "Checkup", dry_off_days: "Khushk", calving_days: "Bachha", fresh_days: "Fresh" };
+  const ultrasound = Number(draft.ultrasound_days) || 0;
+  const checkupEnd = ultrasound + (Number(draft.checkup_days) || 0);
+  const dryOff = Number(draft.dry_off_days) || 0;
+  const calving = Number(draft.calving_days) || 0;
+  const fresh = Number(draft.fresh_days) || 0;
+  const cycleEnd = Math.max(1, calving + fresh);
+  const boundaries = [0, ultrasound, checkupEnd, dryOff, calving, cycleEnd];
+  const phases = ["Tekka", "Checkup tak", "Gaabhan", "Khushk", "Fresh"];
+  const phaseTones = ["#e8c1d2", "#f1d6e2", "#f4e4c3", "#f0d39f", "#cde1c9"];
+  const phaseWidths = boundaries.slice(1).map((point, index) => Math.max(0, point - boundaries[index]));
+  const chronologyIssue = checkupEnd > dryOff || dryOff > calving;
   return <div className="grid gap-5">
     <div className="flex items-center gap-2 text-sm font-semibold text-settings-breeding"><InfoTip label="Purani entries"><p>Yeh tabdeeliyan sirf nayi nasl kashi entries par lagengi. Purani tareekhein nahi badlengin.</p></InfoTip><span>Nayi entries par asar</span></div>
-    <div className="settings-breeding-timeline-container">
-      <div data-testid="settings-breeding-timeline" className="settings-breeding-timeline relative grid gap-y-2">
-        <div aria-hidden="true" className="settings-breeding-timeline__line pointer-events-none absolute bottom-8 left-5 top-5 w-1 bg-gradient-to-b from-[#6d806e] via-[#b03a6a] via-45% to-[#2f5577]" />
-        <article data-breeding-step className="relative grid grid-cols-[2.5rem_minmax(0,1fr)] gap-x-3 pb-3">
-          <span className="z-10 row-span-3 grid size-10 place-items-center rounded-full border-2 border-muted bg-paper text-muted"><SyringeIcon /></span>
-          <p className="self-center font-bold">Tekka</p><p className="text-sm text-muted">Din 0 · Shuru</p>
+    <section className="settings-card min-w-0 p-4 sm:p-5" aria-labelledby="breeding-timeline-title">
+      <header className="mb-4 flex flex-wrap items-center gap-3"><span className="grid size-11 place-items-center rounded-xl bg-settings-breeding-soft text-settings-breeding"><HeartIcon /></span><div className="min-w-0 flex-1"><h3 id="breeding-timeline-title" className="font-display text-lg font-bold">Tekke se fresh tak</h3><p className="text-sm text-muted">Har marhala ke din — sirf nayi entries par lagu</p></div><span className="rounded-full bg-settings-breeding-soft px-3 py-2 text-xs font-bold text-settings-breeding">Purani tareekhein nahi badlengi</span></header>
+      <div className="settings-breeding-timeline-container min-w-0">
+      <div data-testid="settings-breeding-timeline" className="settings-breeding-timeline relative grid min-w-0 gap-y-3">
+        <div aria-hidden="true" className="settings-breeding-timeline__line pointer-events-none absolute bg-gradient-to-r from-[#6d806e] via-[#b03a6a] via-45% to-[#2f5577]" />
+        <article data-breeding-step className="settings-breeding-step relative grid min-w-0 grid-cols-[2.5rem_minmax(0,1fr)] items-center gap-x-3 gap-y-1">
+          <span className="settings-breeding-step__icon z-10 row-span-2 grid size-10 place-items-center rounded-full border-2 border-muted bg-paper text-muted"><SyringeIcon /></span>
+          <p className="min-w-0 self-center font-display font-bold">Tekka</p><p className="text-xs text-muted">Din 0 · Shuru</p>
         </article>
         {breedingFields.map((field, index) => {
           const Icon = icons[index];
-          const color = index < 2 ? "border-settings-breeding text-settings-breeding" : index === 2 ? "border-settings-reminders text-settings-reminders" : index === 3 ? "border-settings-farm text-settings-farm" : "border-settings-milk text-settings-milk";
-          return <article key={field.key} data-breeding-step className="relative grid grid-cols-[2.5rem_minmax(0,1fr)] gap-x-3 pb-3">
-            <span className={`z-10 row-span-3 grid size-10 place-items-center rounded-full border-2 bg-paper ${color}`}><Icon /></span>
-            <p className="self-center font-bold">{shortLabels[field.key]}</p>
-            <div data-breeding-step-control className="min-w-0"><NumberStepper id={`breeding-${field.key}`} label={`${shortLabels[field.key]} ke din`} icon={index === 3 ? BabyIcon : index === 4 ? StarIcon : Icon} value={draft[field.key]} min={field.min} max={field.max} disabled={pending} onChange={(value) => setDraft(field.key, value)} /></div>
-            <p className="col-start-2 text-xs text-muted">{captions[index]}</p>
+          const tone = index < 2 ? "text-settings-breeding border-settings-breeding" : index === 2 ? "text-settings-reminders border-settings-reminders" : index === 3 ? "text-settings-farm border-settings-farm" : "text-settings-milk border-settings-milk";
+          return <article key={field.key} data-breeding-step className="settings-breeding-step relative grid min-w-0 grid-cols-[2.5rem_minmax(0,1fr)] items-center gap-x-3 gap-y-1">
+            <span className={`settings-breeding-step__icon z-10 row-span-2 grid size-10 place-items-center rounded-full border-2 bg-paper ${tone}`}><Icon /></span>
+            <p className="min-w-0 self-center font-display font-bold">{shortLabels[field.key]}</p>
+            <div data-breeding-step-control className="min-w-0"><NumberStepper compact id={`breeding-${field.key}`} label={`${shortLabels[field.key]} ke din`} value={draft[field.key]} min={field.min} max={field.max} disabled={pending} onChange={(value) => setDraft(field.key, value)} /></div>
+            <p className="settings-breeding-step__caption text-xs text-muted">{captions[index]}</p>
           </article>;
         })}
       </div>
-    </div>
+      </div>
+    </section>
+    <section className="settings-card min-w-0 p-4 sm:p-5" aria-labelledby="breeding-cycle-title">
+      <header className="mb-4 flex items-center gap-3"><span className="grid size-11 place-items-center rounded-xl bg-berseem-soft text-berseem"><ChartIcon /></span><div><h3 id="breeding-cycle-title" className="font-display text-lg font-bold">Aik cycle ka naqsha</h3><p className="text-sm text-muted">Din 0 se {cycleEnd} tak — tabdeeli yahan nazar aayegi</p></div></header>
+      <div data-testid="settings-breeding-gantt" role="img" aria-label={`Cycle phases: ${phases.map((phase, index) => `${phase} ${phaseWidths[index]} din`).join(", ")}`} className="min-w-0">
+        <div className="flex min-h-12 overflow-hidden rounded-xl" aria-hidden="true">{phases.map((phase, index) => <div key={phase} className="flex min-w-0 items-center justify-center border-r-2 border-white px-1 text-center text-xs font-bold text-[#4d493f] transition-[flex-basis] duration-300 motion-reduce:transition-none" style={{ flexBasis: `${Math.max(0, phaseWidths[index] / cycleEnd * 100)}%`, backgroundColor: phaseTones[index] }}>{phase}</div>)}</div>
+        <div className="relative mt-1 flex justify-between text-xs tabular-nums text-muted"><span>0</span>{boundaries.slice(1, -1).map((day, index) => <span key={`${day}-${index}`} className="absolute -translate-x-1/2" style={{ left: `${day / cycleEnd * 100}%` }}>{day}</span>)}<span>{cycleEnd}</span></div>
+      </div>
+      {chronologyIssue && <p role="alert" className="mt-3 rounded-xl bg-haldi-soft p-3 text-sm font-semibold text-haldi-ink">Cycle ke din tartib mein rakhein: Ultrasound + checkup, khushk honay se pehle; aur khushk din, bachhay se pehle.</p>}
+    </section>
     <div className="grid gap-4 sm:grid-cols-2">
       <NumberStepper id="breeding-reminder-days" label="Nasl kashi reminder" icon={BellIcon} value={draft.reminder_days} min={1} max={30} suffix="din pehle" disabled={pending} onChange={(value) => setDraft("reminder_days", value)} />
       <NumberStepper id="calving-reminder-days" label="Bachhay ka reminder" icon={BabyIcon} value={draft.calving_reminder_days} min={1} max={60} suffix="din pehle" disabled={pending} onChange={(value) => setDraft("calving_reminder_days", value)} />
@@ -301,7 +356,7 @@ function ReminderFields({ draft, setDraft, pending }: { draft: SettingsDraft; se
 
 export default function SettingsPage() {
   const { translate } = useLanguage();
-  const settings = useQuery({ queryKey: ["settings"], queryFn: ({ signal }) => getSettingsWithSignal(signal), retry: 1, retryDelay: 750 });
+  const settings = useQuery({ queryKey: ["settings"], queryFn: ({ signal }) => getSettingsWithLogoWithSignal(signal), retry: 1, retryDelay: 750 });
   return <>
     <PageHeader title={<span className="inline-flex items-center gap-2"><SettingsIcon className="text-settings-farm" />{translate("settings.title")}</span>} />
     <Body className="settings-workspace grid min-w-0 gap-4 pb-5">
@@ -323,6 +378,8 @@ function SettingsWorkspace({ initialSettings }: { initialSettings: LoadedFarmSet
   const [baseline, setBaseline] = useState<SettingsDraft>(() => makeDraft(initialSettings));
   const [activeSection, setActiveSection] = useState<SectionId | null>(null);
   const [isDesktop, setIsDesktop] = useState(false);
+  const desktopNavRef = useRef<HTMLElement | null>(null);
+  const [navIndicator, setNavIndicator] = useState<{ top: number; height: number } | null>(null);
   const [search, setSearch] = useState("");
   const [validation, setValidation] = useState("");
   const [logoutError, setLogoutError] = useState("");
@@ -353,7 +410,7 @@ function SettingsWorkspace({ initialSettings }: { initialSettings: LoadedFarmSet
   }, [dirty]);
 
   useEffect(() => {
-    const media = window.matchMedia?.("(min-width: 1440px)");
+    const media = window.matchMedia?.("(min-width: 1024px)");
     if (!media) return;
     const update = () => setIsDesktop(media.matches);
     update(); media.addEventListener?.("change", update);
@@ -406,10 +463,11 @@ function SettingsWorkspace({ initialSettings }: { initialSettings: LoadedFarmSet
   const activeId = activeSection ?? (isDesktop ? "farm" : null);
   const active = SECTIONS.find((item) => item.id === activeId) ?? null;
   const mutation = useMutation({
-    mutationFn: updateSettings,
+    mutationFn: (values: Omit<FarmSettings, "id">) => updateSettings(values, initialSettings.backup_reminder_supported !== false),
     onSuccess: (saved) => {
       const next = makeDraft(saved); setDraft(next); setBaseline(next); setValidation("");
       client.setQueryData(["settings"], saved);
+      if (saved.farm_logo_supported !== false) setFarmPdfLogo(saved.farm_logo_data ?? null);
       void client.invalidateQueries({ queryKey: ["farm-data"] }); void client.invalidateQueries({ queryKey: ["herd-alerts"] });
     },
     onError: () => { void client.invalidateQueries({ queryKey: ["settings"] }); },
@@ -479,6 +537,22 @@ function SettingsWorkspace({ initialSettings }: { initialSettings: LoadedFarmSet
     const term = search.trim().toLocaleLowerCase();
     return SECTIONS.filter((section) => !term || `${section.title} ${section.description} ${section.keywords.join(" ")}`.toLocaleLowerCase().includes(term));
   }, [search]);
+  useEffect(() => {
+    const nav = desktopNavRef.current;
+    if (!nav || !isDesktop || !activeId) { setNavIndicator(null); return; }
+    const update = () => {
+      const button = nav.querySelector<HTMLElement>(`[data-settings-section="${activeId}"]`);
+      if (!button) { setNavIndicator(null); return; }
+      const navBounds = nav.getBoundingClientRect();
+      const buttonBounds = button.getBoundingClientRect();
+      setNavIndicator({ top: buttonBounds.top - navBounds.top + nav.scrollTop, height: buttonBounds.height });
+    };
+    const frame = requestAnimationFrame(update);
+    const observer = new ResizeObserver(update);
+    observer.observe(nav);
+    window.addEventListener("resize", update);
+    return () => { cancelAnimationFrame(frame); observer.disconnect(); window.removeEventListener("resize", update); };
+  }, [activeId, isDesktop, matching.length]);
   const backup = settings.data?.last_backup_at ?? null;
   const accountCount = accountPreview.data?.count;
   const statusMonths = [todayPK().slice(0, 7), ...recentClosedMonths(todayPK()).slice(0, 11)];
@@ -489,7 +563,7 @@ function SettingsWorkspace({ initialSettings }: { initialSettings: LoadedFarmSet
       { text: settings.data.farm_name || "Farm ka naam", Icon: BarnIcon, tone: "text-settings-farm" },
       { text: `Rs ${settings.data.default_milk_rate}/L`, Icon: TagIcon, tone: "text-settings-farm" },
     ];
-    if (id === "language") return [{ text: translate("language.romanUrdu"), Icon: BookIcon, tone: "text-settings-farm" }];
+    if (id === "language") return [{ text: translate("language.romanUrdu"), Icon: LanguagesIcon, tone: "text-settings-language" }];
     if (id === "milk") return [
       { text: "3 shifts", Icon: CanIcon, tone: "text-settings-milk" },
       { text: `Alert ${settings.data.milk_drop_threshold_percent}%`, Icon: WarningIcon, tone: "text-settings-reminders" },
@@ -507,26 +581,29 @@ function SettingsWorkspace({ initialSettings }: { initialSettings: LoadedFarmSet
       { text: closedCount === undefined ? "12 maheenay" : `${closedCount} band`, Icon: LockIcon, tone: "text-settings-month" },
       { text: formatMonth(`${todayPK().slice(0, 7)}-01`), Icon: CalendarIcon, tone: "text-settings-accounts" },
     ];
+    if (initialSettings.backup_reminder_supported === false) return [{ text: "Migration darkar", Icon: CloudIcon, tone: "text-settings-reminders" }];
     const age = backupAge(backup);
     return [{ text: age === null ? "Kabhi nahi" : age > 7 ? `${age} din pehle` : age === 0 ? "Aaj backup" : `${age} din pehle`, Icon: CloudIcon, tone: age === null ? "text-udhaar" : age > 7 ? "text-settings-reminders" : "text-settings-accounts" }];
   };
   const groups = GROUPS.map((group) => ({ name: group, sections: matching.filter((section) => section.group === group) })).filter((group) => group.sections.length > 0);
   const content = activeId ? <>
-    {activeId === "farm" && <FarmFields draft={draft} setDraft={setField} pending={mutation.isPending} />}
+    {activeId === "farm" && <FarmFields draft={draft} setDraft={setField} pending={mutation.isPending} logoSupported={initialSettings.farm_logo_supported !== false} />}
     {activeId === "language" && <LanguageSection />}
     {activeId === "milk" && <MilkFields draft={draft} setDraft={setField} pending={mutation.isPending} noonEnabled={noonDraft ?? noonQuery.data ?? false} noonLoading={noonQuery.isPending || noonQuery.isError} noonError={noonQuery.isError ? friendlyError(noonQuery.error) : noonMutation.isError ? friendlyError(noonMutation.error) : ""} noonSaving={noonMutation.isPending} onNoonChange={(value) => { if (!noonMutation.isPending) { setNoonDraft(value); noonMutation.reset(); noonMutation.mutate(value); } }} onNoonRetry={() => { noonMutation.reset(); void noonQuery.refetch(); }} />}
     {activeId === "breeding" && <BreedingFields draft={draft} setDraft={setField} pending={mutation.isPending} />}
     {activeId === "reminders" && <ReminderFields draft={draft} setDraft={setField} pending={mutation.isPending} />}
     {activeId === "accounts" && <AccountsPanel />}
     {activeId === "month" && <MonthCloseSection />}
-    {activeId === "data" && <DataSection lastBackupAt={backup} />}
+    {activeId === "data" && <DataSection lastBackupAt={backup} backupReminderSupported={initialSettings.backup_reminder_supported !== false} />}
   </> : null;
 
   return <>
         <div className="settings-workspace-grid grid min-w-0 gap-4">
           <aside className={`${activeId && !isDesktop ? "hidden" : "grid"} settings-workspace-aside min-w-0 gap-4`} aria-label="Settings sections">
             <SettingsSearch value={search} onChange={setSearch} />
-            {isDesktop && <nav className="grid gap-4" aria-label="Settings menu">{groups.map((group) => <div key={group.name}><h3 className="mb-1 px-2 text-xs font-bold uppercase tracking-wide text-muted">{group.name}</h3><ul className="grid gap-1">{group.sections.map((section) => { const Icon = section.Icon; const current = activeId === section.id; const iconSection = section.id === "language" ? "farm" : section.id; return <li key={section.id}><button type="button" onClick={() => chooseSection(section.id)} aria-current={current ? "page" : undefined} style={{ borderLeftColor: current ? `var(--color-settings-${iconSection})` : "transparent" }} className={`flex min-h-[4rem] w-full items-center gap-3 rounded-xl border-l-4 px-3 py-2 text-left transition-colors duration-150 ${current ? `${section.soft} ${section.color}` : "text-ink hover:bg-ground"}`}><span className={`grid size-10 shrink-0 place-items-center rounded-xl ${section.soft} ${section.color}`}><Icon width={21} height={21} /></span><span className="min-w-0 flex-1"><span className="block truncate font-bold">{section.title}</span><span className="mt-1 block"><SectionSummary items={summaryFor(section.id)} /></span></span><span aria-hidden="true" className="text-muted">›</span></button></li>; })}</ul></div>)}{!matching.length && <p role="status" className="rounded-xl bg-ground p-4 text-sm text-muted">Koi setting nahi mili.</p>}</nav>}
+            {isDesktop && <nav ref={desktopNavRef} className="settings-section-nav relative grid gap-4" aria-label="Settings menu">
+              {navIndicator && activeId && <span aria-hidden="true" data-testid="settings-nav-indicator" className="settings-nav-indicator absolute left-0 top-0 z-10 w-1 rounded-full" style={{ top: navIndicator.top, height: navIndicator.height, backgroundColor: `var(--color-settings-${activeId})` }} />}
+              {groups.map((group) => <div key={group.name}><h3 className="mb-1 px-2 text-xs font-bold uppercase tracking-wide text-muted">{group.name}</h3><ul className="grid gap-1">{group.sections.map((section) => { const Icon = section.Icon; const current = activeId === section.id; return <li key={section.id}><button type="button" data-settings-section={section.id} onClick={() => chooseSection(section.id)} aria-current={current ? "page" : undefined} className={`relative flex min-h-[4rem] w-full items-center gap-3 rounded-xl border-l-4 border-transparent px-3 py-2 text-left transition-colors duration-150 ${current ? `${section.soft} ${section.color}` : "text-ink hover:bg-ground"}`}><span className={`grid size-10 shrink-0 place-items-center rounded-xl ${section.soft} ${section.color}`}><Icon width={21} height={21} /></span><span className="min-w-0 flex-1"><span className="block truncate font-bold">{section.title}</span><span className="mt-1 block"><SectionSummary items={summaryFor(section.id)} /></span></span><ChevronRightIcon aria-hidden="true" width={18} height={18} className="text-muted" /></button></li>; })}</ul></div>)}{!matching.length && <p role="status" className="rounded-xl bg-ground p-4 text-sm text-muted">Koi setting nahi mili.</p>}</nav>}
             {!isDesktop && <div>{groups.map((group) => <section key={group.name} className="mt-4"><h2 className="mb-2 font-display text-base font-bold">{group.name}</h2><div className="grid grid-cols-2 gap-3">{group.sections.map((section) => <SectionTile key={section.id} section={section} summary={summaryFor(section.id)} onClick={() => chooseSection(section.id)} />)}</div></section>)}{process.env.NEXT_PUBLIC_REQUIRE_AUTH === "true" && !activeSection && <button type="button" onClick={logout} disabled={logoutPending} aria-busy={logoutPending} className="mt-4 flex min-h-14 w-full items-center gap-3 rounded-2xl border border-settings-month-soft bg-paper px-4 font-bold text-settings-month disabled:opacity-60">{logoutPending ? <ClockIcon /> : <SignOutIcon />}{logoutPending ? "Bahar nikal rahe hain…" : "Bahar niklein"}</button>}{!matching.length && <p role="status" className="mt-4 rounded-xl bg-paper p-5 text-center text-muted">Koi setting nahi mili.</p>}</div>}
             {process.env.NEXT_PUBLIC_REQUIRE_AUTH === "true" && isDesktop && <button type="button" onClick={logout} disabled={logoutPending} aria-busy={logoutPending} className="flex min-h-12 items-center gap-3 rounded-xl border border-settings-month-soft px-3 font-semibold text-settings-month hover:bg-settings-month-soft disabled:opacity-60">{logoutPending ? <ClockIcon /> : <SignOutIcon />}{logoutPending ? "Bahar nikal rahe hain…" : "Bahar niklein"}</button>}
             {logoutError && <p role="alert" className="text-sm text-udhaar">Bahar nahi niklay: {logoutError}</p>}
@@ -535,7 +612,7 @@ function SettingsWorkspace({ initialSettings }: { initialSettings: LoadedFarmSet
           {active && <section className={`${!activeId || (!isDesktop && !activeSection) ? "hidden" : "grid"} min-w-0 overflow-hidden rounded-2xl border border-line bg-paper shadow-sm`} aria-labelledby="active-settings-title">
             {!isDesktop && <div className="flex min-h-14 items-center gap-2 border-b border-line px-3"><button type="button" onClick={() => chooseSection(null)} aria-label="Settings tiles par wapas" className="flex min-h-11 min-w-11 items-center justify-center rounded-xl border border-line"><BackIcon /></button><span className={`grid size-9 place-items-center rounded-xl ${active.soft} ${active.color}`}><active.Icon width={21} height={21} /></span><h2 id="active-settings-title" className="min-w-0 flex-1 truncate font-display text-lg font-bold">{active.title}</h2></div>}
             <header className={`border-b border-line p-4 sm:p-5 ${isDesktop ? "" : "hidden"}`}><div className="flex items-center gap-3"><span className={`grid size-14 shrink-0 place-items-center rounded-2xl ${active.soft} ${active.color}`}><active.Icon width={29} height={29} /></span><div className="min-w-0"><h2 id="active-settings-title" className="font-display text-2xl font-bold">{active.title}</h2><p className="text-sm text-muted">{active.description}</p></div></div></header>
-            <div className="min-w-0 p-4 sm:p-5">{content}</div>
+            <div key={activeId} data-testid="settings-active-content" className="settings-active-content min-w-0 p-4 sm:p-5"><SettingsSectionBoundary key={activeId} section={active.title}>{content}</SettingsSectionBoundary></div>
             {activeId && EDITABLE_SECTIONS.has(activeId) && <form data-testid="settings-save-bar" onSubmit={(event) => { event.preventDefault(); save(); }} className="sticky bottom-[calc(4.3rem+env(safe-area-inset-bottom))] z-10 grid gap-2 border-t border-line bg-paper/95 p-3 shadow-[0_-8px_20px_-16px_rgba(0,0,0,.5)] backdrop-blur lg:bottom-0 lg:grid-cols-[1fr_auto_auto] lg:items-center lg:px-5">
               <div className="min-w-0 text-sm"><p role="status" aria-live="polite" className={`flex items-center gap-2 truncate font-semibold ${dirty ? "text-settings-reminders" : "text-settings-accounts"}`}>{dirty ? <WarningIcon width={17} height={17} /> : <CheckIcon width={17} height={17} />}{dirty ? "Tabdeeli save nahi hui" : mutation.isSuccess ? "Settings save ho gayi" : "Sab tabdeeliyan save hain"}</p>{validation && <p role="alert" className="text-udhaar">{validation}</p>}{mutation.isError && <p role="alert" className="text-udhaar">Save nahi hua: {friendlyError(mutation.error)}</p>}</div>
               <button type="button" disabled={!dirty || mutation.isPending} onClick={() => { if (baseline) setDraft(baseline); setValidation(""); mutation.reset(); }} className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-line px-4 font-semibold disabled:opacity-45"><BackIcon width={18} height={18} />Wapas</button>

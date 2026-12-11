@@ -35,5 +35,5 @@ it("supports switch state changes from the keyboard", async () => {
 
 it("shows a field icon beside the stepper label when one is provided", () => {
   const { container } = render(<NumberStepper id="rate" label="Milk rate" icon={CoinsIcon} value="150" min={0.01} max={1000} onChange={() => {}} />);
-  expect(container.querySelector("label svg")).toBeInTheDocument();
+  expect(container.querySelector("span svg")).toBeInTheDocument();
 });

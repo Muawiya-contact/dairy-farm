@@ -1,5 +1,5 @@
 import { expect, it, vi } from "vitest";
-import { getAccountsPage, updateAccount, validateAccount } from "../../src/lib/accounts";
+import { getAccountOpeningBalanceTotal, getAccountsPage, updateAccount, validateAccount } from "../../src/lib/accounts";
 import { getSupabase } from "../../src/lib/supabase";
 import { addDays, todayPK } from "../../src/lib/dates";
 
@@ -43,4 +43,28 @@ it("paginates the settings account list and applies its search on the server", a
   expect(builder.ilike).toHaveBeenCalledWith("name", "%Bank%");
   expect(builder.range).toHaveBeenCalledWith(40, 59);
   expect(result).toEqual({ accounts: [{ id: "bank-21", name: "Bank Alfalah" }], count: 41, page: 2, pageSize: 20 });
+});
+
+it("uses the RLS-filtered account pages when the role cannot execute the total RPC", async () => {
+  const rpcError = { code: "42501", message: "permission denied for function account_opening_balance_total" };
+  const rpc = vi.fn().mockReturnValue({ abortSignal: async () => ({ data: null, error: rpcError }) });
+  let range: [number, number] = [0, 499];
+  const builder = {
+    select: vi.fn(), order: vi.fn(), range: vi.fn(), abortSignal: vi.fn(),
+  };
+  builder.select.mockReturnValue(builder);
+  builder.order.mockReturnValue(builder);
+  builder.range.mockImplementation((from: number, to: number) => { range = [from, to]; return builder; });
+  builder.abortSignal.mockImplementation(async () => ({
+    data: range[0] === 0
+      ? Array.from({ length: 500 }, () => ({ opening_balance: 1 }))
+      : [{ opening_balance: 3 }, { opening_balance: -1 }],
+    error: null,
+  }));
+  vi.mocked(getSupabase).mockReturnValue({ rpc, from: vi.fn().mockReturnValue(builder) } as unknown as ReturnType<typeof getSupabase>);
+
+  await expect(getAccountOpeningBalanceTotal()).resolves.toBe(502);
+  expect(rpc).toHaveBeenCalledWith("account_opening_balance_total");
+  expect(builder.range).toHaveBeenNthCalledWith(1, 0, 499);
+  expect(builder.range).toHaveBeenNthCalledWith(2, 500, 999);
 });

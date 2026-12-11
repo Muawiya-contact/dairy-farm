@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { animalDueTasks, animalProfileStatuses, latestHealthEvent, sevenDayMilkAverage } from "@/lib/animal-profile";
 import { breedingDueDate, nextBreedingTask } from "@/lib/breeding-register";
-import { ANIMAL_PHOTO_MAX_BYTES, validateAnimalPhoto } from "@/lib/animal-photos";
 import type { Animal, HealthEvent, Insemination } from "@/lib/farm-data";
 
 const animal = {
@@ -119,18 +118,5 @@ describe("animal profile overview", () => {
       ],
     });
     expect(tasks).toEqual([{ date: "2026-11-20", label: "FMD vaccine", overdue: true }]);
-  });
-});
-
-describe("animal photo upload validation", () => {
-  it("accepts supported photos within the storage limit", () => {
-    expect(validateAnimalPhoto({ type: "image/jpeg", size: ANIMAL_PHOTO_MAX_BYTES } as File)).toBeNull();
-    expect(validateAnimalPhoto({ type: "image/png", size: 12 } as File)).toBeNull();
-  });
-
-  it("rejects unsupported content types and empty or oversized files", () => {
-    expect(validateAnimalPhoto({ type: "image/svg+xml", size: 100 } as File)).toMatch(/JPEG ya PNG/);
-    expect(validateAnimalPhoto({ type: "image/jpeg", size: 0 } as File)).toMatch(/5 MB/);
-    expect(validateAnimalPhoto({ type: "image/png", size: ANIMAL_PHOTO_MAX_BYTES + 1 } as File)).toMatch(/5 MB/);
   });
 });

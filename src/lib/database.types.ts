@@ -288,7 +288,9 @@ export type Database = {
           estimated_age_months_at_arrival: number | null
           exit_date: string | null
           exit_reason: string | null
+          herd_status: string | null
           id: string
+          is_demo: boolean
           life_status: string
           milking_status: string
           mother_id: string | null
@@ -298,6 +300,7 @@ export type Database = {
           purchase_location: string | null
           purchase_price: number | null
           photo_path: string | null
+          photo_thumb_path: string | null
           sale_price: number | null
           seller_name: string | null
           sex: string
@@ -316,7 +319,9 @@ export type Database = {
           estimated_age_months_at_arrival?: number | null
           exit_date?: string | null
           exit_reason?: string | null
+          herd_status?: string | null
           id?: string
+          is_demo?: boolean
           life_status?: string
           milking_status?: string
           mother_id?: string | null
@@ -326,6 +331,7 @@ export type Database = {
           purchase_location?: string | null
           purchase_price?: number | null
           photo_path?: string | null
+          photo_thumb_path?: string | null
           sale_price?: number | null
           seller_name?: string | null
           sex?: string
@@ -344,7 +350,9 @@ export type Database = {
           estimated_age_months_at_arrival?: number | null
           exit_date?: string | null
           exit_reason?: string | null
+          herd_status?: string | null
           id?: string
+          is_demo?: boolean
           life_status?: string
           milking_status?: string
           mother_id?: string | null
@@ -354,6 +362,7 @@ export type Database = {
           purchase_location?: string | null
           purchase_price?: number | null
           photo_path?: string | null
+          photo_thumb_path?: string | null
           sale_price?: number | null
           seller_name?: string | null
           sex?: string
@@ -1900,6 +1909,14 @@ export type Database = {
       }
     }
     Functions: {
+      animal_workspace: {
+        Args: { p_search: string; p_sort: string; p_tab: string; p_status: string; p_species: string; p_sexes: string[]; p_min_age: number | null; p_max_age: number | null; p_page: number; p_weights: boolean }
+        Returns: Json
+      }
+      create_herd_animal: {
+        Args: { p_tag: string; p_sex: string; p_species: string; p_status: string; p_birth: string | null; p_weight: number | null }
+        Returns: string
+      }
       save_khata_milk_sale: {
         Args: {
           p_account: string

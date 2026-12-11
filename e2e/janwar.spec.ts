@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import sharp from "sharp";
 import { addDays } from "../src/lib/dates";
 import { accountBalance, downloadFromPdfPreview, go, section, signIn, testId, todayPK } from "./helpers";
 
@@ -120,7 +121,7 @@ test("animal profile keeps statuses independent, manages private photos, and exp
   await page.goto(profileUrl);
 
   const photo = section(page, "Janwar ki tasveer");
-  const tinyPng = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADUlEQVR4nGP4z8AAAAMBAQDJ/pLvAAAAAElFTkSuQmCC", "base64");
+  const tinyPng = await sharp({ create: { width: 2, height: 2, channels: 3, background: "#aabb88" } }).png().toBuffer();
   const picker = photo.getByLabel("Tasveer upload karein");
   await picker.setInputFiles({ name: "cow.png", mimeType: "image/png", buffer: tinyPng });
   await expect(photo.getByRole("img", { name: `${tag} ki tasveer` })).toBeVisible();

@@ -42,6 +42,7 @@ const messages: [RegExp, string][] = [
   [/INVENTORY_HISTORY_PERIOD_INVALID/i, "Aisi tareekh chunein jo aaj ya is se pehle ho aur 10 saal ki muddat ke andar ho."],
   [/INVENTORY_MOVEMENT_IMMUTABLE/i, "Purani movement nahi badal sakte. Tareekh aur wajah ke sath nayi durustgi darj karein."],
   [/SUBSCRIPTION_EXPIRED/i, "Saalana fee ki muddat khatam hai. Abhi sirf data dekh sakte hain."],
+  [/Is phone number ke saath assistant pehle se maujood hai/i, "Is phone number ke saath assistant pehle se maujood hai."],
   [/EXPENSE_USE_CORRECTION/i, "Kharcha badalne ke liye Durust karein istemal karein."],
   [/EXPENSE_LINK_IMMUTABLE/i, "Tankhwah, sehat ya stock ki khareed se jura kharcha seedha nahi badal sakte."],
   [/EXPENSE_STALE|EXPENSE_REQUEST_CHANGED/i, "Kharcha badal chuka hai. Page dobara khol kar entry check karein."],

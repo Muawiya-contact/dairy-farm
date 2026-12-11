@@ -10,8 +10,10 @@ test("an active standard assistant gets only its allowed animal permissions and 
     await db.exec(`
       insert into auth.users(id) values ('${owner}'), ('${assistant}');
       insert into private.app_owner(user_id) values ('${owner}');
-      insert into private.team_members (admin_id, auth_user_id, name, phone, internal_email, pin_hash, permissions)
-      values ('${owner}', '${assistant}', 'Ali', '+923001234567', 'assistant-1@dairyfarm.internal', '${"x".repeat(60)}', private.standard_assistant_permissions());
+      insert into staff(id,name,phone,role,monthly_salary,joined_on) values
+        ('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','Ali','03001234567','Mulazim',0,farm_today());
+      insert into private.team_members (admin_id, auth_user_id, staff_id, name, phone, internal_email, pin_hash, permissions)
+      values ('${owner}', '${assistant}', 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', 'Ali', '+923001234567', 'assistant-1@dairyfarm.internal', '${"x".repeat(60)}', private.standard_assistant_permissions());
       set role authenticated;
       set request.jwt.claim.sub = '${assistant}';
     `);
@@ -32,14 +34,20 @@ test("an active standard assistant gets only its allowed animal permissions and 
         ('33333333-3333-4333-8333-333333333333'), ('44444444-4444-4444-8444-444444444444'),
         ('55555555-5555-4555-8555-555555555555'), ('66666666-6666-4666-8666-666666666666'),
         ('77777777-7777-4777-8777-777777777777');
-      insert into private.team_members (admin_id, auth_user_id, name, phone, internal_email, pin_hash) values
-        ('${owner}', '33333333-3333-4333-8333-333333333333', 'B', '+923001234568', 'assistant-2@dairyfarm.internal', '${"y".repeat(60)}'),
-        ('${owner}', '44444444-4444-4444-8444-444444444444', 'C', '+923001234569', 'assistant-3@dairyfarm.internal', '${"z".repeat(60)}'),
-        ('${owner}', '55555555-5555-4555-8555-555555555555', 'D', '+923001234570', 'assistant-4@dairyfarm.internal', '${"a".repeat(60)}'),
-        ('${owner}', '66666666-6666-4666-8666-666666666666', 'E', '+923001234571', 'assistant-5@dairyfarm.internal', '${"b".repeat(60)}');
+      insert into staff(id,name,phone,role,monthly_salary,joined_on) values
+        ('bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb','B','03001234568','Mulazim',0,farm_today()),
+        ('cccccccc-cccc-4ccc-8ccc-cccccccccccc','C','03001234569','Mulazim',0,farm_today()),
+        ('dddddddd-dddd-4ddd-8ddd-dddddddddddd','D','03001234570','Mulazim',0,farm_today()),
+        ('eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee','E','03001234571','Mulazim',0,farm_today()),
+        ('ffffffff-ffff-4fff-8fff-ffffffffffff','F','03001234572','Mulazim',0,farm_today());
+      insert into private.team_members (admin_id, auth_user_id, staff_id, name, phone, internal_email, pin_hash) values
+        ('${owner}', '33333333-3333-4333-8333-333333333333', 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb', 'B', '+923001234568', 'assistant-2@dairyfarm.internal', '${"y".repeat(60)}'),
+        ('${owner}', '44444444-4444-4444-8444-444444444444', 'cccccccc-cccc-4ccc-8ccc-cccccccccccc', 'C', '+923001234569', 'assistant-3@dairyfarm.internal', '${"z".repeat(60)}'),
+        ('${owner}', '55555555-5555-4555-8555-555555555555', 'dddddddd-dddd-4ddd-8ddd-dddddddddddd', 'D', '+923001234570', 'assistant-4@dairyfarm.internal', '${"a".repeat(60)}'),
+        ('${owner}', '66666666-6666-4666-8666-666666666666', 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee', 'E', '+923001234571', 'assistant-5@dairyfarm.internal', '${"b".repeat(60)}');
     `);
-    await expect(db.exec(`insert into private.team_members (admin_id, auth_user_id, name, phone, internal_email, pin_hash)
-      values ('${owner}', '77777777-7777-4777-8777-777777777777', 'F', '+923001234572', 'assistant-6@dairyfarm.internal', '${"c".repeat(60)}')`)).rejects.toThrow(/ASSISTANT_LIMIT_REACHED/);
+    await expect(db.exec(`insert into private.team_members (admin_id, auth_user_id, staff_id, name, phone, internal_email, pin_hash)
+      values ('${owner}', '77777777-7777-4777-8777-777777777777', 'ffffffff-ffff-4fff-8fff-ffffffffffff', 'F', '+923001234572', 'assistant-6@dairyfarm.internal', '${"c".repeat(60)}')`)).rejects.toThrow(/ASSISTANT_LIMIT_REACHED/);
   } finally {
     await db.close();
   }

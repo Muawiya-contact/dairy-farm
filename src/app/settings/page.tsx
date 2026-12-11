@@ -300,7 +300,7 @@ export default function SettingsPage() {
         {query.data && <SettingsForm initial={query.data} open={visibleOpen} onToggle={toggle} />}
         <SettingsSection id="accounts" title="Accounts" open={visibleOpen === "accounts"} onToggle={toggle}><AccountsSection /></SettingsSection>
         <SettingsSection id="month" title="Maheena band" open={visibleOpen === "month"} onToggle={toggle}><MonthCloseSection /></SettingsSection>
-        {access.role === "admin" && <SettingsSection id="team" title="Team & Assistants" open={visibleOpen === "team"} onToggle={toggle}><TeamAssistantsSection /></SettingsSection>}
+        {access.role === "admin" && <SettingsSection id="team" title="Team · Super workers" open={visibleOpen === "team"} onToggle={toggle}><TeamAssistantsSection /></SettingsSection>}
         <SettingsSection id="data" title="Import / Backup / Export" open={visibleOpen === "data"} onToggle={toggle}>
           <div className="grid min-w-0 gap-5"><Link href="/history/" className="inline-flex min-h-11 max-w-full items-center justify-center justify-self-start rounded-xl border border-berseem px-4 text-center font-semibold text-berseem-deep">Purana record dekhein</Link><HistoricalImportSection /><ImportPreviewSection /><ConnectionCheckSection /><ExportPanel /></div>
         </SettingsSection>

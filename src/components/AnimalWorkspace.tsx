@@ -183,7 +183,7 @@ function WeightEntry({ t, saved }: { t: Translate; saved: () => void }) {
   const query = useQuery({ queryKey: ["animal-workspace", "picker", normalizedSearch], queryFn: async () => {
     const result = await loadHerdPage(normalizedSearch, "tag", "", emptyHerdFilters, 1, false);
     if (!normalizedSearch || result.rows.some((item) => item.tag.toLowerCase().includes(normalizedSearch.toLowerCase()))) return result;
-    const pages = Math.ceil(result.total / pageSize);
+    const pages = Math.ceil(result.herdSize / pageSize);
     for (let page = 1; page <= pages; page += 1) {
       const fallback = await loadHerdPage("", "tag", "", emptyHerdFilters, page, false);
       const rows = fallback.rows.filter((item) => item.tag.toLowerCase().includes(normalizedSearch.toLowerCase()));

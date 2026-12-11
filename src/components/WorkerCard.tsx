@@ -17,7 +17,7 @@ export function WorkerCard({ worker, retired, onEdit, onRetire, onOpen }: { work
   useEffect(() => { const close = (event: MouseEvent) => { if (!menu.current?.contains(event.target as Node)) setOpen(false); }; document.addEventListener("mousedown", close); return () => document.removeEventListener("mousedown", close); }, []);
   return <article onClick={onOpen} className={`overflow-visible rounded-[28px] border border-line bg-paper shadow-sm ${onOpen ? "cursor-pointer transition hover:-translate-y-0.5 hover:shadow-md" : ""}`}>
     <div className="relative aspect-[4/3] overflow-hidden rounded-t-[28px] bg-berseem-soft">
-      {worker.photo_path ? <WorkerPhoto worker={worker} /> : <WorkerDemoPortrait name={worker.name} />}
+      <WorkerPortrait worker={worker} />
       <div ref={menu} className="absolute right-3 top-3">
         <button type="button" aria-label={`${worker.name} ka menu`} onClick={(event) => { event.stopPropagation(); setOpen(!open); }} className="flex h-11 w-11 items-center justify-center rounded-2xl bg-paper text-2xl shadow-sm">⋮</button>
         {open && <div onClick={(event) => event.stopPropagation()} className="absolute right-0 z-10 mt-2 w-40 rounded-xl border border-line bg-paper p-1 text-sm shadow-lg"><button type="button" onClick={() => { setOpen(false); onEdit(); }} className="w-full rounded-lg px-3 py-2 text-left hover:bg-ground">Edit</button><button type="button" onClick={() => { setOpen(false); onRetire(); }} className="w-full rounded-lg px-3 py-2 text-left hover:bg-ground">{retired ? "Wapis laayein" : "Retire karein"}</button></div>}
@@ -27,8 +27,12 @@ export function WorkerCard({ worker, retired, onEdit, onRetire, onOpen }: { work
   </article>;
 }
 
-function WorkerPhoto({ worker }: { worker: Worker }) {
+export function WorkerPortrait({ worker, className = "" }: { worker: Worker; className?: string }) {
+  return worker.photo_path ? <WorkerPhoto worker={worker} className={className} /> : <WorkerDemoPortrait name={worker.name} />;
+}
+
+function WorkerPhoto({ worker, className }: { worker: Worker; className: string }) {
   const [url, setUrl] = useState("");
   useEffect(() => { let live = true; void import("@/lib/worker-photos").then(({ signedWorkerPhotoUrl }) => { if (worker.photo_path) void signedWorkerPhotoUrl(worker.photo_path).then((value) => { if (live) setUrl(value); }).catch(() => {}); }); return () => { live = false; }; }, [worker.photo_path]);
-  return url ? <img src={url} alt={`${worker.name} ki tasveer`} className="h-full w-full object-cover" /> : <div className="flex h-full items-center justify-center text-sm text-muted">Tasveer load ho rahi hai…</div>;
+  return url ? <img src={url} alt={`${worker.name} ki tasveer`} className={`h-full w-full object-cover ${className}`} /> : <div className="flex h-full items-center justify-center text-sm text-muted">Tasveer load ho rahi hai…</div>;
 }

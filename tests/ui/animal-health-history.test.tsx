@@ -1,4 +1,4 @@
-import { fireEvent, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, expect, it, vi } from "vitest";
 import { farmMocks, renderWithQuery, supabaseMocks } from "./utils";
@@ -136,6 +136,7 @@ it("saves veterinarian-entered milk withdrawal dates with a treatment", async ()
   await user.type(screen.getByLabelText("Entry ka naam"), "Vet recorded treatment");
   await user.selectOptions(screen.getByLabelText("Health record type"), "treatment");
   await user.click(screen.getByRole("checkbox", { name: /Is janwar ka doodh kuch din/ }));
+  expect(screen.getByLabelText("Hold shuru")).toHaveAttribute("min", "2026-10-20");
   fireEvent.change(screen.getByLabelText("Milk sale hold aakhri din"), { target: { value: "2026-10-23" } });
   fireEvent.submit(screen.getByRole("button", { name: "Health entry save" }).closest("form")!);
 
@@ -143,6 +144,33 @@ it("saves veterinarian-entered milk withdrawal dates with a treatment", async ()
     animalId: "animal-1", kind: "treatment", title: "Vet recorded treatment",
     withdrawalStartsOn: "2026-10-20", withdrawalUntil: "2026-10-23",
   })));
+});
+
+it("does not let a withdrawal begin before its health event date when creating or correcting", async () => {
+  const user = userEvent.setup();
+  farmMocks.recordHealthEvent.mockReset().mockResolvedValue(undefined);
+  const run = vi.fn(async (task: () => Promise<void>) => task());
+  renderWithQuery(<AnimalHealthHistory animalId="animal-1" events={[]} attachments={[]} categories={[]} accounts={[]} today="2026-10-20" active busy={false} run={run} />);
+
+  await user.type(screen.getByLabelText("Entry ka naam"), "Vet recorded treatment");
+  await user.selectOptions(screen.getByLabelText("Health record type"), "treatment");
+  await user.click(screen.getByRole("checkbox", { name: /Is janwar ka doodh kuch din/ }));
+  fireEvent.change(screen.getByLabelText("Hold shuru"), { target: { value: "2026-10-19" } });
+  fireEvent.change(screen.getByLabelText("Milk sale hold aakhri din"), { target: { value: "2026-10-21" } });
+  fireEvent.submit(screen.getByRole("button", { name: "Health entry save" }).closest("form")!);
+  expect(await screen.findByRole("alert")).toHaveTextContent("health entry se pehle");
+  expect(farmMocks.recordHealthEvent).not.toHaveBeenCalled();
+
+  cleanup();
+  const priorPeriod = {
+    id: "withdrawal-1", health_event_id: "health-1", animal_id: "animal-1",
+    starts_on: "2026-10-20", until_date: "2026-10-23", voided_at: null, void_reason: null,
+    created_by: null, created_at: "2026-10-20T10:00:00Z", updated_by: null,
+    updated_at: "2026-10-20T10:00:00Z", version: 1,
+  };
+  renderWithQuery(<AnimalHealthHistory animalId="animal-1" events={[event({ milk_withdrawal: priorPeriod })]} attachments={[]} categories={[]} accounts={[]} today="2026-10-20" active={false} busy={false} run={run} />);
+  await user.click(await screen.findByRole("button", { name: "Hold ki tareekh durust karein / cancel karein" }));
+  expect(screen.getByLabelText("Withdrawal start date")).toHaveAttribute("min", "2026-10-20");
 });
 
 it("explains invalid treatment ranges and follow-up dates before saving", async () => {

@@ -7,11 +7,13 @@ import { assistantAuthPassword, corsHeaders, json, normalizePakistanPhone, secur
 type Action = "list" | "get-access" | "set-access" | "create" | "update" | "revoke" | "signed-photo-url" | "upload-owner-photo";
 
 async function stagingAdminId() {
-  if (Deno.env.get("STAGING_DEMO_TEAM_ACCESS") !== "true") throw new Error("Staging demo access is disabled.");
+  if (Deno.env.get("STAGING_DEMO_TEAM_ACCESS") !== "true") throw new Error("STAGING_DEMO_ACCESS_DISABLED");
   const db = serviceClient();
+  const configuredAdminId = Deno.env.get("STAGING_DEMO_ADMIN_ID");
+  if (configuredAdminId) return { db, adminId: configuredAdminId };
   const demoEmail = "staging-team-demo@dairyfarm.internal";
   const { data: users, error: usersError } = await db.auth.admin.listUsers({ perPage: 100 });
-  if (usersError) throw usersError;
+  if (usersError || !users) throw new Error(`STAGING_AUTH_LOOKUP_FAILED:${usersError?.message ?? "empty result"}`);
   const existing = users.users.find((user) => user.email === demoEmail);
   if (existing) return { db, adminId: existing.id };
   // Preview mode has no actual signed-in owner. Keep demo assistants grouped
@@ -22,7 +24,7 @@ async function stagingAdminId() {
     email_confirm: true,
     user_metadata: { staging_demo_owner: true },
   });
-  if (error || !data.user) throw error ?? new Error("Staging demo owner nahi bana.");
+  if (error || !data.user) throw new Error("STAGING_DEMO_OWNER_CREATE_FAILED");
   return { db, adminId: data.user.id };
 }
 
@@ -113,7 +115,9 @@ Deno.serve(async (request) => {
   } catch (error) {
     console.error("assistant-demo-admin", error);
     const detail = error instanceof Error ? error.message : JSON.stringify(error);
-    const message = /ASSISTANT_LIMIT_REACHED/.test(detail) ? "Zyada se zyada 5 active assistants rakh sakte hain."
+    const message = /STAGING_DEMO_ACCESS_DISABLED/.test(detail) ? "Staging demo team access abhi configured nahi. Farm admin se rabta karein."
+      : /STAGING_AUTH_LOOKUP_FAILED|STAGING_DEMO_OWNER_CREATE_FAILED/.test(detail) ? "Staging demo owner account ready nahi. Farm admin se rabta karein."
+      : /ASSISTANT_LIMIT_REACHED/.test(detail) ? "Zyada se zyada 5 active assistants rakh sakte hain."
       : /SUPER_WORKER_ACCESS_STALE/.test(detail) ? "Kisi aur ne ijazat badal di. Page refresh karein."
       : /SUPER_WORKER_ACCESS_INVALID/.test(detail) ? "Super worker ki ijazat mukammal aur sahi honi chahiye."
       : /SUPER_WORKER_PHONE_TAKEN|team_members_phone_key/.test(detail) ? "Yeh phone number pehle se kisi Super worker ka hai."

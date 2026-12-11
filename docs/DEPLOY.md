@@ -62,6 +62,8 @@ npx supabase functions deploy assistant-admin --project-ref <project-ref>
 
 Before deploying, set a distinct random `ASSISTANT_AUTH_PEPPER` secret in that same project. For production, also set `ALLOWED_ORIGIN=https://dairy-app-prod.netlify.app` (or the approved production domain) so browser calls are origin-restricted. Do not commit, share, or copy either secret between environments. The staging demo can retain its isolated preview origin policy. The `assistant-login` function intentionally does not require an existing JWT; its own phone/PIN rate limiter applies five failed attempts per phone or IP within fifteen minutes. The other two functions require a valid admin/assistant JWT.
 
+For the staging demo only, deploy `assistant-demo-admin` with `STAGING_DEMO_TEAM_ACCESS=true` and an internal `STAGING_DEMO_ADMIN_ID` for the dedicated demo owner. Keep its legacy service credential in the staging-only `DAIRY_SERVICE_ROLE_KEY` secret when the hosted runtime cannot query Auth users through its built-in service key. Never add either secret to Netlify, the repository, or production.
+
 ## Free-plan activity safeguard
 
 `.github/workflows/keep-alive.yml` calls the narrow `keep_alive` RPC three times a day using only the production URL and publishable-key GitHub secrets. It writes a timestamp to `private.heartbeat`; it does not read or change farm, customer, or financial data. The workflow retries short network/DNS failures and fails visibly if Supabase cannot be reached. Check **GitHub → Actions → Keep production Supabase active** after a deployment and keep GitHub Actions failure notifications enabled.

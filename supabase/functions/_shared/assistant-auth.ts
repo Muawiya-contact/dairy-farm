@@ -1,7 +1,10 @@
 import { createClient } from "npm:@supabase/supabase-js@2";
 
 const url = Deno.env.get("SUPABASE_URL") ?? "";
-const serviceRoleKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
+// `SUPABASE_SERVICE_ROLE_KEY` is supplied by hosted functions. Staging may
+// explicitly provide the same credential under this app-specific name when a
+// preview needs isolated demo-admin writes.
+const serviceRoleKey = Deno.env.get("DAIRY_SERVICE_ROLE_KEY") ?? Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
 const anonKey = Deno.env.get("SUPABASE_ANON_KEY") ?? "";
 
 export const corsHeaders = {
@@ -19,7 +22,10 @@ export function json(body: unknown, status = 200) {
 
 export function serviceClient() {
   if (!url || !serviceRoleKey) throw new Error("Server authentication configuration is missing.");
-  return createClient(url, serviceRoleKey, { auth: { autoRefreshToken: false, persistSession: false } });
+  return createClient(url, serviceRoleKey, {
+    auth: { autoRefreshToken: false, persistSession: false },
+    global: { headers: { Authorization: `Bearer ${serviceRoleKey}` } },
+  });
 }
 
 export function normalizePakistanPhone(input: unknown) {

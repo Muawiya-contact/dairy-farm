@@ -16,6 +16,7 @@ import { Body, Panel, StatusTag } from "./ui";
 import { AnimalCareTasks } from "./AnimalCareTasks";
 import { AnimalHealthHistory } from "./AnimalHealthHistory";
 import AnimalWeightHistory from "./AnimalWeightHistory";
+import { AnimalManagement } from "./AnimalManagement";
 import { FarmLoading } from "./FarmDashboard";
 
 const tabs = ["events", "weights", "family", "milk", "milk-graph", "health"] as const;
@@ -67,8 +68,12 @@ export default function AnimalProfilePhase2({ id }: { id: string }) {
   const milkToday = milkByDay.find((row) => row.date === data.today);
   const alert = data.alerts.find((item) => item.animal_id === id && item.due_date <= data.today) ?? data.alerts.find((item) => item.animal_id === id);
   const activeTab = (next: Tab) => `/janwar/?id=${encodeURIComponent(id)}&tab=${next}`;
+  const orderedAnimals = [...data.animals].sort((a, b) => a.tag.localeCompare(b.tag, undefined, { numeric: true }));
+  const position = orderedAnimals.findIndex((item) => item.id === id);
+  const previousAnimal = position > 0 ? orderedAnimals[position - 1] : null;
+  const nextAnimal = position >= 0 && position < orderedAnimals.length - 1 ? orderedAnimals[position + 1] : null;
   return <Body className="space-y-3 pb-10">
-    <div className="flex flex-wrap items-center justify-between gap-2"><Link href="/janwar/" className="min-h-11 inline-flex items-center rounded-xl border border-berseem px-3 font-semibold text-berseem">← Animal List</Link><div className="flex gap-2"><Link href="/janwar/" className="min-h-11 inline-flex items-center rounded-xl border border-line px-3 font-semibold">‹ Previous</Link><Link href="/janwar/" className="min-h-11 inline-flex items-center rounded-xl border border-line px-3 font-semibold">Next ›</Link></div></div>
+    <div className="flex flex-wrap items-center justify-between gap-2"><Link href="/janwar/" className="min-h-11 inline-flex items-center rounded-xl border border-berseem px-3 font-semibold text-berseem">← Animal List</Link><div className="flex gap-2"><Link href={previousAnimal ? `/janwar/?id=${previousAnimal.id}&tab=${tab}` : "#"} aria-disabled={!previousAnimal} className={`min-h-11 inline-flex items-center rounded-xl border border-line px-3 font-semibold ${previousAnimal ? "" : "pointer-events-none opacity-50"}`}>‹ Previous</Link><Link href={nextAnimal ? `/janwar/?id=${nextAnimal.id}&tab=${tab}` : "#"} aria-disabled={!nextAnimal} className={`min-h-11 inline-flex items-center rounded-xl border border-line px-3 font-semibold ${nextAnimal ? "" : "pointer-events-none opacity-50"}`}>Next ›</Link></div></div>
     <section className="grid gap-3 rounded-2xl border border-line bg-paper p-4 lg:grid-cols-[150px_minmax(0,1fr)_auto]">
       <div className="grid min-h-36 place-items-center rounded-xl bg-ground text-5xl">🐄</div>
       <div><h1 className="text-2xl font-bold">{animalLabel(animal)}</h1><div className="mt-2 flex flex-wrap gap-2"><StatusTag status={animal.sex} /><StatusTag status={animal.milking_status} /><StatusTag status={animal.species} /></div><p className="mt-2 text-sm text-muted">Age {animalAge(animal, data.today)} · {animal.breed || "Breed --"}</p></div>
@@ -76,6 +81,7 @@ export default function AnimalProfilePhase2({ id }: { id: string }) {
     </section>
     <dl className="grid grid-cols-2 gap-2 sm:grid-cols-4"><div className="rounded-xl border border-line bg-paper p-3"><dt className="text-sm text-muted">Latest weight</dt><dd className="text-xl font-bold">{latest ? `${latest.weight_kg.toFixed(2)} kg` : "--"}</dd><small>{latest && previous ? `${latest.weight_kg - previous.weight_kg >= 0 ? "+" : ""}${(latest.weight_kg - previous.weight_kg).toFixed(2)} kg` : "--"}</small></div><div className="rounded-xl border border-line bg-paper p-3"><dt className="text-sm text-muted">Today&apos;s milk</dt><dd className="text-xl font-bold">{animal.sex === "male" ? "--" : milkToday ? `${milkToday.litres} L` : "--"}</dd></div><div className="rounded-xl border border-line bg-paper p-3"><dt className="text-sm text-muted">Days in status</dt><dd className="text-xl font-bold">--</dd></div><div className="rounded-xl border border-line bg-paper p-3"><dt className="text-sm text-muted">Next due</dt><dd className="text-xl font-bold">{dateLabel(profile.healthDueDate || status?.calving_due)}</dd></div></dl>
     {alert && <div className={`rounded-xl border p-3 font-semibold ${alert.severity === "overdue" ? "border-red-300 bg-red-50 text-red-900" : "border-amber-300 bg-amber-50 text-amber-900"}`} role="alert">Needs attention: {alert.message}</div>}
+    <AnimalManagement key={animal.id} animal={animal} animals={data.animals} accounts={data.accounts} today={data.today} linkedBirth={data.calvingOffspring.some((child) => child.animal_id === animal.id)} />
     <nav className="sticky top-0 z-10 flex flex-wrap gap-1 rounded-xl border border-line bg-paper/95 p-1 backdrop-blur" aria-label="Animal profile tabs">{tabs.map((item) => <Link key={item} href={activeTab(item)} aria-current={tab === item ? "page" : undefined} className={`min-h-11 rounded-lg px-3 py-2 text-sm font-semibold ${tab === item ? "bg-ink text-white" : "text-muted hover:bg-ground"}`}>{englishLabels[item]} <span className="sr-only">{tabLabels[item]}</span></Link>)}</nav>
     {tab === "events" && <Panel title="Events"><ol className="divide-y divide-line">{events.length ? events.map((event) => <li key={event.id} className="grid gap-1 py-3 sm:grid-cols-[8rem_1fr_auto]"><time className="text-muted">{longDate(event.date)}</time><div><strong>{event.title}</strong><p className="text-sm text-muted">{event.detail}</p></div><button type="button" className="text-sm font-semibold text-berseem">Edit</button></li>) : <li className="py-4 text-muted">No events recorded.</li>}</ol></Panel>}
     {tab === "weights" && <AnimalWeightHistory animal={animal} history={weights} today={data.today} busy={busy} run={run} />}

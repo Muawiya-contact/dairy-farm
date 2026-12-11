@@ -1,16 +1,67 @@
 "use client";
 
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState, type FormEvent } from "react";
-import { canManageVeterinaryDetails, money, recordHealthEvent, shortDate, type Account, type ExpenseCategory, type HealthEvent, type HealthEventAttachment } from "@/lib/farm-data";
+import { canManageVeterinaryDetails, correctMilkWithdrawal, money, recordHealthEvent, shortDate, type Account, type ExpenseCategory, type HealthEvent, type HealthEventAttachment, type MilkWithdrawalPeriod } from "@/lib/farm-data";
+import { addDays } from "@/lib/dates";
 import { parseAmount } from "@/lib/format";
 import { friendlyError } from "@/lib/errors";
+import { refreshFarmViews } from "@/lib/query-refresh";
 import { signedHealthAttachmentUrl, uploadHealthAttachment, validateHealthAttachment } from "@/lib/animal-health-attachments";
 import { Panel } from "./ui";
 
 const field = "min-h-11 w-full rounded-xl border border-line bg-paper px-3";
 const kindLabel: Record<string, string> = { vaccine: "Vaccine", treatment: "Ilaj", deworming: "Deworming", checkup: "Vet check-up", other: "Doosra" };
 type HealthFilter = "all" | "vaccine" | "deworming";
+
+function WithdrawalPeriodControls({ period, today }: { period: MilkWithdrawalPeriod; today: string }) {
+  const queryClient = useQueryClient();
+  const [editing, setEditing] = useState(false);
+  const [startsOn, setStartsOn] = useState(period.starts_on);
+  const [untilDate, setUntilDate] = useState(period.until_date);
+  const [reason, setReason] = useState("");
+  const [voidPeriod, setVoidPeriod] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [message, setMessage] = useState("");
+  const submit = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault(); setError(""); setMessage("");
+    if (reason.trim().length < 3) { setError("Wajah kam az kam 3 harf likhein."); return; }
+    if (!voidPeriod && (!startsOn || !untilDate || untilDate < startsOn || startsOn > today)) {
+      setError("Hold ki dono tareekhein check karein. Shuru ki tareekh aaj se aage nahi ho sakti."); return;
+    }
+    setBusy(true);
+    try {
+      await correctMilkWithdrawal({ withdrawalId: period.id, expectedVersion: period.version,
+        startsOn: voidPeriod ? null : startsOn, untilDate: voidPeriod ? null : untilDate,
+        void: voidPeriod, reason: reason.trim() });
+      await refreshFarmViews(queryClient, "animal");
+      setMessage(voidPeriod ? "Milk withdrawal hold reason ke sath cancel ho gaya." : "Milk withdrawal dates update ho gayin.");
+      setEditing(false); setReason(""); setVoidPeriod(false);
+    } catch (problem) { setError(friendlyError(problem)); }
+    finally { setBusy(false); }
+  };
+  const cancelled = period.voided_at !== null;
+  return <div className="mt-2 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-950">
+    <p className="font-semibold">{cancelled ? "Milk hold cancelled" : `Milk sale hold through ${shortDate(period.until_date)}`}</p>
+    {!cancelled && <p className="mt-0.5">Milk sale hold expiry ke aglay din khud khatam hogi.</p>}
+    {cancelled && period.void_reason && <p className="mt-0.5">Wajah: {period.void_reason}</p>}
+    {message && <p role="status" className="mt-1 font-medium">{message}</p>}
+    {!editing ? <button type="button" onClick={() => { setStartsOn(period.starts_on); setUntilDate(period.until_date); setEditing(true); setError(""); }} className="mt-2 min-h-10 rounded-lg border border-amber-800/40 px-3 font-semibold underline">
+      {cancelled ? "Hold dobara kholein" : "Hold ki tareekh durust karein / cancel karein"}
+    </button> : <form onSubmit={submit} className="mt-2 grid gap-2 sm:grid-cols-2">
+      <label className="font-semibold">Hold shuru<input aria-label="Withdrawal start date" type="date" value={startsOn} max={today} onChange={(e) => setStartsOn(e.target.value)} className={field} disabled={busy || voidPeriod} /></label>
+      <label className="font-semibold">Milk sale hold aakhri din<input aria-label="Withdrawal until date" type="date" value={untilDate} onChange={(e) => setUntilDate(e.target.value)} className={field} disabled={busy || voidPeriod} /></label>
+      <label className="font-semibold sm:col-span-2">Tabdeeli ki wajah<input aria-label="Withdrawal correction reason" value={reason} minLength={3} maxLength={500} onChange={(e) => setReason(e.target.value)} className={field} disabled={busy} placeholder="Misal: label ki tareekh dobara check ki" /></label>
+      {!cancelled && <label className="flex min-h-10 items-center gap-2 font-semibold sm:col-span-2"><input type="checkbox" checked={voidPeriod} onChange={(e) => setVoidPeriod(e.target.checked)} disabled={busy} />Is milk hold ko cancel karein</label>}
+      {error && <p role="alert" className="text-sm font-semibold text-udhaar sm:col-span-2">{error}</p>}
+      <div className="flex flex-wrap gap-2 sm:col-span-2">
+        <button disabled={busy} className="min-h-10 rounded-lg bg-berseem-deep px-3 font-semibold text-white disabled:opacity-50">{busy ? "Save ho raha hai…" : cancelled ? "Hold dobara kholein" : voidPeriod ? "Hold cancel karein" : "Tareekhein save karein"}</button>
+        <button type="button" disabled={busy} onClick={() => { setEditing(false); setVoidPeriod(false); setError(""); }} className="min-h-10 rounded-lg border border-line px-3 font-semibold">Wapas</button>
+      </div>
+    </form>}
+  </div>;
+}
 
 function HealthAttachments({ event, attachments, busy, run }: {
   event: HealthEvent;
@@ -77,6 +128,11 @@ export function AnimalHealthHistory({ animalId, events, attachments, categories,
   run: (task: () => Promise<void>) => Promise<void>;
 }) {
   const [cost, setCost] = useState(0);
+  const [kind, setKind] = useState("vaccine");
+  const [milkWithdrawal, setMilkWithdrawal] = useState(false);
+  const [eventDate, setEventDate] = useState(today);
+  const [withdrawalStartsOn, setWithdrawalStartsOn] = useState(today);
+  const [withdrawalUntil, setWithdrawalUntil] = useState("");
   const [validationMessage, setValidationMessage] = useState("");
   const [filter, setFilter] = useState<HealthFilter>("all");
   const veterinaryDetailsAccess = useQuery({
@@ -103,6 +159,17 @@ export function AnimalHealthHistory({ animalId, events, attachments, categories,
     if (start && end && end < start) {
       setValidationMessage("Treatment end tareekh, start tareekh se pehle nahi ho sakti.");
       (form.elements.namedItem("treatment_end_date") as HTMLInputElement | null)?.focus();
+      return;
+    }
+    const withdrawalEnabled = values.get("milk_withdrawal") === "on";
+    const withdrawalStart = String(values.get("withdrawal_starts_on") || eventDate);
+    const withdrawalEnd = String(values.get("withdrawal_until") || "");
+    if (withdrawalEnabled && String(values.get("kind")) !== "treatment") {
+      setValidationMessage("Milk withdrawal sirf treatment entry ke saath record ho sakti hai."); return;
+    }
+    if (withdrawalEnabled && (!withdrawalEnd || withdrawalStart > withdrawalEnd || withdrawalStart > today || withdrawalEnd > addDays(today, 3650))) {
+      setValidationMessage("Vet/label se confirm ki hui milk hold ki shuru aur aakhri tareekh darj karein.");
+      (form.elements.namedItem("withdrawal_until") as HTMLInputElement | null)?.focus();
       return;
     }
     const nextDueDate = String(values.get("next_due_date") || "") || null;
@@ -132,9 +199,11 @@ export function AnimalHealthHistory({ animalId, events, attachments, categories,
         route: canManagePrivateDetails ? String(values.get("route") || "").trim() || null : null,
         treatmentStartDate: canManagePrivateDetails ? start : null,
         treatmentEndDate: canManagePrivateDetails ? end : null,
+        withdrawalStartsOn: withdrawalEnabled ? withdrawalStart : null,
+        withdrawalUntil: withdrawalEnabled ? withdrawalEnd : null,
       });
       form.reset();
-      setCost(0);
+      setCost(0); setKind("vaccine"); setMilkWithdrawal(false); setEventDate(today); setWithdrawalStartsOn(today); setWithdrawalUntil("");
       setValidationMessage("");
     });
   };
@@ -152,8 +221,21 @@ export function AnimalHealthHistory({ animalId, events, attachments, categories,
     {active && <form onSubmit={submit} className="mt-3 grid gap-2 rounded-xl border border-line p-3 sm:grid-cols-2 lg:grid-cols-3 print:hidden">
       <h3 className="font-semibold sm:col-span-2 lg:col-span-3">Nayi health ya vaccine entry</h3>
       <label className="text-sm font-semibold">Entry ka naam<input name="title" required maxLength={180} placeholder="Misal: FMD vaccination" className={field} disabled={busy} /></label>
-      <label className="text-sm font-semibold">Entry ki qism<select name="kind" aria-label="Health record type" className={field} disabled={busy}>{Object.entries(kindLabel).map(([kind, label]) => <option value={kind} key={kind}>{label}</option>)}</select></label>
-      <label className="text-sm font-semibold">Tareekh<input name="date" type="date" required max={today} defaultValue={today} className={field} disabled={busy} /></label>
+      <label className="text-sm font-semibold">Entry ki qism<select name="kind" aria-label="Health record type" value={kind} onChange={(e) => { setKind(e.target.value); if (e.target.value !== "treatment") setMilkWithdrawal(false); }} className={field} disabled={busy}>{Object.entries(kindLabel).map(([key, label]) => <option value={key} key={key}>{label}</option>)}</select></label>
+      <label className="text-sm font-semibold">Tareekh<input name="date" type="date" required max={today} value={eventDate} onChange={(e) => { setEventDate(e.target.value); setWithdrawalStartsOn(e.target.value); }} className={field} disabled={busy} /></label>
+      {kind === "treatment" && (canManagePrivateDetails ? <fieldset className="grid gap-2 rounded-lg border border-amber-200 bg-amber-50 p-3 sm:col-span-2 lg:col-span-3">
+        <legend className="px-1 text-sm font-semibold">Milk withdrawal (sirf jab vet ya product label kahe)</legend>
+        <label className="flex min-h-10 items-center gap-2 text-sm font-semibold"><input name="milk_withdrawal" type="checkbox" checked={milkWithdrawal} onChange={(e) => setMilkWithdrawal(e.target.checked)} disabled={busy} />Is janwar ka doodh kuch din bechne ke liye nahi</label>
+        {milkWithdrawal && <div className="grid gap-2 sm:grid-cols-2">
+          <label className="text-sm font-semibold">Hold shuru<input name="withdrawal_starts_on" type="date" max={today} value={withdrawalStartsOn} onChange={(e) => setWithdrawalStartsOn(e.target.value)} className={field} disabled={busy} /></label>
+          <label className="text-sm font-semibold">Milk sale hold aakhri din<input name="withdrawal_until" type="date" min={withdrawalStartsOn || undefined} max={addDays(today, 3650)} required value={withdrawalUntil} onChange={(e) => setWithdrawalUntil(e.target.value)} className={field} disabled={busy} /></label>
+          <p className="text-xs text-muted sm:col-span-2">Aakhri tareekh tak doodh sale par held rahega. Yeh tareekh vet ya dawa ke label se darj karein; app duration ya medical mashwara nahi deti. Sale aglay farm day se khud resume hogi.</p>
+        </div>}
+      </fieldset> : <p role={veterinaryDetailsAccess.isPending || veterinaryDetailsAccess.isFetching ? "status" : undefined} className="text-sm text-muted sm:col-span-2 lg:col-span-3">
+        {veterinaryDetailsAccess.isPending || veterinaryDetailsAccess.isFetching
+          ? "Milk hold save karne ke liye owner access check ho raha hai…"
+          : "Milk withdrawal sirf farm malik darj ya durust kar sakta hai."}
+      </p>)}
       {canManagePrivateDetails ? <fieldset className="grid gap-2 rounded-lg border border-line p-3 sm:col-span-2 lg:col-span-3 sm:grid-cols-2 lg:grid-cols-3">
         <legend className="px-1 text-sm font-semibold">Malik ki private vet tafseel</legend>
         <label className="text-sm font-semibold">Symptoms / nishaniyan<textarea name="symptoms" maxLength={1000} className={field} rows={2} disabled={busy} /></label>
@@ -197,6 +279,7 @@ export function AnimalHealthHistory({ animalId, events, attachments, categories,
           {(event.severity || event.current_condition) && <p>Severity / haalat: {[event.severity, event.current_condition].filter(Boolean).join(" · ")}</p>}
           {(event.dosage || event.route) && <p>Vet ki treatment tafseel: {[event.dosage, event.route].filter(Boolean).join(" · ")}</p>}
           {(event.treatment_start_date || event.treatment_end_date) && <p>Treatment: {event.treatment_start_date ? shortDate(event.treatment_start_date) : "—"} – {event.treatment_end_date ? shortDate(event.treatment_end_date) : "—"}</p>}
+          {event.milk_withdrawal && <WithdrawalPeriodControls period={event.milk_withdrawal} today={today} />}
           {event.vet && <p>Vet: {event.vet}</p>}{event.notes && <p>Notes: {event.notes}</p>}
           {event.next_due_date && <p className="font-semibold text-berseem">Agli due tareekh: {shortDate(event.next_due_date)}</p>}
         </div><div className="text-right">{Number(event.cost) > 0 ? <strong>{money(event.cost)}</strong> : null}{event.expense_id && <p className="text-xs text-muted">Expense ledger mein linked</p>}</div></div>

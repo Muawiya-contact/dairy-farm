@@ -92,7 +92,7 @@ it("records optional vet details and one linked health expense through the atomi
     nextDueDate: null, categoryId: "vet-category", accountId: "cash", medicine: "FMD vaccine batch 4", veterinarian: "Dr. Farm",
     notes: "Owner-entered notes", symptoms: "No symptoms recorded", diagnosis: "No diagnosis recorded", severity: "mild",
     currentCondition: null, medicineType: null, dosage: "Recorded from vet note", route: null,
-    treatmentStartDate: null, treatmentEndDate: null,
+    treatmentStartDate: null, treatmentEndDate: null, withdrawalStartsOn: null, withdrawalUntil: null,
   }));
   expect(run).toHaveBeenCalledTimes(1);
 });
@@ -108,6 +108,9 @@ it("lets an editor save the shared health event while hiding private clinical fi
   expect(await screen.findByText(/sirf farm malik darj kar sakta hai/)).toBeInTheDocument();
   expect(screen.queryByLabelText("Symptoms / nishaniyan")).not.toBeInTheDocument();
   expect(screen.queryByRole("button", { name: "Private file upload" })).not.toBeInTheDocument();
+  await user.selectOptions(screen.getByLabelText("Health record type"), "treatment");
+  expect(screen.queryByRole("checkbox", { name: /Is janwar ka doodh kuch din/ })).not.toBeInTheDocument();
+  expect(screen.getByText("Milk withdrawal sirf farm malik darj ya durust kar sakta hai.")).toBeInTheDocument();
   await user.type(screen.getByLabelText("Entry ka naam"), "FMD vaccination");
   await user.type(screen.getByLabelText("Medicine / vaccine product"), "Vaccine batch 4");
   await user.type(screen.getByLabelText("Veterinarian"), "Dr. Farm");
@@ -118,9 +121,28 @@ it("lets an editor save the shared health event while hiding private clinical fi
     animalId: "animal-1", title: "FMD vaccination", medicine: "Vaccine batch 4", veterinarian: "Dr. Farm",
     notes: "Routine vaccination", symptoms: null, diagnosis: null, severity: null, currentCondition: null,
     medicineType: null, dosage: null, route: null, treatmentStartDate: null, treatmentEndDate: null,
+    withdrawalStartsOn: null, withdrawalUntil: null,
   })));
   expect(run).toHaveBeenCalledOnce();
   expect(rpc).toHaveBeenCalledWith("can_manage_veterinary_details");
+});
+
+it("saves veterinarian-entered milk withdrawal dates with a treatment", async () => {
+  const user = userEvent.setup();
+  farmMocks.recordHealthEvent.mockReset().mockResolvedValue(undefined);
+  const run = vi.fn(async (task: () => Promise<void>) => task());
+  renderWithQuery(<AnimalHealthHistory animalId="animal-1" events={[]} attachments={[]} categories={[]} accounts={[]} today="2026-10-20" active busy={false} run={run} />);
+
+  await user.type(screen.getByLabelText("Entry ka naam"), "Vet recorded treatment");
+  await user.selectOptions(screen.getByLabelText("Health record type"), "treatment");
+  await user.click(screen.getByRole("checkbox", { name: /Is janwar ka doodh kuch din/ }));
+  fireEvent.change(screen.getByLabelText("Milk sale hold aakhri din"), { target: { value: "2026-10-23" } });
+  fireEvent.submit(screen.getByRole("button", { name: "Health entry save" }).closest("form")!);
+
+  await waitFor(() => expect(farmMocks.recordHealthEvent).toHaveBeenCalledWith(expect.objectContaining({
+    animalId: "animal-1", kind: "treatment", title: "Vet recorded treatment",
+    withdrawalStartsOn: "2026-10-20", withdrawalUntil: "2026-10-23",
+  })));
 });
 
 it("explains invalid treatment ranges and follow-up dates before saving", async () => {

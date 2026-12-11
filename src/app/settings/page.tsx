@@ -250,22 +250,24 @@ function BreedingFields({ draft, setDraft, pending }: { draft: SettingsDraft; se
   const shortLabels: Record<string, string> = { ultrasound_days: "Ultrasound", checkup_days: "Checkup", dry_off_days: "Khushk", calving_days: "Bachha", fresh_days: "Fresh" };
   return <div className="grid gap-5">
     <div className="flex items-center gap-2 text-sm font-semibold text-settings-breeding"><InfoTip label="Purani entries"><p>Yeh tabdeeliyan sirf nayi nasl kashi entries par lagengi. Purani tareekhein nahi badlengin.</p></InfoTip><span>Nayi entries par asar</span></div>
-    <div data-testid="settings-breeding-timeline" className="relative grid gap-y-2 lg:grid-cols-6 lg:gap-x-2">
-      <div aria-hidden="true" className="pointer-events-none absolute bottom-8 left-5 top-5 w-1 bg-gradient-to-b from-[#6d806e] via-[#b03a6a] via-45% to-[#2f5577] lg:bottom-auto lg:left-[8.3%] lg:right-[8.3%] lg:top-5 lg:h-1 lg:w-auto lg:bg-gradient-to-r" />
-      <article className="relative grid grid-cols-[2.5rem_minmax(0,1fr)] gap-x-3 pb-3 lg:flex lg:flex-col lg:items-center lg:gap-2 lg:pb-0 lg:text-center">
-        <span className="z-10 row-span-3 grid size-10 place-items-center rounded-full border-2 border-muted bg-paper text-muted"><SyringeIcon /></span>
-        <p className="self-center font-bold lg:min-h-10">Tekka</p><p className="text-sm text-muted lg:min-h-6">Din 0 · Shuru</p>
-      </article>
-      {breedingFields.map((field, index) => {
-        const Icon = icons[index];
-        const color = index < 2 ? "border-settings-breeding text-settings-breeding" : index === 2 ? "border-settings-reminders text-settings-reminders" : index === 3 ? "border-settings-farm text-settings-farm" : "border-settings-milk text-settings-milk";
-        return <article key={field.key} className="relative grid grid-cols-[2.5rem_minmax(0,1fr)] gap-x-3 pb-3 lg:flex lg:min-w-0 lg:flex-col lg:items-center lg:gap-2 lg:pb-0 lg:text-center">
-          <span className={`z-10 row-span-3 grid size-10 place-items-center rounded-full border-2 bg-paper ${color}`}><Icon /></span>
-          <p className="self-center font-bold lg:min-h-10">{shortLabels[field.key]}</p>
-          <div className="min-w-0 lg:w-full"><NumberStepper id={`breeding-${field.key}`} label={`${shortLabels[field.key]} ke din`} icon={index === 3 ? BabyIcon : index === 4 ? StarIcon : Icon} value={draft[field.key]} min={field.min} max={field.max} suffix="din" disabled={pending} onChange={(value) => setDraft(field.key, value)} /></div>
-          <p className="col-start-2 text-xs text-muted lg:min-h-5">{captions[index]}</p>
-        </article>;
-      })}
+    <div className="settings-breeding-timeline-container">
+      <div data-testid="settings-breeding-timeline" className="settings-breeding-timeline relative grid gap-y-2">
+        <div aria-hidden="true" className="settings-breeding-timeline__line pointer-events-none absolute bottom-8 left-5 top-5 w-1 bg-gradient-to-b from-[#6d806e] via-[#b03a6a] via-45% to-[#2f5577]" />
+        <article data-breeding-step className="relative grid grid-cols-[2.5rem_minmax(0,1fr)] gap-x-3 pb-3">
+          <span className="z-10 row-span-3 grid size-10 place-items-center rounded-full border-2 border-muted bg-paper text-muted"><SyringeIcon /></span>
+          <p className="self-center font-bold">Tekka</p><p className="text-sm text-muted">Din 0 · Shuru</p>
+        </article>
+        {breedingFields.map((field, index) => {
+          const Icon = icons[index];
+          const color = index < 2 ? "border-settings-breeding text-settings-breeding" : index === 2 ? "border-settings-reminders text-settings-reminders" : index === 3 ? "border-settings-farm text-settings-farm" : "border-settings-milk text-settings-milk";
+          return <article key={field.key} data-breeding-step className="relative grid grid-cols-[2.5rem_minmax(0,1fr)] gap-x-3 pb-3">
+            <span className={`z-10 row-span-3 grid size-10 place-items-center rounded-full border-2 bg-paper ${color}`}><Icon /></span>
+            <p className="self-center font-bold">{shortLabels[field.key]}</p>
+            <div data-breeding-step-control className="min-w-0"><NumberStepper id={`breeding-${field.key}`} label={`${shortLabels[field.key]} ke din`} icon={index === 3 ? BabyIcon : index === 4 ? StarIcon : Icon} value={draft[field.key]} min={field.min} max={field.max} disabled={pending} onChange={(value) => setDraft(field.key, value)} /></div>
+            <p className="col-start-2 text-xs text-muted">{captions[index]}</p>
+          </article>;
+        })}
+      </div>
     </div>
     <div className="grid gap-4 sm:grid-cols-2">
       <NumberStepper id="breeding-reminder-days" label="Nasl kashi reminder" icon={BellIcon} value={draft.reminder_days} min={1} max={30} suffix="din pehle" disabled={pending} onChange={(value) => setDraft("reminder_days", value)} />

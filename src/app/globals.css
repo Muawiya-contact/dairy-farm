@@ -48,6 +48,60 @@ input[type="number"]::-webkit-outer-spin-button { margin: 0; -webkit-appearance:
 
 .settings-workspace { padding-bottom: calc(7rem + env(safe-area-inset-bottom)); }
 @media (min-width: 1024px) { .settings-workspace { padding-bottom: 1.25rem; } }
+
+/* The breeding timeline lives inside a split Settings panel. Its usable width
+   can be much narrower than the browser viewport, so choose the horizontal
+   layout from the timeline's own container rather than a viewport breakpoint. */
+.settings-breeding-timeline-container {
+  container-name: settings-breeding;
+  container-type: inline-size;
+}
+
+@container settings-breeding (min-width: 1180px) {
+  .settings-breeding-timeline {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    column-gap: 0.5rem;
+  }
+
+  .settings-breeding-timeline > [data-breeding-step] {
+    display: flex;
+    min-width: 0;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.5rem;
+    padding-bottom: 0;
+    text-align: center;
+  }
+
+  .settings-breeding-timeline > [data-breeding-step] > p:first-of-type {
+    display: flex;
+    min-height: 2.5rem;
+    align-self: stretch;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .settings-breeding-timeline > [data-breeding-step] > [data-breeding-step-control] {
+    width: 100%;
+    min-width: 0;
+  }
+
+  .settings-breeding-timeline > [data-breeding-step] > p:last-child {
+    min-height: 1.25rem;
+    align-self: stretch;
+  }
+
+  .settings-breeding-timeline__line {
+    top: 1.25rem;
+    right: 8.333%;
+    bottom: auto;
+    left: 8.333%;
+    width: auto;
+    height: 0.25rem;
+    background: linear-gradient(to right, #6d806e 0%, #b03a6a 45%, #2f5577 100%);
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .settings-workspace *, .settings-workspace *::before, .settings-workspace *::after {
     scroll-behavior: auto !important;

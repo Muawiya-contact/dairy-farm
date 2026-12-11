@@ -133,22 +133,49 @@ test("account drawer creates an account and confirms opening-balance edits", asy
   await expect(account).toContainText("250");
 });
 
-test("breeding timeline stays vertical on phones and fits desktop widths", async ({ page }, info) => {
+test("breeding timeline follows available panel width without overlapping controls", async ({ page }, info) => {
   test.skip(info.project.name !== "desktop");
   await signIn(page);
   await page.goto("/settings/?section=breeding");
   const timeline = page.getByTestId("settings-breeding-timeline");
 
-  for (const width of [360, 390, 1440]) {
+  for (const width of [360, 390, 1024, 1037, 1280, 1440, 1920]) {
     await page.setViewportSize({ width, height: 900 });
     await expect(timeline).toBeVisible();
     const layout = await page.evaluate(() => ({
-      columns: getComputedStyle(document.querySelector<HTMLElement>("[data-testid='settings-breeding-timeline']")!).gridTemplateColumns.split(" ").length,
       viewport: document.documentElement.clientWidth,
       document: document.documentElement.scrollWidth,
     }));
+    const metrics = await timeline.evaluate((element) => {
+      const columns = getComputedStyle(element).gridTemplateColumns.split(" ").length;
+      const panelWidth = element.parentElement?.clientWidth ?? 0;
+      const steps = [...element.querySelectorAll<HTMLElement>("[data-breeding-step]")].map((article) => {
+        const articleRect = article.getBoundingClientRect();
+        const input = article.querySelector<HTMLInputElement>("input[type=number]");
+        if (!input) return { title: article.innerText, controlsFit: true, controlsDoNotOverlap: true, labelClearsControls: true };
+        const stepper = article.querySelector<HTMLElement>("[data-breeding-step-control]")!;
+        const stepperRect = stepper.getBoundingClientRect();
+        const decrease = article.querySelector<HTMLButtonElement>("button[aria-label$='kam karein']")!.getBoundingClientRect();
+        const inputRect = input.getBoundingClientRect();
+        const increase = article.querySelector<HTMLButtonElement>("button[aria-label$='barhayein']")!.getBoundingClientRect();
+        const title = article.querySelector<HTMLElement>("p:first-of-type")!.getBoundingClientRect();
+        return {
+          title: article.innerText,
+          controlsFit: decrease.left >= articleRect.left - 1 && increase.right <= articleRect.right + 1 && increase.right <= stepperRect.right + 1,
+          controlsDoNotOverlap: decrease.right <= inputRect.left + 1 && inputRect.right <= increase.left + 1,
+          labelClearsControls: title.bottom <= decrease.top + 1,
+        };
+      });
+      return { columns, panelWidth, steps };
+    });
+
     expect(layout.document).toBeLessThanOrEqual(layout.viewport);
-    expect(layout.columns).toBe(width < 1024 ? 1 : 6);
+    expect(metrics.columns).toBe(metrics.panelWidth >= 1180 ? 6 : 1);
+    for (const step of metrics.steps) {
+      expect(step.controlsFit, `${width}px: ${step.title}`).toBe(true);
+      expect(step.controlsDoNotOverlap, `${width}px: ${step.title}`).toBe(true);
+      expect(step.labelClearsControls, `${width}px: ${step.title}`).toBe(true);
+    }
 
     if (width < 1024) {
       const saveBar = page.getByTestId("settings-save-bar");

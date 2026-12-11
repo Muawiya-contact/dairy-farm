@@ -29,7 +29,13 @@
 ## Deep QA report (docs/QA-STANDARD.md)
 | Level | Case | Auto test / Manual steps | Result |
 |---|---|---|---|
-| 1 | | | |
+| 1 | Basic flow | | |
+| 2 | Input validation | | |
+| 3 | Business rules and money | | |
+| 4 | Permissions and security | | |
+| 5 | Failure and timing | | |
+| 6 | Scale | | |
+| 7 | Regression | | |
 
 ## Scale results
 <!-- Dataset sizes used and measured timings. -->

@@ -7,8 +7,7 @@ test("a closed month rejects milk edits and can reopen only with the typed month
   const lastDay = addDays(monthStart(todayPK()), -1);
   const month = lastDay.slice(0, 7);
   const name = formatMonth(`${month}-01`);
-  await page.goto("/settings/");
-  await page.getByRole("button", { name: /Maheena band/ }).click();
+  await page.goto("/settings/?section=month");
   const close = section(page, "Maheena band karein");
   // The mobile and desktop projects share a disposable database. If an earlier
   // viewport was interrupted after closing this month, restore the precondition
@@ -41,9 +40,8 @@ test("a closed month rejects milk edits and can reopen only with the typed month
   }
   await expect(page.getByRole("alert").filter({ hasText: "Yeh maheena band hai." })).toBeVisible();
 
-  await page.goto("/settings/");
+  await page.goto("/settings/?section=month");
   const reopen = section(page, "Maheena band karein");
-  if (!(await reopen.isVisible())) await page.getByRole("button", { name: /Maheena band/ }).first().click();
   await expect(reopen.getByText(`${name}: Band`, { exact: false })).toBeVisible();
   await reopen.getByRole("textbox", { name: "Dobara kholne ki wajah" }).fill("E2E month test finished");
   const confirm = reopen.getByRole("textbox", { name: `Tasdeeq ke liye ${name} likhein` });

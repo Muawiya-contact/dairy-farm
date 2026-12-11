@@ -42,7 +42,7 @@ function SettingsSection({ id, title, open, onToggle, children }: {
 }
 
 function LanguageSettingsSection({ open, onToggle }: { open: boolean; onToggle: (id: SettingsSectionId) => void }) {
-  const { locale, setLocale, isSaving, saveError, translate } = useLanguage();
+  const { locale, setLocale, isReady, isSaving, saveError, loadError, translate } = useLanguage();
   const [saved, setSaved] = useState(false);
   const selectLocale = async (next: Locale) => {
     if (next === locale) return;
@@ -56,12 +56,14 @@ function LanguageSettingsSection({ open, onToggle }: { open: boolean; onToggle: 
       <p id="language-help" className="text-sm text-muted">{translate("language.description")}</p>
       <div className="grid gap-3 sm:grid-cols-2">
         {(["english", "roman-urdu"] as const).map((option) => <label key={option} className={`flex min-h-16 cursor-pointer items-center gap-3 rounded-xl border p-4 font-semibold ${locale === option ? "border-berseem bg-berseem-soft text-berseem-deep" : "border-line bg-paper"}`}>
-          <input type="radio" name="user-locale" value={option} checked={locale === option} disabled={isSaving} onChange={() => void selectLocale(option)} />
+          <input type="radio" name="user-locale" value={option} checked={locale === option} disabled={!isReady || isSaving} onChange={() => void selectLocale(option)} />
           <span>{translate(option === "english" ? "language.english" : "language.romanUrdu")}</span>
         </label>)}
       </div>
+      {!isReady && <p role="status" className="text-sm text-muted">{translate("language.loading")}</p>}
       {isSaving && <p role="status" className="text-sm text-muted">{translate("language.saving")}</p>}
       {saved && !isSaving && !saveError && <p role="status" className="text-sm text-berseem-deep">{translate("language.saved")}</p>}
+      {loadError && <p role="alert" className="text-sm text-udhaar">{translate("language.loadError")}</p>}
       {saveError && <p role="alert" className="text-sm text-udhaar">{translate("language.error")}</p>}
     </fieldset>
   </SettingsSection>;

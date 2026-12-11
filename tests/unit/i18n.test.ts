@@ -9,7 +9,9 @@ describe("localization dictionary", () => {
 
   it("returns English interface wording without changing identifiers or data", () => {
     expect(t("english", "nav.milk")).toBe("Milk");
+    expect(t("english", "nav.workers")).toBe("Workers");
     expect(t("english", "settings.milk")).toBe("Milk shifts");
+    expect(t("roman-urdu", "nav.workers")).toBe("Mazdoor");
   });
 
   it("accepts only supported persisted locales", () => {

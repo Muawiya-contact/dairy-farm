@@ -29,7 +29,7 @@ test("animal workspace filters, creates, weighs and switches to RTL", async ({ p
   if (await mobileMenu.isVisible()) await mobileMenu.click();
   await page.getByRole("link", { name: "Add Weight" }).filter({ visible: true }).click();
   await page.getByLabel("Search by tag number").fill(tag);
-  await expect(page.getByLabel("Animal", { exact: true })).toContainText(tag);
+  await expect(page.getByRole("combobox", { name: "Animal", exact: true })).toContainText(tag);
   await page.getByLabel("Weight (kg)").fill("437.50");
   await expect(page.getByText("+7.5 kg")).toBeVisible();
   await page.getByRole("button", { name: "Save weight" }).click();

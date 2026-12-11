@@ -1,5 +1,5 @@
 import { expect, it, vi } from "vitest";
-import { updateAccount, validateAccount } from "../../src/lib/accounts";
+import { getAccountsPage, updateAccount, validateAccount } from "../../src/lib/accounts";
 import { getSupabase } from "../../src/lib/supabase";
 import { addDays, todayPK } from "../../src/lib/dates";
 
@@ -27,4 +27,20 @@ it("does not report success when an account disappears during update", async () 
   vi.mocked(getSupabase).mockReturnValue({ from: vi.fn().mockReturnValueOnce(lookup).mockReturnValueOnce(write) } as unknown as ReturnType<typeof getSupabase>);
 
   await expect(updateAccount("removed-account", { ...account, is_owner: false })).rejects.toEqual(missing);
+});
+
+it("paginates the settings account list and applies its search on the server", async () => {
+  const builder = {
+    select: vi.fn(), order: vi.fn(), ilike: vi.fn(), range: vi.fn(),
+  };
+  builder.select.mockReturnValue(builder);
+  builder.order.mockReturnValue(builder);
+  builder.ilike.mockReturnValue(builder);
+  builder.range.mockResolvedValue({ data: [{ id: "bank-21", name: "Bank Alfalah" }], error: null, count: 41 });
+  vi.mocked(getSupabase).mockReturnValue({ from: vi.fn().mockReturnValue(builder) } as unknown as ReturnType<typeof getSupabase>);
+
+  const result = await getAccountsPage(2, 20, "Bank");
+  expect(builder.ilike).toHaveBeenCalledWith("name", "%Bank%");
+  expect(builder.range).toHaveBeenCalledWith(40, 59);
+  expect(result).toEqual({ accounts: [{ id: "bank-21", name: "Bank Alfalah" }], count: 41, page: 2, pageSize: 20 });
 });

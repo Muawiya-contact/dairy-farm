@@ -22,6 +22,20 @@
   --color-neel: #2f5577;
   --color-neel-soft: #e0e9f1;
   --color-rule: #c9d8e6;
+  --color-settings-farm: #2d6a39;
+  --color-settings-farm-soft: #e1ecdd;
+  --color-settings-milk: #2f5577;
+  --color-settings-milk-soft: #e0e9f1;
+  --color-settings-breeding: #b03a6a;
+  --color-settings-breeding-soft: #f6e4ec;
+  --color-settings-reminders: #805600;
+  --color-settings-reminders-soft: #faefd3;
+  --color-settings-accounts: #1f7a6c;
+  --color-settings-accounts-soft: #e0f0ed;
+  --color-settings-month: #a3302a;
+  --color-settings-month-soft: #f6e1df;
+  --color-settings-data: #5b3a73;
+  --color-settings-data-soft: #eee7f4;
 
   --font-display: "Bricolage Grotesque", ui-sans-serif, system-ui, sans-serif;
   --font-sans: "Hind", ui-sans-serif, system-ui, sans-serif;

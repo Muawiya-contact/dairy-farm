@@ -1,0 +1,63 @@
+"use client";
+
+type SwitchProps = {
+  label: string;
+  checked: boolean;
+  onChange: (checked: boolean) => void;
+  disabled?: boolean;
+  id?: string;
+};
+
+export function SettingsSwitch({ label, checked, onChange, disabled = false, id }: SwitchProps) {
+  return <button
+    id={id}
+    type="button"
+    role="switch"
+    aria-label={label}
+    aria-checked={checked}
+    disabled={disabled}
+    onClick={() => onChange(!checked)}
+    className={`relative inline-flex min-h-11 min-w-[3.5rem] items-center rounded-full border-2 p-1 transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-haldi focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-60 motion-reduce:transition-none ${checked ? "border-berseem bg-berseem" : "border-line bg-ground"}`}
+  >
+    <span aria-hidden="true" className={`block size-7 rounded-full bg-white shadow-sm transition-transform duration-150 motion-reduce:transition-none ${checked ? "translate-x-5" : "translate-x-0"}`} />
+    <span className="sr-only">{checked ? "Chalu" : "Band"}</span>
+  </button>;
+}
+
+type NumberStepperProps = {
+  id: string;
+  label: string;
+  value: string;
+  min: number;
+  max: number;
+  step?: number;
+  suffix?: string;
+  disabled?: boolean;
+  onChange: (value: string) => void;
+};
+
+export function NumberStepper({ id, label, value, min, max, step = 1, suffix, disabled = false, onChange }: NumberStepperProps) {
+  const parsed = Number(value);
+  const canStep = Number.isFinite(parsed);
+  const changeBy = (direction: -1 | 1) => {
+    const current = canStep ? parsed : min;
+    const next = Math.max(min, Math.min(max, current + direction * step));
+    const digits = step < 1 ? String(step).split(".")[1]?.length ?? 0 : 0;
+    onChange(next.toFixed(digits));
+  };
+  return <label htmlFor={id} className="block min-w-0 font-semibold">
+    <span>{label}</span>
+    <span className="mt-1 flex min-h-12 items-stretch gap-2">
+      <button type="button" aria-label={`${label}: kam karein`} disabled={disabled || (canStep && parsed <= min)}
+        onClick={() => changeBy(-1)} className="min-h-11 min-w-11 rounded-xl border border-line bg-paper text-xl font-bold text-ink disabled:opacity-45">−</button>
+      <span className="relative min-w-0 flex-1">
+        <input id={id} type="number" inputMode="decimal" min={min} max={max} step={step} value={value} disabled={disabled}
+          aria-label={label} onChange={(event) => onChange(event.target.value)}
+          className="min-h-12 w-full rounded-xl border border-line bg-paper px-3 pr-12 text-center outline-none focus:border-berseem" />
+        {suffix && <span aria-hidden="true" className="pointer-events-none absolute inset-y-0 right-3 flex items-center text-sm text-muted">{suffix}</span>}
+      </span>
+      <button type="button" aria-label={`${label}: barhayein`} disabled={disabled || (canStep && parsed >= max)}
+        onClick={() => changeBy(1)} className="min-h-11 min-w-11 rounded-xl border border-line bg-paper text-xl font-bold text-ink disabled:opacity-45">+</button>
+    </span>
+  </label>;
+}

@@ -5,6 +5,7 @@ import { addDays, todayPK } from "./dates";
 type Row = Database["public"]["Tables"]["accounts"]["Row"];
 export type FarmAccount = Pick<Row, "id" | "name" | "kind" | "opening_balance" | "opening_date" | "active" | "is_farm_cash" | "is_owner">;
 export type AccountFields = Pick<FarmAccount, "name" | "opening_balance" | "opening_date" | "active">;
+export type FarmAccountPage = { accounts: FarmAccount[]; count: number; page: number; pageSize: number };
 
 const columns = "id,name,kind,opening_balance,opening_date,active,is_farm_cash,is_owner";
 
@@ -27,6 +28,18 @@ export async function getAccounts(): Promise<FarmAccount[]> {
   const { data, error } = await getSupabase().from("accounts").select(columns).order("sort_order").order("name");
   if (error) throw error;
   return data;
+}
+
+export async function getAccountsPage(page = 0, pageSize = 20, search = ""): Promise<FarmAccountPage> {
+  const safePage = Math.max(0, Math.floor(page));
+  const safeSize = Math.max(1, Math.min(100, Math.floor(pageSize)));
+  const term = search.trim().slice(0, 80).replace(/[\\%_]/g, "\\$&");
+  let request = getSupabase().from("accounts").select(columns, { count: "exact" }).order("sort_order").order("name");
+  if (term) request = request.ilike("name", `%${term}%`);
+  const from = safePage * safeSize;
+  const { data, error, count } = await request.range(from, from + safeSize - 1);
+  if (error) throw error;
+  return { accounts: data, count: count ?? 0, page: safePage, pageSize: safeSize };
 }
 
 export async function createAccount(input: AccountFields & { kind: "cash" | "bank" | "person"; is_owner: boolean }): Promise<void> {

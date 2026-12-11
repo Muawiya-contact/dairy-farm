@@ -5,6 +5,7 @@ test("language setting updates the app, survives reload, and can be switched bac
   await signIn(page);
   await page.goto("/settings/");
   await page.getByRole("button", { name: /Zabaan/ }).click();
+  await expect(page.getByText("Aa", { exact: true })).toBeVisible();
 
   try {
     await page.getByRole("radio", { name: "English", exact: true }).check();

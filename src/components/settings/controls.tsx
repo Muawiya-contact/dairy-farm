@@ -1,6 +1,8 @@
 "use client";
 
 import type { ComponentType, SVGProps } from "react";
+import { CalendarIcon } from "@/components/icons";
+import { formatDay } from "@/lib/dates";
 
 type SettingsFieldIcon = ComponentType<SVGProps<SVGSVGElement>>;
 
@@ -65,4 +67,24 @@ export function NumberStepper({ id, label, icon: Icon, value, min, max, step = 1
         onClick={() => changeBy(1)} className="min-h-11 min-w-11 rounded-xl border border-line bg-paper text-xl font-bold text-ink disabled:opacity-45">+</button>
     </span>
   </label>;
+}
+
+type DateInputProps = {
+  id: string;
+  label: string;
+  value: string;
+  onChange: (value: string) => void;
+  disabled?: boolean;
+  required?: boolean;
+  max?: string;
+};
+
+/** Keep the displayed date stable across browsers; the native picker remains the input method. */
+export function DateInput({ id, label, value, onChange, disabled = false, required = false, max }: DateInputProps) {
+  return <span className="settings-date-control relative mt-1 flex min-h-12 w-full items-center gap-3 rounded-xl border border-line bg-paper px-3 text-ink focus-within:border-settings-farm focus-within:ring-2 focus-within:ring-settings-farm/30">
+    <CalendarIcon className="shrink-0 text-muted" />
+    <span aria-hidden="true" className={value ? "font-semibold" : "text-muted"}>{value ? formatDay(value) : "Tareekh chunein"}</span>
+    <input id={id} type="date" value={value} max={max} required={required} disabled={disabled} onChange={(event) => onChange(event.target.value)}
+      aria-label={label} className="absolute inset-0 h-full w-full cursor-pointer opacity-0 disabled:cursor-not-allowed" />
+  </span>;
 }

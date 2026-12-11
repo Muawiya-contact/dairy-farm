@@ -10,7 +10,7 @@ test("phone Settings opens, saves, restores, and returns to the tile home", asyn
   await expect(page.getByRole("searchbox", { name: "Setting dhoondein" })).toBeVisible();
   await expect(page.getByRole("button", { name: /Farm ki pehchaan/ })).toBeVisible();
   await page.getByRole("button", { name: /Doodh ke auqaat/ }).click();
-  const threshold = page.getByRole("spinbutton", { name: "Doodh kam honay ka alert" });
+  const threshold = page.getByRole("spinbutton", { name: "Doodh kami alert" });
   await expect(threshold).toBeVisible();
   const original = Number(await threshold.inputValue());
   const changed = original < 80 ? original + 1 : original - 1;
@@ -47,9 +47,9 @@ test("desktop keeps the split menu and opens each available section", async ({ p
     { menu: /Farm ki pehchaan/, content: /Farm ka naam/ },
     { menu: /Zabaan/, content: /App ki zabaan/ },
     { menu: /Yaad-dihani/, content: /Eid ul Adha ka pehla din/ },
-    { menu: /Doodh ke auqaat/, content: /Doodh kam honay ka alert/ },
+    { menu: /Doodh ke auqaat/, content: /Doodh kami alert/ },
     { menu: /Nasl ke din/, content: /Ultrasound/ },
-    { menu: /Accounts/, content: /Khata aur cash ke account/ },
+    { menu: /Accounts/, content: /Khata accounts/ },
     { menu: /Maheena band/, content: /Band karne ki wajah/ },
     { menu: /Data · Backup · Import/, content: /Mukammal backup/ },
   ];
@@ -73,7 +73,8 @@ test("account drawer creates an account and confirms opening-balance edits", asy
   await page.goto("/settings/");
   await page.getByRole("button", { name: /Accounts/ }).first().click();
   const farmCash = page.locator("article").filter({ hasText: "Farm galla" }).first();
-  await expect(farmCash.getByRole("switch", { name: "Farm galla account chalu" })).toBeDisabled();
+  await expect(farmCash.getByText("Hamesha chalu").first()).toBeVisible();
+  await expect(farmCash.getByRole("switch")).toHaveCount(0);
 
   const name = testId(info, `QA account ${Date.now()}`);
   await page.getByRole("button", { name: /Naya account/ }).click();
@@ -84,6 +85,9 @@ test("account drawer creates an account and confirms opening-balance edits", asy
 
   const account = page.locator("article").filter({ hasText: name }).first();
   await expect(account).toBeVisible();
+  const accountGrid = page.getByTestId("settings-account-grid");
+  const columnCount = await accountGrid.evaluate((grid) => getComputedStyle(grid).gridTemplateColumns.split(" ").filter(Boolean).length);
+  expect(columnCount).toBe(info.project.name === "desktop" ? 2 : 1);
   if (info.project.name === "mobile") {
     const bounds = await account.evaluate((card) => {
       const action = card.querySelector<HTMLButtonElement>("button[aria-expanded]");
@@ -101,7 +105,7 @@ test("account drawer creates an account and confirms opening-balance edits", asy
   await expect(statusSwitch).toHaveAttribute("aria-checked", "false");
   await statusSwitch.click();
   await expect(statusSwitch).toHaveAttribute("aria-checked", "true");
-  await account.getByRole("button", { name: "Badlein" }).click();
+  await account.getByRole("button", { name: "Edit" }).click();
   await account.getByRole("spinbutton", { name: /Shuru ka baqaya/ }).fill("250");
   page.once("dialog", async (dialogEvent) => {
     expect(dialogEvent.message()).toContain("125");
@@ -110,4 +114,49 @@ test("account drawer creates an account and confirms opening-balance edits", asy
   });
   await account.getByRole("button", { name: "Tabdeeli save karein" }).click();
   await expect(account).toContainText("250");
+});
+
+test("breeding timeline stays vertical on phones and fits desktop widths", async ({ page }, info) => {
+  test.skip(info.project.name !== "desktop");
+  await signIn(page);
+  await page.goto("/settings/?section=breeding");
+  const timeline = page.getByTestId("settings-breeding-timeline");
+
+  for (const width of [360, 390, 1440]) {
+    await page.setViewportSize({ width, height: 900 });
+    await expect(timeline).toBeVisible();
+    const layout = await page.evaluate(() => ({
+      columns: getComputedStyle(document.querySelector<HTMLElement>("[data-testid='settings-breeding-timeline']")!).gridTemplateColumns.split(" ").length,
+      viewport: document.documentElement.clientWidth,
+      document: document.documentElement.scrollWidth,
+    }));
+    expect(layout.document).toBeLessThanOrEqual(layout.viewport);
+    expect(layout.columns).toBe(width < 1024 ? 1 : 6);
+
+    if (width < 1024) {
+      const saveBar = page.getByTestId("settings-save-bar");
+      await expect(saveBar).toBeVisible();
+      const saveButton = saveBar.getByRole("button", { name: "Save karein" });
+      expect(await saveButton.evaluate((button) => button.getBoundingClientRect().height)).toBeGreaterThanOrEqual(44);
+    }
+  }
+});
+
+test("month lock list recovers after a failed request", async ({ page }, info) => {
+  test.skip(info.project.name !== "desktop");
+  await signIn(page);
+  let failures = 0;
+  await page.route("**/rest/v1/month_locks**", async (route) => {
+    failures += 1;
+    if (failures <= 2) {
+      await route.fulfill({ status: 503, contentType: "application/json", body: JSON.stringify({ message: "Temporary test failure" }) });
+      return;
+    }
+    await route.continue();
+  });
+  await page.goto("/settings/?section=month");
+  const error = page.getByRole("alert").filter({ hasText: "Maheenay nahi khulay" });
+  await expect(error).toBeVisible();
+  await error.getByRole("button", { name: "Dobara koshish" }).click();
+  await expect(page.getByRole("button", { name: /: Khula/ }).first()).toBeVisible();
 });

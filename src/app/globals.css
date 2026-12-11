@@ -42,6 +42,21 @@
 }
 html { -webkit-text-size-adjust: 100%; }
 
+input[type="number"] { appearance: textfield; -moz-appearance: textfield; }
+input[type="number"]::-webkit-inner-spin-button,
+input[type="number"]::-webkit-outer-spin-button { margin: 0; -webkit-appearance: none; }
+
+.settings-workspace { padding-bottom: calc(7rem + env(safe-area-inset-bottom)); }
+@media (min-width: 1024px) { .settings-workspace { padding-bottom: 1.25rem; } }
+@media (prefers-reduced-motion: reduce) {
+  .settings-workspace *, .settings-workspace *::before, .settings-workspace *::after {
+    scroll-behavior: auto !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
 body {
   background: var(--color-ground);
   color: var(--color-ink);

@@ -2,7 +2,7 @@ import { expect, test } from "@playwright/test";
 import { go, section, signIn, testId } from "./helpers";
 
 async function openMilkSettings(page: import("@playwright/test").Page) {
-  if (await page.getByRole("spinbutton", { name: "Doodh kam honay ka alert" }).count() === 0) {
+  if (await page.getByRole("spinbutton", { name: "Doodh kami alert" }).count() === 0) {
     await page.getByRole("button", { name: /Doodh ke auqaat/ }).first().click();
   }
 }

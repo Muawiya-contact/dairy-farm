@@ -26,7 +26,18 @@ const permissions = [
   ["customers", "Customers / Khata"], ["galla", "Galla"], ["expenses", "Kharcha"], ["reports", "Reports"], ["settings", "Settings"],
 ] as const;
 
+// Deploy previews deliberately have authentication disabled. This narrow mode
+// uses the staging-only Edge Function so the assistant-management UI can be
+// tested without ever weakening the production admin endpoint.
+const stagingDemoTeam = process.env.NEXT_PUBLIC_APP_ENV === "staging" && process.env.NEXT_PUBLIC_REQUIRE_AUTH === "false";
+
 async function loadTeam(): Promise<TeamMember[]> {
+  if (stagingDemoTeam) {
+    const { data, error } = await getSupabase().functions.invoke("assistant-demo-admin", { body: { action: "list" } });
+    if (error) throw error;
+    if (data?.error) throw new Error(data.error);
+    return data?.members ?? [];
+  }
   const rpc = getSupabase().rpc.bind(getSupabase()) as unknown as (name: string) => Promise<{ data: TeamMember[] | null; error: Error | null }>;
   const { data, error } = await rpc("team_members_for_admin");
   if (error) throw error;
@@ -36,7 +47,7 @@ async function loadTeam(): Promise<TeamMember[]> {
 function generatePin() { return String(1000 + Math.floor(Math.random() * 9000)); }
 
 async function manage(body: Record<string, unknown>) {
-  const { data, error } = await getSupabase().functions.invoke("assistant-admin", { body });
+  const { data, error } = await getSupabase().functions.invoke(stagingDemoTeam ? "assistant-demo-admin" : "assistant-admin", { body });
   if (error) throw error;
   if (data?.error) throw new Error(data.error);
 }
@@ -68,6 +79,11 @@ export function TeamAssistantsSection() {
     try { await manage({ action: "reset-pin", memberId: member.id, phone: member.phone, pin: temporaryPin }); setNotice(`${member.name} ka naya temporary PIN: ${temporaryPin}. Isay ab mehfooz tareeqay se share karein.`); await refresh(); }
     catch (resetError) { setError(friendlyError(resetError)); } finally { setBusy(false); }
   };
+  const remove = async (member: TeamMember) => {
+    if (!window.confirm(`${member.name} ka access band kar dein? Unki purani history mehfooz rahegi.`)) return;
+    await update(member, { is_active: false });
+    setNotice(`${member.name} ka access band ho gaya. History delete nahi hui.`);
+  };
   const photoInput = useRef<HTMLInputElement>(null);
   const [photoTarget, setPhotoTarget] = useState<TeamMember | null>(null);
   const selectPhoto = (member: TeamMember) => { setPhotoTarget(member); photoInput.current?.click(); };
@@ -84,7 +100,7 @@ export function TeamAssistantsSection() {
   };
   return <div className="grid gap-5">
     <input ref={photoInput} type="file" accept="image/jpeg,image/png,image/webp" className="sr-only" onChange={(event) => { const file = event.target.files?.[0]; if (file) void uploadPhoto(file); }} />
-    <div><h3 className="font-display text-lg font-bold">Team & Assistants <span className="text-muted">({team.data?.filter((member) => member.is_active).length ?? 0}/5)</span></h3><p className="mt-1 text-sm text-muted">Standard role mein sirf daily farm operations milte hain. Galla, reports, settings aur delete access band rehta hai.</p></div>
+    <div><h3 className="font-display text-lg font-bold">Team & Assistants <span className="text-muted">({team.data?.filter((member) => member.is_active).length ?? 0}/5)</span></h3><p className="mt-1 text-sm text-muted">Standard role mein sirf daily farm operations milte hain. Galla, reports, settings aur delete access band rehta hai.</p>{stagingDemoTeam && <p className="mt-2 rounded-lg bg-amber-50 p-2 text-sm text-amber-900">Staging demo: koi bhi preview visitor assistants manage kar sakta hai. Production mein sirf signed-in farm admin ko yeh access milega.</p>}</div>
     <form onSubmit={(event) => void add(event)} className="grid gap-3 rounded-xl border border-line bg-ground p-4 md:grid-cols-3">
       <label className="text-sm font-semibold">Naam<input required maxLength={120} value={name} onChange={(event) => setName(event.target.value)} placeholder="Ali" className="mt-1 min-h-11 w-full rounded-xl border border-line bg-paper px-3" /></label>
       <label className="text-sm font-semibold">Phone<input required inputMode="tel" value={phone} onChange={(event) => setPhone(event.target.value)} placeholder="03001234567" className="mt-1 min-h-11 w-full rounded-xl border border-line bg-paper px-3" /></label>
@@ -94,7 +110,7 @@ export function TeamAssistantsSection() {
     {notice && <p role="status" className="rounded-xl bg-berseem-soft p-3 text-sm text-berseem-deep">{notice}</p>}{error && <p role="alert" className="rounded-xl bg-red-50 p-3 text-sm text-udhaar">{error}</p>}
     {team.isPending && <p role="status" className="text-muted">Team load ho rahi hai…</p>}
     {team.data?.map((member) => <section key={member.id} className="rounded-xl border border-line bg-paper p-4">
-      <div className="flex flex-wrap items-center justify-between gap-3"><div className="flex min-w-0 items-center gap-3"><AssistantAvatar member={member} /><div><h4 className="font-display text-lg font-bold">{member.name} <span className={`ml-1 rounded-full px-2 py-1 text-xs ${member.is_active ? "bg-berseem-soft text-berseem-deep" : "bg-ground text-muted"}`}>{member.is_active ? "Access chalu" : "Access band"}</span></h4><p className="text-sm text-muted">{member.phone} · {member.role_preset === "standard" ? "Rozmarra" : "Apni marzi"}{member.must_change_pin ? " · PIN change baqi" : ""}</p></div></div><div className="flex flex-wrap gap-2"><button type="button" disabled={busy} onClick={() => selectPhoto(member)} className="min-h-10 rounded-xl border border-line px-3 text-sm font-semibold">Photo badlein</button><button type="button" disabled={busy} onClick={() => void update(member, { is_active: !member.is_active })} className="min-h-10 rounded-xl border border-line px-3 text-sm font-semibold">{member.is_active ? "Access band" : "Access chalu"}</button><button type="button" disabled={busy || !member.is_active} onClick={() => void resetPin(member)} className="min-h-10 rounded-xl border border-line px-3 text-sm font-semibold">PIN reset</button></div></div>
+      <div className="flex flex-wrap items-center justify-between gap-3"><div className="flex min-w-0 items-center gap-3"><AssistantAvatar member={member} /><div><h4 className="font-display text-lg font-bold">{member.name} <span className={`ml-1 rounded-full px-2 py-1 text-xs ${member.is_active ? "bg-berseem-soft text-berseem-deep" : "bg-ground text-muted"}`}>{member.is_active ? "Access chalu" : "Access band"}</span></h4><p className="text-sm text-muted">{member.phone} · {member.role_preset === "standard" ? "Rozmarra" : "Apni marzi"}{member.must_change_pin ? " · PIN change baqi" : ""}</p></div></div><div className="flex flex-wrap gap-2">{!stagingDemoTeam && <button type="button" disabled={busy} onClick={() => selectPhoto(member)} className="min-h-10 rounded-xl border border-line px-3 text-sm font-semibold">Photo badlein</button>}<button type="button" disabled={busy} onClick={() => void update(member, { is_active: !member.is_active })} className="min-h-10 rounded-xl border border-line px-3 text-sm font-semibold">{member.is_active ? "Access band" : "Access chalu"}</button>{member.is_active && <button type="button" disabled={busy} onClick={() => void remove(member)} className="min-h-10 rounded-xl border border-red-200 px-3 text-sm font-semibold text-udhaar">Remove</button>}<button type="button" disabled={busy || !member.is_active} onClick={() => void resetPin(member)} className="min-h-10 rounded-xl border border-line px-3 text-sm font-semibold">PIN reset</button></div></div>
       <details className="mt-3"><summary className="cursor-pointer font-semibold text-berseem-deep">Permissions badlein</summary><div className="mt-3 grid gap-2 sm:grid-cols-2">{permissions.map(([module, label]) => <div key={module} className="rounded-lg border border-line p-3"><p className="font-semibold">{label}</p><div className="mt-2 flex flex-wrap gap-2">{["view", "create", "edit", "delete"].filter((action) => STANDARD[`${module}.${action}`] !== undefined).map((action) => { const key = `${module}.${action}`; const allowed = member.permissions[key] === true; return <label key={key} className="flex min-h-10 items-center gap-2 rounded-lg bg-ground px-2 text-sm"><input type="checkbox" checked={allowed} disabled={busy} onChange={() => { const next = { ...member.permissions, [key]: !allowed }; const preset = JSON.stringify(next) === JSON.stringify(STANDARD) ? "standard" : "custom"; void update(member, { permissions: next, role_preset: preset }); }} />{action === "view" ? "Dekhein" : action === "create" ? "Add" : action === "edit" ? "Edit" : "Delete"}</label>; })}</div></div>)}</div><button type="button" disabled={busy} onClick={() => void update(member, { permissions: STANDARD, role_preset: "standard" })} className="mt-3 min-h-10 rounded-xl border border-berseem px-3 text-sm font-semibold text-berseem-deep">Reset to Standard</button></details>
     </section>)}
   </div>;

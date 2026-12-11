@@ -4,13 +4,13 @@ import { beforeEach, expect, it, vi } from "vitest";
 import { renderWithQuery, supabaseMocks } from "./utils";
 import SettingsPage from "@/app/settings/page";
 
-const settingsMocks = vi.hoisted(() => ({ getSettings: vi.fn(), updateSettings: vi.fn(), getAccountsPage: vi.fn(), getMonthLocks: vi.fn() }));
+const settingsMocks = vi.hoisted(() => ({ getSettings: vi.fn(), getSettingsWithSignal: vi.fn(), updateSettings: vi.fn(), getAccountsPage: vi.fn(), getMonthLocks: vi.fn(), getMonthLocksWithSignal: vi.fn() }));
 vi.mock("@/lib/settings", async (original) => ({
   ...(await original<typeof import("@/lib/settings")>()),
   ...settingsMocks,
 }));
 vi.mock("@/lib/accounts", async (original) => ({ ...(await original<typeof import("@/lib/accounts")>()), getAccountsPage: settingsMocks.getAccountsPage }));
-vi.mock("@/lib/month-close", async (original) => ({ ...(await original<typeof import("@/lib/month-close")>()), getMonthLocks: settingsMocks.getMonthLocks }));
+vi.mock("@/lib/month-close", async (original) => ({ ...(await original<typeof import("@/lib/month-close")>()), getMonthLocks: settingsMocks.getMonthLocks, getMonthLocksWithSignal: settingsMocks.getMonthLocksWithSignal }));
 
 const settings = {
   id: 1,
@@ -40,9 +40,11 @@ beforeEach(() => {
   window.history.replaceState({}, "", "/settings/?section=milk");
   localStorage.setItem("farm-settings-section", "milk");
   settingsMocks.getSettings.mockResolvedValue(settings);
+  settingsMocks.getSettingsWithSignal.mockResolvedValue(settings);
   settingsMocks.updateSettings.mockImplementation(async (values) => ({ ...settings, ...values }));
   settingsMocks.getAccountsPage.mockResolvedValue({ accounts: [], count: 0, page: 0, pageSize: 20 });
   settingsMocks.getMonthLocks.mockResolvedValue([]);
+  settingsMocks.getMonthLocksWithSignal.mockResolvedValue([]);
   supabaseMocks.getSupabase.mockReturnValue({
     rpc: vi.fn().mockResolvedValue({ data: true, error: null }),
   } as never);
@@ -52,7 +54,7 @@ it("lets the owner save a changed milk-drop threshold while the milk section is 
   const user = userEvent.setup();
   renderWithQuery(<SettingsPage />);
 
-  const threshold = await screen.findByLabelText("Doodh kam honay ka alert");
+  const threshold = await screen.findByLabelText("Doodh kami alert");
   expect(screen.getByRole("button", { name: "Save karein" })).toBeVisible();
   await user.clear(threshold);
   await user.type(threshold, "35");

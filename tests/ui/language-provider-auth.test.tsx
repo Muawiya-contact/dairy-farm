@@ -25,7 +25,7 @@ let upsert: ReturnType<typeof vi.fn>;
 beforeEach(() => {
   vi.stubEnv("NEXT_PUBLIC_REQUIRE_AUTH", "true");
   window.localStorage.clear();
-  upsert = vi.fn().mockResolvedValue({ error: null });
+  upsert = vi.fn(() => ({ abortSignal: vi.fn(() => Promise.resolve({ error: null })) }));
 });
 
 afterEach(() => {
@@ -40,10 +40,11 @@ it("loads and saves a language preference for the signed-in user", async () => {
     getUser: vi.fn().mockResolvedValue({ data: { user: { id: "user-a" } }, error: null }),
     onAuthStateChange: vi.fn(() => ({ data: { subscription: { unsubscribe: vi.fn() } } })),
   };
+  const preferenceQuery = { abortSignal: vi.fn(() => ({ maybeSingle })) };
   supabaseMock.getSupabase.mockReturnValue({
     auth,
     from: vi.fn(() => ({
-      select: vi.fn(() => ({ eq: vi.fn(() => ({ maybeSingle })) })),
+      select: vi.fn(() => ({ eq: vi.fn(() => preferenceQuery) })),
       upsert,
     })),
   } as never);
@@ -84,7 +85,7 @@ it("keeps the newer account language when an older preference request finishes l
     from: vi.fn(() => ({
       select: vi.fn(() => ({
         eq: vi.fn((_column: string, id: string) => ({
-          maybeSingle: () => new Promise((resolve) => pending.set(id, resolve)),
+          abortSignal: vi.fn(() => ({ maybeSingle: () => new Promise((resolve) => pending.set(id, resolve)) })),
         })),
       })),
       upsert,
@@ -116,10 +117,11 @@ it("uses the default language when a newly signed-in account has no saved prefer
       return { data: { subscription: { unsubscribe: vi.fn() } } };
     }),
   };
+  const preferenceQuery = { abortSignal: vi.fn(() => ({ maybeSingle })) };
   supabaseMock.getSupabase.mockReturnValue({
     auth,
     from: vi.fn(() => ({
-      select: vi.fn(() => ({ eq: vi.fn(() => ({ maybeSingle })) })),
+      select: vi.fn(() => ({ eq: vi.fn(() => preferenceQuery) })),
       upsert,
     })),
   } as never);
@@ -136,14 +138,15 @@ it("uses the default language when a newly signed-in account has no saved prefer
 
 it("reports a failed preference write and always clears the saving state", async () => {
   const maybeSingle = vi.fn().mockResolvedValue({ data: { locale: "english" }, error: null });
-  upsert.mockRejectedValueOnce(new Error("offline"));
+  upsert.mockImplementationOnce(() => ({ abortSignal: () => Promise.reject(new Error("offline")) }));
+  const preferenceQuery = { abortSignal: vi.fn(() => ({ maybeSingle })) };
   supabaseMock.getSupabase.mockReturnValue({
     auth: {
       getUser: vi.fn().mockResolvedValue({ data: { user: { id: "user-a" } }, error: null }),
       onAuthStateChange: vi.fn(() => ({ data: { subscription: { unsubscribe: vi.fn() } } })),
     },
     from: vi.fn(() => ({
-      select: vi.fn(() => ({ eq: vi.fn(() => ({ maybeSingle })) })),
+      select: vi.fn(() => ({ eq: vi.fn(() => preferenceQuery) })),
       upsert,
     })),
   } as never);

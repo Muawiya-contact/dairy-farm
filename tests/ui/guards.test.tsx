@@ -7,7 +7,7 @@ import { formatMonth } from "@/lib/dates";
 import { previousMonth } from "@/lib/month-close";
 
 const monthMocks = vi.hoisted(() => ({
-  getMonthCloseSummary: vi.fn(), getMonthLocks: vi.fn(), getMonthLockEvents: vi.fn(),
+  getMonthCloseSummary: vi.fn(), getMonthLocks: vi.fn(), getMonthLocksWithSignal: vi.fn(), getMonthLockEvents: vi.fn(), getMonthLockEventsWithSignal: vi.fn(),
   closeFarmMonth: vi.fn(), reopenFarmMonth: vi.fn(),
 }));
 vi.mock("@/lib/month-close", async (original) => ({
@@ -17,7 +17,9 @@ vi.mock("@/lib/month-close", async (original) => ({
 const summary = { produced: 100, sales: 15000, expenses: 5000, profit: 10000, gallaClosing: 7000, missingShifts: 0 };
 beforeEach(() => {
   monthMocks.getMonthLocks.mockResolvedValue([]);
+  monthMocks.getMonthLocksWithSignal.mockResolvedValue([]);
   monthMocks.getMonthLockEvents.mockResolvedValue([]);
+  monthMocks.getMonthLockEventsWithSignal.mockResolvedValue([]);
   monthMocks.getMonthCloseSummary.mockResolvedValue(summary);
   monthMocks.closeFarmMonth.mockResolvedValue(true);
 });
@@ -26,10 +28,10 @@ it("refuses to close when the server summary changed after review", async () => 
   const user = userEvent.setup();
   monthMocks.getMonthCloseSummary.mockResolvedValueOnce(summary).mockResolvedValueOnce({ ...summary, expenses: 6000 });
   renderWithQuery(<MonthCloseSection />);
-  await screen.findByText("Paida hua doodh");
-  await user.click(screen.getByRole("checkbox", { name: /Maine is maheene ka hisaab/ }));
-  await user.type(screen.getByRole("textbox", { name: "Band karne ki wajah (zaroori)" }), "Hisaab milaya");
-  await user.click(screen.getByRole("button", { name: "Wajah ke sath maheena band karein" }));
+  await screen.findByText("Doodh", { exact: true });
+  await user.click(screen.getByRole("checkbox", { name: "Hisaab dekh liya" }));
+  await user.type(screen.getByRole("textbox", { name: "Wajah (zaroori)" }), "Hisaab milaya");
+  await user.click(screen.getByRole("button", { name: "Band karein" }));
   await waitFor(() => expect(monthMocks.getMonthCloseSummary.mock.calls.length).toBeGreaterThanOrEqual(2));
   expect(monthMocks.closeFarmMonth).not.toHaveBeenCalled();
   expect(await screen.findByRole("alert")).toHaveTextContent(/hisaab badal gaya/);
@@ -39,14 +41,18 @@ it("requires the exact displayed month before reopening", async () => {
   const user = userEvent.setup();
   const name = formatMonth(`${previousMonth()}-01`);
   monthMocks.getMonthLocks.mockResolvedValue([{ month: `${previousMonth()}-01`, locked_at: "2026-10-01T00:00:00Z" }]);
+  monthMocks.getMonthLocksWithSignal.mockResolvedValue([{ month: `${previousMonth()}-01`, locked_at: "2026-10-01T00:00:00Z" }]);
   renderWithQuery(<MonthCloseSection />);
-  const button = await screen.findByRole("button", { name: "Maheena dobara kholein" });
-  await user.type(screen.getByRole("textbox", { name: "Dobara kholne ki wajah" }), "Galat hisaab");
-  await user.type(screen.getByRole("textbox", { name: new RegExp(`Tasdeeq ke liye ${name}`) }), "Wrong month");
+  const tile = await screen.findByRole("button", { name: `${name}: Band` });
+  await user.click(tile);
+  const button = screen.getByRole("button", { name: "Kholein" });
+  await user.type(screen.getByRole("textbox", { name: "Wajah (zaroori)" }), "Galat hisaab");
+  const monthConfirmation = screen.getByRole("textbox", { name: `${name} likh kar tasdeeq karein` });
+  await user.type(monthConfirmation, "Wrong month");
   expect(button).toBeDisabled();
   expect(monthMocks.reopenFarmMonth).not.toHaveBeenCalled();
-  await user.clear(screen.getByRole("textbox", { name: new RegExp(`Tasdeeq ke liye ${name}`) }));
-  await user.type(screen.getByRole("textbox", { name: new RegExp(`Tasdeeq ke liye ${name}`) }), name);
+  await user.clear(monthConfirmation);
+  await user.type(monthConfirmation, name);
   expect(button).toBeEnabled();
 });
 

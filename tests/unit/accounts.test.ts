@@ -22,8 +22,8 @@ it("keeps farm cash active and checks account inputs", () => {
 
 it("does not report success when an account disappears during update", async () => {
   const missing = { code: "PGRST116", message: "The result contains 0 rows" };
-  const lookup = { select: () => ({ eq: () => ({ single: async () => ({ data: { is_farm_cash: false, kind: "bank" }, error: null }) }) }) };
-  const write = { update: () => ({ eq: () => ({ select: () => ({ single: async () => ({ data: null, error: missing }) }) }) }) };
+  const lookup = { select: () => ({ eq: () => ({ abortSignal: () => ({ single: async () => ({ data: { is_farm_cash: false, kind: "bank" }, error: null }) }) }) }) };
+  const write = { update: () => ({ eq: () => ({ abortSignal: () => ({ select: () => ({ single: async () => ({ data: null, error: missing }) }) }) }) }) };
   vi.mocked(getSupabase).mockReturnValue({ from: vi.fn().mockReturnValueOnce(lookup).mockReturnValueOnce(write) } as unknown as ReturnType<typeof getSupabase>);
 
   await expect(updateAccount("removed-account", { ...account, is_owner: false })).rejects.toEqual(missing);

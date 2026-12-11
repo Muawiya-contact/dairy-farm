@@ -72,7 +72,7 @@ export function MonthCloseSection() {
         const Icon = isCurrent ? CheckIcon : isLocked ? LockIcon : UnlockIcon;
         const status = isCurrent ? "Chal raha hai" : isLocked ? "Band" : "Khula";
         return <button type="button" key={item} onClick={() => { setMonth(item); setReviewed(null); setMessage(""); mutation.reset(); }} aria-pressed={item === month} className={`flex min-h-[4.5rem] items-center gap-2 rounded-xl border px-3 py-2 text-left text-sm ${item === month ? "border-settings-month bg-settings-month-soft text-settings-month" : "border-line bg-paper hover:bg-ground"}`}>
-          <Icon className="shrink-0" width={20} height={20} /><span className="min-w-0"><span className="block truncate font-bold">{formatMonth(`${item}-01`)}</span><span className="text-xs text-muted">{status}</span></span>
+          <Icon className="shrink-0" width={20} height={20} /><span className="min-w-0 flex-1"><span className="block whitespace-normal break-words font-bold leading-4">{formatMonth(`${item}-01`)}</span><span className="text-xs text-muted">{status}</span></span>
         </button>;
       })}</div></div>}
       {locks.isPending && <p role="status" className="text-muted">Band maheenay load ho rahe hain…</p>}

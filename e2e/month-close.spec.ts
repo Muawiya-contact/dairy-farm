@@ -9,6 +9,13 @@ test("a closed month rejects milk edits and can reopen only with the typed month
   const name = formatMonth(`${month}-01`);
   await page.goto("/settings/?section=month");
   const close = section(page, "Maheena band karein");
+  const monthTile = close.getByRole("button").filter({ hasText: name }).first();
+  await expect(monthTile).toBeVisible();
+  if (test.info().project.name === "mobile") {
+    const monthLabel = monthTile.locator("span span").first();
+    const labelFits = await monthLabel.evaluate((label) => label.scrollWidth <= label.clientWidth + 1 && getComputedStyle(label).textOverflow !== "ellipsis");
+    expect(labelFits).toBe(true);
+  }
   // The mobile and desktop projects share a disposable database. If an earlier
   // viewport was interrupted after closing this month, restore the precondition
   // before exercising the same complete close/reopen workflow.

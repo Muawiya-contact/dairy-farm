@@ -80,7 +80,7 @@ const messages: [RegExp, string][] = [
   [/TRANSFER_ACTOR_IMMUTABLE/i, "Purani transfer entry ka darj karne wala user nahi badal sakta."],
   [/MONTH_FORBIDDEN/i, "Sirf farm ka maalik maheena band ya dobara khol sakta hai."],
   [/MONTH_INVALID/i, "Sirf guzra hua poora maheena band karein."],
-  [/MONTH_REASON_REQUIRED/i, "Dobara kholne ki wajah 5 se 500 harf tak likhein."],
+  [/MONTH_REASON_REQUIRED/i, "Band karne ya dobara kholne ki wajah 5 se 500 harf tak likhein."],
   [/MILK_STALE/i, "Doodh ki is shift ka record badal chuka hai. Page reload karke nayi entry dekhein."],
   [/MILK_WITHDRAWAL_ALLOCATION_BLOCKED|MILK_WITHDRAWAL_ALLOCATION_CONFLICT/i, "Is doodh mein treatment withdrawal laga hai. Held litres kam karke baqi sale karein."],
   [/MILK_WITHDRAWAL_HOLD_MISMATCH/i, "Treatment hold ka stock record match nahi hua. Page refresh karke dobara koshish karein."],

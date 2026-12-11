@@ -28,10 +28,26 @@ it("refuses to close when the server summary changed after review", async () => 
   renderWithQuery(<MonthCloseSection />);
   await screen.findByText("Paida hua doodh");
   await user.click(screen.getByRole("checkbox", { name: /Maine is maheene ka hisaab/ }));
+  await user.type(screen.getByRole("textbox", { name: "Band karne ki wajah" }), "Hisaab E2E test ke liye band");
   await user.click(screen.getByRole("button", { name: "Maheena band karein" }));
   await waitFor(() => expect(monthMocks.getMonthCloseSummary.mock.calls.length).toBeGreaterThanOrEqual(2));
   expect(monthMocks.closeFarmMonth).not.toHaveBeenCalled();
   expect(await screen.findByRole("alert")).toHaveTextContent(/hisaab badal gaya/);
+});
+
+it("requires a meaningful audit reason before closing a month", async () => {
+  const user = userEvent.setup();
+  renderWithQuery(<MonthCloseSection />);
+  await screen.findByText("Paida hua doodh");
+  await user.click(screen.getByRole("checkbox", { name: /Maine is maheene ka hisaab/ }));
+  const close = screen.getByRole("button", { name: "Maheena band karein" });
+  expect(close).toBeDisabled();
+  const note = screen.getByRole("textbox", { name: "Band karne ki wajah" });
+  await user.type(note, "abc");
+  expect(close).toBeDisabled();
+  await user.clear(note);
+  await user.type(note, "Hisaab mil gaya");
+  expect(close).toBeEnabled();
 });
 
 it("requires the exact displayed month before reopening", async () => {

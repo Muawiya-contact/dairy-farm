@@ -22,6 +22,7 @@ test("a closed month rejects milk edits and can reopen only with the typed month
   }
   await expect(close.getByText("Band karne se pehle hisaab dekhein")).toBeVisible();
   await close.getByRole("checkbox", { name: "Maine is maheene ka hisaab dekh liya hai." }).check();
+  await close.getByRole("textbox", { name: "Band karne ki wajah" }).fill("E2E month close test");
   await close.getByRole("button", { name: "Maheena band karein" }).click();
   await expect(close.getByRole("status").filter({ hasText: "Maheena band ho gaya." })).toBeVisible();
 

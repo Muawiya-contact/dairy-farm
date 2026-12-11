@@ -48,7 +48,7 @@ it("permits reads but blocks direct and RPC writes after expiry; browser roles c
     expect((await db.query<{ days_remaining: number; read_only: boolean }>("select days_remaining, read_only from subscription_status()")).rows)
       .toEqual([{ days_remaining: 7, read_only: false }]);
     await db.exec("insert into animals(tag, arrival_date) values ('ALLOWED', farm_today())");
-    expect((await db.query<{ close_farm_month: boolean }>("select close_farm_month(date_trunc('month', farm_today() - interval '1 month')::date, 'test')")).rows)
+    expect((await db.query<{ close_farm_month: boolean }>("select close_farm_month(date_trunc('month', farm_today() - interval '1 month')::date, 'Subscription lock test')")).rows)
       .toEqual([{ close_farm_month: true }]);
     expect((await db.query<{ reopen_farm_month: boolean }>("select reopen_farm_month(date_trunc('month', farm_today() - interval '2 months')::date, 'Annual lock test')")).rows)
       .toEqual([{ reopen_farm_month: true }]);

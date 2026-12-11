@@ -96,7 +96,7 @@ export async function getMonthLockEvents(): Promise<MonthLockEvent[]> {
 export async function closeFarmMonth(month: string, note: string): Promise<boolean> {
   const issue = validateMonthClose(month);
   if (issue) throw new RangeError(issue);
-  if (note.length > 500) throw new RangeError("Note 500 harf tak likhein.");
+  if (note.trim().length < 5 || note.length > 500) throw new RangeError("Band karne ki wajah 5 se 500 harf tak likhein.");
   const { data, error } = await getSupabase().rpc("close_farm_month", { p_month: `${month}-01`, p_note: note.trim() || null });
   if (error) throw error;
   return data;

@@ -25,7 +25,7 @@ export function MonthCloseSection() {
   const summary = useQuery({ queryKey: ["month-close-summary", month], queryFn: () => getMonthCloseSummary(month),
     enabled: !!locks.data && !selected && !closeIssue });
   const reviewedCurrent = !!reviewed && !!summary.data && sameMonthCloseSummary(reviewed, summary.data);
-  const canClose = summary.isSuccess && !summary.isFetching && reviewedCurrent;
+  const canClose = summary.isSuccess && !summary.isFetching && reviewedCurrent && note.trim().length >= 5;
   const mutation = useMutation({
     mutationFn: async (input: { month: string; action: "close" | "reopen"; note: string; reason: string; reviewed: MonthCloseSummary | null }) => {
       if (input.action === "reopen") return reopenFarmMonth(input.month, input.reason);
@@ -75,7 +75,9 @@ export function MonthCloseSection() {
         {summary.isError && <p role="alert" className="text-sm text-udhaar">Hisaab nahi mila: {friendlyError(summary.error)} <button type="button" className="underline" onClick={() => void summary.refetch()}>Dobara koshish</button></p>}
         {summary.data && <div className="rounded-xl bg-ground p-4 text-sm"><p className="font-bold">Band karne se pehle hisaab dekhein</p><dl className="mt-2 grid grid-cols-2 gap-2"><dt>Paida hua doodh</dt><dd className="text-right">{litres(summary.data.produced)}</dd><dt>Doodh ki sale</dt><dd className="text-right">{rs(summary.data.sales)}</dd><dt>Farm kharcha</dt><dd className="text-right">{rs(summary.data.expenses)}</dd><dt>Munafa / nuqsaan</dt><dd className="text-right">{rs(summary.data.profit)}</dd><dt>Farm galla closing</dt><dd className="text-right">{summary.data.gallaClosing === null ? "Account nahi mila" : rs(summary.data.gallaClosing)}</dd></dl>{summary.data.missingShifts > 0 && <p role="alert" className="mt-3 font-semibold text-udhaar">{summary.data.missingShifts} subah, dopehr ya shaam ki entries nahi milin. Band karne se pehle jaanch lein.</p>}</div>}
         {summary.data && <label className="flex items-start gap-2 text-sm font-semibold"><input type="checkbox" checked={reviewedCurrent} onChange={(event) => setReviewed(event.target.checked ? summary.data ?? null : null)} className="mt-1" /> Maine is maheene ka hisaab dekh liya hai.</label>}
-        <label className="font-semibold">Band karne ka note (optional)<input maxLength={500} value={note} onChange={(event) => setNote(event.target.value)} placeholder="Misal: hisaab mil gaya" className={field} /></label>
+        <label className="font-semibold">Band karne ki wajah<input required minLength={5} maxLength={500} value={note} onChange={(event) => setNote(event.target.value)} placeholder="Misal: hisaab mil gaya" className={field} /></label>
+        <p className="-mt-2 text-sm text-muted">5 se 500 harf likhein; wajah audit history mein save hogi.</p>
+        {note.length > 0 && note.trim().length < 5 && <p role="alert" className="-mt-2 text-sm text-udhaar">Band karne ki wajah kam az kam 5 harf likhein.</p>}
         <button disabled={mutation.isPending || !!closeIssue || !canClose} className="min-h-11 rounded-xl bg-berseem px-4 font-bold text-white disabled:opacity-50">{mutation.isPending ? "Band ho raha hai…" : "Maheena band karein"}</button>
       </>}
       {closeIssue && !selected && <p role="alert" className="text-udhaar">{closeIssue}</p>}

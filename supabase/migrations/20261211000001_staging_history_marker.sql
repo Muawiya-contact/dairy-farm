@@ -1,0 +1,2 @@
+-- Staging ledger contains this applied version with a null name and no SQL statements.
+-- Preserve the no-op history marker; there is no schema change to reproduce.

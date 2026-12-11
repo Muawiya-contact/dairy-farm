@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { formatWorkerPhone, normalizeCnic, normalizeWorkerPhone, validateWorker } from "@/lib/workers";
+import { validateWorkerPhoto } from "@/lib/worker-photos";
 
 describe("worker form validation", () => {
   it("normalizes accepted Pakistan mobile formats", () => {
@@ -19,5 +20,12 @@ describe("worker form validation", () => {
     expect(validateWorker({ name: "Imran Ali", phone: "03001234567", role: "Gwala", email: "IMRAN@EXAMPLE.COM", joined_on: "2026-12-11", monthly_salary: "25000" }, "2026-12-11"))
       .toMatchObject({ phone: "03001234567", email: "imran@example.com", monthly_salary: 25000 });
     expect(() => validateWorker({ name: "I", phone: "0300", role: "", email: "no", joined_on: "2026-12-12", monthly_salary: "2.5" }, "2026-12-11")).toThrow();
+  });
+
+  it("accepts only non-empty JPEG or PNG worker photos up to 5 MB", () => {
+    expect(validateWorkerPhoto({ type: "image/png", size: 1024 } as File)).toBeNull();
+    expect(validateWorkerPhoto({ type: "image/jpeg", size: 5 * 1024 * 1024 } as File)).toBeNull();
+    expect(validateWorkerPhoto({ type: "image/webp", size: 1024 } as File)).toMatch(/JPEG ya PNG/);
+    expect(validateWorkerPhoto({ type: "image/png", size: 5 * 1024 * 1024 + 1 } as File)).toMatch(/5 MB/);
   });
 });

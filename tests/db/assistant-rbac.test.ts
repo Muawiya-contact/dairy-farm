@@ -1,0 +1,45 @@
+import { expect, test } from "vitest";
+import { freshFarmDb } from "./db-fixture";
+
+const owner = "11111111-1111-4111-8111-111111111111";
+const assistant = "22222222-2222-4222-8222-222222222222";
+
+test("an active standard assistant gets only its allowed animal permissions and the five-seat limit is enforced", async () => {
+  const db = await freshFarmDb();
+  try {
+    await db.exec(`
+      insert into auth.users(id) values ('${owner}'), ('${assistant}');
+      insert into private.app_owner(user_id) values ('${owner}');
+      insert into private.team_members (admin_id, auth_user_id, name, phone, internal_email, pin_hash, permissions)
+      values ('${owner}', '${assistant}', 'Ali', '+923001234567', 'assistant-1@dairyfarm.internal', '${"x".repeat(60)}', private.standard_assistant_permissions());
+      set role authenticated;
+      set request.jwt.claim.sub = '${assistant}';
+    `);
+
+    expect((await db.query<{ role: string; must_change_pin: boolean }>("select (my_farm_access()->>'role') as role, (my_farm_access()->>'must_change_pin')::boolean as must_change_pin")).rows)
+      .toEqual([{ role: "assistant", must_change_pin: true }]);
+    expect((await db.query<{ allowed: boolean }>("select private.has_farm_permission('animals.create') as allowed")).rows).toEqual([{ allowed: true }]);
+    expect((await db.query<{ allowed: boolean }>("select private.has_farm_permission('galla.view') as allowed")).rows).toEqual([{ allowed: false }]);
+
+    await db.exec("insert into animals(tag, arrival_date) values ('ASSISTANT-COW', farm_today())");
+    expect((await db.query("select tag from animals where tag = 'ASSISTANT-COW'")).rows).toEqual([{ tag: "ASSISTANT-COW" }]);
+    await db.exec("delete from animals where tag = 'ASSISTANT-COW'");
+    expect((await db.query("select tag from animals where tag = 'ASSISTANT-COW'")).rows).toEqual([{ tag: "ASSISTANT-COW" }]);
+
+    await db.exec(`reset role;
+      insert into auth.users(id) values
+        ('33333333-3333-4333-8333-333333333333'), ('44444444-4444-4444-8444-444444444444'),
+        ('55555555-5555-4555-8555-555555555555'), ('66666666-6666-4666-8666-666666666666'),
+        ('77777777-7777-4777-8777-777777777777');
+      insert into private.team_members (admin_id, auth_user_id, name, phone, internal_email, pin_hash) values
+        ('${owner}', '33333333-3333-4333-8333-333333333333', 'B', '+923001234568', 'assistant-2@dairyfarm.internal', '${"y".repeat(60)}'),
+        ('${owner}', '44444444-4444-4444-8444-444444444444', 'C', '+923001234569', 'assistant-3@dairyfarm.internal', '${"z".repeat(60)}'),
+        ('${owner}', '55555555-5555-4555-8555-555555555555', 'D', '+923001234570', 'assistant-4@dairyfarm.internal', '${"a".repeat(60)}'),
+        ('${owner}', '66666666-6666-4666-8666-666666666666', 'E', '+923001234571', 'assistant-5@dairyfarm.internal', '${"b".repeat(60)}');
+    `);
+    await expect(db.exec(`insert into private.team_members (admin_id, auth_user_id, name, phone, internal_email, pin_hash)
+      values ('${owner}', '77777777-7777-4777-8777-777777777777', 'F', '+923001234572', 'assistant-6@dairyfarm.internal', '${"c".repeat(60)}')`)).rejects.toThrow(/ASSISTANT_LIMIT_REACHED/);
+  } finally {
+    await db.close();
+  }
+}, 30_000);

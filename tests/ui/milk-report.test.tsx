@@ -8,17 +8,23 @@ const reportMocks = vi.hoisted(() => ({
   loadMilkReportBounds: vi.fn(), loadMilkReportDaily: vi.fn(), loadMilkReportCustomers: vi.fn(),
   loadMilkReportTotals: vi.fn(), loadMilkReportDistributionDaily: vi.fn(), loadMilkReportDistributionShifts: vi.fn(),
   loadMilkReportDistributionTotals: vi.fn(), saveMilkDayWaste: vi.fn(), getSettings: vi.fn(),
-  buildPdfReport: vi.fn(), downloadBlob: vi.fn(), sharePdfFile: vi.fn(),
+  buildPdfReport: vi.fn(), downloadBlob: vi.fn(), downloadFile: vi.fn(), sharePdfFile: vi.fn(),
 }));
 const withdrawalRpc = vi.hoisted(() => vi.fn());
+const abortableWithdrawalResponse = (data: unknown, error: unknown = null) => {
+  const response = Promise.resolve({ data, error });
+  return Object.assign(response, { abortSignal: () => response });
+};
 vi.mock("@/lib/reporting", async (original) => ({ ...(await original<typeof import("@/lib/reporting")>()), ...reportMocks }));
 vi.mock("@/lib/settings", async (original) => ({ ...(await original<typeof import("@/lib/settings")>()), getSettings: reportMocks.getSettings }));
-vi.mock("@/lib/export-data", async (original) => ({ ...(await original<typeof import("@/lib/export-data")>()), buildPdfReport: reportMocks.buildPdfReport, downloadBlob: reportMocks.downloadBlob }));
+vi.mock("@/lib/export-data", async (original) => ({ ...(await original<typeof import("@/lib/export-data")>()), buildPdfReport: reportMocks.buildPdfReport, downloadBlob: reportMocks.downloadBlob, downloadFile: reportMocks.downloadFile }));
 vi.mock("@/lib/pdf-share", async (original) => ({ ...(await original<typeof import("@/lib/pdf-share")>()), sharePdfFile: reportMocks.sharePdfFile }));
 vi.mock("@/lib/dates", async (original) => ({ ...(await original<typeof import("@/lib/dates")>()), todayPK: () => "2026-10-16" }));
 
 beforeEach(() => {
-  withdrawalRpc.mockResolvedValue({ data: [], error: null });
+  withdrawalRpc.mockImplementation(() => {
+    return abortableWithdrawalResponse([]);
+  });
   supabaseMocks.getSupabase.mockReturnValue({ rpc: withdrawalRpc });
   reportMocks.loadMilkReportBounds.mockResolvedValue({ first_date: "2026-09-01", last_date: "2026-10-16" });
   reportMocks.loadMilkReportDaily.mockResolvedValue([{ report_date: "2026-10-16", opening_litres: 2, produced_litres: 10, available_litres: 12, sold_litres: 4, charity_litres: 2, farm_use_litres: 0, wasted_litres: 1, waste_reason: "Balti gir gayi", day_wasted_litres: 1, day_waste_reason: "Balti gir gayi", closing_litres: 5 }]);
@@ -47,13 +53,14 @@ beforeEach(() => {
   reportMocks.getSettings.mockResolvedValue({ farm_name: "Saim Dairy Farm" });
   reportMocks.buildPdfReport.mockResolvedValue(new Uint8Array([1, 2, 3]));
   reportMocks.downloadBlob.mockReset();
+  reportMocks.downloadFile.mockReset();
   reportMocks.sharePdfFile.mockResolvedValue("shared");
 });
 
 it("shows reconciled daily and customer results and exports the selected period", async () => {
   const user = userEvent.setup();
-  withdrawalRpc.mockResolvedValue({ data: [{ report_date: "2026-10-16", milk_shift: "morning", withheld_litres: 2,
-    held_animals: [{ tag: "101", litres: 2, until: "2026-10-19" }] }], error: null });
+  withdrawalRpc.mockImplementation(() => abortableWithdrawalResponse([{ report_date: "2026-10-16", milk_shift: "morning", withheld_litres: 2,
+    held_animals: [{ tag: "101", litres: 2, until: "2026-10-19" }] }]));
   renderWithQuery(<MilkReport />);
   await screen.findByRole("heading", { name: "2026-10-16 se 2026-10-16 ka grand summary" });
   expect(withdrawalRpc).toHaveBeenCalledWith("milk_withdrawal_report_distribution", { p_from: "2026-10-16", p_to: "2026-10-16" });
@@ -85,6 +92,26 @@ it("shows reconciled daily and customer results and exports the selected period"
       expect.objectContaining({ title: "Treatment withdrawal hold (included in allocated; not sold or income)", rows: [expect.objectContaining({ animal_or_scope: "101", held_litres: "2 L", hold_through: "2026-10-19" })] }),
   ]));
   expect(reportMocks.downloadBlob).toHaveBeenCalledWith("milk-report-2026-10-16-to-2026-10-16.pdf", expect.any(Blob));
+});
+
+it("exports matching summary, daily, shift, hold, and customer values to CSV", async () => {
+  const user = userEvent.setup();
+  withdrawalRpc.mockImplementation(() => abortableWithdrawalResponse([{ report_date: "2026-10-16", milk_shift: "morning", withheld_litres: 2,
+    held_animals: [{ tag: "101", litres: 2, until: "2026-10-19" }] }]));
+  renderWithQuery(<MilkReport />);
+  await screen.findByRole("heading", { name: "2026-10-16 se 2026-10-16 ka grand summary" });
+  await user.click(screen.getByRole("button", { name: "CSV download" }));
+  await waitFor(() => expect(reportMocks.downloadFile).toHaveBeenCalledOnce());
+  const [filename, csv, mime] = reportMocks.downloadFile.mock.calls[0] as [string, string, string];
+  expect(filename).toBe("milk-report-2026-10-16-to-2026-10-16.csv");
+  expect(mime).toBe("text/csv;charset=utf-8");
+  expect(csv).toContain("Treatment withdrawal hold");
+  expect(csv).toContain('"Grand summary",,,"Aakhir ka doodh balance","5 L"');
+  expect(csv).toContain('"Daily milk distribution","2026-10-16"');
+  expect(csv).toContain('"Shift distribution","2026-10-16","Subah"');
+  expect(csv).toContain('"Treatment withdrawal hold","2026-10-16","Subah"');
+  expect(csv).toContain('"Customer sales and outstanding"');
+  expect(screen.getByRole("status")).toHaveTextContent("CSV download ho gayi");
 });
 
 it("waits for the database date bounds before enabling all-records period", async () => {

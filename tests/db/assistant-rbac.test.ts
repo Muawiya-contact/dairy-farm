@@ -20,6 +20,7 @@ test("an active standard assistant gets only its allowed animal permissions and 
       .toEqual([{ role: "assistant", must_change_pin: true }]);
     expect((await db.query<{ allowed: boolean }>("select private.has_farm_permission('animals.create') as allowed")).rows).toEqual([{ allowed: true }]);
     expect((await db.query<{ allowed: boolean }>("select private.has_farm_permission('galla.view') as allowed")).rows).toEqual([{ allowed: false }]);
+    expect((await db.query<{ allowed: boolean }>("select private.has_farm_permission('inventory.create') as allowed")).rows).toEqual([{ allowed: false }]);
 
     await db.exec("insert into animals(tag, arrival_date) values ('ASSISTANT-COW', farm_today())");
     expect((await db.query("select tag from animals where tag = 'ASSISTANT-COW'")).rows).toEqual([{ tag: "ASSISTANT-COW" }]);

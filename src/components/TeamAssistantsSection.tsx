@@ -11,8 +11,8 @@ type TeamMember = { id: string; name: string; phone: string; role_preset: "stand
 const STANDARD: Record<string, boolean> = {
   "dashboard.view": true,
   "animals.view": true, "animals.create": true, "animals.edit": true, "animals.delete": false,
-  "milk.view": true, "milk.create": true, "milk.edit": true, "milk.delete": false,
-  "inventory.view": true, "inventory.create": true, "inventory.edit": true, "inventory.delete": false,
+  "milk.view": true, "milk.create": true, "milk.edit": false, "milk.delete": false,
+  "inventory.view": true, "inventory.create": false, "inventory.edit": false, "inventory.delete": false,
   "tasks.view": true, "tasks.create": true, "tasks.edit": true, "tasks.delete": false,
   "workers.view": false, "workers.create": false, "workers.edit": false, "workers.delete": false,
   "customers.view": false, "customers.create": false, "customers.edit": false, "customers.delete": false,

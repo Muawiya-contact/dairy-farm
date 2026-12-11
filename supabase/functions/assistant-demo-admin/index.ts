@@ -9,14 +9,21 @@ type Action = "list" | "create" | "update" | "reset-pin" | "signed-photo-url" | 
 async function stagingAdminId() {
   if (Deno.env.get("STAGING_DEMO_TEAM_ACCESS") !== "true") throw new Error("Staging demo access is disabled.");
   const db = serviceClient();
+  const demoEmail = "staging-team-demo@dairyfarm.internal";
   const { data: users, error: usersError } = await db.auth.admin.listUsers({ perPage: 100 });
   if (usersError) throw usersError;
-  for (const user of users.users) {
-    const { data: isOwner, error } = await db.rpc("team_admin_for_user", { p_user_id: user.id });
-    if (error) throw error;
-    if (isOwner) return { db, adminId: user.id };
-  }
-  throw new Error("Staging owner not configured.");
+  const existing = users.users.find((user) => user.email === demoEmail);
+  if (existing) return { db, adminId: existing.id };
+  // Preview mode has no actual signed-in owner. Keep demo assistants grouped
+  // beneath one server-created staging account, never a customer account.
+  const { data, error } = await db.auth.admin.createUser({
+    email: demoEmail,
+    password: `staging-${crypto.randomUUID()}`,
+    email_confirm: true,
+    user_metadata: { staging_demo_owner: true },
+  });
+  if (error || !data.user) throw error ?? new Error("Staging demo owner nahi bana.");
+  return { db, adminId: data.user.id };
 }
 
 function imageExtension(contentType: unknown) {
@@ -45,7 +52,7 @@ Deno.serve(async (request) => {
     const body = await request.json();
     const action = body.action as Action;
     if (action === "list") {
-      const { data, error } = await db.schema("private").from("team_members").select("id,name,phone,role_preset,permissions,photo_path,is_active,must_change_pin,created_at").eq("admin_id", adminId).order("created_at");
+      const { data, error } = await db.rpc("staging_demo_team_members", { p_admin_id: adminId });
       if (error) throw error;
       return json({ members: data ?? [] });
     }
@@ -73,9 +80,9 @@ Deno.serve(async (request) => {
       if (!validName(body.name)) return json({ error: "Naam 2 se 80 haroof ka hona chahiye." }, 400);
       if (!validPin(body.pin)) return json({ error: "Temporary PIN 4 digit hona chahiye." }, 400);
       const phone = normalizePakistanPhone(body.phone);
-      const { count, error: countError } = await db.schema("private").from("team_members").select("id", { count: "exact", head: true }).eq("admin_id", adminId).eq("is_active", true);
-      if (countError) throw countError;
-      if ((count ?? 0) >= 5) return json({ error: "Zyada se zyada 5 active assistants rakh sakte hain." }, 400);
+      const { data: members, error: membersError } = await db.rpc("staging_demo_team_members", { p_admin_id: adminId });
+      if (membersError) throw membersError;
+      if ((members ?? []).filter((member) => member.is_active).length >= 5) return json({ error: "Zyada se zyada 5 active assistants rakh sakte hain." }, 400);
       const memberId = crypto.randomUUID();
       const internalEmail = `assistant-${memberId}@dairyfarm.internal`;
       const { data: authData, error: authError } = await db.auth.admin.createUser({ email: internalEmail, password: await assistantAuthPassword(memberId, String(body.pin)), email_confirm: true, user_metadata: { assistant: true } });
@@ -85,7 +92,8 @@ Deno.serve(async (request) => {
       return json({ id });
     }
     if (!body.memberId) return json({ error: "Assistant select karein." }, 400);
-    const { data: member, error: memberError } = await db.schema("private").from("team_members").select("id,auth_user_id,phone").eq("id", body.memberId).eq("admin_id", adminId).maybeSingle();
+    const { data: members, error: memberError } = await db.rpc("staging_demo_assistant_auth_user", { p_admin_id: adminId, p_member_id: body.memberId });
+    const member = members?.[0];
     if (memberError || !member) throw memberError ?? new Error("Assistant nahi mila.");
     let pinHash: string | null = null;
     if (action === "reset-pin") {

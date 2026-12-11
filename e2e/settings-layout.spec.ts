@@ -46,6 +46,7 @@ test("phone Settings opens, saves, restores, and returns to the tile home", asyn
 test("desktop keeps the split menu and opens each available section", async ({ page }) => {
   test.skip(test.info().project.name !== "desktop");
   await signIn(page);
+  await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto("/settings/");
 
   const menu = page.getByRole("navigation", { name: "Settings menu" });
@@ -83,6 +84,84 @@ test("desktop keeps the split menu and opens each available section", async ({ p
   });
   await settingsAside.getByRole("button", { name: "Bahar niklein" }).click();
   await expect(menu).toBeVisible();
+});
+
+test("tablet Settings keeps every section control inside its panel", async ({ page }, info) => {
+  test.skip(info.project.name !== "desktop");
+  await signIn(page);
+
+  const sections: Array<{ tile: RegExp; content: RegExp }> = [
+    { tile: /Farm ki pehchaan/, content: /Farm ka naam/ },
+    { tile: /Zabaan/, content: /App ki zabaan/ },
+    { tile: /Yaad-dihani/, content: /Eid ul Adha ka pehla din/ },
+    { tile: /Doodh ke auqaat/, content: /Doodh kami alert/ },
+    { tile: /Nasl ke din/, content: /Ultrasound ke din/ },
+    { tile: /Accounts/, content: /Khata accounts/ },
+    { tile: /Maheena band/, content: /Wajah \(zaroori\)/ },
+    { tile: /Data · Backup · Import/, content: /Mukammal backup/ },
+  ];
+
+  for (const width of [1024, 1037, 1439]) {
+    await page.setViewportSize({ width, height: 900 });
+    await page.evaluate(() => window.localStorage.removeItem("farm-settings-section"));
+    await page.goto("/settings/");
+
+    for (const { tile, content } of sections) {
+      const sectionTile = page.getByRole("button", { name: tile });
+      await expect(sectionTile).toBeVisible();
+      await sectionTile.click();
+      const panel = page.locator('main section[aria-labelledby="active-settings-title"]');
+      await expect(panel).toBeVisible();
+      await expect(panel).toContainText(content);
+
+      if (/Data · Backup/.test(tile.source)) {
+        const disclosures = panel.locator("details > summary");
+        await expect(disclosures).toHaveCount(4);
+        for (const disclosure of await disclosures.all()) {
+          await disclosure.click();
+          const disclosureOverflow = await panel.evaluate((root) => {
+            const visible = (element: Element) => {
+              const rect = element.getBoundingClientRect();
+              const style = getComputedStyle(element);
+              return rect.width > 0 && rect.height > 0 && style.display !== "none" && style.visibility !== "hidden";
+            };
+            return [...root.querySelectorAll("button,input,select,textarea,[role='switch'],summary")]
+              .filter(visible)
+              .flatMap((element) => {
+                const parent = element.parentElement;
+                if (!parent) return [];
+                const childRect = element.getBoundingClientRect();
+                const parentRect = parent.getBoundingClientRect();
+                return childRect.left < parentRect.left - 1 || childRect.right > parentRect.right + 1
+                  ? [element.getAttribute("aria-label") || element.textContent?.trim().slice(0, 48) || element.tagName]
+                  : [];
+              });
+          });
+          expect(disclosureOverflow, `${width}px: ${tile.source}`).toEqual([]);
+          await disclosure.click();
+        }
+      }
+
+      const layout = await panel.evaluate((root) => ({
+        viewport: document.documentElement.clientWidth,
+        document: document.documentElement.scrollWidth,
+        panel: root.clientWidth,
+        panelContent: root.scrollWidth,
+        overflowing: [...root.querySelectorAll("button,input,select,textarea,[role='switch'],summary")]
+          .filter((element) => {
+            const rect = element.getBoundingClientRect();
+            const parent = element.parentElement?.getBoundingClientRect();
+            const style = getComputedStyle(element);
+            return !!parent && rect.width > 0 && rect.height > 0 && style.display !== "none" && style.visibility !== "hidden"
+              && (rect.left < parent.left - 1 || rect.right > parent.right + 1);
+          }).map((element) => element.getAttribute("aria-label") || element.textContent?.trim().slice(0, 48) || element.tagName),
+      }));
+      expect(layout.document).toBeLessThanOrEqual(layout.viewport);
+      expect(layout.panelContent).toBeLessThanOrEqual(layout.panel + 1);
+      expect(layout.overflowing, `${width}px: ${tile.source}`).toEqual([]);
+      await page.getByRole("button", { name: "Settings tiles par wapas" }).click();
+    }
+  }
 });
 
 test("account drawer creates an account and confirms opening-balance edits", async ({ page }, info) => {

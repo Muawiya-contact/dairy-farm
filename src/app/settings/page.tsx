@@ -304,7 +304,7 @@ export default function SettingsPage() {
   const settings = useQuery({ queryKey: ["settings"], queryFn: ({ signal }) => getSettingsWithSignal(signal), retry: 1, retryDelay: 750 });
   return <>
     <PageHeader title={<span className="inline-flex items-center gap-2"><SettingsIcon className="text-settings-farm" />{translate("settings.title")}</span>} />
-    <Body className="settings-workspace grid min-w-0 gap-4 pb-5 lg:gap-5">
+    <Body className="settings-workspace grid min-w-0 gap-4 pb-5">
       {settings.isPending && <div role="status" aria-label="Settings load ho rahi hain" className="grid gap-3 rounded-2xl border border-line bg-paper p-4"><div className="h-8 w-40 animate-pulse rounded-lg bg-ground motion-reduce:animate-none" /><div className="grid grid-cols-2 gap-3 sm:grid-cols-4"><div className="h-28 animate-pulse rounded-2xl bg-ground motion-reduce:animate-none" /><div className="h-28 animate-pulse rounded-2xl bg-ground motion-reduce:animate-none" /><div className="h-28 animate-pulse rounded-2xl bg-ground motion-reduce:animate-none" /><div className="h-28 animate-pulse rounded-2xl bg-ground motion-reduce:animate-none" /></div></div>}
       {settings.isError && <div role="alert" className="flex items-start gap-3 rounded-2xl border border-udhaar bg-udhaar-soft p-4 text-udhaar"><WarningIcon className="mt-0.5 shrink-0" /><div className="min-w-0 flex-1"><p className="font-bold">Settings nahi khulin</p><p className="text-sm">{friendlyError(settings.error)}</p><button type="button" onClick={() => void settings.refetch()} className="mt-2 min-h-11 rounded-xl border border-udhaar px-3 font-semibold">Dobara koshish</button></div></div>}
       {settings.data && <SettingsWorkspace initialSettings={settings.data} />}
@@ -353,7 +353,7 @@ function SettingsWorkspace({ initialSettings }: { initialSettings: LoadedFarmSet
   }, [dirty]);
 
   useEffect(() => {
-    const media = window.matchMedia?.("(min-width: 1024px)");
+    const media = window.matchMedia?.("(min-width: 1440px)");
     if (!media) return;
     const update = () => setIsDesktop(media.matches);
     update(); media.addEventListener?.("change", update);
@@ -523,8 +523,8 @@ function SettingsWorkspace({ initialSettings }: { initialSettings: LoadedFarmSet
   </> : null;
 
   return <>
-        <div className="grid min-w-0 gap-4 lg:grid-cols-[minmax(17rem,21rem)_minmax(0,1fr)] lg:items-start lg:gap-5">
-          <aside className={`${activeId && !isDesktop ? "hidden" : "grid"} min-w-0 gap-4 lg:sticky lg:top-4 lg:max-h-[calc(100dvh-2rem)] lg:overflow-y-auto lg:rounded-2xl lg:border lg:border-line lg:bg-paper lg:p-4`} aria-label="Settings sections">
+        <div className="settings-workspace-grid grid min-w-0 gap-4">
+          <aside className={`${activeId && !isDesktop ? "hidden" : "grid"} settings-workspace-aside min-w-0 gap-4`} aria-label="Settings sections">
             <SettingsSearch value={search} onChange={setSearch} />
             {isDesktop && <nav className="grid gap-4" aria-label="Settings menu">{groups.map((group) => <div key={group.name}><h3 className="mb-1 px-2 text-xs font-bold uppercase tracking-wide text-muted">{group.name}</h3><ul className="grid gap-1">{group.sections.map((section) => { const Icon = section.Icon; const current = activeId === section.id; const iconSection = section.id === "language" ? "farm" : section.id; return <li key={section.id}><button type="button" onClick={() => chooseSection(section.id)} aria-current={current ? "page" : undefined} style={{ borderLeftColor: current ? `var(--color-settings-${iconSection})` : "transparent" }} className={`flex min-h-[4rem] w-full items-center gap-3 rounded-xl border-l-4 px-3 py-2 text-left transition-colors duration-150 ${current ? `${section.soft} ${section.color}` : "text-ink hover:bg-ground"}`}><span className={`grid size-10 shrink-0 place-items-center rounded-xl ${section.soft} ${section.color}`}><Icon width={21} height={21} /></span><span className="min-w-0 flex-1"><span className="block truncate font-bold">{section.title}</span><span className="mt-1 block"><SectionSummary items={summaryFor(section.id)} /></span></span><span aria-hidden="true" className="text-muted">›</span></button></li>; })}</ul></div>)}{!matching.length && <p role="status" className="rounded-xl bg-ground p-4 text-sm text-muted">Koi setting nahi mili.</p>}</nav>}
             {!isDesktop && <div>{groups.map((group) => <section key={group.name} className="mt-4"><h2 className="mb-2 font-display text-base font-bold">{group.name}</h2><div className="grid grid-cols-2 gap-3">{group.sections.map((section) => <SectionTile key={section.id} section={section} summary={summaryFor(section.id)} onClick={() => chooseSection(section.id)} />)}</div></section>)}{process.env.NEXT_PUBLIC_REQUIRE_AUTH === "true" && !activeSection && <button type="button" onClick={logout} disabled={logoutPending} aria-busy={logoutPending} className="mt-4 flex min-h-14 w-full items-center gap-3 rounded-2xl border border-settings-month-soft bg-paper px-4 font-bold text-settings-month disabled:opacity-60">{logoutPending ? <ClockIcon /> : <SignOutIcon />}{logoutPending ? "Bahar nikal rahe hain…" : "Bahar niklein"}</button>}{!matching.length && <p role="status" className="mt-4 rounded-xl bg-paper p-5 text-center text-muted">Koi setting nahi mili.</p>}</div>}

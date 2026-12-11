@@ -20,6 +20,8 @@ const field = "min-h-11 w-full rounded-xl border border-line bg-paper px-3";
 const shiftLabel = (shift: string) => SHIFT_LABELS[shift as keyof typeof SHIFT_LABELS] ?? shift;
 
 const kindLabel = (kind: string) => kind === "free" ? "Muft" : kind === "company" ? "Company" : "Customer";
+const withdrawalKindLabel = (kind: string) => ({ treatment: "Dawai / ilaj", vaccine: "Vaccine", deworming: "Deworming" }[kind] ?? kind);
+const withdrawalKindsLabel = (kinds: string[] | undefined) => [...new Set(kinds ?? [])].map(withdrawalKindLabel).join(" / ") || "Milk hold";
 const dispositionLabel = (category: string) => ({
   employee: "Mulazim", friend: "Dost", guest: "Mehman", charity: "Khairat", other: "Doosra",
   owner_home: "Ghar / khandan", farm_use: "Farm ka istemal", spillage: "Gir gaya / spill", spoiled: "Kharab hua",
@@ -113,7 +115,7 @@ export default function MilkReport() {
         ["Kul available doodh", litres(totals.available_litres)], ["Khata sale", litres(totals.khata_litres)],
         ["Cash sale", litres(totals.cash_litres)], ["Muft / diya", litres(totals.free_litres)],
         ["Ghar / farm use", litres(totals.farm_use_litres)], ["Zaya doodh", litres(totals.wasted_litres)],
-        ["Treatment withdrawal hold (included in allocated)", litres(totalHeld)],
+        ["Milk hold (included in allocated)", litres(totalHeld)],
         ["Kul allocated", litres(totals.allocated_litres)], ["Aakhir ka doodh balance", litres(totals.closing_litres)],
         ["Khata delivery", rs(totals.khata_delivery_amount)], ["Company bill", rs(totals.company_bill_amount)],
         ["Khata billed", rs(totals.khata_amount)], ["Cash sale amount", rs(totals.cash_sale_amount)],
@@ -123,7 +125,7 @@ export default function MilkReport() {
       const dailyRows = daily.map((row) => ({
         report_date: row.report_date, opening_litres: litres(row.opening_litres), produced_litres: litres(row.produced_litres), available_litres: litres(row.available_litres),
         khata_litres: litres(row.khata_litres), cash_litres: litres(row.cash_litres), free_litres: litres(row.free_litres),
-        farm_use_litres: litres(row.farm_use_litres), wasted_litres: litres(row.wasted_litres), treatment_hold_litres: litres(heldByDate.get(row.report_date) ?? 0), allocated_litres: litres(row.allocated_litres), remaining_litres: litres(row.remaining_litres),
+        farm_use_litres: litres(row.farm_use_litres), wasted_litres: litres(row.wasted_litres), milk_hold_litres: litres(heldByDate.get(row.report_date) ?? 0), allocated_litres: litres(row.allocated_litres), remaining_litres: litres(row.remaining_litres),
         khata_delivery_amount: rs(row.khata_delivery_amount), company_bill_amount: rs(row.company_bill_amount),
         khata_amount: rs(row.khata_amount), cash_sale_amount: rs(row.cash_sale_amount), total_sales_amount: rs(row.total_sales_amount),
         cash_received: rs(row.cash_received), galla_cash_received: rs(row.galla_cash_received),
@@ -133,7 +135,7 @@ export default function MilkReport() {
         report_date: row.report_date, milk_shift: shiftLabel(row.milk_shift), opening_litres: litres(row.opening_litres),
         produced_litres: litres(row.produced_litres), available_litres: litres(row.available_litres),
         khata_litres: litres(row.khata_litres), cash_litres: litres(row.cash_litres), free_litres: litres(row.free_litres),
-        farm_use_litres: litres(row.farm_use_litres), wasted_litres: litres(row.wasted_litres), treatment_hold_litres: litres(heldByShift.get(`${row.report_date}-${row.milk_shift}`) ?? 0),
+        farm_use_litres: litres(row.farm_use_litres), wasted_litres: litres(row.wasted_litres), milk_hold_litres: litres(heldByShift.get(`${row.report_date}-${row.milk_shift}`) ?? 0),
         allocated_litres: litres(row.allocated_litres), remaining_litres: litres(row.remaining_litres),
         khata_delivery_amount: rs(row.khata_delivery_amount), cash_sale_amount: rs(row.cash_sale_amount),
         cash_received: rs(row.cash_received), galla_cash_received: rs(row.galla_cash_received),
@@ -145,13 +147,13 @@ export default function MilkReport() {
       }));
       const withdrawalRows = withdrawals.flatMap((row) => row.held_animals.map((animal) => ({
         report_date: row.report_date, shift: shiftLabel(row.milk_shift), animal_or_scope: animal.tag,
-        held_litres: litres(animal.litres), hold_through: animal.until ?? "Multiple active periods",
+        event_type: withdrawalKindsLabel(animal.event_types), held_litres: litres(animal.litres), hold_through: animal.until ?? "Multiple active periods",
       })));
       const sections: PdfSection[] = [
         { title: "Grand summary", columns: ["item", "value"], rows: summaryRows },
-        { title: "Daily milk distribution and collections", columns: ["report_date", "opening_litres", "produced_litres", "available_litres", "khata_litres", "cash_litres", "free_litres", "farm_use_litres", "wasted_litres", "treatment_hold_litres", "allocated_litres", "remaining_litres", "khata_delivery_amount", "company_bill_amount", "khata_amount", "cash_sale_amount", "total_sales_amount", "cash_received", "galla_cash_received", "free_details", "farm_use_details", "waste_details"], rows: dailyRows, repeatColumns: ["report_date"] },
-        { title: "Shift distribution and collections", columns: ["report_date", "milk_shift", "opening_litres", "produced_litres", "available_litres", "khata_litres", "cash_litres", "free_litres", "farm_use_litres", "wasted_litres", "treatment_hold_litres", "allocated_litres", "remaining_litres", "khata_delivery_amount", "cash_sale_amount", "cash_received", "galla_cash_received", "free_details", "farm_use_details", "waste_details"], rows: shiftRows, repeatColumns: ["report_date", "milk_shift"] },
-        { title: "Treatment withdrawal hold (included in allocated; not sold or income)", columns: ["report_date", "shift", "animal_or_scope", "held_litres", "hold_through"], rows: withdrawalRows },
+        { title: "Daily milk distribution and collections", columns: ["report_date", "opening_litres", "produced_litres", "available_litres", "khata_litres", "cash_litres", "free_litres", "farm_use_litres", "wasted_litres", "milk_hold_litres", "allocated_litres", "remaining_litres", "khata_delivery_amount", "company_bill_amount", "khata_amount", "cash_sale_amount", "total_sales_amount", "cash_received", "galla_cash_received", "free_details", "farm_use_details", "waste_details"], rows: dailyRows, repeatColumns: ["report_date"] },
+        { title: "Shift distribution and collections", columns: ["report_date", "milk_shift", "opening_litres", "produced_litres", "available_litres", "khata_litres", "cash_litres", "free_litres", "farm_use_litres", "wasted_litres", "milk_hold_litres", "allocated_litres", "remaining_litres", "khata_delivery_amount", "cash_sale_amount", "cash_received", "galla_cash_received", "free_details", "farm_use_details", "waste_details"], rows: shiftRows, repeatColumns: ["report_date", "milk_shift"] },
+        { title: "Milk hold (included in allocated; not sold or income)", columns: ["report_date", "shift", "animal_or_scope", "event_type", "held_litres", "hold_through"], rows: withdrawalRows },
         { title: "Customer sales and outstanding", columns: ["name", "kind", "litres", "charged", "paid", "outstanding"], rows: customerRows },
       ];
       const bytes = await withTimeout(buildPdfReport(`Milk Report — ${from} se ${to}`, sections, settings.data!.farm_name), 30_000);
@@ -186,7 +188,7 @@ export default function MilkReport() {
         ["Kul available doodh", litres(data.totals.available_litres)], ["Khata sale", litres(data.totals.khata_litres)],
         ["Cash sale", litres(data.totals.cash_litres)], ["Muft / diya", litres(data.totals.free_litres)],
         ["Ghar / farm use", litres(data.totals.farm_use_litres)], ["Zaya doodh", litres(data.totals.wasted_litres)],
-        ["Treatment withdrawal hold (included in allocated)", litres(totalHeld)], ["Kul allocated", litres(data.totals.allocated_litres)],
+        ["Milk hold (included in allocated)", litres(totalHeld)], ["Kul allocated", litres(data.totals.allocated_litres)],
         ["Aakhir ka doodh balance", litres(data.totals.closing_litres)], ["Khata delivery", rs(data.totals.khata_delivery_amount)],
         ["Company bill", rs(data.totals.company_bill_amount)], ["Khata billed", rs(data.totals.khata_amount)],
         ["Cash sale amount", rs(data.totals.cash_sale_amount)], ["Kul milk sales", rs(data.totals.total_sales_amount)],
@@ -199,7 +201,7 @@ export default function MilkReport() {
         opening_litres: litres(row.opening_litres), produced_litres: litres(row.produced_litres), available_litres: litres(row.available_litres),
         khata_litres: litres(row.khata_litres), cash_litres: litres(row.cash_litres), free_litres: litres(row.free_litres),
         farm_use_litres: litres(row.farm_use_litres), wasted_litres: litres(row.wasted_litres),
-        treatment_hold_litres: litres(heldByDate.get(row.report_date) ?? 0), allocated_litres: litres(row.allocated_litres),
+        milk_hold_litres: litres(heldByDate.get(row.report_date) ?? 0), allocated_litres: litres(row.allocated_litres),
         remaining_litres: litres(row.remaining_litres), khata_delivery_amount: rs(row.khata_delivery_amount),
         company_bill_amount: rs(row.company_bill_amount), khata_amount: rs(row.khata_amount), cash_sale_amount: rs(row.cash_sale_amount),
         total_sales_amount: rs(row.total_sales_amount), cash_received: rs(row.cash_received), galla_cash_received: rs(row.galla_cash_received),
@@ -210,21 +212,21 @@ export default function MilkReport() {
         opening_litres: litres(row.opening_litres), produced_litres: litres(row.produced_litres), available_litres: litres(row.available_litres),
         khata_litres: litres(row.khata_litres), cash_litres: litres(row.cash_litres), free_litres: litres(row.free_litres),
         farm_use_litres: litres(row.farm_use_litres), wasted_litres: litres(row.wasted_litres),
-        treatment_hold_litres: litres(heldByShift.get(`${row.report_date}-${row.milk_shift}`) ?? 0),
+        milk_hold_litres: litres(heldByShift.get(`${row.report_date}-${row.milk_shift}`) ?? 0),
         allocated_litres: litres(row.allocated_litres), remaining_litres: litres(row.remaining_litres),
         khata_delivery_amount: rs(row.khata_delivery_amount), cash_sale_amount: rs(row.cash_sale_amount),
         cash_received: rs(row.cash_received), galla_cash_received: rs(row.galla_cash_received),
         details: [detailsLabel(row.free_details), detailsLabel(row.farm_use_details), detailsLabel(row.waste_details)].filter(Boolean).join("; "),
       }));
       data.withdrawals.forEach((row) => row.held_animals.forEach((animal) => rows.push({
-        section: "Treatment withdrawal hold", report_date: row.report_date, milk_shift: shiftLabel(row.milk_shift),
-        animal_or_scope: animal.tag, treatment_hold_litres: litres(animal.litres), hold_through: animal.until ?? "Multiple active periods",
+        section: "Milk hold", report_date: row.report_date, milk_shift: shiftLabel(row.milk_shift),
+        animal_or_scope: animal.tag, event_type: withdrawalKindsLabel(animal.event_types), milk_hold_litres: litres(animal.litres), hold_through: animal.until ?? "Multiple active periods",
       })));
       data.customers.forEach((row) => rows.push({
         section: "Customer sales and outstanding", customer: row.name, customer_kind: kindLabel(row.kind),
         litres: litres(row.litres), charged: rs(row.charged), paid: rs(row.paid), outstanding: rs(row.outstanding),
       }));
-      const columns = ["section", "report_date", "milk_shift", "item", "value", "opening_litres", "produced_litres", "available_litres", "khata_litres", "cash_litres", "free_litres", "farm_use_litres", "wasted_litres", "treatment_hold_litres", "allocated_litres", "remaining_litres", "khata_delivery_amount", "company_bill_amount", "khata_amount", "cash_sale_amount", "total_sales_amount", "cash_received", "galla_cash_received", "customer", "customer_kind", "litres", "charged", "paid", "outstanding", "animal_or_scope", "hold_through", "details"];
+      const columns = ["section", "report_date", "milk_shift", "item", "value", "opening_litres", "produced_litres", "available_litres", "khata_litres", "cash_litres", "free_litres", "farm_use_litres", "wasted_litres", "milk_hold_litres", "allocated_litres", "remaining_litres", "khata_delivery_amount", "company_bill_amount", "khata_amount", "cash_sale_amount", "total_sales_amount", "cash_received", "galla_cash_received", "customer", "customer_kind", "litres", "charged", "paid", "outstanding", "animal_or_scope", "event_type", "hold_through", "details"];
       downloadFile(`milk-report-${from}-to-${to}.csv`, toCsv(columns, rows, "Milk Report"), "text/csv;charset=utf-8");
       setCsvStatus("Milk Report CSV download ho gayi.");
     } catch (error) { setCsvStatus(`CSV nahi bani: ${friendlyError(error)}`); }
@@ -241,8 +243,8 @@ export default function MilkReport() {
       {data && <>
         {!data.daily.some((row) => row.produced_litres || row.khata_litres || row.cash_litres || row.free_litres || row.farm_use_litres || row.wasted_litres) && !data.customers.some((row) => row.litres || row.charged || row.paid || row.outstanding) && <Panel title="Koi record nahi"><p className="text-sm text-muted">Chuni hui muddat mein doodh ki production, delivery ya customer ka baqaya record nahi hai.</p></Panel>}
         <Panel title="Rozana doodh ki taqseem aur wasooli">
-          <p className="mb-3 text-sm text-muted">Milk Entry ke saved records se. Bacha hua doodh aglay din ke opening balance mein shamil hai. Treatment hold ki litres alag dikhai gayi hain aur allocated/closing stock mein pehle se shamil hain; yeh sale, Khata, Galla ya income nahi. Khata billed mein delivery charges aur company bills shamil hain; wasooli asal payment date par dikhai jati hai.</p>
-          <div className="overflow-x-auto"><table className="w-full min-w-[1980px] text-sm"><thead><tr>{["Tareekh", "Pichla balance", "Naya doodh", "Kul available", "Khata (L)", "Cash (L)", "Muft (L)", "Ghar / farm (L)", "Zaya (L)", "Treatment hold (L)", "Allocated (L)", "Bacha (L)", "Khata delivery", "Company bill", "Khata billed", "Cash sale", "Kul sales", "Wasool", "Galla mein"].map((label) => <th key={label} className="border-b border-line px-2 py-2 text-right first:text-left">{label}</th>)}</tr></thead>
+          <p className="mb-3 text-sm text-muted">Milk Entry ke saved records se. Bacha hua doodh aglay din ke opening balance mein shamil hai. Milk hold ki litres alag dikhai gayi hain aur allocated/closing stock mein pehle se shamil hain; yeh sale, Khata, Galla ya income nahi. Khata billed mein delivery charges aur company bills shamil hain; wasooli asal payment date par dikhai jati hai.</p>
+          <div className="overflow-x-auto"><table className="w-full min-w-[1980px] text-sm"><thead><tr>{["Tareekh", "Pichla balance", "Naya doodh", "Kul available", "Khata (L)", "Cash (L)", "Muft (L)", "Ghar / farm (L)", "Zaya (L)", "Milk hold (L)", "Allocated (L)", "Bacha (L)", "Khata delivery", "Company bill", "Khata billed", "Cash sale", "Kul sales", "Wasool", "Galla mein"].map((label) => <th key={label} className="border-b border-line px-2 py-2 text-right first:text-left">{label}</th>)}</tr></thead>
             <tbody>{data.daily.map((row) => <tr key={row.report_date}>
               <td className="border-b border-line px-2 py-2">{row.report_date}</td><td className="border-b border-line px-2 py-2 text-right">{litres(row.opening_litres)}</td>
               <td className="border-b border-line px-2 py-2 text-right">{litres(row.produced_litres)}</td><td className="border-b border-line px-2 py-2 text-right">{litres(row.available_litres)}</td>
@@ -260,8 +262,8 @@ export default function MilkReport() {
           </table></div>
         </Panel>
         <Panel title="Shift-wise milk distribution">
-          <p className="mb-3 text-sm text-muted">Har shift ka chiller opening pichhli shift ke closing se aata hai. Treatment hold allocated stock ka hissa hai, lekin sale ya aamdani nahi. Company bills shift se link nahi hotay. Shift ki wasooli usi din ki cash sale payment dikhati hai.</p>
-          <div className="overflow-x-auto"><table className="w-full min-w-[1900px] text-sm"><thead><tr>{["Tareekh", "Shift", "Chiller opening", "Naya doodh", "Kul available", "Khata (L)", "Cash (L)", "Muft (L)", "Ghar / farm (L)", "Zaya (L)", "Treatment hold (L)", "Allocated (L)", "Chiller baqi (L)", "Khata delivery amount", "Cash sale", "Cash wasool", "Galla mein"].map((label) => <th key={label} className="border-b border-line px-2 py-2 text-right first:text-left">{label}</th>)}</tr></thead>
+          <p className="mb-3 text-sm text-muted">Har shift ka chiller opening pichhli shift ke closing se aata hai. Milk hold allocated stock ka hissa hai, lekin sale ya aamdani nahi. Company bills shift se link nahi hotay. Shift ki wasooli usi din ki cash sale payment dikhati hai.</p>
+          <div className="overflow-x-auto"><table className="w-full min-w-[1900px] text-sm"><thead><tr>{["Tareekh", "Shift", "Chiller opening", "Naya doodh", "Kul available", "Khata (L)", "Cash (L)", "Muft (L)", "Ghar / farm (L)", "Zaya (L)", "Milk hold (L)", "Allocated (L)", "Chiller baqi (L)", "Khata delivery amount", "Cash sale", "Cash wasool", "Galla mein"].map((label) => <th key={label} className="border-b border-line px-2 py-2 text-right first:text-left">{label}</th>)}</tr></thead>
             <tbody>{data.shifts.map((row) => <tr key={`${row.report_date}-${row.milk_shift}`}>
               <td className="border-b border-line px-2 py-2">{row.report_date}</td><td className="border-b border-line px-2 py-2">{shiftLabel(row.milk_shift)}</td>
               <td className="border-b border-line px-2 py-2 text-right">{litres(row.opening_litres)}</td><td className="border-b border-line px-2 py-2 text-right">{litres(row.produced_litres)}</td><td className="border-b border-line px-2 py-2 text-right">{litres(row.available_litres)}</td><td className="border-b border-line px-2 py-2 text-right">{litres(row.khata_litres)}</td>
@@ -276,9 +278,9 @@ export default function MilkReport() {
             </tr>)}</tbody></table></div>
           {!data.shifts.length && <p className="mt-3 text-sm text-muted">Is muddat mein koi saved milk shift nahi hai.</p>}
         </Panel>
-        <Panel title="Treatment withdrawal hold">
+        <Panel title="Milk hold">
           <p className="mb-3 text-sm text-muted">Yeh milk hold, allocated aur chiller closing mein shamil hai. Is se customer bill, cash sale, Galla receipt ya income nahi banti. Hold vet/product label ki darj aakhri tareekh par khud khatam hota hai.</p>
-          {data.withdrawals.length ? <div className="overflow-x-auto"><table className="w-full min-w-[680px] text-sm"><thead><tr>{["Tareekh", "Shift", "Janwar / scope", "Held milk", "Aakhri hold din"].map((label) => <th key={label} className="border-b border-line px-2 py-2 text-left">{label}</th>)}</tr></thead><tbody>{data.withdrawals.flatMap((row) => row.held_animals.map((animal, index) => <tr key={`${row.report_date}-${row.milk_shift}-${animal.tag}-${index}`}><td className="border-b border-line px-2 py-2">{row.report_date}</td><td className="border-b border-line px-2 py-2">{shiftLabel(row.milk_shift)}</td><td className="border-b border-line px-2 py-2">{animal.tag}</td><td className="border-b border-line px-2 py-2">{litres(animal.litres)}</td><td className="border-b border-line px-2 py-2">{animal.until ? shortDate(animal.until) : "See active period"}</td></tr>))}</tbody></table></div> : <p className="text-sm text-muted">Chuni hui muddat mein treatment withdrawal hold record nahi hai.</p>}
+          {data.withdrawals.length ? <div className="overflow-x-auto"><table className="w-full min-w-[760px] text-sm"><thead><tr>{["Tareekh", "Shift", "Janwar / scope", "Event type", "Held milk", "Aakhri hold din"].map((label) => <th key={label} className="border-b border-line px-2 py-2 text-left">{label}</th>)}</tr></thead><tbody>{data.withdrawals.flatMap((row) => row.held_animals.map((animal, index) => <tr key={`${row.report_date}-${row.milk_shift}-${animal.tag}-${index}`}><td className="border-b border-line px-2 py-2">{row.report_date}</td><td className="border-b border-line px-2 py-2">{shiftLabel(row.milk_shift)}</td><td className="border-b border-line px-2 py-2">{animal.tag}</td><td className="border-b border-line px-2 py-2">{withdrawalKindsLabel(animal.event_types)}</td><td className="border-b border-line px-2 py-2">{litres(animal.litres)}</td><td className="border-b border-line px-2 py-2">{animal.until ? shortDate(animal.until) : "See active period"}</td></tr>))}</tbody></table></div> : <p className="text-sm text-muted">Chuni hui muddat mein milk hold record nahi hai.</p>}
         </Panel>
         <Panel title="Customer-wise sales aur baqaya">
           <div className="overflow-x-auto"><table className="w-full min-w-[760px] text-sm"><thead><tr>{["Customer", "Qism", "Doodh", "Kul raqam", "Wusooli", "Aakhir baqaya"].map((label) => <th key={label} className="border-b border-line px-2 py-2 text-right first:text-left">{label}</th>)}</tr></thead>
@@ -297,7 +299,7 @@ export default function MilkReport() {
               ["Kul available doodh", litres(data.totals.available_litres)], ["Khata sale", litres(data.totals.khata_litres)],
               ["Cash sale", litres(data.totals.cash_litres)], ["Muft / diya", litres(data.totals.free_litres)],
               ["Ghar / farm mein istemal", litres(data.totals.farm_use_litres)], ["Doodh zaya", litres(data.totals.wasted_litres)],
-              ["Treatment withdrawal hold (allocated mein shamil)", litres(totalHeld)],
+              ["Milk hold (allocated mein shamil)", litres(totalHeld)],
               ["Kul allocated", litres(data.totals.allocated_litres)], ["Aakhir ka doodh balance", litres(data.totals.closing_litres)],
               ["Khata delivery", rs(data.totals.khata_delivery_amount)], ["Company bill", rs(data.totals.company_bill_amount)],
               ["Khata billed", rs(data.totals.khata_amount)], ["Cash sale amount", rs(data.totals.cash_sale_amount)],

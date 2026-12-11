@@ -60,12 +60,13 @@ beforeEach(() => {
 it("shows reconciled daily and customer results and exports the selected period", async () => {
   const user = userEvent.setup();
   withdrawalRpc.mockImplementation(() => abortableWithdrawalResponse([{ report_date: "2026-10-16", milk_shift: "morning", withheld_litres: 2,
-    held_animals: [{ tag: "101", litres: 2, until: "2026-10-19" }] }]));
+    held_animals: [{ tag: "101", litres: 2, until: "2026-10-19", event_types: ["vaccine"] }] }]));
   renderWithQuery(<MilkReport />);
   await screen.findByRole("heading", { name: "2026-10-16 se 2026-10-16 ka grand summary" });
   expect(withdrawalRpc).toHaveBeenCalledWith("milk_withdrawal_report_distribution", { p_from: "2026-10-16", p_to: "2026-10-16" });
-  expect(screen.getByRole("heading", { name: "Treatment withdrawal hold" })).toBeInTheDocument();
+  expect(screen.getByRole("heading", { name: "Milk hold" })).toBeInTheDocument();
   expect(screen.getByText("101")).toBeInTheDocument();
+  expect(screen.getByText("Vaccine")).toBeInTheDocument();
   expect(screen.getAllByText("5 L").length).toBeGreaterThan(1);
   expect(screen.getByRole("link", { name: "Ali" })).toHaveAttribute("href", "/reports/customer?id=buyer-1&from=2026-10-16&to=2026-10-16");
   await user.click(screen.getByRole("button", { name: "PDF download" }));
@@ -89,7 +90,7 @@ it("shows reconciled daily and customer results and exports the selected period"
     expect.objectContaining({ title: "Grand summary", rows: expect.arrayContaining([expect.objectContaining({ item: "Khata billed", value: "Rs 600" })]) }),
     expect.objectContaining({ title: "Daily milk distribution and collections", rows: expect.arrayContaining([expect.objectContaining({ khata_litres: "4 L", cash_received: "Rs 300" })]) }),
     expect.objectContaining({ title: "Shift distribution and collections", rows: expect.arrayContaining([expect.objectContaining({ milk_shift: "Subah", khata_delivery_amount: "Rs 600" })]) }),
-      expect.objectContaining({ title: "Treatment withdrawal hold (included in allocated; not sold or income)", rows: [expect.objectContaining({ animal_or_scope: "101", held_litres: "2 L", hold_through: "2026-10-19" })] }),
+      expect.objectContaining({ title: "Milk hold (included in allocated; not sold or income)", rows: [expect.objectContaining({ animal_or_scope: "101", event_type: "Vaccine", held_litres: "2 L", hold_through: "2026-10-19" })] }),
   ]));
   expect(reportMocks.downloadBlob).toHaveBeenCalledWith("milk-report-2026-10-16-to-2026-10-16.pdf", expect.any(Blob));
 });
@@ -97,7 +98,7 @@ it("shows reconciled daily and customer results and exports the selected period"
 it("exports matching summary, daily, shift, hold, and customer values to CSV", async () => {
   const user = userEvent.setup();
   withdrawalRpc.mockImplementation(() => abortableWithdrawalResponse([{ report_date: "2026-10-16", milk_shift: "morning", withheld_litres: 2,
-    held_animals: [{ tag: "101", litres: 2, until: "2026-10-19" }] }]));
+    held_animals: [{ tag: "101", litres: 2, until: "2026-10-19", event_types: ["deworming"] }] }]));
   renderWithQuery(<MilkReport />);
   await screen.findByRole("heading", { name: "2026-10-16 se 2026-10-16 ka grand summary" });
   await user.click(screen.getByRole("button", { name: "CSV download" }));
@@ -105,11 +106,12 @@ it("exports matching summary, daily, shift, hold, and customer values to CSV", a
   const [filename, csv, mime] = reportMocks.downloadFile.mock.calls[0] as [string, string, string];
   expect(filename).toBe("milk-report-2026-10-16-to-2026-10-16.csv");
   expect(mime).toBe("text/csv;charset=utf-8");
-  expect(csv).toContain("Treatment withdrawal hold");
+  expect(csv).toContain("Milk hold");
   expect(csv).toContain('"Grand summary",,,"Aakhir ka doodh balance","5 L"');
   expect(csv).toContain('"Daily milk distribution","2026-10-16"');
   expect(csv).toContain('"Shift distribution","2026-10-16","Subah"');
-  expect(csv).toContain('"Treatment withdrawal hold","2026-10-16","Subah"');
+  expect(csv).toContain('"Milk hold","2026-10-16","Subah"');
+  expect(csv).toContain('"Deworming"');
   expect(csv).toContain('"Customer sales and outstanding"');
   expect(screen.getByRole("status")).toHaveTextContent("CSV download ho gayi");
 });

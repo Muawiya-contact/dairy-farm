@@ -77,6 +77,9 @@ const MODULES = [
   ["workers", "Workers"],
   ["reports", "Reports"],
 ] as const;
+export function isOwnerLockedSuperWorkerPermission(module: string, action: string) {
+  return action === "delete" && ["galla", "expenses"].includes(module);
+}
 const stagingDemoTeam =
   process.env.NEXT_PUBLIC_APP_ENV === "staging" &&
   process.env.NEXT_PUBLIC_REQUIRE_AUTH === "false";
@@ -225,11 +228,11 @@ function AccessCard({
                     `${module}.${action}`,
                   ),
                 )
+                .filter(
+                  (action) => !isOwnerLockedSuperWorkerPermission(module, action),
+                )
                 .map((action) => {
                   const key = `${module}.${action}`;
-                  const ownerOnly =
-                    action === "delete" &&
-                    ["galla", "expenses"].includes(module);
                   return (
                     <label
                       key={key}
@@ -238,7 +241,7 @@ function AccessCard({
                       <input
                         type="checkbox"
                         checked={draft[key] === true}
-                        disabled={busy || ownerOnly}
+                        disabled={busy}
                         onChange={(event) =>
                           setDraft((old) => ({
                             ...old,
@@ -246,15 +249,13 @@ function AccessCard({
                           }))
                         }
                       />
-                      {ownerOnly
-                        ? "🔒 Delete"
-                        : action === "view"
-                          ? "Dekhein"
-                          : action === "create"
-                            ? "Add"
-                            : action === "edit"
-                              ? "Edit"
-                              : "Delete"}
+                      {action === "view"
+                        ? "Dekhein"
+                        : action === "create"
+                          ? "Add"
+                          : action === "edit"
+                            ? "Edit"
+                            : "Delete"}
                     </label>
                   );
                 })}
@@ -546,8 +547,11 @@ export function TeamAssistantsSection() {
               href={superWorkerWhatsAppUrl(oneTimeCredentials)}
               target="_blank"
               rel="noreferrer"
-              className="inline-flex min-h-11 items-center rounded-xl bg-berseem px-3 font-semibold text-white"
+              className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-berseem px-3 font-semibold text-white"
             >
+              <svg aria-hidden="true" viewBox="0 0 24 24" className="size-5 fill-current">
+                <path d="M12 2a9.75 9.75 0 0 0-8.35 14.8L2.5 21.5l4.83-1.27A9.75 9.75 0 1 0 12 2Zm0 17.75a7.72 7.72 0 0 1-3.93-1.08l-.28-.17-2.86.75.77-2.78-.18-.29A7.75 7.75 0 1 1 12 19.75Zm4.25-5.81c-.23-.12-1.34-.66-1.55-.73-.2-.08-.35-.12-.5.12-.14.22-.55.73-.68.88-.12.14-.25.16-.47.05a6.2 6.2 0 0 1-1.82-1.12 6.82 6.82 0 0 1-1.25-1.56c-.13-.22 0-.34.1-.45.1-.1.23-.25.34-.38.1-.13.14-.23.21-.39.07-.14.03-.28-.02-.4-.05-.11-.5-1.2-.69-1.64-.18-.43-.37-.37-.5-.38h-.43c-.15 0-.4.06-.61.29-.21.22-.8.78-.8 1.91s.82 2.22.94 2.37c.11.15 1.6 2.44 3.87 3.42.54.23.96.37 1.29.47.54.17 1.03.14 1.42.08.43-.06 1.34-.55 1.53-1.08.19-.52.19-.97.13-1.08-.05-.1-.2-.16-.43-.27Z" />
+              </svg>
               WhatsApp par share karein
             </a>
           </div>

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  isOwnerLockedSuperWorkerPermission,
   normalizedSuperWorkerPhone,
   superWorkerWhatsAppUrl,
 } from "@/components/TeamAssistantsSection";
@@ -15,5 +16,11 @@ describe("Super worker WhatsApp draft", () => {
   it("treats local and international Pakistan numbers as the same login", () => {
     expect(normalizedSuperWorkerPhone("03297316882")).toBe("923297316882");
     expect(normalizedSuperWorkerPhone("+923297316882")).toBe("923297316882");
+  });
+
+  it("hides delete controls that are permanently owner-only", () => {
+    expect(isOwnerLockedSuperWorkerPermission("galla", "delete")).toBe(true);
+    expect(isOwnerLockedSuperWorkerPermission("expenses", "delete")).toBe(true);
+    expect(isOwnerLockedSuperWorkerPermission("animals", "delete")).toBe(false);
   });
 });

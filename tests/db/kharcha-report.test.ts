@@ -19,7 +19,7 @@ beforeAll(async () => {
   personal = (await db.query<{ id: string }>("select id from expense_categories where name = 'Dukan bill'")).rows[0].id;
   salary = (await db.query<{ id: string }>("select id from expense_categories where is_salary")).rows[0].id;
   await db.exec("update accounts set opening_date = '2026-10-01'");
-  staff = (await db.query<{ id: string }>("insert into staff(name) values ('Worker') returning id")).rows[0].id;
+  staff = (await db.query<{ id: string }>("insert into staff(name,joined_on) values ('Worker','2026-10-01') returning id")).rows[0].id;
   salaryPeriod = (await db.query<{ id: string }>(
     "insert into salary_periods(staff_id,salary_month,agreed_amount) values ($1,'2026-10-01',1000) returning id",
     [staff],

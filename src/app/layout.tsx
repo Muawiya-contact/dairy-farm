@@ -3,6 +3,7 @@ import "./globals.css";
 import AppShell from "@/components/AppShell";
 import AuthGate from "@/components/AuthGate";
 import QueryProvider from "@/components/QueryProvider";
+import { LanguageProvider } from "@/components/LanguageProvider";
 
 export const metadata: Metadata = {
   title: { default: "Dairy Farm", template: "%s | Dairy Farm" },
@@ -28,7 +29,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       </head>
       <body className="antialiased">
         <QueryProvider>
-          <AuthGate><AppShell>{children}</AppShell></AuthGate>
+          <LanguageProvider><AuthGate><AppShell>{children}</AppShell></AuthGate></LanguageProvider>
         </QueryProvider>
       </body>
     </html>

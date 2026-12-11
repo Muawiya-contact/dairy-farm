@@ -28,7 +28,7 @@ beforeAll(async () => {
   }
   await db.exec(readFileSync(resolve("supabase/seed/dev-demo.sql"), "utf8"));
   accountId = (await db.query<{ id: string }>("select id from accounts where is_farm_cash")).rows[0].id;
-  staffId = (await db.query<{ id: string }>("insert into staff(name, monthly_salary) values ('Salary test worker', 1000) returning id")).rows[0].id;
+  staffId = (await db.query<{ id: string }>("insert into staff(name, monthly_salary, joined_on) values ('Salary test worker', 1000, farm_today() - 60) returning id")).rows[0].id;
   salaryCategoryId = (await db.query<{ id: string }>("select id from expense_categories where name = 'Tankhwah'")).rows[0].id;
   periodId = (await db.query<{ id: string }>(
     "insert into salary_periods(staff_id, salary_month, agreed_amount) values ($1, date_trunc('month', farm_today())::date, 1000) returning id",
@@ -127,7 +127,7 @@ describe("salary periods and payments", () => {
     await db.exec(`set request.jwt.claim.sub = '${owner}'; set role authenticated`);
     try { expect((await db.query("select id from salary_periods")).rows.length).toBeGreaterThan(0); }
     finally { await db.exec("reset role; reset request.jwt.claim.sub"); }
-    const unpaidStaff = (await db.query<{ id: string }>("insert into staff(name, monthly_salary) values ('Unpaid lock worker', 100) returning id")).rows[0].id;
+    const unpaidStaff = (await db.query<{ id: string }>("insert into staff(name, monthly_salary, joined_on) values ('Unpaid lock worker', 100, farm_today() - 60) returning id")).rows[0].id;
     const unpaidPeriod = (await db.query<{ id: string }>("insert into salary_periods(staff_id, salary_month, agreed_amount) values ($1, date_trunc('month', farm_today())::date, 100) returning id", [unpaidStaff])).rows[0].id;
     await db.exec("insert into month_locks(month) values (date_trunc('month', farm_today())::date)");
     await expect(db.query("update salary_periods set agreed_amount = 101 where id = $1", [unpaidPeriod]))

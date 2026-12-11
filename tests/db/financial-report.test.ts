@@ -15,7 +15,7 @@ beforeAll(async () => {
     "insert into accounts(name,kind,opening_date,opening_balance) values ('Report bank','bank','2026-11-01',1000) returning id",
   )).rows[0].id;
   workerId = (await db.query<{ id: string }>(
-    "insert into staff(name,role) values ('Pending report worker','Worker') returning id",
+    "insert into staff(name,role,joined_on) values ('Pending report worker','Worker','2026-11-01') returning id",
   )).rows[0].id;
   salaryPeriodId = (await db.query<{ id: string }>(
     "insert into salary_periods(staff_id,salary_month,agreed_amount) values ($1,'2026-11-01',1000) returning id", [workerId],

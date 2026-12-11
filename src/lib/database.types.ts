@@ -14,6 +14,25 @@ export type Database = {
   }
   public: {
     Tables: {
+      user_locale_preferences: {
+        Row: {
+          locale: string
+          updated_at: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          locale?: string
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          locale?: string
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
       khata_payment_receipts: {
         Row: {
           after_balance: number

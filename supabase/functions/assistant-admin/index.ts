@@ -2,6 +2,7 @@ import bcrypt from "npm:bcryptjs@2.4.3";
 import { assistantAuthPassword, corsHeaders, json, normalizePakistanPhone, requireUser, serviceClient, validPin } from "../_shared/assistant-auth.ts";
 
 type Action = "create" | "update" | "reset-pin";
+const validName = (value: unknown) => /^[\p{L}][\p{L}\s.'-]{1,79}$/u.test(String(value ?? "").trim());
 
 Deno.serve(async (request) => {
   if (request.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
@@ -15,7 +16,7 @@ Deno.serve(async (request) => {
     const body = await request.json();
     const action = body.action as Action;
     if (action === "create") {
-      if (!String(body.name ?? "").trim()) return json({ error: "Mulazim ka naam likhein." }, 400);
+      if (!validName(body.name)) return json({ error: "Naam 2 se 80 haroof ka hona chahiye." }, 400);
       if (!validPin(body.pin)) return json({ error: "Temporary PIN 4 digit hona chahiye." }, 400);
       const phone = normalizePakistanPhone(body.phone);
       const memberId = crypto.randomUUID();

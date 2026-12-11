@@ -33,6 +33,10 @@ function decodeImage(value: unknown) {
   return bytes;
 }
 
+function validName(value: unknown) {
+  return /^[\p{L}][\p{L}\s.'-]{1,79}$/u.test(String(value ?? "").trim());
+}
+
 Deno.serve(async (request) => {
   if (request.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
   if (request.method !== "POST") return json({ error: "Method allowed nahi." }, 405);
@@ -66,7 +70,7 @@ Deno.serve(async (request) => {
       return json({ path });
     }
     if (action === "create") {
-      if (!String(body.name ?? "").trim()) return json({ error: "Mulazim ka naam likhein." }, 400);
+      if (!validName(body.name)) return json({ error: "Naam 2 se 80 haroof ka hona chahiye." }, 400);
       if (!validPin(body.pin)) return json({ error: "Temporary PIN 4 digit hona chahiye." }, 400);
       const phone = normalizePakistanPhone(body.phone);
       const { count, error: countError } = await db.schema("private").from("team_members").select("id", { count: "exact", head: true }).eq("admin_id", adminId).eq("is_active", true);

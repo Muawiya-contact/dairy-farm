@@ -45,6 +45,9 @@ async function loadTeam(): Promise<TeamMember[]> {
 }
 
 function generatePin() { return String(1000 + Math.floor(Math.random() * 9000)); }
+const validAssistantName = (value: string) => /^[\p{L}][\p{L}\s.'-]{1,79}$/u.test(value.trim());
+const validAssistantPhone = (value: string) => /^03\d{9}$/.test(value);
+const validAssistantPin = (value: string) => /^\d{4}$/.test(value);
 
 async function manage(body: Record<string, unknown>) {
   const { data, error } = await getSupabase().functions.invoke(stagingDemoTeam ? "assistant-demo-admin" : "assistant-admin", { body });
@@ -62,9 +65,14 @@ export function TeamAssistantsSection() {
   const team = useQuery({ queryKey: ["team-members"], queryFn: loadTeam });
   const [name, setName] = useState(""); const [phone, setPhone] = useState(""); const [pin, setPin] = useState("");
   const [busy, setBusy] = useState(false); const [error, setError] = useState(""); const [notice, setNotice] = useState("");
+  const formReady = validAssistantName(name) && validAssistantPhone(phone) && validAssistantPin(pin);
   const refresh = () => client.invalidateQueries({ queryKey: ["team-members"] });
   const add = async (event: FormEvent) => {
-    event.preventDefault(); setBusy(true); setError(""); setNotice("");
+    event.preventDefault();
+    if (!validAssistantName(name)) { setError("Naam 2 se 80 haroof ka hona chahiye."); return; }
+    if (!validAssistantPhone(phone)) { setError("Phone number 03 se shuru hone wale poore 11 digits ka hona chahiye."); return; }
+    if (!validAssistantPin(pin)) { setError("Temporary PIN poore 4 digits ka hona chahiye."); return; }
+    setBusy(true); setError(""); setNotice("");
     try { await manage({ action: "create", name, phone, pin, permissions: STANDARD }); setName(""); setPhone(""); setPin(""); setNotice("Assistant add ho gaya. Temporary PIN usay mehfooz tareeqay se bhej dein."); await refresh(); }
     catch (addError) { setError(friendlyError(addError)); } finally { setBusy(false); }
   };
@@ -102,10 +110,10 @@ export function TeamAssistantsSection() {
     <input ref={photoInput} type="file" accept="image/jpeg,image/png,image/webp" className="sr-only" onChange={(event) => { const file = event.target.files?.[0]; if (file) void uploadPhoto(file); }} />
     <div><h3 className="font-display text-lg font-bold">Team & Assistants <span className="text-muted">({team.data?.filter((member) => member.is_active).length ?? 0}/5)</span></h3><p className="mt-1 text-sm text-muted">Standard role mein sirf daily farm operations milte hain. Galla, reports, settings aur delete access band rehta hai.</p>{stagingDemoTeam && <p className="mt-2 rounded-lg bg-amber-50 p-2 text-sm text-amber-900">Staging demo: koi bhi preview visitor assistants manage kar sakta hai. Production mein sirf signed-in farm admin ko yeh access milega.</p>}</div>
     <form onSubmit={(event) => void add(event)} className="grid gap-3 rounded-xl border border-line bg-ground p-4 md:grid-cols-3">
-      <label className="text-sm font-semibold">Naam<input required maxLength={120} value={name} onChange={(event) => setName(event.target.value)} placeholder="Ali" className="mt-1 min-h-11 w-full rounded-xl border border-line bg-paper px-3" /></label>
-      <label className="text-sm font-semibold">Phone<input required inputMode="tel" value={phone} onChange={(event) => setPhone(event.target.value)} placeholder="03001234567" className="mt-1 min-h-11 w-full rounded-xl border border-line bg-paper px-3" /></label>
+      <label className="text-sm font-semibold">Naam<input required minLength={2} maxLength={80} value={name} onChange={(event) => setName(event.target.value.slice(0, 80))} placeholder="Ali" className="mt-1 min-h-11 w-full rounded-xl border border-line bg-paper px-3" /></label>
+      <label className="text-sm font-semibold">Phone<input required type="tel" inputMode="numeric" pattern="03[0-9]{9}" maxLength={11} value={phone} onChange={(event) => setPhone(event.target.value.replace(/\D/g, "").slice(0, 11))} placeholder="03001234567" className="mt-1 min-h-11 w-full rounded-xl border border-line bg-paper px-3" /></label>
       <label className="text-sm font-semibold">Temporary PIN<div className="mt-1 flex gap-2"><input required inputMode="numeric" pattern="[0-9]{4}" maxLength={4} value={pin} onChange={(event) => setPin(event.target.value.replace(/\D/g, "").slice(0, 4))} placeholder="1234" className="min-h-11 min-w-0 flex-1 rounded-xl border border-line bg-paper px-3" /><button type="button" onClick={() => setPin(generatePin())} className="min-h-11 rounded-xl border border-line bg-paper px-3 text-sm font-semibold">Generate</button></div></label>
-      <button disabled={busy || (team.data?.filter((member) => member.is_active).length ?? 0) >= 5} className="min-h-11 rounded-xl bg-berseem px-4 font-bold text-white disabled:opacity-50 md:col-span-3">{busy ? "Save ho raha hai…" : "Assistant shamil karein"}</button>
+      <button disabled={busy || !formReady || (team.data?.filter((member) => member.is_active).length ?? 0) >= 5} className="min-h-11 rounded-xl bg-berseem px-4 font-bold text-white disabled:opacity-50 md:col-span-3">{busy ? "Save ho raha hai…" : "Assistant shamil karein"}</button>
     </form>
     {notice && <p role="status" className="rounded-xl bg-berseem-soft p-3 text-sm text-berseem-deep">{notice}</p>}{error && <p role="alert" className="rounded-xl bg-red-50 p-3 text-sm text-udhaar">{error}</p>}
     {team.isPending && <p role="status" className="text-muted">Team load ho rahi hai…</p>}

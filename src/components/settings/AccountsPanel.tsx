@@ -46,11 +46,11 @@ function AccountCard({ account }: { account: FarmAccount }) {
     mutation.mutate();
   };
 
-  return <article className="rounded-2xl border border-line bg-paper p-4 shadow-sm">
-    <div className="flex flex-wrap items-start justify-between gap-3">
-      <div className="flex min-w-0 items-start gap-3">
+  return <article className="min-w-0 rounded-2xl border border-line bg-paper p-4 shadow-sm">
+    <div className="flex min-w-0 flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+      <div className="flex min-w-0 flex-1 items-start gap-3">
         <span className="grid size-11 shrink-0 place-items-center rounded-2xl bg-settings-accounts-soft text-settings-accounts"><Icon width={23} height={23} /></span>
-        <div className="min-w-0"><h3 className="truncate font-display text-lg font-bold">{account.name}</h3>
+        <div className="min-w-0 flex-1"><h3 className="break-words font-display text-lg font-bold">{account.name}</h3>
           <p className="text-sm text-muted">{account.is_farm_cash ? "Farm galla" : account.kind === "bank" ? "Bank account" : account.kind === "person" ? "Person account" : "Cash account"}</p>
           <div className="mt-2 flex flex-wrap gap-2 text-xs font-semibold">
             <span className={`rounded-full px-2.5 py-1 ${account.active ? "bg-settings-accounts-soft text-settings-accounts" : "bg-ground text-muted"}`}>{account.active ? "Chalu" : "Band"}</span>
@@ -60,9 +60,9 @@ function AccountCard({ account }: { account: FarmAccount }) {
         </div>
       </div>
       <button type="button" aria-expanded={editing} onClick={() => { setEditing((value) => !value); setValidation(""); setSaved(false); mutation.reset(); }}
-        className="min-h-11 shrink-0 rounded-xl border border-settings-accounts px-4 font-bold text-settings-accounts hover:bg-settings-accounts-soft">{editing ? "Band karein" : "Badlein"}</button>
+        className="min-h-11 w-full shrink-0 rounded-xl border border-settings-accounts px-4 font-bold text-settings-accounts hover:bg-settings-accounts-soft sm:w-auto">{editing ? "Band karein" : "Badlein"}</button>
     </div>
-    <dl className="mt-4 grid grid-cols-2 gap-3 rounded-xl bg-ground p-3 text-sm sm:grid-cols-3">
+    <dl className="mt-4 grid min-w-0 grid-cols-2 gap-3 rounded-xl bg-ground p-3 text-sm sm:grid-cols-3">
       <div><dt className="text-muted">Shuruati raqam</dt><dd className="font-bold">{rs(account.opening_balance)}</dd></div>
       <div><dt className="text-muted">Shuru hone ki tareekh</dt><dd className="font-bold">{account.opening_date}</dd></div>
       <div className="col-span-2 sm:col-span-1"><dt className="text-muted">Qism</dt><dd className="font-bold capitalize">{account.kind}</dd></div>
@@ -121,18 +121,18 @@ export function AccountsPanel() {
   };
   const pageCount = Math.max(1, Math.ceil((query.data?.count ?? 0) / ACCOUNT_PAGE_SIZE));
 
-  return <section className="grid gap-4">
+  return <section className="grid min-w-0 gap-4">
     <div className="flex flex-wrap items-end justify-between gap-3 rounded-2xl border border-settings-accounts-soft bg-settings-accounts-soft/50 p-4">
-      <div><p className="font-semibold">Khata aur cash ke account</p><p className="text-sm text-muted">Shuruati raqam badalne se purana hisaab bhi badlega.</p></div>
+      <div className="min-w-0 flex-1"><p className="font-semibold">Khata aur cash ke account</p><p className="text-sm text-muted">Shuruati raqam badalne se purana hisaab bhi badlega.</p></div>
       <button type="button" onClick={() => { setValidation(""); mutation.reset(); setDrawerOpen(true); }} className="min-h-11 rounded-xl bg-settings-accounts px-4 font-bold text-white">+ Naya account</button>
     </div>
-    <label className="block max-w-xl font-semibold">Account dhoondein<input type="search" maxLength={80} value={search} onChange={(event) => { setSearch(event.target.value); setPage(0); }} placeholder="Naam se dhoondein" className={field} /></label>
+    <label className="block min-w-0 max-w-xl font-semibold">Account dhoondein<input type="search" maxLength={80} value={search} onChange={(event) => { setSearch(event.target.value); setPage(0); }} placeholder="Naam se dhoondein" className={field} /></label>
     {query.isPending && <p role="status" className="text-muted">Accounts load ho rahe hain…</p>}
     {query.isError && <p role="alert" className="text-udhaar">Account list nahi khuli: {friendlyError(query.error)} <button type="button" onClick={() => void query.refetch()} className="font-semibold underline">Dobara koshish</button></p>}
     {query.data && !query.data.count && <div className="rounded-2xl border border-dashed border-line p-6 text-center"><WalletIcon className="mx-auto text-settings-accounts" /><p className="mt-2 font-semibold">Koi account nahi mila</p><p className="text-sm text-muted">Naya account shamil karein ya search ka naam badlein.</p></div>}
     {query.data && query.data.accounts.length > 0 && <>
       <p className="text-sm text-muted">{query.data.count} account · is safhay par {query.data.accounts.length}</p>
-      <div className="grid gap-3">{query.data.accounts.map((account) => <AccountCard key={account.id} account={account} />)}</div>
+      <div className="grid min-w-0 gap-3">{query.data.accounts.map((account) => <AccountCard key={account.id} account={account} />)}</div>
       {pageCount > 1 && <nav aria-label="Account pages" className="flex items-center justify-between gap-3">
         <button type="button" disabled={page === 0 || query.isFetching} onClick={() => setPage((value) => Math.max(0, value - 1))} className="min-h-11 rounded-xl border border-line px-4 font-semibold disabled:opacity-50">Pichlay account</button>
         <span className="text-sm text-muted">Safha {page + 1} / {pageCount}</span>

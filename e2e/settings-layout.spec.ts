@@ -82,6 +82,14 @@ test("account drawer creates an account and confirms opening-balance edits", asy
 
   const account = page.locator("article").filter({ hasText: name }).first();
   await expect(account).toBeVisible();
+  if (info.project.name === "mobile") {
+    const bounds = await account.evaluate((card) => {
+      const action = card.querySelector<HTMLButtonElement>("button[aria-expanded]");
+      return { cardWidth: card.clientWidth, contentWidth: card.scrollWidth, cardRight: card.getBoundingClientRect().right, actionRight: action?.getBoundingClientRect().right ?? 0 };
+    });
+    expect(bounds.contentWidth).toBeLessThanOrEqual(bounds.cardWidth + 1);
+    expect(bounds.actionRight).toBeLessThanOrEqual(bounds.cardRight - 12);
+  }
   await account.getByRole("button", { name: "Badlein" }).click();
   await account.getByRole("spinbutton", { name: /Shuru ka baqaya/ }).fill("250");
   page.once("dialog", async (dialogEvent) => {

@@ -25,6 +25,17 @@ it("orders numeric tags before text tags and uses category when name is missing"
   expect(links[2].textContent?.match(/Holstein/g)).toHaveLength(1);
 });
 
+it("marks an animal with an active milk hold in the list", async () => {
+  farmMocks.useFarmData.mockReturnValue({ data: makeFarmData(), error: null });
+  farmMocks.loadMilkWithdrawalOverview.mockResolvedValueOnce([
+    { animal_id: fixtures.cow.id, tag: fixtures.cow.tag, name: fixtures.cow.name, withdrawal_until: fixtures.today },
+  ]);
+  renderWithQuery(<FarmAnimals />);
+
+  const badge = await screen.findByText(/Doodh hold · .* tak/);
+  expect(badge.closest("a")).toHaveAttribute("href", "/janwar?id=animal-1");
+});
+
 it("shows ten animals per page and resets pagination when searching", async () => {
   const user = userEvent.setup();
   farmMocks.useFarmData.mockReturnValue({ data: makeFarmData({ animals: Array.from({ length: 21 }, (_, index) => ({

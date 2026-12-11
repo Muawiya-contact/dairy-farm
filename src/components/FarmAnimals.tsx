@@ -4,8 +4,8 @@ import { useRef, useState, type FormEvent } from "react";
 import Link from "next/link";
 import { SHIFT_LABELS } from "@/lib/milk-shifts";
 import { useSearchParams } from "next/navigation";
-import { useQueryClient } from "@tanstack/react-query";
-import { amount, insertRow, longDate, money, shortDate, useFarmData, type Animal } from "@/lib/farm-data";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { amount, insertRow, loadMilkWithdrawalOverview, longDate, money, shortDate, useFarmData, type Animal } from "@/lib/farm-data";
 import { friendlyError } from "@/lib/errors";
 import { litres, parseAmount } from "@/lib/format";
 import { sumMilkLitres } from "@/lib/milk-entry";
@@ -45,6 +45,8 @@ export default function FarmAnimals() {
   const searchParams = useSearchParams();
   const id = searchParams.get("id") ?? "";
   const query = useFarmData("animals", id);
+  const milkHolds = useQuery({ queryKey: ["milk-withdrawal-overview", query.data?.today], queryFn: () => loadMilkWithdrawalOverview(query.data!.today), enabled: Boolean(query.data?.today && !id), staleTime: 15_000, retry: false });
+  const milkHoldRows = Array.isArray(milkHolds.data) ? milkHolds.data : [];
   const qc = useQueryClient();
   const [add, setAdd] = useState(false);
   const [newSource, setNewSource] = useState<AnimalSource>("purchased");
@@ -76,6 +78,9 @@ export default function FarmAnimals() {
     const status = d.animalStatus.find((x) => x.id === selected.id);
     const history = d.animalMilk.filter((x) => x.animal_id === selected.id).map((x) => ({ ...x, shift: d.shifts.find((s) => s.id === x.shift_id) })).sort((a,b) => (b.shift?.milk_date ?? "").localeCompare(a.shift?.milk_date ?? ""));
     const health = sortHealthEventsNewestFirst(d.health.filter((x) => x.animal_id === selected.id));
+    const activeMilkHold = health.filter((event) => event.milk_withdrawal && !event.milk_withdrawal.voided_at
+      && event.milk_withdrawal.starts_on <= d.today && event.milk_withdrawal.until_date >= d.today)
+      .sort((a, b) => b.milk_withdrawal!.until_date.localeCompare(a.milk_withdrawal!.until_date))[0];
     const breeding = d.inseminations.filter((x) => x.animal_id === selected.id).sort((a,b) => b.service_date.localeCompare(a.service_date));
     const breedingStatus = d.animalStatus.find((x) => x.id === selected.id)?.breeding_status;
     const profileStatuses = animalProfileStatuses(selected, breedingStatus, health, d.today);
@@ -161,7 +166,7 @@ export default function FarmAnimals() {
         <p className="mt-2 text-xs text-muted">Jahan device share support karta hai, wahan share menu khulega. Warna file download karke WhatsApp par khud attach karein.</p>
         {dossierMessage && <p role={dossierMessage.includes("export nahi hua") ? "alert" : "status"} className="mt-3 text-sm text-muted">{dossierMessage}</p>}
       </Panel>
-      <Panel title="Janwar ki maloomat"><Link href={`/history/?animal=${selected.id}`} className="mb-3 inline-flex min-h-11 items-center rounded-xl border border-berseem px-3 text-sm font-semibold text-berseem">Purana record dekhein</Link><dl className="grid grid-cols-2 gap-3 text-sm">
+      <Panel title="Janwar ki maloomat"><Link href={`/history/?animal=${selected.id}`} className="mb-3 inline-flex min-h-11 items-center rounded-xl border border-berseem px-3 text-sm font-semibold text-berseem">Purana record dekhein</Link>{activeMilkHold?.milk_withdrawal && <a href={`#health-event-${activeMilkHold.id}`} className="mb-3 inline-flex min-h-10 items-center rounded-full border border-rose-200 bg-rose-50 px-3 text-sm font-bold text-rose-800">Doodh hold · {shortDate(activeMilkHold.milk_withdrawal.until_date)} tak · Sehat record kholein</a>}<dl className="grid grid-cols-2 gap-3 text-sm">
         <div><dt className="text-muted">Farm mein haisiyat</dt><dd><StatusTag status={profileStatuses.life} /><span className="sr-only">{lifeLabel}</span></dd></div>
         <div><dt className="text-muted">Doodh ki haisiyat</dt><dd><StatusTag status={profileStatuses.production} /><span className="sr-only">{productionLabel}</span></dd></div>
         <div><dt className="text-muted">Nasl kashi ki haisiyat</dt><dd>{breedingLabel}</dd></div>
@@ -243,7 +248,7 @@ export default function FarmAnimals() {
       <button disabled={busy} className="min-h-11 rounded-xl bg-berseem font-bold text-white disabled:opacity-50 sm:col-span-2">Janwar save karein</button></form></Panel>}
     <label className="mt-4 flex min-h-12 items-center gap-2 rounded-xl border border-line bg-paper px-3"><SearchIcon className="text-muted" /><input value={term} onChange={(e) => { setTerm(e.target.value); setPage(1); setRecentlyCreatedTag(""); }} placeholder="Tag ya nasal" className="min-w-0 flex-1 bg-transparent outline-none" /></label>
     <div className="my-3 flex gap-2 overflow-x-auto">{[["active",UI_TEXT.active],["all","Sab"],["cow","Gayein"],["buffalo","Bhainsein"],["milking","Doodh"],["heifer","Heifer"],["calf","Bachray"],["dry","Khushk"],["sold","Farokht"],["dead","Wafat"],["removed","Doosre niklay"]].map(([value,label]) => <button key={value} onClick={() => { setFilter(value); setPage(1); setRecentlyCreatedTag(""); }} className={`min-h-10 shrink-0 rounded-full border px-4 text-sm font-semibold ${filter === value ? "border-ink bg-ink text-white" : "border-line bg-paper"}`}>{label}</button>)}</div>
-    <ul className="overflow-hidden rounded-2xl border border-line bg-paper lg:grid lg:grid-cols-2">{visibleAnimals.map((a) => <li key={a.id} className="min-w-0 border-b border-line"><Link href={`/janwar/?id=${a.id}`} className="flex min-w-0 items-center gap-3 px-4 py-3 hover:bg-ground"><span className="flex min-h-12 min-w-14 max-w-32 shrink-0 items-center justify-center break-all rounded-lg border-2 border-berseem px-2 py-1 text-center font-display font-bold leading-tight">{a.tag}</span><span className="min-w-0 flex-1"><strong className="block truncate">{a.name || animalCategoryTitle(a)}</strong><span className="block truncate text-sm text-muted">{a.species === "buffalo" ? "Bhains" : "Gaye"} · {a.breed ?? "Nasl nahi"}</span></span><StatusTag status={a.life_status !== "active" ? a.life_status : a.category === "calf" ? "calf" : a.milking_status} /></Link></li>)}{list.length === 0 && <li className="p-6 text-muted">Koi janwar nahi mila.</li>}</ul>
+    <ul className="overflow-hidden rounded-2xl border border-line bg-paper lg:grid lg:grid-cols-2">{visibleAnimals.map((a) => { const hold = milkHoldRows.find((row) => row.animal_id === a.id); return <li key={a.id} className="min-w-0 border-b border-line"><Link href={`/janwar/?id=${a.id}`} className="flex min-w-0 items-center gap-3 px-4 py-3 hover:bg-ground"><span className="flex min-h-12 min-w-14 max-w-32 shrink-0 items-center justify-center break-all rounded-lg border-2 border-berseem px-2 py-1 text-center font-display font-bold leading-tight">{a.tag}</span><span className="min-w-0 flex-1"><strong className="block truncate">{a.name || animalCategoryTitle(a)}</strong><span className="block truncate text-sm text-muted">{a.species === "buffalo" ? "Bhains" : "Gaye"} · {a.breed ?? "Nasl nahi"}</span></span><span className="flex shrink-0 flex-col items-end gap-1"><StatusTag status={a.life_status !== "active" ? a.life_status : a.category === "calf" ? "calf" : a.milking_status} />{hold && <span className="rounded-full border border-rose-200 bg-rose-50 px-2 py-1 text-right text-[10px] font-bold leading-tight text-rose-800">Doodh hold · {shortDate(hold.withdrawal_until)} tak</span>}</span></Link></li>; })}{list.length === 0 && <li className="p-6 text-muted">Koi janwar nahi mila.</li>}</ul>
     {pageCount > 1 && <nav aria-label="Janwaron ke safhe" className="mt-3 flex flex-col gap-3 rounded-xl border border-line bg-paper p-3 sm:flex-row sm:items-center sm:justify-between">
       <p aria-live="polite" className="text-sm text-muted">Janwar {pageStart + 1}–{Math.min(pageStart + ANIMALS_PER_PAGE, list.length)} / {list.length} · Safha {visiblePage} / {pageCount}</p>
       <div className="flex gap-2 sm:justify-end">

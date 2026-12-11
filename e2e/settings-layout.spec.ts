@@ -115,7 +115,7 @@ test("tablet Settings keeps every section control inside its panel", async ({ pa
       await expect(panel).toContainText(content);
 
       if (/Data · Backup/.test(tile.source)) {
-        const disclosures = panel.locator("details > summary");
+        const disclosures = panel.locator("details.rounded-2xl > summary");
         await expect(disclosures).toHaveCount(4);
         for (const disclosure of await disclosures.all()) {
           await disclosure.click();

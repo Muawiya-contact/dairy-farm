@@ -7,7 +7,12 @@ test("phone Settings opens, saves, restores, and returns to the tile home", asyn
   await page.setViewportSize({ width: 360, height: 780 });
   await page.goto("/settings/");
 
-  await expect(page.getByRole("searchbox", { name: "Setting dhoondein" })).toBeVisible();
+  const settingsSearch = page.getByRole("searchbox", { name: "Setting dhoondein" });
+  await expect(settingsSearch).toBeVisible();
+  await settingsSearch.focus();
+  const exampleChip = page.getByRole("button", { name: "rate", exact: true });
+  await expect(exampleChip).toBeVisible();
+  expect(await exampleChip.evaluate((button) => button.getBoundingClientRect().height)).toBeGreaterThanOrEqual(44);
   await expect(page.getByRole("button", { name: /Farm ki pehchaan/ })).toBeVisible();
   await page.getByRole("button", { name: /Doodh ke auqaat/ }).click();
   const threshold = page.getByRole("spinbutton", { name: "Doodh kami alert" });
@@ -59,6 +64,10 @@ test("desktop keeps the split menu and opens each available section", async ({ p
   for (const { menu: label, content } of checks) {
     await menu.getByRole("button", { name: label }).click();
     await expect(page.getByText(content).first()).toBeVisible();
+    if (/Zabaan/.test(label.source)) {
+      const info = page.getByRole("button", { name: "Zabaan ki maloomat" });
+      expect(await info.evaluate((button) => button.getBoundingClientRect().height)).toBeGreaterThanOrEqual(44);
+    }
   }
 
   const settingsAside = page.getByRole("complementary", { name: "Settings sections" });

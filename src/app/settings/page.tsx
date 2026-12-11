@@ -97,7 +97,7 @@ function SettingsSearch({ value, onChange }: { value: string; onChange: (value: 
       <input type="search" value={value} onFocus={() => setFocused(true)} onBlur={() => window.setTimeout(() => setFocused(false), 120)} onChange={(event) => onChange(event.target.value)} maxLength={80}
         placeholder="Dhoondein…" className="min-h-12 w-full rounded-xl border border-line bg-paper pl-10 pr-3 outline-none focus:border-berseem" />
     </label>
-    {focused && !value && <div className="mt-2 flex flex-wrap gap-2" aria-label="Misali alfaaz">{examples.map((example) => <button key={example} type="button" onMouseDown={(event) => event.preventDefault()} onClick={() => onChange(example)} className="min-h-9 rounded-full border border-line bg-paper px-3 text-xs font-semibold text-muted hover:bg-ground">{example}</button>)}</div>}
+    {focused && !value && <div className="mt-2 flex flex-wrap gap-2" aria-label="Misali alfaaz">{examples.map((example) => <button key={example} type="button" onMouseDown={(event) => event.preventDefault()} onClick={() => onChange(example)} className="min-h-11 rounded-full border border-line bg-paper px-3 text-xs font-semibold text-muted hover:bg-ground">{example}</button>)}</div>}
   </div>;
 }
 
@@ -128,7 +128,7 @@ function LanguageSection() {
     setSaved(false); await setLocale(next); setSaved(true);
   };
   return <section className="grid gap-4" aria-labelledby="language-heading">
-    <div><h3 id="language-heading" className="font-display text-lg font-bold">{translate("language.title")}</h3><p className="mt-1 text-sm text-muted">{translate("language.description")}</p></div>
+    <div className="flex items-center gap-2"><h3 id="language-heading" className="font-display text-lg font-bold">{translate("language.title")}</h3><InfoTip label="Zabaan ki maloomat">{translate("language.description")}</InfoTip></div>
     <fieldset className="grid gap-3 sm:grid-cols-2"><legend className="sr-only">App ki zabaan</legend>
       {(["roman-urdu", "english"] as const).map((option) => <label key={option} className={`relative flex min-h-32 cursor-pointer items-center gap-4 rounded-2xl border-2 p-4 font-semibold transition-colors duration-150 focus-within:ring-2 focus-within:ring-haldi ${locale === option ? "border-settings-farm bg-settings-farm-soft text-settings-farm" : "border-line bg-paper hover:bg-ground"}`}>
         <input type="radio" name="user-locale" value={option} checked={locale === option} disabled={!isReady || isSaving} onChange={() => void choose(option)} className="size-5 accent-settings-farm" />

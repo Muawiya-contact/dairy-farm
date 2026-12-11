@@ -57,6 +57,16 @@ test("per-animal withdrawal withholds only affected milk and never creates a sal
     from milk_day_distribution_summary('2026-12-10')`)).rows[0]).toEqual({
       allocated_litres:"28.00",remaining_litres:"0.00",khata_amount:"4000.00",
     });
+  expect((await db.query(`select available_litres::text,closing_litres::text
+    from milk_report_daily('2026-12-10','2026-12-10')`)).rows[0]).toEqual({
+      available_litres:"28.00",closing_litres:"0.00",
+    });
+  expect((await db.query(`select allocated_litres::text,remaining_litres::text
+    from milk_report_distribution_daily('2026-12-10','2026-12-10')`)).rows[0]).toEqual({
+      allocated_litres:"28.00",remaining_litres:"0.00",
+    });
+  expect((await db.query(`select closing_litres::text from milk_report_distribution_summary('2026-12-10','2026-12-10')`)).rows[0])
+    .toEqual({closing_litres:"0.00"});
   expect((await db.query<{ count: number }>("select count(*)::int count from payments")).rows[0].count).toBe(0);
   expect((await db.query<{ count: number }>("select count(*)::int count from expenses where note='Withdrawal period A'")).rows[0].count).toBe(0);
   await expect(save("2026-12-10",28,"per_animal",[

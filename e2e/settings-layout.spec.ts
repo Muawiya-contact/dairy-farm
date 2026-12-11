@@ -43,6 +43,8 @@ test("desktop keeps the split menu and opens each available section", async ({ p
 
   const menu = page.getByRole("navigation", { name: "Settings menu" });
   await expect(menu).toBeVisible();
+  const menuToggle = page.getByRole("button", { name: "Menu chhupayein" });
+  expect(await menuToggle.evaluate((button) => button.getBoundingClientRect().height)).toBeGreaterThanOrEqual(44);
   const checks: Array<{ menu: RegExp; content: RegExp }> = [
     { menu: /Farm ki pehchaan/, content: /Farm ka naam/ },
     { menu: /Zabaan/, content: /App ki zabaan/ },

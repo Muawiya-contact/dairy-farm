@@ -304,8 +304,8 @@ export function milkShiftLegacyFreeCustomers(data: Pick<FarmData, "customers" | 
 
 export async function loadMilkDayDistribution(date: string): Promise<MilkDayDistribution> {
   const [daily, shifts] = await Promise.all([
-    getSupabase().rpc("milk_day_distribution_summary" as never, { p_date: date } as never),
-    getSupabase().rpc("milk_shift_distribution_summary" as never, { p_date: date } as never),
+    getSupabase().rpc("milk_day_distribution_summary" as never, { p_date: date } as never).abortSignal(AbortSignal.timeout(30_000)),
+    getSupabase().rpc("milk_shift_distribution_summary" as never, { p_date: date } as never).abortSignal(AbortSignal.timeout(30_000)),
   ]);
   if (daily.error) throw daily.error;
   if (shifts.error) throw shifts.error;
@@ -334,7 +334,7 @@ export async function saveMilkEntry(input: { date: string; shift: MilkShiftName;
     p_date: input.date, p_shift: input.shift, p_total: input.total, p_mode: input.mode,
     p_animals: input.animals, p_deliveries: input.deliveries, p_dispositions: input.dispositions,
     p_expected_updated_at: input.expectedUpdatedAt, p_notes: input.notes,
-  } as never);
+  } as never).abortSignal(AbortSignal.timeout(30_000));
   if (error) throw error;
   if (!data) throw new Error("MILK_STALE");
   return data;
@@ -345,7 +345,7 @@ export async function correctMilkEntry(input: { date: string; shift: MilkShiftNa
     p_date: input.date, p_shift: input.shift, p_total: input.total, p_mode: input.mode,
     p_animals: input.animals, p_deliveries: input.deliveries, p_dispositions: input.dispositions,
     p_expected_updated_at: input.expectedUpdatedAt, p_notes: input.notes, p_reason: input.reason,
-  } as never);
+  } as never).abortSignal(AbortSignal.timeout(30_000));
   if (error) throw error;
   if (!data) throw new Error("MILK_STALE");
   return data as string;
@@ -506,7 +506,7 @@ export async function recordHealthEvent(input: {
   if (input.withdrawalStartsOn || input.withdrawalUntil) {
     const { error } = await getSupabase().rpc("record_treatment_withdrawal_event" as never, {
       ...args, p_withdrawal_starts_on: input.withdrawalStartsOn ?? null, p_withdrawal_until: input.withdrawalUntil ?? null,
-    } as never);
+    } as never).abortSignal(AbortSignal.timeout(30_000));
     if (error) throw error;
     return;
   }
@@ -522,14 +522,15 @@ export async function correctMilkWithdrawal(input: {
   const { data, error } = await getSupabase().rpc("correct_milk_withdrawal" as never, {
     p_withdrawal_id: input.withdrawalId, p_expected_version: input.expectedVersion,
     p_starts_on: input.startsOn, p_until_date: input.untilDate, p_void: input.void, p_reason: input.reason,
-  } as never);
+  } as never).abortSignal(AbortSignal.timeout(30_000));
   if (error) throw error;
   return Number(data);
 }
 
 export type MilkWithdrawalReportRow = { report_date: string; milk_shift: MilkShiftName; withheld_litres: number; held_animals: { tag: string; litres: number; until?: string }[] };
 export async function loadMilkWithdrawalReport(from: string, to: string): Promise<MilkWithdrawalReportRow[]> {
-  const { data, error } = await getSupabase().rpc("milk_withdrawal_report_distribution" as never, { p_from: from, p_to: to } as never);
+  const { data, error } = await getSupabase().rpc("milk_withdrawal_report_distribution" as never, { p_from: from, p_to: to } as never)
+    .abortSignal(AbortSignal.timeout(30_000));
   if (error) throw error;
   return ((data ?? []) as unknown as MilkWithdrawalReportRow[]).map((row) => ({
     ...row, report_date: String(row.report_date), milk_shift: row.milk_shift,
@@ -539,7 +540,7 @@ export async function loadMilkWithdrawalReport(from: string, to: string): Promis
 }
 
 export async function canManageVeterinaryDetails(): Promise<boolean> {
-  const { data, error } = await getSupabase().rpc("can_manage_veterinary_details");
+  const { data, error } = await getSupabase().rpc("can_manage_veterinary_details").abortSignal(AbortSignal.timeout(30_000));
   if (error) throw error;
   return data;
 }

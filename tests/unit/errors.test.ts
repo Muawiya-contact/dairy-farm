@@ -22,6 +22,12 @@ describe("friendly database errors", () => {
     expect(friendlyError(new Error("Is phone number ke saath assistant pehle se maujood hai."))).toContain("assistant pehle se maujood");
   });
 
+  it("warns users to confirm a timed-out write before retrying", () => {
+    const timeout = Object.assign(new Error("The operation was aborted due to timeout"), { name: "TimeoutError" });
+    expect(friendlyError(timeout)).toContain("save hua ya nahi");
+    expect(friendlyError(timeout)).toContain("dobara koshish karein");
+  });
+
   it("explains invitation and password setup failures", () => {
     expect(friendlyError({ code: "weak_password" })).toContain("Mazboot password");
     expect(friendlyError({ code: "otp_expired" })).toContain("link expire");

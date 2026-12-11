@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formatWorkerPhone, normalizeCnic, normalizeWorkerPhone, validateWorker } from "@/lib/workers";
+import { formatWorkerPhone, hasSuperWorkerPhone, normalizeCnic, normalizeWorkerPhone, validateWorker } from "@/lib/workers";
 import { validateWorkerPhoto } from "@/lib/worker-photos";
 
 describe("worker form validation", () => {
@@ -14,6 +14,14 @@ describe("worker form validation", () => {
     expect(() => normalizeWorkerPhone("0421234567")).toThrow(/11 digit mobile/);
     expect(normalizeCnic("1234512345671")).toBe("12345-1234567-1");
     expect(() => normalizeCnic("123")).toThrow(/13 digits/);
+  });
+
+  it("only allows a valid staff mobile number to be used for Super worker login", () => {
+    expect(hasSuperWorkerPhone("03001234567")).toBe(true);
+    expect(hasSuperWorkerPhone("+923001234567")).toBe(true);
+    expect(hasSuperWorkerPhone(null)).toBe(false);
+    expect(hasSuperWorkerPhone("03001234")).toBe(false);
+    expect(hasSuperWorkerPhone("0421234567")).toBe(false);
   });
 
   it("requires a non-future date, whole salary and role", () => {

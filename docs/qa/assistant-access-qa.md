@@ -1,43 +1,39 @@
-# Assistant access QA
+# Mulazim and Super worker QA
 
-Run these cases on a deploy preview or the local test database only. Never use a real farm or production account.
+Run only on a deploy preview or local/staging database. Never use production
+records, real customer data, or a real worker PIN. Each Super worker is the
+same `staff` record as a Mulazim; no second person record is allowed.
 
-| ID | Case | Steps | Expected | Coverage |
+| ID | Level | Case and steps | Expected result | Automated coverage |
 | --- | --- | --- | --- | --- |
-| A-01 | Valid assistant | Enter a 2-80 character name, `03xxxxxxxxx`, and four-digit PIN; save. | One active assistant appears and the count increases once. | Manual staging smoke test |
-| A-02 | Phone validation | Try letters, fewer than 11 digits, more than 11 digits, or a number not beginning `03`. | Only digits are accepted; button remains disabled until exactly 11 valid digits. | Manual/UI |
-| A-03 | Name/PIN validation | Try blank/one-character/81-character names and a PIN shorter than four digits. | Button remains disabled; server rejects bypassed requests. | Manual/UI + Edge validation |
-| A-04 | Five-seat limit | Add five active assistants; attempt a sixth; deactivate one and try again. | Sixth is blocked; deactivation frees one active seat. | Database assistant-RBAC test + manual |
-| A-05 | Duplicate phone | Add an existing phone again. | No second assistant or orphan Auth user is created. | Manual staging smoke test |
-| A-06 | Assistant login | Log in with phone/PIN. | Session is issued and first login forces PIN change. | Live staging smoke test |
-| A-07 | Bad credentials | Use a wrong PIN and unknown phone. | Same generic failure message; PIN field clears. | Manual |
-| A-08 | Access toggle | Turn Access band on for a listed assistant, then Access chalu. | Listing updates; blocked account cannot perform farm actions. | Manual |
-| A-09 | PIN reset | Reset PIN, log in with temporary PIN, change it. | Old PIN fails; new PIN works; PIN change is required once. | Manual |
-| A-10 | Owner photo | Upload JPEG/PNG/WebP smaller than 2 MB; replace it. | Preview stores and shows the new photo; old preview object is removed. | Manual staging smoke test |
-| A-11 | Photo validation | Try non-image and a file above 2 MB. | Clear validation error; upload does not start. | Client unit/manual |
-| A-12 | Restricted pages | As a standard assistant, open Galla, Khata, Reports, Workers, and Settings URLs. | Friendly permission denial; no financial or team data appears. | Manual/E2E follow-up |
-| A-13 | Daily allowed work | As a standard assistant, add/edit an animal, add milk, and update a task. | Permitted daily actions work; delete and finance actions remain blocked. | Database assistant-RBAC test + manual |
-| A-14 | Refresh/persistence | Refresh after add/deactivate/photo replacement. | Data refreshes once without duplicate assistants or photo objects. | Manual |
+| SW-01 | 1 | Create a worker with a valid `03xxxxxxxxx` phone, choose them in **Settings → Team · Super workers**, add a temporary 4-digit PIN, and save once. | One ⭐ Super worker appears; the worker card/profile gain the badge; no duplicate staff row exists. | `super-workers.test.ts` + staging smoke |
+| SW-02 | 2 | Try a worker with no phone, 10 digits, letters, landline, or a second worker sharing an existing Super worker phone. | Ineligible workers are absent from the picker; the helper tells the owner to save a valid phone; direct calls are rejected clearly. | `workers.test.ts`, DB trigger |
+| SW-03 | 2 | Enter blank, alphabetic, 3-digit, 5-digit, and weak PIN values. | Save is disabled or rejected; no Auth account or team row is left behind. | Edge validation + manual |
+| SW-04 | 3 | Make one worker a Super worker; verify salary, loans, transactions and photo before/after. | The existing worker identity/history is unchanged. | `super-workers.test.ts` |
+| SW-05 | 3 | Make two workers share a phone, then enable access for both. | Only the first can be Super worker; the second gets a phone-in-use explanation. | DB unique rule + manual |
+| SW-06 | 3 | Create five active Super workers; attempt a sixth; turn one access off and retry. | Sixth is blocked; disabling one frees one seat exactly once. | `assistant-rbac.test.ts` |
+| SW-07 | 4 | Log in with phone/PIN, then change PIN. Try old PIN, wrong PIN, and unknown phone. | First login requires PIN change; bad credentials reveal no account details. | Assistant auth tests + manual |
+| SW-08 | 4 | As standard Super worker, open Galla, Khata, Reports, Workers, and Settings by URL and call a restricted endpoint directly. | UI and backend deny restricted access; salary/CNIC/team data never appears. | `assistant-rbac.test.ts` + manual |
+| SW-09 | 4 | Enable only a custom permission, refresh, and test the matching page/action. | The permission persists and only that action is available. | Manual |
+| SW-10 | 5 | Double-click **Super worker banayein**, retry after simulated failure, and use two tabs on the same worker. | One login/one team row only; no duplicate Auth account or half-created record. | DB unique constraints + manual |
+| SW-11 | 5 | Retire a Super worker, then attempt another app action; un-retire them. | Retirement disables access and ends sessions; un-retire does not re-enable it automatically; salary history remains. | `super-workers.test.ts` |
+| SW-12 | 5 | Change a Super worker phone in Workers, then test old and new login phones. | Login phone follows the worker phone after uniqueness validation; old phone fails. | DB trigger + manual |
+| SW-13 | 6 | Load 1,000+ workers and use **All / Super workers / Mulazim** filters. | Counts are correct; no duplicate cards; normal list pagination/limits remain usable. | Manual scale check |
+| SW-14 | 7 | At 390px and desktop, open picker, validation text, worker card, profile, and permission controls. | No horizontal overflow; controls are reachable and at least 44px high. | Playwright/mobile suite + manual |
+| SW-15 | 7 | Upload valid PNG/JPEG worker/owner photos; try unsupported or oversize files. | Valid photos persist; invalid images stop before write with a clear message. | Worker-photo tests + staging smoke |
 
-## Current staging smoke result
+## Fixed staging regression — 11 Dec 2026
 
-- A-01: passed on 11 Dec 2026 with one demo assistant.
-- A-06: passed; the assistant-login endpoint issued a session and required a PIN change.
-- A-02 and A-03: client validation added; focused database assistant-RBAC regression test passed.
+The staging screenshot selected **Ismail**, whose worker record had no phone.
+The previous picker exposed that ineligible record and then showed a generic
+error after the backend correctly rejected the login. The fix removes workers
+without a valid Pakistan 11-digit mobile from the picker, explains why, and
+rechecks the phone in both admin edge functions before creating an Auth user.
 
-## Worker QA
+## Required release checks
 
-Workers and assistants are deliberately different records: a worker is an employment and salary profile in `staff`; an assistant is an optional login account in `team_members`. Creating one must not silently create the other, because that could grant access or create payroll records without the owner choosing it. A future “link worker to assistant login” flow needs an explicit product decision.
-
-| ID | Case | Expected | Result on 11 Dec 2026 |
-| --- | --- | --- | --- |
-| W-01 | Required worker fields | Missing name, phone, role, or salary blocks save with a clear correction dialog. | Passed in preview. |
-| W-02 | Worker creation and refresh | A valid worker appears once in the Workers list and remains after reload. | Passed with staging-only `PR150 Worker QA`. |
-| W-03 | Phone, salary, and date types | Pakistan mobile format, whole non-negative salary, and non-future joining date are required. | Unit and preview validation passed. |
-| W-04 | PNG worker portrait | A valid PNG uploads, persists, and renders after refresh. | Passed in preview. |
-| W-05 | JPEG worker portrait | A valid JPEG replaces the existing portrait and stores as a JPEG path. | Passed in preview. |
-| W-06 | Unsupported worker image | GIF/other unsupported types block save before any staff or storage write. | Passed in preview after the validation fix. |
-| W-07 | Owner profile photo | A valid staging PNG saves through the safe staging helper and can be read again by a signed URL. | Passed; visible success confirmation added. |
-| W-08 | Mobile layout | At 390 px wide, Workers has no horizontal overflow and the add button remains reachable. | Passed. |
-
-The staging-only worker photo constraint migration `20261211000009` has been applied. Production was not changed.
+- `browser-use --doctor`
+- `npm test`, `npm run lint`, `npx tsc --noEmit`, `npm run build`
+- `npm run e2e` on a fresh local database
+- Deploy Preview smoke test for SW-01, SW-02, SW-11, SW-14 and SW-15
+- Apply any new migration to staging first; production only after the PR is merged and explicitly approved.

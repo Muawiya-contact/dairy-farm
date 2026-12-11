@@ -15,6 +15,16 @@ export function normalizeWorkerPhone(value: string): string {
   return local;
 }
 
+/** A Super worker signs in with the same phone as their staff record. */
+export function hasSuperWorkerPhone(phone: string | null): boolean {
+  try {
+    normalizeWorkerPhone(phone ?? "");
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 export const formatWorkerPhone = (phone: string | null) => phone && /^03\d{9}$/.test(phone)
   ? `${phone.slice(0, 4)} ${phone.slice(4)}` : phone ?? "—";
 

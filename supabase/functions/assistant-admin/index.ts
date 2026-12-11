@@ -17,6 +17,10 @@ Deno.serve(async (request) => {
     if (action === "create") {
       if (!validPin(body.pin)) return json({ error: "Temporary PIN 4 digit hona chahiye." }, 400);
       if (typeof body.staffId !== "string") return json({ error: "Super worker select karein." }, 400);
+      const { data: worker, error: workerError } = await db.from("staff").select("id, phone, active").eq("id", body.staffId).maybeSingle();
+      if (workerError || !worker) return json({ error: "Mulazim nahi mila. Page dobara load karein." }, 400);
+      if (!worker.active) return json({ error: "Retired mulazim ko Super worker nahi bana sakte." }, 400);
+      try { normalizePakistanPhone(worker.phone); } catch { return json({ error: "Is mulazim ka 11 digit Pakistan mobile number Workers mein save karein, phir Super worker banayein." }, 400); }
       const memberId = crypto.randomUUID();
       const internalEmail = `assistant-${memberId}@dairyfarm.internal`;
       const { data: authData, error: authError } = await db.auth.admin.createUser({ email: internalEmail, password: await assistantAuthPassword(memberId, String(body.pin)), email_confirm: true, user_metadata: { assistant: true } });
@@ -59,7 +63,8 @@ Deno.serve(async (request) => {
     const detail = error instanceof Error ? error.message : JSON.stringify(error);
     const message = /ASSISTANT_LIMIT_REACHED/.test(detail) ? "Zyada se zyada 5 active assistants rakh sakte hain."
       : /SUPER_WORKER_PHONE_TAKEN|team_members_phone_key/.test(detail) ? "Yeh phone number pehle se kisi Super worker ka hai."
-      : /SUPER_WORKER_(EXISTS|STAFF_INACTIVE|PHONE_REQUIRED)/.test(detail) ? "Is worker ko abhi Super worker nahi banaya ja sakta."
+      : /SUPER_WORKER_PHONE_REQUIRED/.test(detail) ? "Is mulazim ka 11 digit Pakistan mobile number Workers mein save karein, phir Super worker banayein."
+      : /SUPER_WORKER_(EXISTS|STAFF_INACTIVE)/.test(detail) ? "Is worker ko abhi Super worker nahi banaya ja sakta."
         : "Team update nahi hui. Dobara koshish karein.";
     return json({ error: message }, 500);
   }

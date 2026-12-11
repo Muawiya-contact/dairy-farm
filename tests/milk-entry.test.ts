@@ -52,6 +52,10 @@ describe("daily milk entry quantities", () => {
     expect(parseMilkDispositions([row({ disposition_type: "free", category: "employee", recipient: "Sajid" })])).toHaveLength(1);
     expect(() => parseMilkDispositions([row({ note: "Spill", litres: "1.001" })])).toThrow(RangeError);
   });
+  it("keeps milk hold rows protected from manual allocation edits", () => {
+    const row: MilkDispositionDraft = { key: "hold", disposition_type: "withheld", category: "other", litres: "1", recipient: "", note: "" };
+    expect(() => parseMilkDispositions([row])).toThrow("Milk hold database khud save karti hai.");
+  });
   it("does not let company-fill allocate milk already recorded for internal use", () => {
     const filled = fillCompanyMilk(12, { buyer: "4", company: "1" }, "company", 5);
     expect(filled.company).toBe("3");

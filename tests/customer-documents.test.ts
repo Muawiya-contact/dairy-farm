@@ -175,6 +175,39 @@ it("keeps the source statement opening and old-balance adjustment on one page", 
   expect(pdf).toContain("/Count 1");
 });
 
+it("wraps long farm/customer names and keeps large statement values legible", async () => {
+  const longFarm = {
+    ...farm,
+    farm_name: "Saim Dairy Farm · Northern Valley Collection and Processing Cooperative ".repeat(2),
+    owner_name: "Owner with a very long display name",
+    whatsapp_footer: "Thank you for supporting the farm. Please contact us for any clarification. ".repeat(4),
+  } as FarmSettings;
+  const longCustomer = {
+    ...customer,
+    name: "QA Customer with a long name for clipping and overlapping checks ".repeat(2),
+  } as Customer;
+  const lines: CustomerPeriodLedgerLine[] = Array.from({ length: 4 }, (_, index) => ({
+    entry_date: `2026-12-0${index + 1}`, entry_kind: "delivery",
+    detail: "Long delivery detail that should wrap cleanly without clipping or crossing another column. ".repeat(2),
+    litres: 10, charge: 9_999_999_999.9, credit: 0, payment: 0, discount: 0, refund: 0,
+    balance_adjustment: 0, running_balance: 9_999_999_999.9 * (index + 1), reference_id: `long-${index}`,
+  }));
+  const rows = customerPeriodStatementRows(lines, new Map(lines.map((line) => [line.reference_id, 999_999_999.99])));
+  const bytes = await buildCustomerPeriodStatementPdf({
+    farm: longFarm, customer: longCustomer, from: "2026-12-01", to: "2026-12-04",
+    report: periodReport({ litres: 40, charges: 39_999_999_999.6, closing_balance: 39_999_999_999.6 }),
+    lines, deliveryRates: new Map(lines.map((line) => [line.reference_id, 999_999_999.99])),
+  });
+  const pdf = new TextDecoder().decode(bytes);
+
+  expect(rows[0]).toMatchObject({
+    litres: "10.00", rate: "999,999,999.99", charges: "9,999,999,999.90",
+    runningBalance: "+ 9,999,999,999.90",
+  });
+  expect(Number(pdf.match(/\/Count (\d+)/)?.[1] ?? 0)).toBe(2);
+  expect(pdf).toContain("/Subtype /Image");
+});
+
 it("paginates the summary below the repeated customer header", async () => {
   const lines: CustomerPeriodLedgerLine[] = Array.from({ length: 10 }, (_, index) => ({
     entry_date: "2026-12-" + String(index + 1).padStart(2, "0"),

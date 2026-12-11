@@ -72,6 +72,8 @@ test("account drawer creates an account and confirms opening-balance edits", asy
   await signIn(page);
   await page.goto("/settings/");
   await page.getByRole("button", { name: /Accounts/ }).first().click();
+  const farmCash = page.locator("article").filter({ hasText: "Farm galla" }).first();
+  await expect(farmCash.getByRole("switch", { name: "Farm galla account chalu" })).toBeDisabled();
 
   const name = testId(info, `QA account ${Date.now()}`);
   await page.getByRole("button", { name: /Naya account/ }).click();
@@ -90,6 +92,15 @@ test("account drawer creates an account and confirms opening-balance edits", asy
     expect(bounds.contentWidth).toBeLessThanOrEqual(bounds.cardWidth + 1);
     expect(bounds.actionRight).toBeLessThanOrEqual(bounds.cardRight - 12);
   }
+  const statusSwitch = account.getByRole("switch", { name: `${name} account chalu` });
+  await expect(statusSwitch).toHaveAttribute("aria-checked", "true");
+  await statusSwitch.click();
+  await expect(statusSwitch).toHaveAttribute("aria-checked", "false");
+  await page.reload();
+  await expect(account).toBeVisible();
+  await expect(statusSwitch).toHaveAttribute("aria-checked", "false");
+  await statusSwitch.click();
+  await expect(statusSwitch).toHaveAttribute("aria-checked", "true");
   await account.getByRole("button", { name: "Badlein" }).click();
   await account.getByRole("spinbutton", { name: /Shuru ka baqaya/ }).fill("250");
   page.once("dialog", async (dialogEvent) => {

@@ -5,7 +5,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { BankIcon, CoinsIcon, PeopleIcon, WalletIcon } from "@/components/icons";
 import { DateFormatHint } from "@/components/DateFormatHint";
 import { SettingsSwitch } from "@/components/settings/controls";
-import { createAccount, getAccountsPage, updateAccount, validateAccount, type FarmAccount } from "@/lib/accounts";
+import { createAccount, getAccountsPage, updateAccount, validateAccount, type FarmAccount, type FarmAccountPage } from "@/lib/accounts";
 import { friendlyError } from "@/lib/errors";
 import { rs } from "@/lib/format";
 import { UI_TEXT } from "@/lib/text";
@@ -20,13 +20,14 @@ function AccountCard({ account }: { account: FarmAccount }) {
   const [name, setName] = useState(account.name);
   const [balance, setBalance] = useState(account.opening_balance === 0 ? "" : String(account.opening_balance));
   const [date, setDate] = useState(account.opening_date);
-  const [active, setActive] = useState(account.active);
   const [isOwner, setIsOwner] = useState(account.is_owner);
   const [validation, setValidation] = useState("");
   const [saved, setSaved] = useState(false);
+  const [activeFeedback, setActiveFeedback] = useState("");
+  const [activeError, setActiveError] = useState("");
   const Icon = account.kind === "bank" ? BankIcon : account.kind === "person" ? PeopleIcon : CoinsIcon;
   const mutation = useMutation({
-    mutationFn: () => updateAccount(account.id, { name, opening_balance: Number(balance || 0), opening_date: date, active, is_owner: isOwner }),
+    mutationFn: () => updateAccount(account.id, { name, opening_balance: Number(balance || 0), opening_date: date, active: account.active, is_owner: isOwner }),
     onSuccess: () => {
       void client.invalidateQueries({ queryKey: ["settings-accounts"] });
       void client.invalidateQueries({ queryKey: ["accounts"] });
@@ -34,10 +35,36 @@ function AccountCard({ account }: { account: FarmAccount }) {
       setSaved(true); setEditing(false);
     },
   });
+  const activeMutation = useMutation({
+    mutationFn: (nextActive: boolean) => updateAccount(account.id, {
+      name: account.name,
+      opening_balance: Number(account.opening_balance),
+      opening_date: account.opening_date,
+      active: nextActive,
+      is_owner: account.is_owner,
+    }),
+    onSuccess: (_result, nextActive) => {
+      setActiveFeedback(nextActive ? "Account chalu ho gaya." : "Account band ho gaya.");
+      setActiveError("");
+      client.setQueriesData<FarmAccountPage>({ queryKey: ["settings-accounts"] }, (current) => current ? {
+        ...current,
+        accounts: current.accounts.map((item) => item.id === account.id ? { ...item, active: nextActive } : item),
+      } : current);
+      client.setQueryData<FarmAccount[]>(["accounts"], (current) => current?.map((item) => item.id === account.id ? { ...item, active: nextActive } : item));
+      void client.invalidateQueries({ queryKey: ["settings-accounts"] });
+      void client.invalidateQueries({ queryKey: ["accounts"] });
+      void client.invalidateQueries({ queryKey: ["farm-data"] });
+    },
+    onError: (error) => {
+      setActiveFeedback("");
+      setActiveError(`Account ki haalat nahi badli: ${friendlyError(error)}`);
+    },
+  });
+  const active = activeMutation.isPending ? activeMutation.variables ?? account.active : account.active;
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     setValidation("");
-    const input = { name, opening_balance: Number(balance || 0), opening_date: date, active };
+    const input = { name, opening_balance: Number(balance || 0), opening_date: date, active: account.active };
     const issue = validateAccount(input, account.is_farm_cash, account.kind, isOwner);
     if (issue) { setValidation(issue); return; }
     if (input.opening_balance !== Number(account.opening_balance) && !window.confirm(
@@ -47,7 +74,7 @@ function AccountCard({ account }: { account: FarmAccount }) {
   };
 
   return <article className="min-w-0 rounded-2xl border border-line bg-paper p-4 shadow-sm">
-    <div className="flex min-w-0 flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+    <div className="grid min-w-0 gap-3 sm:grid-cols-[minmax(0,1fr)_auto]">
       <div className="flex min-w-0 flex-1 items-start gap-3">
         <span className="grid size-11 shrink-0 place-items-center rounded-2xl bg-settings-accounts-soft text-settings-accounts"><Icon width={23} height={23} /></span>
         <div className="min-w-0 flex-1"><h3 className="break-words font-display text-lg font-bold">{account.name}</h3>
@@ -59,8 +86,11 @@ function AccountCard({ account }: { account: FarmAccount }) {
           </div>
         </div>
       </div>
-      <button type="button" aria-expanded={editing} onClick={() => { setEditing((value) => !value); setValidation(""); setSaved(false); mutation.reset(); }}
-        className="min-h-11 w-full shrink-0 rounded-xl border border-settings-accounts px-4 font-bold text-settings-accounts hover:bg-settings-accounts-soft sm:w-auto">{editing ? "Band karein" : "Badlein"}</button>
+      <div className="flex min-w-0 items-center justify-between gap-3 sm:justify-end">
+        <div className="flex items-center gap-2"><span className="text-sm font-semibold">{activeMutation.isPending ? "Save ho raha hai…" : active ? "Chalu" : "Band"}</span><SettingsSwitch label={`${account.name} account chalu`} checked={active} disabled={account.is_farm_cash || activeMutation.isPending || mutation.isPending || editing} onChange={(next) => { setActiveError(""); setActiveFeedback(""); activeMutation.mutate(next); }} /></div>
+        <button type="button" aria-expanded={editing} disabled={activeMutation.isPending} onClick={() => { setEditing((value) => !value); setValidation(""); setSaved(false); activeMutation.reset(); setActiveFeedback(""); setActiveError(""); mutation.reset(); }}
+          className="min-h-11 shrink-0 rounded-xl border border-settings-accounts px-4 font-bold text-settings-accounts hover:bg-settings-accounts-soft">{editing ? "Band karein" : "Badlein"}</button>
+      </div>
     </div>
     <dl className="mt-4 grid min-w-0 grid-cols-2 gap-3 rounded-xl bg-ground p-3 text-sm sm:grid-cols-3">
       <div><dt className="text-muted">Shuruati raqam</dt><dd className="font-bold">{rs(account.opening_balance)}</dd></div>
@@ -68,6 +98,8 @@ function AccountCard({ account }: { account: FarmAccount }) {
       <div className="col-span-2 sm:col-span-1"><dt className="text-muted">Qism</dt><dd className="font-bold capitalize">{account.kind}</dd></div>
     </dl>
     {saved && <p role="status" className="mt-3 text-sm font-semibold text-settings-accounts">Account save ho gaya.</p>}
+    {activeFeedback && <p role="status" className="mt-3 text-sm font-semibold text-settings-accounts">{activeFeedback}</p>}
+    {activeError && <p role="alert" className="mt-3 text-sm text-udhaar">{activeError}</p>}
     {editing && <form onSubmit={submit} className="mt-4 grid gap-3 border-t border-line pt-4">
       <div className="grid gap-3 sm:grid-cols-3">
         <label className="text-sm font-semibold">Account ka naam<input required maxLength={100} disabled={mutation.isPending} value={name} onChange={(event) => setName(event.target.value)} className={field} /></label>
@@ -75,9 +107,8 @@ function AccountCard({ account }: { account: FarmAccount }) {
         <label className="text-sm font-semibold">{UI_TEXT.openingDate}<input type="date" required max={todayPK()} disabled={mutation.isPending} value={date} onChange={(event) => setDate(event.target.value)} className={field} /><DateFormatHint kind="date" /></label>
       </div>
       {account.kind === "person" && <label className="flex min-h-11 items-center gap-3 text-sm font-semibold"><input type="checkbox" checked={isOwner} disabled={mutation.isPending} onChange={(event) => setIsOwner(event.target.checked)} />Yeh account farm ke malik ka hai</label>}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-3"><SettingsSwitch label={`${account.name} account chalu`} checked={active} disabled={account.is_farm_cash || mutation.isPending} onChange={setActive} /><span className="font-semibold">{active ? "Chalu" : "Band"}</span></div>
-        <button disabled={mutation.isPending} className="min-h-11 rounded-xl bg-settings-accounts px-4 font-bold text-white disabled:opacity-50">{mutation.isPending ? "Save ho raha hai…" : "Tabdeeli save karein"}</button>
+      <div className="flex flex-wrap items-center justify-end gap-3">
+        <button disabled={mutation.isPending} className="min-h-11 w-full rounded-xl bg-settings-accounts px-4 font-bold text-white disabled:opacity-50 sm:w-auto">{mutation.isPending ? "Save ho raha hai…" : "Tabdeeli save karein"}</button>
       </div>
       {account.is_farm_cash && <p className="text-sm text-muted">Farm galla band nahi ho sakta.</p>}
       {validation && <p role="alert" className="text-sm text-udhaar">{validation}</p>}
@@ -122,9 +153,9 @@ export function AccountsPanel() {
   const pageCount = Math.max(1, Math.ceil((query.data?.count ?? 0) / ACCOUNT_PAGE_SIZE));
 
   return <section className="grid min-w-0 gap-4">
-    <div className="flex flex-wrap items-end justify-between gap-3 rounded-2xl border border-settings-accounts-soft bg-settings-accounts-soft/50 p-4">
+    <div className="flex min-w-0 flex-col gap-3 rounded-2xl border border-settings-accounts-soft bg-settings-accounts-soft/50 p-4 sm:flex-row sm:items-end sm:justify-between">
       <div className="min-w-0 flex-1"><p className="font-semibold">Khata aur cash ke account</p><p className="text-sm text-muted">Shuruati raqam badalne se purana hisaab bhi badlega.</p></div>
-      <button type="button" onClick={() => { setValidation(""); mutation.reset(); setDrawerOpen(true); }} className="min-h-11 rounded-xl bg-settings-accounts px-4 font-bold text-white">+ Naya account</button>
+      <button type="button" onClick={() => { setValidation(""); mutation.reset(); setDrawerOpen(true); }} className="min-h-11 w-full rounded-xl bg-settings-accounts px-4 font-bold text-white sm:w-auto">+ Naya account</button>
     </div>
     <label className="block min-w-0 max-w-xl font-semibold">Account dhoondein<input type="search" maxLength={80} value={search} onChange={(event) => { setSearch(event.target.value); setPage(0); }} placeholder="Naam se dhoondein" className={field} /></label>
     {query.isPending && <p role="status" className="text-muted">Accounts load ho rahe hain…</p>}

@@ -23,9 +23,11 @@ import { CodingMovesCredit } from "@/components/CodingMovesCredit";
 import { TeamAssistantsSection } from "@/components/TeamAssistantsSection";
 import { useFarmAccess } from "@/lib/farm-access";
 import { removeProfilePhoto, signedProfilePhotoUrl, uploadProfilePhoto, uploadStagingOwnerPhoto } from "@/lib/profile-photos";
+import { useLanguage } from "@/components/LanguageProvider";
+import type { Locale } from "@/lib/i18n";
 
 const inputClass = "mt-1 min-h-12 w-full rounded-xl border border-line bg-paper px-3 outline-none focus:border-berseem";
-type SettingsSectionId = "farm" | "milk" | "breeding" | "accounts" | "month" | "team" | "data";
+type SettingsSectionId = "language" | "farm" | "milk" | "breeding" | "accounts" | "month" | "team" | "data";
 const subscribeHydration = () => () => {};
 const clientSnapshot = () => true;
 const serverSnapshot = () => false;
@@ -76,6 +78,13 @@ function AdminProfilePhoto() {
     } finally { setBusy(false); if (input.current) input.current.value = ""; }
   };
   return <section className="rounded-xl border border-line bg-ground p-4"><div className="flex flex-wrap items-center gap-4">{signedPhoto.data ? <img src={signedPhoto.data} alt="Maalik profile" className="size-16 rounded-full border border-line object-cover" /> : <span aria-hidden="true" className="grid size-16 place-items-center rounded-full bg-berseem-soft font-display text-2xl font-bold text-berseem-deep">M</span>}<div><h3 className="font-display text-lg font-bold">Maalik ki profile photo</h3><p className="text-sm text-muted">JPEG, PNG ya WebP · zyada se zyada 2 MB.</p><input ref={input} type="file" accept="image/jpeg,image/png,image/webp" className="sr-only" onChange={(event) => { const file = event.target.files?.[0]; if (file) void save(file); }} /><button type="button" disabled={busy} onClick={() => input.current?.click()} className="mt-2 min-h-10 rounded-xl border border-line bg-paper px-3 text-sm font-semibold disabled:opacity-50">{busy ? "Upload ho raha hai…" : "Photo badlein"}</button></div></div>{notice && <p role="status" className="mt-3 text-sm text-berseem-deep">{notice}</p>}{error && <p role="alert" className="mt-3 text-sm text-udhaar">{error}</p>}</section>;
+}
+
+function LanguageSettingsSection({ open, onToggle }: { open: boolean; onToggle: (id: SettingsSectionId) => void }) {
+  const { locale, setLocale, isReady, isSaving, saveError, loadError, translate } = useLanguage();
+  const [saved, setSaved] = useState(false);
+  const selectLocale = async (next: Locale) => { if (next !== locale) { setSaved(false); await setLocale(next); setSaved(true); } };
+  return <SettingsSection id="language" title={translate("settings.language")} open={open} onToggle={onToggle}><fieldset className="grid gap-3"><legend className="font-display text-lg font-bold">{translate("language.title")}</legend><p className="text-sm text-muted">{translate("language.description")}</p><div className="grid gap-3 sm:grid-cols-2">{(["english", "roman-urdu"] as const).map((option) => <label key={option} className={`flex min-h-16 cursor-pointer items-center gap-3 rounded-xl border p-4 font-semibold ${locale === option ? "border-berseem bg-berseem-soft text-berseem-deep" : "border-line bg-paper"}`}><input type="radio" name="user-locale" value={option} checked={locale === option} disabled={!isReady || isSaving} onChange={() => void selectLocale(option)} /><span>{translate(option === "english" ? "language.english" : "language.romanUrdu")}</span></label>)}</div>{!isReady && <p role="status" className="text-sm text-muted">{translate("language.loading")}</p>}{isSaving && <p role="status" className="text-sm text-muted">{translate("language.saving")}</p>}{saved && !isSaving && !saveError && <p role="status" className="text-sm text-berseem-deep">{translate("language.saved")}</p>}{loadError && <p role="alert" className="text-sm text-udhaar">{translate("language.loadError")}</p>}{saveError && <p role="alert" className="text-sm text-udhaar">{translate("language.error")}</p>}</fieldset></SettingsSection>;
 }
 
 function SettingsForm({ initial, open, onToggle }: { initial: FarmSettings; open: SettingsSectionId | null; onToggle: (id: SettingsSectionId) => void }) {
@@ -281,7 +290,7 @@ export default function SettingsPage() {
   const [open, setOpen] = useState<SettingsSectionId | null>(() => {
     try {
       const saved = localStorage.getItem("farm-settings-section");
-      return saved === null ? "farm" : ["farm", "milk", "breeding", "accounts", "month", "team", "data"].includes(saved) ? saved as SettingsSectionId : null;
+      return saved === null ? "farm" : ["language", "farm", "milk", "breeding", "accounts", "month", "team", "data"].includes(saved) ? saved as SettingsSectionId : null;
     } catch { return "farm"; }
   });
   const hydrated = useSyncExternalStore(subscribeHydration, clientSnapshot, serverSnapshot);
@@ -297,6 +306,7 @@ export default function SettingsPage() {
       <Body className="grid gap-5">
         {query.isPending && <p role="status" className="text-muted">Settings load ho rahi hain…</p>}
         {query.isError && <p role="alert" className="text-udhaar">Settings load nahi huin: {friendlyError(query.error)} <button onClick={() => void query.refetch()} className="underline">Dobara koshish</button></p>}
+        <LanguageSettingsSection open={visibleOpen === "language"} onToggle={toggle} />
         {query.data && <SettingsForm initial={query.data} open={visibleOpen} onToggle={toggle} />}
         <SettingsSection id="accounts" title="Accounts" open={visibleOpen === "accounts"} onToggle={toggle}><AccountsSection /></SettingsSection>
         <SettingsSection id="month" title="Maheena band" open={visibleOpen === "month"} onToggle={toggle}><MonthCloseSection /></SettingsSection>

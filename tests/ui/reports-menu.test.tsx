@@ -38,7 +38,7 @@ it("shows the nine dairy report groups with links to existing reports", () => {
     ["Animal Report", "/reports/animal"],
     ["Animal-wise Milk Report", "/reports/animal/milk"],
     ["Stock ki Report", "/reports/inventory"],
-    ["Per-animal feed history", "/janwar"],
+    ["Per-animal feed history", "/janwar?records=1"],
     ["Final Report", "/reports/final"],
     ["Maali Report", "/reports/financial"],
   ]);

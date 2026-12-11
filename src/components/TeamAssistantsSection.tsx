@@ -105,6 +105,10 @@ export function superWorkerWhatsAppUrl({ name, phone, pin }: OneTimeCredentials)
   return `https://wa.me/${recipient}?text=${encodeURIComponent(message)}`;
 }
 
+export function normalizedSuperWorkerPhone(phone: string | null | undefined) {
+  return String(phone ?? "").replace(/\D/g, "").replace(/^0/, "92");
+}
+
 async function manage(body: Record<string, unknown>) {
   const request = getSupabase().functions.invoke(
     stagingDemoTeam ? "assistant-demo-admin" : "assistant-admin",
@@ -117,7 +121,16 @@ async function manage(body: Record<string, unknown>) {
     ),
   ]);
   const { data, error } = result;
-  if (error) throw error;
+  if (error) {
+    const response = (error as { context?: unknown }).context;
+    if (response instanceof Response) {
+      const payload = await response.clone().json().catch(() => null);
+      if (payload && typeof payload === "object" && "error" in payload && typeof payload.error === "string") {
+        throw new Error(payload.error);
+      }
+    }
+    throw error;
+  }
   if (data?.error) throw new Error(data.error);
   return data;
 }
@@ -341,14 +354,14 @@ export function TeamAssistantsSection() {
     ),
     usedPhones = new Set(
       (team.data ?? [])
-        .map((member) => member.phone.replace(/\D/g, ""))
+        .map((member) => normalizedSuperWorkerPhone(member.phone))
         .filter(Boolean),
     ),
     validPhoneWorkers = unlinked.filter((worker) =>
       hasSuperWorkerPhone(worker.phone),
     ),
     available = validPhoneWorkers.filter(
-      (worker) => !usedPhones.has((worker.phone ?? "").replace(/\D/g, "")),
+      (worker) => !usedPhones.has(normalizedSuperWorkerPhone(worker.phone)),
     ),
     missingPhone = unlinked.length - validPhoneWorkers.length,
     activeCount = team.data?.filter((member) => member.is_active).length ?? 0;

@@ -117,7 +117,7 @@ export async function loadPagedReportRows<T>(name: string, args: Record<string, 
 const loadPagedMilkRows = <T>(name: string, args: Record<string, unknown>): Promise<T[]> => {
   const supabase = getSupabase();
   const rpc = supabase.rpc.bind(supabase) as unknown as PagedMilkReportRpc<T>;
-  return loadPagedRows((from, to) => rpc(name, args).abortSignal(AbortSignal.timeout(30_000)).range(from, to));
+  return loadPagedRows(async (from, to) => rpc(name, args).abortSignal(AbortSignal.timeout(30_000)).range(from, to));
 };
 
 export function isReportDateRange(from: string, to: string, today: string): boolean {

@@ -49,7 +49,7 @@ export function makeFarmData(overrides: Record<string, unknown> = {}) {
     customers: [fixtures.customer],
     shifts: [], animalMilk: [], deliveries: [], dispositions: [], rates: [], settings: {},
     milkShiftConfig: [{ effective_from: fixtures.today, noon_enabled: true }],
-    health: [], healthAttachments: [], inseminations: [], calvings: [], calvingOffspring: [], animalCareTasks: [], animalWeights: [], animalFeed: [], animalIncome: [], categories: [], alerts: [],
+    health: [], healthAttachments: [], milkWithdrawals: [], inseminations: [], calvings: [], calvingOffspring: [], animalCareTasks: [], animalWeights: [], animalFeed: [], animalIncome: [], categories: [], alerts: [],
     ...overrides,
   };
 }

@@ -1,7 +1,7 @@
 import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, expect, it, vi } from "vitest";
-import { renderWithQuery } from "./utils";
+import { renderWithQuery, supabaseMocks } from "./utils";
 import MilkReport from "@/components/MilkReport";
 
 const reportMocks = vi.hoisted(() => ({
@@ -10,6 +10,7 @@ const reportMocks = vi.hoisted(() => ({
   loadMilkReportDistributionTotals: vi.fn(), saveMilkDayWaste: vi.fn(), getSettings: vi.fn(),
   buildPdfReport: vi.fn(), downloadBlob: vi.fn(), sharePdfFile: vi.fn(),
 }));
+const withdrawalRpc = vi.hoisted(() => vi.fn());
 vi.mock("@/lib/reporting", async (original) => ({ ...(await original<typeof import("@/lib/reporting")>()), ...reportMocks }));
 vi.mock("@/lib/settings", async (original) => ({ ...(await original<typeof import("@/lib/settings")>()), getSettings: reportMocks.getSettings }));
 vi.mock("@/lib/export-data", async (original) => ({ ...(await original<typeof import("@/lib/export-data")>()), buildPdfReport: reportMocks.buildPdfReport, downloadBlob: reportMocks.downloadBlob }));
@@ -17,6 +18,8 @@ vi.mock("@/lib/pdf-share", async (original) => ({ ...(await original<typeof impo
 vi.mock("@/lib/dates", async (original) => ({ ...(await original<typeof import("@/lib/dates")>()), todayPK: () => "2026-10-16" }));
 
 beforeEach(() => {
+  withdrawalRpc.mockResolvedValue({ data: [], error: null });
+  supabaseMocks.getSupabase.mockReturnValue({ rpc: withdrawalRpc });
   reportMocks.loadMilkReportBounds.mockResolvedValue({ first_date: "2026-09-01", last_date: "2026-10-16" });
   reportMocks.loadMilkReportDaily.mockResolvedValue([{ report_date: "2026-10-16", opening_litres: 2, produced_litres: 10, available_litres: 12, sold_litres: 4, charity_litres: 2, farm_use_litres: 0, wasted_litres: 1, waste_reason: "Balti gir gayi", day_wasted_litres: 1, day_waste_reason: "Balti gir gayi", closing_litres: 5 }]);
   reportMocks.loadMilkReportDistributionDaily.mockResolvedValue([{
@@ -49,8 +52,13 @@ beforeEach(() => {
 
 it("shows reconciled daily and customer results and exports the selected period", async () => {
   const user = userEvent.setup();
+  withdrawalRpc.mockResolvedValue({ data: [{ report_date: "2026-10-16", milk_shift: "morning", withheld_litres: 2,
+    held_animals: [{ tag: "101", litres: 2, until: "2026-10-19" }] }], error: null });
   renderWithQuery(<MilkReport />);
   await screen.findByRole("heading", { name: "2026-10-16 se 2026-10-16 ka grand summary" });
+  expect(withdrawalRpc).toHaveBeenCalledWith("milk_withdrawal_report_distribution", { p_from: "2026-10-16", p_to: "2026-10-16" });
+  expect(screen.getByRole("heading", { name: "Treatment withdrawal hold" })).toBeInTheDocument();
+  expect(screen.getByText("101")).toBeInTheDocument();
   expect(screen.getAllByText("5 L").length).toBeGreaterThan(1);
   expect(screen.getByRole("link", { name: "Ali" })).toHaveAttribute("href", "/reports/customer?id=buyer-1&from=2026-10-16&to=2026-10-16");
   await user.click(screen.getByRole("button", { name: "PDF download" }));
@@ -67,13 +75,14 @@ it("shows reconciled daily and customer results and exports the selected period"
   );
   expect(screen.getByText("Rozana doodh ki taqseem aur wasooli")).toBeInTheDocument();
   expect(screen.getByText("Shift-wise milk distribution")).toBeInTheDocument();
-  expect(screen.getByText("Subah")).toBeInTheDocument();
+  expect(screen.getAllByText("Subah").length).toBeGreaterThan(0);
   expect(screen.queryByText("morning")).not.toBeInTheDocument();
   expect(screen.getAllByText("Rs 900").length).toBeGreaterThan(0);
   expect(reportMocks.buildPdfReport.mock.calls[0]?.[1]).toEqual(expect.arrayContaining([
     expect.objectContaining({ title: "Grand summary", rows: expect.arrayContaining([expect.objectContaining({ item: "Khata billed", value: "Rs 600" })]) }),
     expect.objectContaining({ title: "Daily milk distribution and collections", rows: expect.arrayContaining([expect.objectContaining({ khata_litres: "4 L", cash_received: "Rs 300" })]) }),
     expect.objectContaining({ title: "Shift distribution and collections", rows: expect.arrayContaining([expect.objectContaining({ milk_shift: "Subah", khata_delivery_amount: "Rs 600" })]) }),
+      expect.objectContaining({ title: "Treatment withdrawal hold (included in allocated; not sold or income)", rows: [expect.objectContaining({ animal_or_scope: "101", held_litres: "2 L", hold_through: "2026-10-19" })] }),
   ]));
   expect(reportMocks.downloadBlob).toHaveBeenCalledWith("milk-report-2026-10-16-to-2026-10-16.pdf", expect.any(Blob));
 });

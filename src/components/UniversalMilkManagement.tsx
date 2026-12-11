@@ -7,7 +7,7 @@ import { FarmObservances } from "./FarmObservances";
 import { CanIcon, MinusIcon, PlusIcon } from "./icons";
 import { Body } from "./ui";
 import { refreshFarmViews } from "@/lib/query-refresh";
-import { amount, correctMilkEntry, customerRate, loadMilkDayDistribution, longDate, milkShiftAnimals, milkShiftCustomers, localMilkShiftCustomers, money, saveMilkEntry, useFarmData, type FarmData, type MilkDayDistribution, type MilkDelivery, type MilkDisposition } from "@/lib/farm-data";
+import { amount, correctMilkEntry, customerRate, loadMilkDayDistribution, longDate, milkShiftAnimals, milkShiftCustomers, localMilkShiftCustomers, money, saveMilkEntry, shortDate, useFarmData, type FarmData, type MilkDayDistribution, type MilkDelivery, type MilkDisposition } from "@/lib/farm-data";
 import { animalMilkRows, milkLitres, milkShiftOpeningStock, sumMilkLitres, type MilkDispositionInput } from "@/lib/milk-entry";
 import { friendlyError } from "@/lib/errors";
 import { litres } from "@/lib/format";
@@ -50,14 +50,14 @@ function SummaryLoading({ error, retry }: { error?: unknown; retry: () => void }
   return <p role="alert" className="px-3 py-2 text-sm text-udhaar">Saved doodh ka hisaab nahi khula: {friendlyError(error)} <button type="button" onClick={retry} className="font-semibold underline">Dobara koshish</button></p>;
 }
 
-function MilkDaySummary({ query, date }: { query: UseQueryResult<MilkDayDistribution, Error>; date: string }) {
+function MilkDaySummary({ query, date, data }: { query: UseQueryResult<MilkDayDistribution, Error>; date: string; data: FarmData }) {
   const collections = useQuery({ queryKey: ["khata-collections", date], queryFn: () => loadKhataCollections(date) });
   if (!query.data) return <Section title="Milk Stock Summary" icon="▥"><SummaryLoading error={query.error} retry={() => void query.refetch()} /></Section>;
   const row = query.data;
   return <div className="grid min-w-0 gap-2 lg:grid-cols-[1.06fr_.94fr]">
     <Section title="Milk Stock Summary" icon="▥" className="bg-berseem-deep text-white" bodyClassName="bg-berseem-deep">
       <dl className="grid grid-cols-2 gap-x-3 gap-y-2 text-white sm:grid-cols-5 lg:gap-x-2">
-        {[["Previous Chiller Closing", row.opening_litres], ["Today's Production", row.produced_litres], ["Total Available", row.available_litres], ["Total Allocated", row.allocated_litres]].map(([label, value]) => <div key={String(label)} className="min-w-0 border-r border-white/25 pr-1 last:border-0"><dt className="text-[11px] leading-tight text-white/80">{label}</dt><dd className="mt-1 font-display text-lg font-bold leading-none">{litres(Number(value))}</dd></div>)}
+        {[["Previous Chiller Closing", row.opening_litres], ["Today's Production", row.produced_litres], ["Total Available", row.available_litres], ["Total Allocated", row.allocated_litres], ["Treatment hold", data.dispositions.filter((entry) => entry.milk_date === date && entry.disposition_type === "withheld").reduce((total, entry) => total + entry.litres, 0)]].map(([label, value]) => <div key={String(label)} className="min-w-0 border-r border-white/25 pr-1 last:border-0"><dt className="text-[11px] leading-tight text-white/80">{label}</dt><dd className="mt-1 font-display text-lg font-bold leading-none">{litres(Number(value))}</dd></div>)}
         <div className="col-span-2 flex items-center justify-between rounded-lg bg-emerald-50 px-2.5 py-1.5 text-berseem-deep sm:col-span-1 sm:flex-col sm:items-start sm:justify-center"><dt className="text-[11px] font-semibold leading-tight">Remaining Chiller Stock</dt><dd className="font-display text-lg font-bold leading-none">{litres(row.remaining_litres)}</dd></div>
       </dl>
     </Section>
@@ -75,13 +75,14 @@ function MilkDaySummary({ query, date }: { query: UseQueryResult<MilkDayDistribu
   </div>;
 }
 
-function AllocationBreakdown({ query }: { query: UseQueryResult<MilkDayDistribution, Error> }) {
+function AllocationBreakdown({ query, data, date }: { query: UseQueryResult<MilkDayDistribution, Error>; data: FarmData; date: string }) {
   if (!query.data) return null;
   const row = query.data;
-  const items = [["Cash Sale", row.cash_litres], ["Khata Sale", row.khata_litres], ["Free / Khairat", row.free_litres], ["Farm / Home Use", row.farm_use_litres], ["Wastage", row.wasted_litres]] as const;
+  const heldLitres = data.dispositions.filter((entry) => entry.milk_date === date && entry.disposition_type === "withheld").reduce((total, entry) => total + entry.litres, 0);
+  const items = [["Cash Sale", row.cash_litres], ["Khata Sale", row.khata_litres], ["Free / Khairat", row.free_litres], ["Farm / Home Use", row.farm_use_litres], ["Wastage", row.wasted_litres], ["Treatment hold", heldLitres]] as const;
   return <section aria-labelledby="allocation-breakdown-title" className="rounded-xl border border-line bg-white px-3 py-2 shadow-sm">
     <h2 id="allocation-breakdown-title" className="mb-1.5 flex items-center gap-2 font-display text-sm font-bold"><span aria-hidden="true" className="text-berseem">◷</span>Today&apos;s Allocation Breakdown</h2>
-    <dl className="grid grid-cols-2 gap-y-1 sm:grid-cols-3 lg:grid-cols-6">{items.map(([label, value]) => <div key={label} className="border-r border-line px-2 first:pl-0 last:border-0"><dt className="text-xs text-muted">{label}</dt><dd className="text-sm font-bold">{litres(value)}</dd></div>)}<div className="rounded-md bg-berseem-soft px-2 py-0.5"><dt className="text-xs text-berseem-deep">Total Allocated</dt><dd className="text-sm font-bold text-berseem-deep">{litres(row.allocated_litres)}</dd></div></dl>
+    <dl className="grid grid-cols-2 gap-y-1 sm:grid-cols-3 lg:grid-cols-7">{items.map(([label, value]) => <div key={label} className="border-r border-line px-2 first:pl-0 last:border-0"><dt className="text-xs text-muted">{label}</dt><dd className="text-sm font-bold">{litres(value)}</dd></div>)}<div className="rounded-md bg-berseem-soft px-2 py-0.5"><dt className="text-xs text-berseem-deep">Total Allocated</dt><dd className="text-sm font-bold text-berseem-deep">{litres(row.allocated_litres)}</dd></div></dl>
   </section>;
 }
 
@@ -104,11 +105,11 @@ function activityRows(data: FarmData, date: string): MilkActivity[] {
   }
   for (const row of data.dispositions.filter((entry) => entry.milk_date === date)) {
     const shift = row.shift_id ? shifts.get(row.shift_id)?.shift ?? null : null;
-    const category: AllocationKind = row.disposition_type;
+    const category: AllocationKind | undefined = row.disposition_type === "withheld" ? undefined : row.disposition_type;
     rows.push({ id: row.id, date, at: row.updated_at ?? row.created_at ?? null, shift,
-      category: row.disposition_type === "free" ? "Free / Khairat" : row.disposition_type === "internal" ? "Farm / Home Use" : "Wastage",
-      details: row.recipient || row.note || row.category, quantity: -row.litres, amount: null,
-      edit: shift ? { kind: "disposition", id: row.id, category } : null });
+      category: row.disposition_type === "withheld" ? "Treatment withdrawal hold" : row.disposition_type === "free" ? "Free / Khairat" : row.disposition_type === "internal" ? "Farm / Home Use" : "Wastage",
+      details: row.disposition_type === "withheld" ? "Sale roki hui milk · vet/label hold" : row.recipient || row.note || row.category, quantity: -row.litres, amount: null,
+      edit: shift && category ? { kind: "disposition", id: row.id, category } : null });
   }
   return rows.sort((a, b) => (b.at ?? "").localeCompare(a.at ?? "")).slice(0, 12);
 }
@@ -152,6 +153,7 @@ function ShiftProduction({ data, date, shift, summary, savedDeliveries, savedDis
 }) {
   const existing = data.shifts.find((row) => row.milk_date === date && row.shift === shift);
   const animals = milkShiftAnimals(data, existing?.id, date, data.today);
+  const activeWithdrawals = data.milkWithdrawals.filter((period) => period.starts_on <= date && period.until_date >= date && !period.voided_at);
   const [mode, setMode] = useState<"total" | "per_animal">(existing?.mode ?? "total");
   const [total, setTotal] = useState(existing ? String(existing.total_litres) : "");
   const [animalValues, setAnimalValues] = useState<Record<string, string>>(() => Object.fromEntries(animals.map((animal) => {
@@ -185,7 +187,7 @@ function ShiftProduction({ data, date, shift, summary, savedDeliveries, savedDis
     try {
       const input = { date, shift, total: parsedAnimals.total, mode, animals: parsedAnimals.rows,
         deliveries: savedDeliveries.map(({ customer_id, litres: quantity }) => ({ customer_id, litres: quantity })),
-        dispositions: savedDispositions.map(({ disposition_type, category, litres: quantity, recipient, note: detail }) => ({ disposition_type, category, litres: quantity, recipient, note: detail })),
+        dispositions: savedDispositions.filter((row) => row.disposition_type !== "withheld").map(({ disposition_type, category, litres: quantity, recipient, note: detail }) => ({ disposition_type, category, litres: quantity, recipient, note: detail })),
         expectedUpdatedAt: version, notes: note.trim() };
       const updatedAt = existing || version
         ? await correctMilkEntry({ ...input, expectedUpdatedAt: version ?? existing?.updated_at ?? "", reason: reason.trim() })
@@ -202,6 +204,12 @@ function ShiftProduction({ data, date, shift, summary, savedDeliveries, savedDis
 
   return <Section title="Milk Production Entry" icon="▣">
     <form onSubmit={submit} className="grid min-w-0 gap-2">
+      {activeWithdrawals.length > 0 && <div role="status" className="rounded-xl border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-950">
+        <strong>Treatment milk hold is active through {shortDate(activeWithdrawals.reduce((latest, period) => period.until_date > latest ? period.until_date : latest, activeWithdrawals[0].until_date))}.</strong>
+        {mode === "total"
+          ? <p className="mt-0.5">Total mode mein is shift ki poori nayi production hold hogi. Unaffected janwaron ka doodh sale karna ho to Per Animal mode chunein. Purana chiller stock alag se available reh sakta hai.</p>
+          : <p className="mt-0.5">Held janwaron ka doodh sale, Khata, company aur Galla se alag rahega. In litres se koi aamdani ya customer baqaya nahi banega.</p>}
+      </div>}
       <div className="grid min-w-0 items-end gap-2 sm:grid-cols-2 lg:grid-cols-[minmax(118px,.8fr)_minmax(180px,1.35fr)_minmax(160px,1.1fr)_minmax(190px,1.35fr)_auto]">
         <div className="min-w-0"><p className="mb-1 block text-sm font-semibold leading-tight text-ink">Production Mode</p><div className="flex min-h-11 rounded-xl border border-line bg-ground p-1">
           <button type="button" aria-pressed={mode === "total"} onClick={() => setMode("total")} className={`flex-1 rounded-lg px-2 text-sm font-bold ${mode === "total" ? "bg-berseem-deep text-white shadow" : "text-muted"}`}>Total · Kul</button>
@@ -211,7 +219,10 @@ function ShiftProduction({ data, date, shift, summary, savedDeliveries, savedDis
         <Labeled label="Shift Note (Optional)"><input aria-label="Shift Note (Optional)" value={note} maxLength={500} onChange={(event) => setNote(event.target.value)} className={control} placeholder="Misal: normal production" /></Labeled>
         <div className="self-end"><button type="submit" disabled={!canSave} className="min-h-11 w-full rounded-xl bg-berseem px-4 font-bold text-white shadow-sm hover:bg-berseem-deep disabled:opacity-50 sm:w-auto">{busy ? "Save ho raha hai…" : "▣  Save Production"}</button></div>
       </div>
-      {mode === "per_animal" && <div className="max-h-36 overflow-auto rounded-xl border border-line bg-ground/60 p-2"><ul className="grid gap-1 sm:grid-cols-2 lg:grid-cols-3">{animals.map((animal) => <li key={animal.id} className="flex min-h-10 items-center gap-2 rounded-lg bg-white px-2"><span className="min-w-0 flex-1 truncate text-sm font-semibold">{animal.tag} · {animal.name || animal.breed || "Janwar"}</span><button type="button" aria-label={`${animal.tag} kam`} onClick={() => setAnimalValues((current) => ({ ...current, [animal.id]: String(Math.max(0, Math.round(((Number(current[animal.id]) || 0) - 0.5) * 100) / 100)) }))} className="flex h-9 w-9 items-center justify-center rounded-lg border border-line"><MinusIcon width={16} height={16} /></button><input aria-label={`${animal.tag} litres`} type="number" min="0" max="60" step="0.01" inputMode="decimal" value={animalValues[animal.id] ?? ""} onChange={(event) => setAnimalValues((current) => ({ ...current, [animal.id]: event.target.value }))} className="h-9 w-20 rounded-lg border border-line px-1 text-center text-sm font-bold" placeholder="0.00" /><button type="button" aria-label={`${animal.tag} zyada`} onClick={() => setAnimalValues((current) => ({ ...current, [animal.id]: String(Math.min(60, Math.round(((Number(current[animal.id]) || 0) + 0.5) * 100) / 100)) }))} className="flex h-9 w-9 items-center justify-center rounded-lg border border-line"><PlusIcon width={16} height={16} /></button></li>)}</ul>{!animals.length && <p className="text-sm text-muted">Is tareekh ke liye doodh dene walay janwar nahi mile.</p>}</div>}
+      {mode === "per_animal" && <div className="max-h-48 overflow-auto rounded-xl border border-line bg-ground/60 p-2"><ul className="grid gap-1 sm:grid-cols-2 lg:grid-cols-3">{animals.map((animal) => {
+        const withdrawal = activeWithdrawals.filter((period) => period.animal_id === animal.id).sort((a, b) => b.until_date.localeCompare(a.until_date))[0];
+        return <li key={animal.id} className="flex min-h-10 items-center gap-2 rounded-lg bg-white px-2"><span className="min-w-0 flex-1"><span className="block truncate text-sm font-semibold">{animal.tag} · {animal.name || animal.breed || "Janwar"}</span>{withdrawal && <span className="block text-[11px] font-semibold text-amber-800">Hold · {shortDate(withdrawal.until_date)} tak</span>}</span><button type="button" aria-label={`${animal.tag} kam`} onClick={() => setAnimalValues((current) => ({ ...current, [animal.id]: String(Math.max(0, Math.round(((Number(current[animal.id]) || 0) - 0.5) * 100) / 100)) }))} className="flex h-9 w-9 items-center justify-center rounded-lg border border-line"><MinusIcon width={16} height={16} /></button><input aria-label={`${animal.tag} litres`} type="number" min="0" max="60" step="0.01" inputMode="decimal" value={animalValues[animal.id] ?? ""} onChange={(event) => setAnimalValues((current) => ({ ...current, [animal.id]: event.target.value }))} className="h-9 w-20 rounded-lg border border-line px-1 text-center text-sm font-bold" placeholder="0.00" /><button type="button" aria-label={`${animal.tag} zyada`} onClick={() => setAnimalValues((current) => ({ ...current, [animal.id]: String(Math.min(60, Math.round(((Number(current[animal.id]) || 0) + 0.5) * 100) / 100)) }))} className="flex h-9 w-9 items-center justify-center rounded-lg border border-line"><PlusIcon width={16} height={16} /></button></li>;
+      })}</ul>{!animals.length && <p className="text-sm text-muted">Is tareekh ke liye doodh dene walay janwar nahi mile.</p>}</div>}
       {parsedAnimals.error && <p role="alert" className="text-xs text-udhaar">{parsedAnimals.error}</p>}
       {needReason && <Labeled label="Tabdeeli ki wajah (audit ke liye zaroori)"><input aria-label="Tabdeeli ki wajah" value={reason} minLength={3} maxLength={500} onChange={(event) => setReason(event.target.value)} className={control} placeholder="Misal: dobara naap kar durust kiya" /></Labeled>}
       {error && <p role="alert" className="text-sm font-semibold text-udhaar">{error}</p>}{message && <p role="status" className="text-sm font-semibold text-berseem-deep">{message}</p>}
@@ -342,7 +353,7 @@ function AllocationForm({ data, date, shift, summary, version, savedDeliveries, 
     if (category === "wastage" && wasteReason.trim().length < 3) { setError("Wastage ki wajah kam az kam 3 harf likhein."); return; }
     if (freeNote.length > 500 || usageNote.length > 500 || wasteNote.length > 500 || (category === "wastage" && wasteReason.trim().length + wasteNote.trim().length + 3 > 500)) { setError("Note 500 harf tak likhein."); return; }
     const nextDeliveries = [...savedDeliveries];
-    const nextDispositions = [...savedDispositions];
+    const nextDispositions = savedDispositions.filter((row) => row.disposition_type !== "withheld");
     if (category === "cash") nextDeliveries.splice(0, nextDeliveries.length, ...addDelivery(nextDeliveries, cashCustomer!.id, quantity, cashRate, editingDeliveryId, cashReceiptAccountId, cashPriceMode === "amount" ? cashAmount : null));
     if (category === "khata") nextDeliveries.splice(0, nextDeliveries.length, ...addDelivery(nextDeliveries, selectedCustomer!.id, quantity, khataRate, editingDeliveryId));
     if (isLegacyFreeDelivery) nextDeliveries.splice(0, nextDeliveries.length, ...addDelivery(nextDeliveries, deliveryTarget!.customer_id, quantity, 0, editingDeliveryId));
@@ -468,7 +479,7 @@ function ShiftManagement({ data, date, shift, summary, editTarget, onSaved }: {
   const existing = data.shifts.find((row) => row.milk_date === date && row.shift === shift);
   const [version, setVersion] = useState<string | null>(existing?.updated_at ?? null);
   const [deliveries, setDeliveries] = useState<SavedDelivery[]>(() => data.deliveries.filter((row) => row.delivery_date === date && row.shift === shift));
-  const [dispositions, setDispositions] = useState<MilkDisposition[]>(() => data.dispositions.filter((row) => row.shift_id === existing?.id));
+  const [dispositions, setDispositions] = useState<MilkDisposition[]>(() => data.dispositions.filter((row) => row.shift_id === existing?.id && row.disposition_type !== "withheld"));
   const setLatestVersion = (value: string) => setVersion(value);
   return <div className="grid min-w-0 gap-2">
     <ShiftProduction data={data} date={date} shift={shift} summary={summary} savedDeliveries={deliveries} savedDispositions={dispositions} version={version} onVersion={setLatestVersion} onSaved={onSaved} />
@@ -514,8 +525,8 @@ export default function UniversalMilkManagement() {
       {retainedNoon && <p className="mb-2 rounded-lg bg-amber-50 px-3 py-1.5 text-xs text-amber-950">Dopehr shift band hai; purani entry edit ho sakti hai, nayi entry nahi.</p>}
       <div className="grid min-w-0 gap-2">
         <ShiftManagement key={`${chosen}-${selectedShift}`} data={data} date={chosen} shift={selectedShift} summary={summaryQuery.data} editTarget={editTarget} onSaved={refreshSummary} />
-        <MilkDaySummary query={summaryQuery} date={chosen} />
-        <AllocationBreakdown query={summaryQuery} />
+        <MilkDaySummary query={summaryQuery} date={chosen} data={data} />
+        <AllocationBreakdown query={summaryQuery} data={data} date={chosen} />
         <RecentMilkActivity data={data} date={chosen} onEdit={onEdit} />
         {summaryQuery.data && <p className="sr-only">Total allocated {litres(totalAllocated)}</p>}
       </div>

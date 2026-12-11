@@ -47,7 +47,12 @@ export type KhataYearMonth = {
 };
 
 type ReportRpc = <T>(name: string, args: { p_from: string; p_to: string }) => Promise<{ data: T[] | null; error: Error | null }>;
-type MilkReportRpc<T> = (name: string, args: Record<string, unknown>) => Promise<{ data: T[] | null; error: Error | null }>;
+type MilkReportRpc<T> = (name: string, args: Record<string, unknown>) => {
+  abortSignal: (signal: AbortSignal) => PromiseLike<{ data: T[] | null; error: Error | null }>;
+};
+type PagedMilkReportRpc<T> = (name: string, args: Record<string, unknown>) => {
+  abortSignal: (signal: AbortSignal) => { range: (from: number, to: number) => PromiseLike<{ data: T[] | null; error: Error | null }> };
+};
 type PagedReportRpc<T> = (name: string, args: Record<string, unknown>) => {
   range: (from: number, to: number) => Promise<{ data: T[] | null; error: Error | null }>;
 };
@@ -99,7 +104,8 @@ export type MilkReportAnimalOption = { id: string; tag: string; name: string | n
 
 const milkRpc = <T>(name: string, args: Record<string, unknown>) => {
   const supabase = getSupabase();
-  return (supabase.rpc.bind(supabase) as unknown as MilkReportRpc<T>)(name, args);
+  return (supabase.rpc.bind(supabase) as unknown as MilkReportRpc<T>)(name, args)
+    .abortSignal(AbortSignal.timeout(30_000));
 };
 
 export async function loadPagedReportRows<T>(name: string, args: Record<string, unknown>): Promise<T[]> {
@@ -108,7 +114,11 @@ export async function loadPagedReportRows<T>(name: string, args: Record<string, 
   return loadPagedRows((from, to) => rpc(name, args).range(from, to));
 }
 
-const loadPagedMilkRows = loadPagedReportRows;
+const loadPagedMilkRows = <T>(name: string, args: Record<string, unknown>): Promise<T[]> => {
+  const supabase = getSupabase();
+  const rpc = supabase.rpc.bind(supabase) as unknown as PagedMilkReportRpc<T>;
+  return loadPagedRows((from, to) => rpc(name, args).abortSignal(AbortSignal.timeout(30_000)).range(from, to));
+};
 
 export function isReportDateRange(from: string, to: string, today: string): boolean {
   try {

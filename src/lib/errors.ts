@@ -1,4 +1,5 @@
 const messages: [RegExp, string][] = [
+  [/TimeoutError|AbortError|timed out|user aborted|operation was aborted/i, "Jawab mein dair hui. Pehle history ya stock refresh karke dekhein ke save hua ya nahi; phir zarurat par dobara koshish karein."],
   [/ANIMAL_FEED_NOT_ALLOWED/i, "Sirf farm owner feed ka stock record kar sakta hai."],
   [/ANIMAL_FEED_REQUEST_REQUIRED/i, "Feed save request ki shanakht mojood nahi. Dobara form khol kar koshish karein."],
   [/ANIMAL_FEED_REQUEST_CHANGED/i, "Feed request pehle mukhtalif details ke sath save hui. Dobara submit se pehle history check karein."],

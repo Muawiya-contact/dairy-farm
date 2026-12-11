@@ -93,7 +93,7 @@ test("tablet Settings keeps every section control inside its panel", async ({ pa
   const sections: Array<{ tile: RegExp; content: RegExp }> = [
     { tile: /Farm ki pehchaan/, content: /Farm ka naam/ },
     { tile: /Zabaan/, content: /App ki zabaan/ },
-    { tile: /Yaad-dihani/, content: /Eid ul Adha ka pehla din/ },
+    { tile: /Yaad-dihani/, content: /Eid ki tareekhein/ },
     { tile: /Doodh ke auqaat/, content: /Doodh kami alert/ },
     { tile: /Nasl ke din/, content: /Ultrasound ke din/ },
     { tile: /Accounts/, content: /Khata accounts/ },

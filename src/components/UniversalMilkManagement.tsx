@@ -57,7 +57,7 @@ function MilkDaySummary({ query, date, data }: { query: UseQueryResult<MilkDayDi
   return <div className="grid min-w-0 gap-2 lg:grid-cols-[1.06fr_.94fr]">
     <Section title="Milk Stock Summary" icon="▥" className="bg-berseem-deep text-white" bodyClassName="bg-berseem-deep">
       <dl className="grid grid-cols-2 gap-x-3 gap-y-2 text-white sm:grid-cols-5 lg:gap-x-2">
-        {[["Previous Chiller Closing", row.opening_litres], ["Today's Production", row.produced_litres], ["Total Available", row.available_litres], ["Total Allocated", row.allocated_litres], ["Treatment hold", data.dispositions.filter((entry) => entry.milk_date === date && entry.disposition_type === "withheld").reduce((total, entry) => total + entry.litres, 0)]].map(([label, value]) => <div key={String(label)} className="min-w-0 border-r border-white/25 pr-1 last:border-0"><dt className="text-[11px] leading-tight text-white/80">{label}</dt><dd className="mt-1 font-display text-lg font-bold leading-none">{litres(Number(value))}</dd></div>)}
+        {[["Previous Chiller Closing", row.opening_litres], ["Today's Production", row.produced_litres], ["Total Available", row.available_litres], ["Total Allocated", row.allocated_litres], ["Milk hold", data.dispositions.filter((entry) => entry.milk_date === date && entry.disposition_type === "withheld").reduce((total, entry) => total + entry.litres, 0)]].map(([label, value]) => <div key={String(label)} className="min-w-0 border-r border-white/25 pr-1 last:border-0"><dt className="text-[11px] leading-tight text-white/80">{label}</dt><dd className="mt-1 font-display text-lg font-bold leading-none">{litres(Number(value))}</dd></div>)}
         <div className="col-span-2 flex items-center justify-between rounded-lg bg-emerald-50 px-2.5 py-1.5 text-berseem-deep sm:col-span-1 sm:flex-col sm:items-start sm:justify-center"><dt className="text-[11px] font-semibold leading-tight">Remaining Chiller Stock</dt><dd className="font-display text-lg font-bold leading-none">{litres(row.remaining_litres)}</dd></div>
       </dl>
     </Section>
@@ -79,7 +79,7 @@ function AllocationBreakdown({ query, data, date }: { query: UseQueryResult<Milk
   if (!query.data) return null;
   const row = query.data;
   const heldLitres = data.dispositions.filter((entry) => entry.milk_date === date && entry.disposition_type === "withheld").reduce((total, entry) => total + entry.litres, 0);
-  const items = [["Cash Sale", row.cash_litres], ["Khata Sale", row.khata_litres], ["Free / Khairat", row.free_litres], ["Farm / Home Use", row.farm_use_litres], ["Wastage", row.wasted_litres], ["Treatment hold", heldLitres]] as const;
+  const items = [["Cash Sale", row.cash_litres], ["Khata Sale", row.khata_litres], ["Free / Khairat", row.free_litres], ["Farm / Home Use", row.farm_use_litres], ["Wastage", row.wasted_litres], ["Milk hold", heldLitres]] as const;
   return <section aria-labelledby="allocation-breakdown-title" className="rounded-xl border border-line bg-white px-3 py-2 shadow-sm">
     <h2 id="allocation-breakdown-title" className="mb-1.5 flex items-center gap-2 font-display text-sm font-bold"><span aria-hidden="true" className="text-berseem">◷</span>Today&apos;s Allocation Breakdown</h2>
     <dl className="grid grid-cols-2 gap-y-1 sm:grid-cols-3 lg:grid-cols-7">{items.map(([label, value]) => <div key={label} className="border-r border-line px-2 first:pl-0 last:border-0"><dt className="text-xs text-muted">{label}</dt><dd className="text-sm font-bold">{litres(value)}</dd></div>)}<div className="rounded-md bg-berseem-soft px-2 py-0.5"><dt className="text-xs text-berseem-deep">Total Allocated</dt><dd className="text-sm font-bold text-berseem-deep">{litres(row.allocated_litres)}</dd></div></dl>
@@ -107,7 +107,7 @@ function activityRows(data: FarmData, date: string): MilkActivity[] {
     const shift = row.shift_id ? shifts.get(row.shift_id)?.shift ?? null : null;
     const category: AllocationKind | undefined = row.disposition_type === "withheld" ? undefined : row.disposition_type;
     rows.push({ id: row.id, date, at: row.updated_at ?? row.created_at ?? null, shift,
-      category: row.disposition_type === "withheld" ? "Treatment withdrawal hold" : row.disposition_type === "free" ? "Free / Khairat" : row.disposition_type === "internal" ? "Farm / Home Use" : "Wastage",
+      category: row.disposition_type === "withheld" ? "Milk withdrawal hold" : row.disposition_type === "free" ? "Free / Khairat" : row.disposition_type === "internal" ? "Farm / Home Use" : "Wastage",
       details: row.disposition_type === "withheld" ? "Sale roki hui milk · vet/label hold" : row.recipient || row.note || row.category, quantity: -row.litres, amount: null,
       edit: shift && category ? { kind: "disposition", id: row.id, category } : null });
   }
@@ -205,7 +205,7 @@ function ShiftProduction({ data, date, shift, summary, savedDeliveries, savedDis
   return <Section title="Milk Production Entry" icon="▣">
     <form onSubmit={submit} className="grid min-w-0 gap-2">
       {activeWithdrawals.length > 0 && <div role="status" className="rounded-xl border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-950">
-        <strong>Treatment milk hold is active through {shortDate(activeWithdrawals.reduce((latest, period) => period.until_date > latest ? period.until_date : latest, activeWithdrawals[0].until_date))}.</strong>
+        <strong>Milk sale hold is active through {shortDate(activeWithdrawals.reduce((latest, period) => period.until_date > latest ? period.until_date : latest, activeWithdrawals[0].until_date))}.</strong>
         {mode === "total"
           ? <><p className="mt-0.5">Total mode mein is shift ki poori nayi production hold hogi. Unaffected janwaron ka doodh sale karna ho to Per Animal mode chunein. Purana chiller stock alag se available reh sakta hai.</p><button type="button" onClick={() => setMode("per_animal")} className="mt-2 min-h-10 rounded-lg border border-amber-800/40 bg-white px-3 font-semibold text-amber-950 underline">Per Animal par jayein</button></>
           : <p className="mt-0.5">Held janwaron ka doodh sale, Khata, company aur Galla se alag rahega. In litres se koi aamdani ya customer baqaya nahi banega.</p>}
@@ -407,12 +407,14 @@ function AllocationForm({ data, date, shift, summary, version, savedDeliveries, 
     finally { savingRef.current = false; setBusy(false); }
   };
 
+  const heldLitres = savedDispositions.filter((row) => row.disposition_type === "withheld").reduce((total, row) => total + row.litres, 0);
   const fieldAmount = (value: number) => new Intl.NumberFormat("en-PK", { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(value);
   return <Section title="Milk Allocation / Usage" icon="◷" className="shadow-md">
     <div role="group" aria-label="Allocation category" className="mb-2 grid grid-cols-2 gap-1.5 sm:grid-cols-3 lg:grid-cols-5">
       {categories.map((item) => <button key={item.id} type="button" aria-pressed={category === item.id} onClick={() => { if (category !== item.id) { setEditingDeliveryId(""); setEditingDispositionId(""); } setCategory(item.id); setError(""); setMessage(""); }} className={`flex min-h-10 items-center justify-center gap-2 rounded-xl border px-2 text-sm font-bold transition-colors ${category === item.id ? "border-berseem-deep bg-berseem-deep text-white shadow-sm" : "border-line bg-white text-ink hover:bg-berseem-soft"}`}><span aria-hidden="true" className={`text-lg leading-none ${item.id === "wastage" ? "text-red-500" : ""}`}>{item.icon}</span>{item.label}</button>)}
     </div>
     {closedDeliveryEdit && <p role="status" className="mb-2 rounded-lg bg-ground px-3 py-2 text-sm text-muted">Yeh Khata band hai. Purani delivery mehfooz hai; tabdeeli se pehle Khata dobara Chalu karein.</p>}
+    {heldLitres > 0 && <p role="status" className="mb-2 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-sm font-semibold text-amber-950">{litres(heldLitres)} L hold mein hai, bech nahi sakte. Yeh doodh Khata ya Galla ki aamdani nahi banata.</p>}
     <form onSubmit={submit} className="grid min-w-0 items-end gap-2">
       {category === "cash" && <div className="grid min-w-0 items-end gap-2 sm:grid-cols-2 lg:grid-cols-[1fr_1fr_1fr_1.35fr_auto]">
         <Labeled label="Quantity (Litres)"><input aria-label="Cash sale quantity" type="number" min="0.01" max="3000" step="0.01" inputMode="decimal" value={cashQuantity} onChange={(event) => { const nextQuantity = event.target.value; setCashQuantity(nextQuantity); if (cashPriceMode === "amount" && Number(nextQuantity) > 0) setCashRateInput(String(Number((cashAmount / Number(nextQuantity)).toFixed(6)))); }} className={control} placeholder="0.00" /></Labeled>

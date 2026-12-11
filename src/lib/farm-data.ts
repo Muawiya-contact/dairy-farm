@@ -525,7 +525,15 @@ export async function correctMilkWithdrawal(input: {
   return Number(data);
 }
 
-export type MilkWithdrawalReportRow = { report_date: string; milk_shift: MilkShiftName; withheld_litres: number; held_animals: { tag: string; litres: number; until?: string }[] };
+export type MilkWithdrawalOverviewRow = { animal_id: string; tag: string; name: string | null; withdrawal_until: string };
+export async function loadMilkWithdrawalOverview(date: string): Promise<MilkWithdrawalOverviewRow[]> {
+  const { data, error } = await getSupabase().rpc("milk_withdrawal_overview" as never, { p_date: date } as never)
+    .abortSignal(AbortSignal.timeout(15_000));
+  if (error) throw error;
+  return (data ?? []) as unknown as MilkWithdrawalOverviewRow[];
+}
+
+export type MilkWithdrawalReportRow = { report_date: string; milk_shift: MilkShiftName; withheld_litres: number; held_animals: { tag: string; litres: number; until?: string; event_types?: string[] }[] };
 export async function loadMilkWithdrawalReport(from: string, to: string): Promise<MilkWithdrawalReportRow[]> {
   const { data, error } = await getSupabase().rpc("milk_withdrawal_report_distribution" as never, { p_from: from, p_to: to } as never)
     .abortSignal(AbortSignal.timeout(30_000));

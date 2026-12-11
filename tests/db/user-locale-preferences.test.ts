@@ -28,6 +28,10 @@ test("a user may only read and change their own language preference", async () =
       insert into auth.users (id) values ('${firstUser}'), ('${secondUser}');
     `);
     await db.exec(readFileSync(migration, "utf8"));
+    await db.exec("set role anon");
+    await expect(db.query("select locale from public.user_locale_preferences")).rejects.toThrow();
+    await expect(db.exec(`insert into public.user_locale_preferences (user_id, locale) values ('${firstUser}', 'english')`)).rejects.toThrow();
+    await db.exec("reset role");
     await db.exec(`set role authenticated; set request.jwt.claim.sub = '${firstUser}'`);
     await db.exec(`insert into public.user_locale_preferences (user_id, locale) values ('${firstUser}', 'english')`);
     expect((await db.query("select locale from public.user_locale_preferences")).rows).toEqual([{ locale: "english" }]);

@@ -275,14 +275,14 @@ export default function AnimalWorkspace({ view = "list" }: { view?: "list" | "da
     {view === "list" && <div className="grid min-w-0 items-start gap-4 min-[1000px]:grid-cols-[minmax(0,2.55fr)_minmax(190px,1fr)]">
       <div className="grid min-w-0 gap-2.5">
         <div className={panel + " grid grid-cols-2 items-center gap-2.5 min-[1250px]:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)_auto_auto]"}>
-          <input className={field} type="search" placeholder={t("search")} aria-label={t("search")} value={search} onChange={(event) => { setSearch(event.target.value); setPage(1); }} />
-          <select className={field} aria-label={t("sort")} value={sort} onChange={(event) => { setSort(event.target.value); setPage(1); }}>{(["tag", "age", "weight"] as const).map((key) => <option value={key} key={key}>{t("sort")}: {t(key === "tag" ? "shortTag" : key)}</option>)}</select>
+          <input className={field + " col-span-2 sm:col-span-1"} type="search" placeholder={t("search")} aria-label={t("search")} value={search} onChange={(event) => { setSearch(event.target.value); setPage(1); }} />
+          <select className={field + " col-span-2 sm:col-span-1"} aria-label={t("sort")} value={sort} onChange={(event) => { setSort(event.target.value); setPage(1); }}>{(["tag", "age", "weight"] as const).map((key) => <option value={key} key={key}>{t("sort")}: {t(key === "tag" ? "shortTag" : key)}</option>)}</select>
           <button className={outline} onClick={() => setModal("filter")}>{t("filter")}{activeFilters ? " (" + activeFilters + ")" : ""}</button>
           <button className={button} onClick={() => setModal("add")}>{t("add")}</button>
         </div>
         {data && <>
           <div className={panel + " flex flex-wrap gap-2"}>{(["", ...animalStatuses] as const).map((item) => <button key={item} aria-pressed={tab === item} className={"min-h-11 rounded-full border border-[#dfe5da] px-3 text-sm font-semibold " + (tab === item ? "bg-[#1b2b22] text-white" : "")} onClick={() => { setTab(item); setPage(1); }}>{t(item || "all")} <strong>{item ? data.statuses[item] ?? 0 : data.herdSize}</strong></button>)}</div>
-          <div className="grid gap-2.5 min-[1100px]:grid-cols-2" aria-busy={query.isFetching}>
+          <div className="grid gap-2.5 min-[1000px]:grid-cols-2" aria-busy={query.isFetching}>
             {data.rows.map((animal, index) => {
               const path = animal.photo_thumb_path ?? animal.photo_path;
               const url = path ? data.photoUrls.get(path) : undefined;

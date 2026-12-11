@@ -148,7 +148,7 @@ it("fits every mobile navigation destination without horizontal scrolling", () =
   expect(navigation).not.toHaveClass("overflow-x-auto");
   expect(navigation?.style.gridTemplateColumns).toMatch(/repeat\(9, minmax\(0(?:px)?, 1fr\)\)/);
   expect(navigation?.querySelectorAll("a")).toHaveLength(9);
-  expect(navigation?.querySelector("a span.truncate")).toHaveClass("min-w-0", "max-w-full");
+  expect(navigation?.querySelector("a span.truncate")).toHaveClass("min-w-0", "max-w-full", "tracking-tight");
   expect(screen.getByRole("link", { name: "Farm Inventory" })).toBeInTheDocument();
   expect(navigation?.querySelector('a[href="/reports/"]')).not.toBeNull();
 });

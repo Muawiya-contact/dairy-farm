@@ -58,7 +58,10 @@ Deno.serve(async (request) => {
     return json({ error: "Action sahi nahi." }, 400);
   } catch (error) {
     console.error("assistant-admin", error);
-    const message = error instanceof Error && /ASSISTANT_LIMIT_REACHED|duplicate key/.test(error.message) ? "Zyada se zyada 5 active assistants rakh sakte hain." : "Team update nahi hui. Dobara koshish karein.";
+    const detail = error instanceof Error ? error.message : JSON.stringify(error);
+    const message = /ASSISTANT_LIMIT_REACHED/.test(detail) ? "Zyada se zyada 5 active assistants rakh sakte hain."
+      : /23505|duplicate key|team_members_phone_key/.test(detail) ? "Is phone number ke saath assistant pehle se maujood hai."
+        : "Team update nahi hui. Dobara koshish karein.";
     return json({ error: message }, 500);
   }
 });

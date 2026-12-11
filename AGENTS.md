@@ -19,6 +19,64 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 - Keep credentials and real data out of Git. Site build values belong in each Netlify site's environment settings; see `docs/DEPLOY.md`. Never run demo/test seeds on production.
 - Keep commits small. Run `npm run check` and relevant database and hosted-preview checks before opening a PR; report any device checks that remain unverified.
 
+## Premium product standard (applies to every PR)
+
+This app is becoming a paid, multi-customer (SaaS) product. Every feature must work like premium software for real farms with years of data, not like a demo. "It works with 3 test rows" is not done.
+
+### Branch and PR workflow
+1. **Start every new branch from the latest `main`:** `git fetch origin && git checkout main && git pull origin main`, then branch. Never start new work from an old local `main` or from another feature branch.
+2. **One PR targets `main`.** Do not open stacked PRs (a PR whose base is another feature branch). Netlify creates Deploy Previews only for PRs that target `main`, so a stacked PR has no preview and cannot be QA'd on staging. If work truly depends on an unmerged PR, say so in the PR and wait for that PR to merge, or ask the owner first.
+3. **Sync with `main` before you start, while you work, and before "ready".** Run `git fetch origin && git merge origin/main` (merge, do not rebase shared branches) at the start of the work, again whenever `main` moves during review, and **always as the last step before marking the PR ready**. After each merge, re-run the checks below. If `main` added migrations, redo the staging migration parity steps.
+4. **"Ready to merge" means all of the following are true:**
+   - the branch contains the latest `main`;
+   - there are no conflicts;
+   - GitHub CI (check + e2e) is green;
+   - the Netlify Deploy Preview exists and was tested;
+   - staging migrations and Edge Functions match the branch;
+   - the deep QA report is complete in the PR description.
+
+   If any of these is missing, keep the PR in draft and say which one.
+5. Never merge a PR yourself, never push to `main` or `production` directly, and never change production (database, Edge Functions, secrets, Netlify production settings). The owner releases.
+
+### Scale: build and test for large data
+Assume a farm can have **hundreds of thousands of records**: for example 200,000+ milk entries, 10,000+ customers, 50,000+ khata/galla/expense rows, 5,000+ animals with full history, and years of salary records.
+- **Database:**
+  - add indexes for every new filter, sort, join and foreign key;
+  - check slow queries with `EXPLAIN (ANALYZE, BUFFERS)` on generated data;
+  - no unbounded `select *` from the browser;
+  - totals and balances are calculated in SQL, not by loading all rows into the browser.
+- **API and UI:**
+  - lists are paginated or virtualized, and search and filters run on the server;
+  - no N+1 request loops;
+  - React Query keys are scoped so one save doesn't refetch the whole app.
+- **Exports, PDF, CSV and imports:** they must work with large inputs, or set a clear limit with a Roman Urdu message. They must not freeze or crash the phone browser.
+- **Performance budgets:** on generated large data, a main page shows useful content in about 2 seconds on a mid-range phone, and a list page or report query returns in under about 1 second. If you can't meet a budget, explain why in the PR.
+- **Write a scale test for every feature that lists, sums, filters, exports or imports data.** Generate the large dataset inside the local test database (`tests/db/` PGlite or local Supabase). **Never** load bulk test data into shared staging or production.
+
+### Deep QA for every PR
+- Every PR includes a QA report that follows `docs/QA-STANDARD.md`, covering levels 1 to 7 (simple cases up to security, scale and regression). Automate every case you can (DB tests, unit tests, Playwright). List the rest as manual steps for the owner.
+- Test on the Netlify Deploy Preview (staging): desktop, and phone at 360px and 390px, covering the loading, empty, success and error states.
+- Money, litres, dates and balances must give the same results everywhere they appear (screen, PDF, reports, Galla). Add a test that compares them.
+- Fix every bug you find in the same PR, unless it is clearly outside the PR's scope. In that case, open a GitHub issue and link it.
+
+### Supabase Edge Functions
+- Edge Functions follow the same rule as migrations: deploy changed functions and their secrets to **staging only** before "ready", and record which functions and secret *names* (never values) were deployed in the PR.
+- Secrets (service-role key, peppers, tokens) live only in Supabase/Netlify settings. They must never appear in the browser bundle, logs, responses or git.
+- Every new secret or deploy step is added to `docs/DEPLOY.md` with the production release order.
+
+### One codebase, one database per client
+Each client farm gets its **own** Supabase project (its own database, Auth, storage and Edge Function secrets) and its own Netlify production site. All clients run the **same code** from this repo.
+- **No client-specific code.** Never hard-code a farm name, owner name, phone, logo, prices, project ID or URL in the code. These come from the client's settings table or from that site's Netlify environment variables.
+- **The same schema everywhere.** Every migration must apply cleanly to every client database, including a brand-new empty one and one with years of data. Never write a migration that only works for one client's data, and never put client data in a migration.
+- **New client setup must be repeatable.** Keep `docs/DEPLOY.md` up to date with the steps for a new client: create a Supabase project, apply all migrations, deploy the Edge Functions, set the secrets, create a Netlify site with its env values, add the owner, and fill in the farm settings. If a PR adds a setup step, add it there.
+- **Releases go to every client.** A production release means applying the same migrations, Edge Functions and frontend to each client's project. Changes must be backward-compatible (expand, then contract) so clients can be updated one at a time.
+- **Keep data separate.** Never copy, query or test with one client's data in another client's project, on staging or in git.
+- **Access is enforced in the database** (RLS and RPC checks). Hiding something in the UI is only a convenience.
+- **Premium/subscription:**
+  - every paid feature checks the subscription state on the server;
+  - it shows a clear Roman Urdu message when locked;
+  - read-only access to existing data keeps working when a subscription ends.
+
 ## Required staging database workflow for every PR
 
 These steps apply to every agent and every PR, including UI-only and documentation-only PRs. Staging must match the complete migration history of the PR branch before the PR is opened or marked ready for review. A PR with no schema changes still requires a migration parity check; it does not require an empty or artificial migration.

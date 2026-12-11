@@ -195,7 +195,7 @@ test("database rejects future withdrawal start dates and missing per-animal attr
   await expect(treatment(healthyAnimal,"2026-12-15","2026-12-15","2036-12-14","Maximum hold exceeded"))
     .rejects.toThrow("MILK_WITHDRAWAL_DATES_INVALID");
   await expect(db.query(`select public.record_treatment_withdrawal_event(
-    $1,'2026-12-15','vaccine','Vaccine cannot have a milk hold',0,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,
+    $1,'2026-12-15','checkup','Checkup cannot have a milk hold',0,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,
     '2026-12-15','2026-12-15')`,[healthyAnimal])).rejects.toThrow("MILK_WITHDRAWAL_DATES_INVALID");
   await treatment(attributionAnimal,"2026-12-15","2026-12-15","2026-12-15","Missing animal attribution");
   await expect(save("2026-12-15",10,"per_animal",[{animal_id:healthyAnimal,litres:10}],[]))
@@ -426,4 +426,38 @@ test("demo mode allows the preview owner flow without enabling production anonym
     expect((await demoDb.query<{ count: number }>("select count(*)::int count from public.milk_withdrawal_periods")).rows[0].count).toBe(1);
     await demoDb.exec("reset role;");
   } finally { await demoDb.close(); }
+}, 30_000);
+
+test("vaccine and deworming holds reconcile milk, appear on the herd overview, and retain event types in reports", async () => {
+  const reportDb = await freshFarmDb({ farmDay: "2026-12-15", demoAccess: true });
+  try {
+    const animals = (await reportDb.query<{ id: string; tag: string }>(`insert into animals(tag,arrival_date,milking_status)
+      values ('VAX-HOLD','2025-01-01','milking'),('DEWORM-HOLD','2025-01-01','milking'),('CLEAR-HOLD','2025-01-01','milking') returning id,tag`)).rows;
+    const vax = animals.find((animal) => animal.tag === "VAX-HOLD")!;
+    const deworm = animals.find((animal) => animal.tag === "DEWORM-HOLD")!;
+    const clear = animals.find((animal) => animal.tag === "CLEAR-HOLD")!;
+    const addHold = async (animalId: string, kind: "vaccine" | "deworming", title: string) => reportDb.query(`select public.record_treatment_withdrawal_event(
+      $1,'2026-12-15',$2,$3,0,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,
+      '2026-12-15','2026-12-15')`, [animalId, kind, title]);
+    await addHold(vax.id, "vaccine", "Vaccine hold");
+    await addHold(deworm.id, "deworming", "Deworming hold");
+    await reportDb.query(`select public.save_milk_entry_with_dispositions(
+      '2026-12-15','morning',10,'per_animal',$1::jsonb,'[]'::jsonb,'[]'::jsonb,null,'event type report QA')`,
+      [JSON.stringify([{animal_id:vax.id,litres:2},{animal_id:deworm.id,litres:3},{animal_id:clear.id,litres:5}])]);
+    await reportDb.exec("set constraints all immediate");
+
+    expect((await reportDb.query(`select tag,withdrawal_until::text from public.milk_withdrawal_overview('2026-12-15')`)).rows)
+      .toEqual([{tag:"DEWORM-HOLD",withdrawal_until:"2026-12-15"},{tag:"VAX-HOLD",withdrawal_until:"2026-12-15"}]);
+    const report = (await reportDb.query<{ withheld_litres: string; held_animals: { tag: string; event_types: string[] }[] }>(
+      `select withheld_litres::text,held_animals from public.milk_withdrawal_report_distribution('2026-12-15','2026-12-15')`)).rows[0];
+    expect(report.withheld_litres).toBe("5.00");
+    expect(report.held_animals).toEqual([
+      expect.objectContaining({tag:"DEWORM-HOLD",event_types:["deworming"]}),
+      expect.objectContaining({tag:"VAX-HOLD",event_types:["vaccine"]}),
+    ]);
+    expect((await reportDb.query<{ count: number }>(`select count(*)::int count from public.milk_dispositions
+      where disposition_type='withheld' and milk_date='2026-12-15'`)).rows[0].count).toBe(1);
+    expect((await reportDb.query<{ count: number }>(`select count(*)::int count from public.milk_deliveries
+      where delivery_date='2026-12-15'`)).rows[0].count).toBe(0);
+  } finally { await reportDb.close(); }
 }, 30_000);

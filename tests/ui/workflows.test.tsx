@@ -95,7 +95,7 @@ it("sends a treatment hold once when the owner submits twice and shows its pendi
   await waitFor(() => expect(farmMocks.recordHealthEvent).toHaveBeenCalledOnce());
   expect(screen.getByRole("button", { name: "Health entry save" })).toBeDisabled();
   finishSave?.();
-  expect(await screen.findByRole("status")).toHaveTextContent("Treatment aur milk hold save ho gaya.");
+  expect(await screen.findByRole("status")).toHaveTextContent("Health entry aur milk hold save ho gaye.");
   expect(farmMocks.recordHealthEvent).toHaveBeenCalledWith(expect.objectContaining({
     kind: "treatment", title: "Vet treatment", withdrawalStartsOn: fixtures.today, withdrawalUntil: "2026-10-18",
   }));

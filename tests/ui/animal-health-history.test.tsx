@@ -70,6 +70,28 @@ it("keeps private attachment open, refresh, and download controls at least 44px 
   await waitFor(() => expect(createSignedUrl).toHaveBeenCalledTimes(2));
 });
 
+it("keeps milk-hold controls for vaccine and deworming, clears them for checkups, and fills quick dates", async () => {
+  const user = userEvent.setup();
+  renderWithQuery(<AnimalHealthHistory animalId="animal-1" events={[]} attachments={[]} categories={[]} accounts={[]} today="2026-10-20" active busy={false} run={async (task) => task()} />);
+
+  const kind = screen.getByLabelText("Health record type");
+  const hold = await screen.findByRole("checkbox", { name: /Is janwar ka doodh kuch din/ });
+  expect(kind).toHaveValue("vaccine");
+  await user.click(hold);
+  const until = screen.getByLabelText("Milk sale hold aakhri din");
+  for (const [days, expected] of [[3, "2026-10-23"], [5, "2026-10-25"], [7, "2026-10-27"], [14, "2026-11-03"], [21, "2026-11-10"], [28, "2026-11-17"]] as const) {
+    await user.click(screen.getByRole("button", { name: `+${days} din` }));
+    expect(until).toHaveValue(expected);
+  }
+
+  await user.selectOptions(kind, "deworming");
+  expect(screen.getByRole("checkbox", { name: /Is janwar ka doodh kuch din/ })).toBeChecked();
+  await user.selectOptions(kind, "checkup");
+  expect(screen.queryByRole("checkbox", { name: /Is janwar ka doodh kuch din/ })).not.toBeInTheDocument();
+  await user.selectOptions(kind, "deworming");
+  expect(screen.getByRole("checkbox", { name: /Is janwar ka doodh kuch din/ })).not.toBeChecked();
+});
+
 it("records optional vet details and one linked health expense through the atomic RPC", async () => {
   const user = userEvent.setup();
   farmMocks.recordHealthEvent.mockReset().mockResolvedValue(undefined);
@@ -154,7 +176,7 @@ it("saves veterinarian-entered milk withdrawal dates with a treatment", async ()
   })));
 });
 
-it("requires an end date, rejects future or too-long holds, and removes the control for non-treatment", async () => {
+it("requires an end date, rejects future or too-long holds, and removes the control for checkups", async () => {
   const user = userEvent.setup();
   farmMocks.recordHealthEvent.mockReset().mockResolvedValue(undefined);
   const run = vi.fn(async (task: () => Promise<void>) => task());
@@ -172,11 +194,11 @@ it("requires an end date, rejects future or too-long holds, and removes the cont
   expect(screen.getByRole("alert")).toHaveTextContent("dates check karein");
   expect(farmMocks.recordHealthEvent).not.toHaveBeenCalled();
   fireEvent.change(screen.getByLabelText("Milk sale hold aakhri din"), { target: { value: "2026-10-23" } });
-  await user.selectOptions(screen.getByLabelText("Health record type"), "vaccine");
+  await user.selectOptions(screen.getByLabelText("Health record type"), "checkup");
   expect(screen.queryByRole("checkbox", { name: /Is janwar ka doodh kuch din/ })).not.toBeInTheDocument();
   fireEvent.submit(form);
   await waitFor(() => expect(farmMocks.recordHealthEvent).toHaveBeenCalledWith(expect.objectContaining({
-    kind: "vaccine", withdrawalStartsOn: null, withdrawalUntil: null,
+    kind: "checkup", withdrawalStartsOn: null, withdrawalUntil: null,
   })));
 });
 
@@ -207,7 +229,7 @@ it("validates hold correction reasons, prevents repeat submissions, and reopens 
   expect(farmMocks.correctMilkWithdrawal).toHaveBeenCalledWith({ withdrawalId: "withdrawal-1", expectedVersion: 2,
     startsOn: "2026-10-20", untilDate: "2026-10-23", void: false, reason: "Vet confirmed treatment label" });
   finish?.();
-  expect(await screen.findByRole("status")).toHaveTextContent("Milk withdrawal dates update ho gayin.");
+  expect(await screen.findByRole("status")).toHaveTextContent("Milk hold ki dates update ho gayin.");
 });
 
 it("does not let a withdrawal begin before its health event date when creating or correcting", async () => {

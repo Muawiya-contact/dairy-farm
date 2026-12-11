@@ -5,7 +5,7 @@ import { useRef, useState, type FormEvent } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Body, PageHeader, Panel } from "./ui";
 import ReportPeriodPicker, { type ReportPeriodPreset } from "./ReportPeriodPicker";
-import { buildPdfReport, downloadBlob, type PdfSection } from "@/lib/export-data";
+import { buildPdfReport, downloadBlob, downloadFile, toCsv, type PdfSection } from "@/lib/export-data";
 import { friendlyError } from "@/lib/errors";
 import { litres, parseLitres, rs } from "@/lib/format";
 import { addDays, todayPK } from "@/lib/dates";
@@ -41,11 +41,13 @@ export default function MilkReport() {
   const [wasteStatus, setWasteStatus] = useState("");
   const [pdfBusy, setPdfBusy] = useState(false);
   const [pdfStatus, setPdfStatus] = useState("");
+  const [csvStatus, setCsvStatus] = useState("");
   const valid = isReportDateRange(from, to, today);
 
-  const bounds = useQuery({ queryKey: ["milk-report-date-bounds"], queryFn: loadMilkReportBounds, staleTime: 60_000 });
+  const bounds = useQuery({ queryKey: ["milk-report-date-bounds"], queryFn: loadMilkReportBounds, staleTime: 60_000, retry: false });
   const report = useQuery({
     queryKey: ["milk-report", from, to], enabled: valid,
+    retry: false,
     queryFn: async () => {
       const [daily, shifts, customers, totals, withdrawals] = await Promise.all([
         loadMilkReportDistributionDaily(from, to), loadMilkReportDistributionShifts(from, to),
@@ -54,10 +56,11 @@ export default function MilkReport() {
       return { daily, shifts, customers, totals, withdrawals };
     },
   });
-  const settings = useQuery({ queryKey: ["farm-settings"], queryFn: getSettings });
+  const settings = useQuery({ queryKey: ["farm-settings"], queryFn: getSettings, retry: false });
   const validWasteDate = isReportDateRange(wasteDate, wasteDate, today);
   const wasteQuery = useQuery({
     queryKey: ["milk-report-waste", wasteDate], enabled: validWasteDate,
+    retry: false,
     queryFn: async () => (await loadMilkReportDaily(wasteDate, wasteDate))[0],
   });
   const wasteLitres = wasteForm?.date === wasteDate ? wasteForm.litres : String(wasteQuery.data?.day_wasted_litres ?? 0);
@@ -171,6 +174,60 @@ export default function MilkReport() {
     heldByShift.set(`${row.report_date}-${row.milk_shift}`, row.withheld_litres);
   }
   const totalHeld = data?.withdrawals.reduce((sum, row) => sum + row.withheld_litres, 0) ?? 0;
+  const exportCsv = () => {
+    if (!data) return;
+    setCsvStatus("");
+    try {
+      const rows: Record<string, unknown>[] = [];
+      const summary = [
+        ["Selected muddat", `${from} se ${to}`], ["Report tayyar ki tareekh", today],
+        ["Pichla doodh balance", litres(data.totals.opening_litres)], ["Naya paida hua doodh", litres(data.totals.produced_litres)],
+        ["Kul available doodh", litres(data.totals.available_litres)], ["Khata sale", litres(data.totals.khata_litres)],
+        ["Cash sale", litres(data.totals.cash_litres)], ["Muft / diya", litres(data.totals.free_litres)],
+        ["Ghar / farm use", litres(data.totals.farm_use_litres)], ["Zaya doodh", litres(data.totals.wasted_litres)],
+        ["Treatment withdrawal hold (included in allocated)", litres(totalHeld)], ["Kul allocated", litres(data.totals.allocated_litres)],
+        ["Aakhir ka doodh balance", litres(data.totals.closing_litres)], ["Khata delivery", rs(data.totals.khata_delivery_amount)],
+        ["Company bill", rs(data.totals.company_bill_amount)], ["Khata billed", rs(data.totals.khata_amount)],
+        ["Cash sale amount", rs(data.totals.cash_sale_amount)], ["Kul milk sales", rs(data.totals.total_sales_amount)],
+        ["Muddat mein wasool hui raqam", rs(data.totals.cash_received)], ["Cash sale se Galla mein", rs(data.totals.galla_cash_received)],
+        ["Aakhir Khata baqaya", rs(data.totals.outstanding_khata_amount)],
+      ];
+      summary.forEach(([item, value]) => rows.push({ section: "Grand summary", item, value }));
+      data.daily.forEach((row) => rows.push({
+        section: "Daily milk distribution", report_date: row.report_date,
+        opening_litres: litres(row.opening_litres), produced_litres: litres(row.produced_litres), available_litres: litres(row.available_litres),
+        khata_litres: litres(row.khata_litres), cash_litres: litres(row.cash_litres), free_litres: litres(row.free_litres),
+        farm_use_litres: litres(row.farm_use_litres), wasted_litres: litres(row.wasted_litres),
+        treatment_hold_litres: litres(heldByDate.get(row.report_date) ?? 0), allocated_litres: litres(row.allocated_litres),
+        remaining_litres: litres(row.remaining_litres), khata_delivery_amount: rs(row.khata_delivery_amount),
+        company_bill_amount: rs(row.company_bill_amount), khata_amount: rs(row.khata_amount), cash_sale_amount: rs(row.cash_sale_amount),
+        total_sales_amount: rs(row.total_sales_amount), cash_received: rs(row.cash_received), galla_cash_received: rs(row.galla_cash_received),
+        details: [detailsLabel(row.free_details), detailsLabel(row.farm_use_details), detailsLabel(row.waste_details)].filter(Boolean).join("; "),
+      }));
+      data.shifts.forEach((row) => rows.push({
+        section: "Shift distribution", report_date: row.report_date, milk_shift: shiftLabel(row.milk_shift),
+        opening_litres: litres(row.opening_litres), produced_litres: litres(row.produced_litres), available_litres: litres(row.available_litres),
+        khata_litres: litres(row.khata_litres), cash_litres: litres(row.cash_litres), free_litres: litres(row.free_litres),
+        farm_use_litres: litres(row.farm_use_litres), wasted_litres: litres(row.wasted_litres),
+        treatment_hold_litres: litres(heldByShift.get(`${row.report_date}-${row.milk_shift}`) ?? 0),
+        allocated_litres: litres(row.allocated_litres), remaining_litres: litres(row.remaining_litres),
+        khata_delivery_amount: rs(row.khata_delivery_amount), cash_sale_amount: rs(row.cash_sale_amount),
+        cash_received: rs(row.cash_received), galla_cash_received: rs(row.galla_cash_received),
+        details: [detailsLabel(row.free_details), detailsLabel(row.farm_use_details), detailsLabel(row.waste_details)].filter(Boolean).join("; "),
+      }));
+      data.withdrawals.forEach((row) => row.held_animals.forEach((animal) => rows.push({
+        section: "Treatment withdrawal hold", report_date: row.report_date, milk_shift: shiftLabel(row.milk_shift),
+        animal_or_scope: animal.tag, treatment_hold_litres: litres(animal.litres), hold_through: animal.until ?? "Multiple active periods",
+      })));
+      data.customers.forEach((row) => rows.push({
+        section: "Customer sales and outstanding", customer: row.name, customer_kind: kindLabel(row.kind),
+        litres: litres(row.litres), charged: rs(row.charged), paid: rs(row.paid), outstanding: rs(row.outstanding),
+      }));
+      const columns = ["section", "report_date", "milk_shift", "item", "value", "opening_litres", "produced_litres", "available_litres", "khata_litres", "cash_litres", "free_litres", "farm_use_litres", "wasted_litres", "treatment_hold_litres", "allocated_litres", "remaining_litres", "khata_delivery_amount", "company_bill_amount", "khata_amount", "cash_sale_amount", "total_sales_amount", "cash_received", "galla_cash_received", "customer", "customer_kind", "litres", "charged", "paid", "outstanding", "animal_or_scope", "hold_through", "details"];
+      downloadFile(`milk-report-${from}-to-${to}.csv`, toCsv(columns, rows, "Milk Report"), "text/csv;charset=utf-8");
+      setCsvStatus("Milk Report CSV download ho gayi.");
+    } catch (error) { setCsvStatus(`CSV nahi bani: ${friendlyError(error)}`); }
+  };
   return <>
     <PageHeader title="Milk Report" sub="Doodh ka rozana hisaab, customers aur baqaya" back="/reports/" />
     <Body className="print-report space-y-4 pb-8">
@@ -261,13 +318,15 @@ export default function MilkReport() {
               {wasteStatus && <p role={wasteStatus.startsWith("Entry save nahi") ? "alert" : "status"} className="mt-2 text-sm text-berseem-deep">{wasteStatus}</p>}</div>
           </form>
         </Panel>
-        <Panel title="PDF aur print" className="no-print">
+        <Panel title="CSV, PDF aur print" className="no-print">
           {settings.isPending && <p role="status" className="mb-2 text-sm text-muted">PDF ke liye farm ki tafseel load ho rahi hai…</p>}
           {settings.isError && <p role="alert" className="mb-2 text-sm text-udhaar">Farm ki tafseel nahi mili: {friendlyError(settings.error)} <button type="button" onClick={() => void settings.refetch()} className="underline">Dobara koshish</button></p>}
-          <div className="flex flex-wrap gap-2"><button type="button" disabled={pdfBusy || !settings.data} onClick={() => void exportPdf("download")} className="min-h-11 rounded-xl border border-berseem px-4 font-semibold text-berseem disabled:opacity-50">PDF download</button>
+          <div className="flex flex-wrap gap-2"><button type="button" onClick={exportCsv} className="min-h-11 rounded-xl border border-berseem px-4 font-semibold text-berseem">CSV download</button>
+            <button type="button" disabled={pdfBusy || !settings.data} onClick={() => void exportPdf("download")} className="min-h-11 rounded-xl border border-berseem px-4 font-semibold text-berseem disabled:opacity-50">PDF download</button>
             <button type="button" disabled={pdfBusy || !settings.data} onClick={() => void exportPdf("download")} className="min-h-11 rounded-xl border border-line px-4 font-semibold disabled:opacity-50">View report</button>
             <button type="button" disabled={pdfBusy || !settings.data} onClick={() => void exportPdf("share")} className="min-h-11 rounded-xl bg-berseem px-4 font-semibold text-white disabled:opacity-50">PDF share karein</button>
             <button type="button" disabled={pdfBusy} onClick={() => void exportPdf("print")} className="min-h-11 rounded-xl border border-line px-4 font-semibold disabled:opacity-50">Print</button></div>
+          {csvStatus && <p role={csvStatus.startsWith("CSV nahi") ? "alert" : "status"} className="mt-2 text-sm text-berseem-deep">{csvStatus}</p>}
           {pdfStatus && <p role={pdfStatus.startsWith("PDF nahi") ? "alert" : "status"} className="mt-2 text-sm text-berseem-deep">{pdfStatus}</p>}
         </Panel>
       </>}

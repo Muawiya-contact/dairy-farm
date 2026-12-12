@@ -1493,31 +1493,43 @@ export type Database = {
       milk_shifts: {
         Row: {
           created_at: string
+          fat_percent: number | null
           id: string
+          lr: number | null
           milk_date: string
           mode: string
           notes: string | null
           shift: string
+          snf_percent: number | null
+          temperature_c: number | null
           total_litres: number
           updated_at: string
         }
         Insert: {
           created_at?: string
+          fat_percent?: number | null
           id?: string
+          lr?: number | null
           milk_date: string
           mode?: string
           notes?: string | null
           shift: string
+          snf_percent?: number | null
+          temperature_c?: number | null
           total_litres: number
           updated_at?: string
         }
         Update: {
           created_at?: string
+          fat_percent?: number | null
           id?: string
+          lr?: number | null
           milk_date?: string
           mode?: string
           notes?: string | null
           shift?: string
+          snf_percent?: number | null
+          temperature_c?: number | null
           total_litres?: number
           updated_at?: string
         }
@@ -2585,13 +2597,18 @@ export type Database = {
       save_milk_entry_with_dispositions: {
         Args: {
           p_animals: Json
+          p_clear_quality?: string[]
           p_date: string
           p_deliveries: Json
           p_dispositions: Json
           p_expected_updated_at: string | null
+          p_fat_percent?: number
+          p_lr?: number
           p_mode: string
           p_notes: string | null
           p_shift: string
+          p_snf_percent?: number
+          p_temperature_c?: number
           p_total: number
         }
         Returns: string
@@ -2599,17 +2616,67 @@ export type Database = {
       correct_milk_entry_with_dispositions: {
         Args: {
           p_animals: Json
+          p_clear_quality?: string[]
           p_date: string
           p_deliveries: Json
           p_dispositions: Json
           p_expected_updated_at: string
+          p_fat_percent?: number
+          p_lr?: number
           p_mode: string
           p_notes: string | null
           p_reason: string
           p_shift: string
+          p_snf_percent?: number
+          p_temperature_c?: number
           p_total: number
         }
         Returns: string
+      }
+      milk_quality_daily: {
+        Args: { p_from: string; p_to: string }
+        Returns: {
+          fat_coverage: number
+          fat_percent: number | null
+          lr: number | null
+          lr_coverage: number
+          report_date: string
+          shift_count: number
+          snf_coverage: number
+          snf_percent: number | null
+          temperature_avg_c: number | null
+          temperature_coverage: number
+          temperature_max_c: number | null
+          temperature_min_c: number | null
+        }[]
+      }
+      milk_quality_summary: {
+        Args: { p_from: string; p_to: string }
+        Returns: {
+          fat_coverage: number
+          fat_percent: number | null
+          lr: number | null
+          lr_coverage: number
+          shift_count: number
+          snf_coverage: number
+          snf_percent: number | null
+          temperature_avg_c: number | null
+          temperature_coverage: number
+          temperature_max_c: number | null
+          temperature_min_c: number | null
+        }[]
+      }
+      milk_quality_shifts: {
+        Args: { p_from: string; p_to: string }
+        Returns: {
+          fat_percent: number | null
+          lr: number | null
+          milk_shift: string
+          report_date: string
+          snf_percent: number | null
+          temperature_c: number | null
+          total_litres: number
+        }[]
       }
       milk_day_distribution_summary: {
         Args: { p_date: string }

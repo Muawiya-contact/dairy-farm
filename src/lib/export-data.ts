@@ -19,7 +19,7 @@ export const DATASETS: { table: Table; label: string; key: string; columns: stri
   { table: "health_events", label: "Sehat", key: "id", columns: ["id", "animal_id", "event_date", "kind", "title", "medicine", "vet", "cost", "next_due_date", "expense_id", "notes", "created_at"] },
   { table: "health_event_details", label: "Malik ke vet details", key: "health_event_id", columns: ["health_event_id", "symptoms", "diagnosis", "severity", "current_condition", "medicine_type", "dosage", "route", "treatment_start_date", "treatment_end_date"] },
   { table: "health_event_attachments", label: "Private veterinary attachments", key: "id", columns: ["id", "health_event_id", "storage_path", "file_name", "content_type", "size_bytes", "created_at"] },
-  { table: "milk_shifts", label: "Doodh ki shifts", key: "id", columns: ["id", "milk_date", "shift", "total_litres", "mode", "notes", "created_at", "updated_at"] },
+  { table: "milk_shifts", label: "Doodh ki shifts", key: "id", columns: ["id", "milk_date", "shift", "total_litres", "mode", "fat_percent", "snf_percent", "lr", "temperature_c", "notes", "created_at", "updated_at"] },
   { table: "animal_milk", label: "Har janwar ka doodh", key: "id", columns: ["id", "shift_id", "animal_id", "litres"] },
   { table: "milk_deliveries", label: "Doodh ki delivery", key: "id", columns: ["id", "delivery_date", "shift", "customer_id", "litres", "rate", "amount", "created_at"] },
   { table: "milk_dispositions", label: "Doodh ka istemal aur waste", key: "id", columns: ["id", "milk_date", "shift_id", "disposition_type", "category", "litres", "recipient", "note", "created_by", "created_at", "updated_at"] },
@@ -104,6 +104,7 @@ const COLUMN_LABELS: Record<string, string> = {
   wasted_litres: "Zaya doodh (L)", milk_hold_litres: "Milk hold (L)", treatment_hold_litres: "Milk hold (L)", waste_reason: "Waste ki wajah", closing_litres: "Aakhir balance (L)",
   animal_or_scope: "Janwar / hissa", hold_through: "Hold aakhri din", customer_kind: "Customer ki qism",
   milk_shift: "Shift", khata_litres: "Khata sale (L)", cash_litres: "Cash sale (L)",
+  fat_percent: "Fat (%)", snf_percent: "SNF (%)", lr: "LR", temperature_c: "Temperature (°C)",
   allocated_litres: "Kul allocated (L)", remaining_litres: "Baqi doodh (L)",
   variance_litres: "Milan ka farq (L)",
   khata_delivery_amount: "Khata delivery (Rs)", company_bill_amount: "Company bill (Rs)",
@@ -297,6 +298,7 @@ export type PdfSection = {
   columns: string[];
   rows: Record<string, unknown>[];
   repeatColumns?: string[];
+  orientation?: "landscape";
 };
 
 const pdfNumericColumn = /(amount|money|balance|cash|payment|profit|expense|income|charge|paid|litres?|quantity|stock|count|entries|days|weight|rate|price|opening|closing|total|variance|difference|withdrawals|deposits|payable|receivable)/i;
@@ -355,7 +357,7 @@ export async function buildPdfReport(title: string, sections: PdfSection[], farm
   // Table-only exports are also used by the offline test harness. A missing
   // Settings row must not prevent a readable document from being generated.
   const settings = await getSettings().catch(() => null);
-  const landscape = sections.some((section) => section.columns.length > 9);
+  const landscape = sections.some((section) => section.orientation === "landscape" || section.columns.length > 9);
   const pdf = new jsPDF({ orientation: landscape ? "landscape" : "portrait", unit: "mm", format: "a4" });
   await installPdfFonts(pdf);
   const trackingUrl = pdfTrackingUrl(reportSlug);

@@ -3,8 +3,8 @@
 import { useEffect, useId, useRef } from "react";
 import { UI_TEXT } from "@/lib/text";
 
-export function ConfirmActionDialog({ title, message, confirmLabel, busy = false, onConfirm, onCancel }: {
-  title: string; message: string; confirmLabel: string; busy?: boolean;
+export function ConfirmActionDialog({ title, message, confirmLabel, cancelLabel, busy = false, onConfirm, onCancel }: {
+  title: string; message: string; confirmLabel: string; cancelLabel?: string; busy?: boolean;
   onConfirm: () => void; onCancel: () => void;
 }) {
   const titleId = useId();
@@ -41,7 +41,7 @@ export function ConfirmActionDialog({ title, message, confirmLabel, busy = false
       <p id={messageId} className="mt-3 text-sm text-muted">{message}</p>
       <div className="mt-5 flex flex-wrap justify-end gap-2">
         <button ref={cancelRef} type="button" disabled={busy} onClick={onCancel}
-          className="min-h-11 rounded-xl border border-line px-4 font-semibold disabled:opacity-50">{UI_TEXT.cancelAction}</button>
+          className="min-h-11 rounded-xl border border-line px-4 font-semibold disabled:opacity-50">{cancelLabel ?? UI_TEXT.cancelAction}</button>
         <button ref={confirmRef} type="button" disabled={busy} onClick={onConfirm}
           className="min-h-11 rounded-xl bg-udhaar px-4 font-bold text-white disabled:opacity-50">{confirmLabel}</button>
       </div>

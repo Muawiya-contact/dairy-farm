@@ -69,6 +69,17 @@ it("shows life, production, breeding, and health as separate dimensions", () => 
   expect(screen.getByRole("button", { name: "Print karein" })).toHaveClass("min-h-11");
 });
 
+it("shows an active hold on the animal profile and links to its health entry", () => {
+  farmMocks.useFarmData.mockReturnValue({ data: makeFarmData({
+    health: [{ id: "health-hold", animal_id: fixtures.cow.id, event_date: "2026-10-15", created_at: "2026-10-15T10:00:00Z",
+      kind: "vaccine", title: "Vaccine hold", medicine: "Vaccine A", vet: null, notes: null, cost: 0, next_due_date: null, expense_id: null,
+      milk_withdrawal: { id: "hold-1", starts_on: "2026-10-15", until_date: "2026-10-16", voided_at: null, version: 1 } }],
+  }), error: null });
+  renderWithQuery(<FarmAnimals />);
+
+  expect(screen.getByRole("link", { name: /Doodh hold · .*Sehat record kholein/ })).toHaveAttribute("href", "#health-event-health-hold");
+});
+
 it("keeps an exited animal's health history without showing actionable due tasks", () => {
   farmMocks.useFarmData.mockReturnValue({ data: makeFarmData({
     animals: [{ ...fixtures.cow, life_status: "sold", photo_path: null }],

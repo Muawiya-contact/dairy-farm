@@ -54,6 +54,8 @@ describe("CSV exports", () => {
     expect(columnLabel("khata_amount")).toBe("Khata billed (Rs)");
     expect(columnLabel("company_bill_amount")).toBe("Company bill (Rs)");
     expect(columnLabel("galla_cash_received")).toBe("Cash sale Galla credit (Rs)");
+    expect(columnLabel("milk_hold_litres")).toBe("Milk hold (L)");
+    expect(columnLabel("treatment_hold_litres")).toBe("Milk hold (L)");
     expect(displayCell({ amount: 10, method: "cash" })).toBe('{"amount":10,"method":"cash"}');
     expect(toCsv(["before_row"], [{ before_row: { amount: 10 } }])).toContain('{""amount"":10}');
   });

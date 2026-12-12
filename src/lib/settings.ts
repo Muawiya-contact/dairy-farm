@@ -114,7 +114,9 @@ async function loadSettings(signal?: AbortSignal, includeFarmLogo = false): Prom
   throw new Error(lastError?.message ?? "Settings columns load nahi huay.");
 }
 
-export function getSettings(): Promise<LoadedFarmSettings> { return loadSettings(); }
+export function getSettings(): Promise<LoadedFarmSettings> {
+  return requestWithTimeout((signal) => loadSettings(signal), undefined, 30_000);
+}
 
 export function getSettingsWithSignal(parentSignal: AbortSignal): Promise<LoadedFarmSettings> {
   return requestWithTimeout((signal) => loadSettings(signal), parentSignal);

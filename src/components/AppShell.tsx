@@ -202,6 +202,7 @@ export default function AppShell({ children }: { children: ReactNode }) {
   const collapsed = sidebarCollapsed;
   const localizedNav = NAV.map((item) => ({ ...item, label: translate(item.key) }));
   const visibleNav = localizedNav.filter((item) => can(access, item.permission));
+  const mobileNav = visibleNav.filter(({ href }) => href !== "/breeding/");
   const routeAllowed = can(access, assistantRoutePermission(path));
   const desktopNav = inventory ? [
     ...visibleNav.filter(({ href }) => href !== "/galla/" && href !== "/kharcha/").map((item) =>
@@ -239,17 +240,20 @@ export default function AppShell({ children }: { children: ReactNode }) {
         <nav id="desktop-main-nav" aria-label="Main" className={collapsed ? "hidden" : `flex flex-col gap-1 ${inventory ? "mt-3" : ""}`}>
           {desktopNav.map(({ href, label, Icon }) => {
             const on = isActive(path, href);
-            if (href === "/breeding/") return <div key={href} className="rounded-xl">
-              <div className={`flex min-h-11 items-center rounded-xl ${on ? "bg-berseem-soft text-berseem-deep" : "text-muted hover:bg-ground hover:text-ink"}`}>
-                <Link href={href} onClick={(event) => showNavigation(event, href)} aria-current={on ? "page" : undefined} className="flex min-h-11 min-w-0 flex-1 items-center gap-3 px-3 py-2.5 text-[15px] font-semibold"><Icon className="nav-icon" />{label}</Link>
+            if (href === "/breeding/") {
+              const dashboardActive = path.replace(/\/$/, "") === "/breeding";
+              return <div key={href} className="rounded-xl">
+              <div className={`flex min-h-11 items-center rounded-xl ${dashboardActive ? "bg-berseem text-white" : "text-muted hover:bg-ground hover:text-ink"}`}>
+                <Link href={href} onClick={(event) => { setBreedingOpen(true); showNavigation(event, href); }} aria-current={dashboardActive ? "page" : undefined} className="flex min-h-11 min-w-0 flex-1 items-center gap-3 px-3 py-2.5 text-[15px] font-semibold"><Icon className="nav-icon" />{label}</Link>
                 <button type="button" aria-label="Breeding & AI submenu" aria-expanded={breedingOpen || on} onClick={() => setBreedingOpen((open) => !open)} className="grid min-h-11 min-w-11 place-items-center rounded-xl hover:bg-paper"><BackIcon width={16} className={breedingOpen || on ? "-rotate-90" : "rotate-180"} /></button>
               </div>
               {(breedingOpen || on) && <div className="ml-5 mt-1 grid border-l border-line pl-3 text-sm">
                 {[
-                  ["/breeding/", locale === "roman-urdu" ? "Breeding Dashboard / Nasl Kashi" : "Breeding Dashboard"], ["/breeding/new/", locale === "roman-urdu" ? "New Breeding Entry / Nayi entry" : "New Breeding Entry"], ["/breeding/calendar/", locale === "roman-urdu" ? "Calendar & Alerts / Calendar aur alerts" : "Calendar & Alerts"], ["/breeding/history/", locale === "roman-urdu" ? "Past History / Purani history" : "Past History"], ["/breeding/status/", locale === "roman-urdu" ? "Breeding Settings / Purana status" : "Breeding Settings"],
-                ].map(([subHref, subLabel]) => <Link key={subHref} href={subHref} onClick={(event) => showNavigation(event, subHref)} aria-current={isActive(path, subHref) ? "page" : undefined} className={`min-h-10 rounded-lg px-3 py-2 font-medium ${isActive(path, subHref) ? "bg-berseem-soft text-berseem-deep" : "text-muted hover:text-ink"}`}>{subLabel}</Link>)}
+                  ["/breeding/new/", locale === "roman-urdu" ? "Nayi Breeding Entry" : "New Breeding Entry"], ["/breeding/calendar/", locale === "roman-urdu" ? "Calendar aur Alerts" : "Calendar & Alerts"], ["/breeding/history/", locale === "roman-urdu" ? "Purani History" : "Past History"], ["/breeding/status/", "Breeding Settings"],
+                ].map(([subHref, subLabel]) => <Link key={subHref} href={subHref} onClick={(event) => showNavigation(event, subHref)} aria-current={isActive(path, subHref) ? "page" : undefined} className={`min-h-10 whitespace-nowrap rounded-lg px-3 py-2 font-medium ${isActive(path, subHref) ? "bg-berseem-soft text-berseem-deep" : "text-muted hover:text-ink"}`}>{subLabel}</Link>)}
               </div>}
             </div>;
+            }
             return (
               <Link
                 key={href}
@@ -298,10 +302,10 @@ export default function AppShell({ children }: { children: ReactNode }) {
       {/* Phone: bottom menu */}
       <nav
         aria-label="Main"
-        style={{ gridTemplateColumns: `repeat(${visibleNav.length}, minmax(0, 1fr))` }}
+        style={{ gridTemplateColumns: `repeat(${mobileNav.length}, minmax(0, 1fr))` }}
         className="fixed inset-x-0 bottom-0 z-20 grid border-t border-line bg-paper/95 px-0.5 pt-1 pb-[max(10px,env(safe-area-inset-bottom))] backdrop-blur lg:hidden"
       >
-        {visibleNav.map(({ href, label, Icon }) => {
+        {mobileNav.map(({ href, label, Icon }) => {
           const on = isActive(path, href);
           return (
             <Link

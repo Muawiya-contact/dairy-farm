@@ -1844,6 +1844,18 @@ export type Database = {
         Update: { active?: boolean; created_at?: string; id?: string; name?: string; species?: string; updated_at?: string }
         Relationships: []
       }
+      breeding_status_audit: {
+        Row: { action: string; actor_id: string | null; animal_id: string; after_state: Json; before_state: Json | null; changed_at: string; id: string }
+        Insert: { action: string; actor_id?: string | null; animal_id: string; after_state: Json; before_state?: Json | null; changed_at?: string; id?: string }
+        Update: { action?: string; actor_id?: string | null; animal_id?: string; after_state?: Json; before_state?: Json | null; changed_at?: string; id?: string }
+        Relationships: []
+      }
+      breeding_existing_status: {
+        Row: { animal_id: string; calving_due: string | null; calving_due_override: string | null; checkup_due: string | null; checkup_due_override: string | null; created_at: string; dry_off_due: string | null; dry_off_due_override: string | null; id: string; is_current: boolean; last_calving_date: string | null; semen_detail: string | null; service_date: string | null; status: string; ultrasound_due: string | null; ultrasound_due_override: string | null; updated_at: string }
+        Insert: { animal_id: string; calving_due?: string | null; calving_due_override?: string | null; checkup_due?: string | null; checkup_due_override?: string | null; created_at?: string; dry_off_due?: string | null; dry_off_due_override?: string | null; id?: string; is_current?: boolean; last_calving_date?: string | null; semen_detail?: string | null; service_date?: string | null; status: string; ultrasound_due?: string | null; ultrasound_due_override?: string | null; updated_at?: string }
+        Update: { animal_id?: string; calving_due?: string | null; calving_due_override?: string | null; checkup_due?: string | null; checkup_due_override?: string | null; created_at?: string; dry_off_due?: string | null; dry_off_due_override?: string | null; id?: string; is_current?: boolean; last_calving_date?: string | null; semen_detail?: string | null; service_date?: string | null; status?: string; ultrasound_due?: string | null; ultrasound_due_override?: string | null; updated_at?: string }
+        Relationships: []
+      }
       settings: {
         Row: {
           reminder_days: number
@@ -2155,6 +2167,20 @@ export type Database = {
           p_sire_animal_id: string | null
           p_technician: string | null
           p_ultrasound_override: string | null
+        }
+        Returns: string
+      }
+      set_breeding_existing_status: {
+        Args: {
+          p_animal_id: string
+          p_calving_override?: string | null
+          p_checkup_override?: string | null
+          p_dry_off_override?: string | null
+          p_last_calving_date?: string | null
+          p_semen_detail?: string | null
+          p_service_date?: string | null
+          p_status: string
+          p_ultrasound_override?: string | null
         }
         Returns: string
       }

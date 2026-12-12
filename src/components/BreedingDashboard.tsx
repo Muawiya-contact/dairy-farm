@@ -21,6 +21,7 @@ import { formatDay } from "@/lib/dates";
 import { friendlyError } from "@/lib/errors";
 import { signedAnimalPhotoUrl } from "@/lib/animal-photos";
 import { t } from "@/lib/i18n";
+import SetExistingBreedingStatusDrawer from "./SetExistingBreedingStatusDrawer";
 import {
   BREEDING_PHASES,
   breedingDaysLabel,
@@ -383,6 +384,7 @@ export default function BreedingDashboard() {
   );
   const [sheetOpen, setSheetOpen] = useState(false);
   const [comingSoon, setComingSoon] = useState<string | null>(null);
+  const [existingStatusOpen, setExistingStatusOpen] = useState(false);
   const setUrl = (
     next: Partial<{
       q: string;
@@ -507,7 +509,7 @@ export default function BreedingDashboard() {
             <button
               type="button"
               title={text.statusTip}
-              onClick={() => setComingSoon(text.setStatus)}
+              onClick={() => setExistingStatusOpen(true)}
               className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-berseem bg-paper px-4 text-sm font-bold text-berseem"
             >
               <HistoryIcon width={18} />
@@ -770,7 +772,11 @@ export default function BreedingDashboard() {
                             type="button"
                             onClick={(event) => {
                               event.stopPropagation();
+                            if (row.phase === "open" && !row.calving_overdue) {
+                              router.push(`/breeding/new/?animal=${encodeURIComponent(row.animal_id)}`);
+                            } else {
                               setComingSoon(action);
+                            }
                             }}
                             className={`inline-flex min-h-10 whitespace-nowrap items-center justify-center gap-1.5 rounded-xl px-3 text-sm font-bold text-white ${row.calving_overdue ? "bg-udhaar" : "bg-berseem"}`}
                           >
@@ -923,6 +929,7 @@ export default function BreedingDashboard() {
           </div>
         </div>
       )}
+      {existingStatusOpen && <SetExistingBreedingStatusDrawer open onClose={() => setExistingStatusOpen(false)} />}
     </>
   );
 }

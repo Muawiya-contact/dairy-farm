@@ -77,7 +77,7 @@ test("breeding alerts use overrides at 7, 3, 1, due and overdue boundaries", asy
   expect(await alert("2026-10-27")).toMatchObject({ days_left: 0, severity: "today" });
   expect(await alert("2026-10-29")).toMatchObject({ days_left: -2, severity: "overdue" });
 
-  await db.exec("update public.settings set reminder_days=3 where id=1");
+  await db.exec("update public.breeding_species_settings set reminder_days=3 where species='cow'");
   expect(await alert("2026-10-20")).toBeUndefined();
   expect(await alert("2026-10-24")).toMatchObject({ days_left: 3 });
 });

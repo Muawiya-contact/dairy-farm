@@ -8,7 +8,7 @@ export type BreedingSort = "urgent" | "next" | "tag";
 
 export type BreedingDashboardRow = {
   animal_id: string; tag: string; name: string | null; species: "cow" | "buffalo"; breed: string | null; photo_path: string | null;
-  phase: Exclude<BreedingPhase, "all">; breeding_id: string | null;
+  phase: Exclude<BreedingPhase, "all">; breeding_id: string | null; existing_status?: boolean;
   last_event_date: string | null; last_detail: string; next_event: string; next_date: string;
   days_in_phase: number; days_left: number; calving_overdue: boolean;
 };

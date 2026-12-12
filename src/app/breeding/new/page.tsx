@@ -3,6 +3,8 @@ import BreedingEntry from "@/components/BreedingEntry";
 
 export const metadata: Metadata = { title: "New Breeding Entry" };
 
-export default function NewBreedingPage() {
-  return <BreedingEntry />;
+export default async function NewBreedingPage({ searchParams }: { searchParams: Promise<{ animal?: string | string[] }> }) {
+  const params = await searchParams;
+  const animalId = Array.isArray(params.animal) ? params.animal[0] ?? "" : params.animal ?? "";
+  return <BreedingEntry initialAnimalId={animalId} />;
 }

@@ -79,13 +79,13 @@ function StatusCheck({ label, okay }: { label: string; okay: boolean }) {
   return <div className="flex min-h-12 items-center justify-between gap-3 border-b border-line py-2 text-sm last:border-0"><span>{label}</span><span className={`inline-flex shrink-0 items-center gap-1 rounded-full px-2.5 py-1 text-xs font-bold ${okay ? "bg-berseem-soft text-berseem-deep" : "bg-red-100 text-red-800"}`}>{okay ? <CheckIcon width={14} height={14} /> : <CloseIcon width={14} height={14} />}{okay ? "OK" : "Check"}</span></div>;
 }
 
-export default function BreedingEntry() {
+export default function BreedingEntry({ initialAnimalId = "" }: { initialAnimalId?: string }) {
   const router = useRouter();
   const client = useQueryClient();
   const farm = useFarmData("breeding");
   const settingsQuery = useQuery({ queryKey: ["breeding-species-settings"], queryFn: loadBreedingSettings });
   const materialsQuery = useQuery({ queryKey: ["breeding-materials"], queryFn: loadBreedingMaterials });
-  const [animalId, setAnimalId] = useState("");
+  const [animalId, setAnimalId] = useState(initialAnimalId);
   const [serviceDate, setServiceDate] = useState("");
   const [shift, setShift] = useState("morning");
   const [serviceTime, setServiceTime] = useState("09:00");
@@ -143,7 +143,7 @@ export default function BreedingEntry() {
     if (shift === "exact" && !/^([01]\d|2[0-3]):[0-5]\d$/.test(serviceTime)) { setError("Sahi waqt chunein."); return; }
     if (effectiveDates.ultrasound < date || effectiveDates.checkup < date || effectiveDates.dry_off < date || effectiveDates.calving < date
       || effectiveDates.ultrasound >= effectiveDates.checkup || effectiveDates.checkup >= effectiveDates.dry_off || effectiveDates.dry_off >= effectiveDates.calving) {
-      setError("Tareekhein tartib mein rakhein: service, ultrasound, checkup, khushk, phir bachha."); return;
+      setError("Tareekhein tartib mein rakhein: AI ki tareekh, ultrasound, checkup, khushk, phir bachha."); return;
     }
     setSaving(true);
     try {

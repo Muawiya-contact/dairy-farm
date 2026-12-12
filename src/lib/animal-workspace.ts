@@ -20,7 +20,7 @@ type HerdPage = {
   gained: number; lost: number; types: Record<string, number>; statuses: Record<string, number>;
 };
 
-export async function loadHerdPage(search: string, sort: string, tab: string, filters: HerdFilters, page: number, weights: boolean) {
+export async function loadHerdPage(search: string, sort: string, tab: string, filters: HerdFilters, page: number, weights: boolean, includePhotos = true) {
   const { data, error } = await getSupabase().rpc("animal_workspace", {
     p_search: search.trim(), p_sort: sort, p_tab: tab, p_status: filters.status,
     p_species: filters.species, p_sexes: filters.sexes,
@@ -31,13 +31,17 @@ export async function loadHerdPage(search: string, sort: string, tab: string, fi
   const result = data as unknown as HerdPage;
   const paths = result.rows.flatMap(({ photo_path, photo_thumb_path }) => photo_path ? [photo_thumb_path ?? photo_path] : []);
   const photoUrls = new Map<string, string>();
-  if (paths.length && !weights) {
+  if (paths.length && includePhotos && !weights) {
     const signed = await getSupabase().storage.from("animal-photos").createSignedUrls(paths, 3600);
     for (const item of signed.data ?? []) {
       if (item.path && item.signedUrl) photoUrls.set(item.path, item.signedUrl);
     }
   }
   return { ...result, photoUrls };
+}
+
+export function loadHerdPickerPage(search: string) {
+  return loadHerdPage(search, "tag", "", emptyHerdFilters, 1, false, false);
 }
 
 export async function createHerdAnimal(form: FormData) {

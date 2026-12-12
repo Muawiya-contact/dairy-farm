@@ -17,6 +17,7 @@ export const words = {
   animals: ["Animals", "جانور"], average: ["Average weight", "اوسط وزن"], gained: ["Gained since last weigh-in", "آخری وزن کے بعد تبدیلی"],
   lost: ["Lost weight", "وزن کم ہوا"], allAnimals: ["All animals", "تمام جانور"], animal: ["Animal", "جانور"],
   date: ["Date weighed", "وزن کی تاریخ"], change: ["Change", "تبدیلی"], trend: ["Trend", "رجحان"], history: ["Weight history", "وزن کی تاریخچہ"],
+  searchMore: ["More animals match. Add more tag digits to narrow the results.", "مزید جانور ملے ہیں۔ نتائج محدود کرنے کے لیے ٹیگ کے مزید ہندسے لکھیں۔"],
   photo: ["Photo", "تصویر"], removePhoto: ["Remove photo", "تصویر ہٹائیں"],
   photoTypes: ["JPG, PNG, WEBP, GIF, BMP, HEIC", "JPG، PNG، WEBP، GIF، BMP، HEIC"],
   photoTooLarge: [`Photo is too large. Maximum size is ${MAX_PHOTO_SIZE_MB} MB.`, `تصویر بہت بڑی ہے۔ زیادہ سے زیادہ سائز ${MAX_PHOTO_SIZE_MB} ایم بی ہے۔`],

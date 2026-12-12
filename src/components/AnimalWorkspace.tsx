@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import Link from "next/link";
 import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
-import { animalStatuses, createHerdAnimal, emptyHerdFilters, loadHerdPage, pageSize, sexes, species, type HerdAnimal, type HerdFilters } from "@/lib/animal-workspace";
+import { animalStatuses, createHerdAnimal, emptyHerdFilters, loadHerdPage, loadHerdPickerPage, pageSize, sexes, species, type HerdAnimal, type HerdFilters } from "@/lib/animal-workspace";
 import { formatDay, todayPK } from "@/lib/dates";
 import { friendlyError } from "@/lib/errors";
 import { getSupabase } from "@/lib/supabase";
@@ -182,14 +182,7 @@ function WeightEntry({ t, saved }: { t: Translate; saved: () => void }) {
   const [error, setError] = useState("");
   const normalizedSearch = search.trim();
   const query = useQuery({ queryKey: ["animal-workspace", "picker", normalizedSearch], queryFn: async () => {
-    const matches = [] as HerdAnimal[];
-    const first = await loadHerdPage("", "tag", "", emptyHerdFilters, 1, false);
-    for (let page = 1; page <= Math.ceil(first.herdSize / pageSize); page += 1) {
-      const fallback = page === 1 ? first : await loadHerdPage("", "tag", "", emptyHerdFilters, page, false);
-      matches.push(...fallback.rows.filter((item) => !normalizedSearch || item.tag.toLowerCase().includes(normalizedSearch.toLowerCase())));
-      if (fallback.rows.length < pageSize) break;
-    }
-    return { ...first, rows: matches, total: matches.length };
+    return loadHerdPickerPage(normalizedSearch);
   } });
   const options = query.data?.rows ?? [];
   const animal = options.find((entry) => entry.id === selected) ?? options[0];
@@ -216,6 +209,7 @@ function WeightEntry({ t, saved }: { t: Translate; saved: () => void }) {
   }
   return <form className={panel + " grid max-w-[560px] gap-4 p-5"} onSubmit={submit}>
     <Field label={t("search")}><input type="search" className={field} value={search} onChange={(event) => { setSearch(event.target.value); setSelected(""); }} /></Field>
+    {query.data && query.data.total > query.data.rows.length && <p role="status" className="text-xs text-[#63756a]">{t("searchMore")}</p>}
     <Field label={t("animal")}><select className={field} value={animal?.id ?? ""} onChange={(e) => setSelected(e.target.value)} required>
       {!animal && <option value="">{t(query.isPending ? "loading" : "empty")}</option>}
       {options.map((item) => <option key={item.id} value={item.id}>{item.tag}{item.name ? " – " + item.name : ""}</option>)}

@@ -73,7 +73,7 @@ export function HerdReminders({ onNavigate }: { onNavigate?: (event: MouseEvent<
         return <li key={id} className="flex items-start gap-2 py-3">
           <span aria-hidden="true" className={`mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-full border text-xs font-bold ${severityClass[alert.severity]}`}>{alert.severity === "overdue" ? "!" : alert.severity === "today" ? "•" : "i"}</span>
           <div className="min-w-0 flex-1">
-            <Link href={href} onClick={(event) => { if (!isRead) markRead(id); onNavigate?.(event, href); setOpen(false); }} className="block rounded-md text-sm hover:text-berseem">
+            <Link href={href} onClick={(event) => { if (!isRead) markRead(id); onNavigate?.(event, href); }} className="block rounded-md text-sm hover:text-berseem">
               <strong className="block">{alertTitle(alert.alert_kind)} · {alert.tag}</strong>
               <span className="mt-0.5 block text-xs text-muted">{alert.message}</span>
               <time dateTime={alert.due_date} className="mt-1 block text-[11px] text-muted">{longDate(alert.due_date)} · {severityLabel[alert.severity]}</time>

@@ -80,6 +80,22 @@ it("opens the section whose field keyword matches an offline search", async () =
   expect(await screen.findByLabelText(/Eid ul Fitr ka pehla din/)).toBeInTheDocument();
 });
 
+it("labels the language selector as beta", async () => {
+  window.history.replaceState({}, "", "/settings/?section=language");
+  renderWithQuery(<SettingsPage />);
+
+  expect(await screen.findByRole("heading", { name: "Zabaan" })).toBeVisible();
+  expect(screen.getByText("Beta")).toBeVisible();
+});
+
+it("labels the Eid date settings as beta", async () => {
+  window.history.replaceState({}, "", "/settings/?section=reminders");
+  renderWithQuery(<SettingsPage />);
+
+  expect(await screen.findByRole("heading", { name: /Eid ki tareekhein/ })).toBeVisible();
+  expect(screen.getByText("Beta")).toBeVisible();
+});
+
 it("opens a section from its static-export query deep link", async () => {
   localStorage.removeItem("farm-settings-section");
   window.history.replaceState({}, "", "/settings/?section=reminders");

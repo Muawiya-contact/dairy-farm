@@ -5,7 +5,7 @@ Codex updates this file after each phase. The supplied guide controls behavior; 
 | Phase | Scope | Status | Notes / known issues |
 |---|---|---|---|
 | A | Dashboard-first foundation | Complete | Audited the existing dashboard against the guide and `1-Breeding-Dashboard.png`. The branch already has database-backed status counts, search/species/method filters, sorting, pagination, loading/error/empty states, and responsive animal rows. Its action buttons still open placeholders; these are intentionally replaced in Phase 3. The supplied docs archive was merged into the repository root without replacing existing files. |
-| 1 | Foundation and Settings | In progress | The existing schema stores breeding offsets in the single farm settings row; per-species settings need a dedicated, validated persistence model. |
+| 1 | Foundation and Settings | Complete | Added per-species cow/buffalo settings, owner/demo RLS, the settings screen and navigation, validation, default previews, and a date trigger for new cycles. Existing schedules remain unchanged when settings are edited. The generic Settings page now links to the module instead of exposing a second set of global breeding controls. Pure and PGlite tests pass; ESLint and TypeScript checks pass. |
 | 2 | New Breeding Entry | Not started | |
 | 3 | Dashboard actions + Set Existing Status | Not started | |
 | 4 | Action drawers (Ultrasound, Calving) | Not started | |

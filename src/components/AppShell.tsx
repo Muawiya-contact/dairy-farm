@@ -256,7 +256,7 @@ export default function AppShell({ children }: { children: ReactNode }) {
               </div>
               {(breedingOpen || on) && <div className="ml-5 mt-1 grid border-l border-line pl-3 text-sm">
                 {[
-                  ["/breeding/new/", locale === "roman-urdu" ? "Nayi Breeding Entry" : "New Breeding Entry"], ["/breeding/calendar/", locale === "roman-urdu" ? "Calendar aur Alerts" : "Calendar & Alerts"], ["/breeding/history/", locale === "roman-urdu" ? "Purani History" : "Past History"], ["/breeding/status/", "Breeding Settings"],
+                  ["/breeding/new/", locale === "roman-urdu" ? "Nayi Breeding Entry" : "New Breeding Entry"], ["/breeding/calendar/", locale === "roman-urdu" ? "Calendar aur Alerts" : "Calendar & Alerts"], ["/breeding/history/", locale === "roman-urdu" ? "Purani History" : "Past History"], ["/breeding/settings/", "Breeding Settings"],
                 ].map(([subHref, subLabel]) => <Link key={subHref} href={subHref} onClick={(event) => showNavigation(event, subHref)} aria-current={isActive(path, subHref) ? "page" : undefined} className={`min-h-10 whitespace-nowrap rounded-lg px-3 py-2 font-medium ${isActive(path, subHref) ? "bg-berseem-soft text-berseem-deep" : "text-muted hover:text-ink"}`}>{subLabel}</Link>)}
               </div>}
             </div>;

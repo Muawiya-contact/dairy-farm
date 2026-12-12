@@ -11,7 +11,7 @@ import { AccountsPanel } from "@/components/settings/AccountsPanel";
 import { DateInput, NumberStepper, SettingsSwitch as Switch } from "@/components/settings/controls";
 import { InfoTip } from "@/components/settings/InfoTip";
 import { SettingsSectionBoundary } from "@/components/settings/SettingsSectionBoundary";
-import { ArrowRightIcon, BabyIcon, BackIcon, BarnIcon, BellIcon, BookIcon, CalendarIcon, CanIcon, ChartIcon, CheckIcon, ChevronRightIcon, ClockIcon, CloudIcon, HeartIcon, ImageUpIcon, LanguagesIcon, LockIcon, MoonIcon, PauseIcon, PeopleIcon, PhoneIcon, SaveIcon, SearchIcon, SendIcon, SettingsIcon, SignOutIcon, StarIcon, StethoscopeIcon, SunriseIcon, SunIcon, SyringeIcon, TagIcon, TrashIcon, WalletIcon, WarningIcon, WhatsappIcon } from "@/components/icons";
+import { ArrowRightIcon, BackIcon, BarnIcon, BellIcon, BookIcon, CalendarIcon, CanIcon, CheckIcon, ChevronRightIcon, ClockIcon, CloudIcon, HeartIcon, ImageUpIcon, LanguagesIcon, LockIcon, MoonIcon, PeopleIcon, PhoneIcon, SaveIcon, SearchIcon, SendIcon, SettingsIcon, SignOutIcon, StarIcon, SunriseIcon, SunIcon, TagIcon, TrashIcon, WalletIcon, WarningIcon, WhatsappIcon } from "@/components/icons";
 import { CodingMovesCredit } from "@/components/CodingMovesCredit";
 import { ConnectionCheckSection } from "@/components/ConnectionCheckSection";
 import { DateFormatHint } from "@/components/DateFormatHint";
@@ -19,7 +19,7 @@ import { BackupActionButton, ExportPanel } from "@/components/ExportPanel";
 import { HistoricalImportSection } from "@/components/HistoricalImportSection";
 import { ImportPreviewSection } from "@/components/ImportPreviewSection";
 import { MonthCloseSection } from "@/components/MonthCloseSection";
-import { breedingFields, getSettingsWithLogoWithSignal, updateSettings, validateSettings, type FarmSettings, type LoadedFarmSettings } from "@/lib/settings";
+import { getSettingsWithLogoWithSignal, updateSettings, validateSettings, type FarmSettings, type LoadedFarmSettings } from "@/lib/settings";
 import { estimatedHijriDate, formatHijriDate, nextGyarhwinDate } from "@/lib/gyarhwin";
 import { parseAmount } from "@/lib/format";
 import { friendlyError } from "@/lib/errors";
@@ -59,7 +59,7 @@ const SECTIONS: SectionConfig[] = [
 ];
 
 const GROUPS = ["Farm aur log", "Rozana kaam", "Hisaab aur data"];
-const EDITABLE_SECTIONS = new Set<SectionId>(["farm", "milk", "breeding", "reminders"]);
+const EDITABLE_SECTIONS = new Set<SectionId>(["farm", "milk", "reminders"]);
 const inputClass = "mt-1 min-h-12 w-full min-w-0 rounded-xl border border-line bg-paper px-3 outline-none focus:border-settings-farm";
 const sectionIds = new Set(SECTIONS.map((item) => item.id));
 
@@ -339,58 +339,12 @@ function MilkFields({ draft, setDraft, pending, noonEnabled, noonLoading, noonEr
   </div>;
 }
 
-function BreedingFields({ draft, setDraft, pending }: { draft: SettingsDraft; setDraft: (key: keyof SettingsDraft, value: SettingsDraft[keyof SettingsDraft]) => void; pending: boolean }) {
-  const icons: SettingsIcon[] = [StethoscopeIcon, StethoscopeIcon, PauseIcon, BabyIcon, StarIcon];
-  const captions = ["din baad", "ultrasound ke baad", "din baad", "din baad", "bachhay ke baad"];
-  const shortLabels: Record<string, string> = { ultrasound_days: "Ultrasound", checkup_days: "Checkup", dry_off_days: "Khushk", calving_days: "Bachha", fresh_days: "Fresh" };
-  const ultrasound = Number(draft.ultrasound_days) || 0;
-  const checkupEnd = ultrasound + (Number(draft.checkup_days) || 0);
-  const dryOff = Number(draft.dry_off_days) || 0;
-  const calving = Number(draft.calving_days) || 0;
-  const fresh = Number(draft.fresh_days) || 0;
-  const cycleEnd = Math.max(1, calving + fresh);
-  const boundaries = [0, ultrasound, checkupEnd, dryOff, calving, cycleEnd];
-  const phases = ["Tekka", "Checkup tak", "Gaabhan", "Khushk", "Fresh"];
-  const phaseTones = ["#e8c1d2", "#f1d6e2", "#f4e4c3", "#f0d39f", "#cde1c9"];
-  const phaseWidths = boundaries.slice(1).map((point, index) => Math.max(0, point - boundaries[index]));
-  const chronologyIssue = checkupEnd > dryOff || dryOff > calving;
-  return <div className="grid gap-5">
-    <div className="flex items-center gap-2 text-sm font-semibold text-settings-breeding"><InfoTip label="Purani entries"><p>Yeh tabdeeliyan sirf nayi nasl kashi entries par lagengi. Purani tareekhein nahi badlengin.</p></InfoTip><span>Nayi entries par asar</span></div>
-    <section className="settings-card min-w-0 p-4 sm:p-5" aria-labelledby="breeding-timeline-title">
-      <header className="mb-4 flex flex-wrap items-center gap-3"><span className="grid size-11 place-items-center rounded-xl bg-settings-breeding-soft text-settings-breeding"><HeartIcon /></span><div className="min-w-0 flex-1"><h3 id="breeding-timeline-title" className="font-display text-lg font-bold">Tekke se fresh tak</h3><p className="text-sm text-muted">Har marhala ke din — sirf nayi entries par lagu</p></div><span className="rounded-full bg-settings-breeding-soft px-3 py-2 text-xs font-bold text-settings-breeding">Purani tareekhein nahi badlengi</span></header>
-      <div className="settings-breeding-timeline-container min-w-0">
-      <div data-testid="settings-breeding-timeline" className="settings-breeding-timeline relative grid min-w-0 gap-y-3">
-        <div aria-hidden="true" className="settings-breeding-timeline__line pointer-events-none absolute bg-gradient-to-r from-[#6d806e] via-[#b03a6a] via-45% to-[#2f5577]" />
-        <article data-breeding-step className="settings-breeding-step relative grid min-w-0 grid-cols-[2.5rem_minmax(0,1fr)] items-center gap-x-3 gap-y-1">
-          <span className="settings-breeding-step__icon z-10 row-span-2 grid size-10 place-items-center rounded-full border-2 border-muted bg-paper text-muted"><SyringeIcon /></span>
-          <p className="min-w-0 self-center font-display font-bold">Tekka</p><p className="text-xs text-muted">Din 0 · Shuru</p>
-        </article>
-        {breedingFields.map((field, index) => {
-          const Icon = icons[index];
-          const tone = index < 2 ? "text-settings-breeding border-settings-breeding" : index === 2 ? "text-settings-reminders border-settings-reminders" : index === 3 ? "text-settings-farm border-settings-farm" : "text-settings-milk border-settings-milk";
-          return <article key={field.key} data-breeding-step className="settings-breeding-step relative grid min-w-0 grid-cols-[2.5rem_minmax(0,1fr)] items-center gap-x-3 gap-y-1">
-            <span className={`settings-breeding-step__icon z-10 row-span-2 grid size-10 place-items-center rounded-full border-2 bg-paper ${tone}`}><Icon /></span>
-            <p className="min-w-0 self-center font-display font-bold">{shortLabels[field.key]}</p>
-            <div data-breeding-step-control className="min-w-0"><NumberStepper compact id={`breeding-${field.key}`} label={`${shortLabels[field.key]} ke din`} value={draft[field.key]} min={field.min} max={field.max} disabled={pending} onChange={(value) => setDraft(field.key, value)} /></div>
-            <p className="settings-breeding-step__caption text-xs text-muted">{captions[index]}</p>
-          </article>;
-        })}
-      </div>
-      </div>
-    </section>
-    <section className="settings-card min-w-0 p-4 sm:p-5" aria-labelledby="breeding-cycle-title">
-      <header className="mb-4 flex items-center gap-3"><span className="grid size-11 place-items-center rounded-xl bg-berseem-soft text-berseem"><ChartIcon /></span><div><h3 id="breeding-cycle-title" className="font-display text-lg font-bold">Aik cycle ka naqsha</h3><p className="text-sm text-muted">Din 0 se {cycleEnd} tak — tabdeeli yahan nazar aayegi</p></div></header>
-      <div data-testid="settings-breeding-gantt" role="img" aria-label={`Cycle phases: ${phases.map((phase, index) => `${phase} ${phaseWidths[index]} din`).join(", ")}`} className="min-w-0">
-        <div className="flex min-h-12 overflow-hidden rounded-xl" aria-hidden="true">{phases.map((phase, index) => <div key={phase} className="flex min-w-0 items-center justify-center border-r-2 border-white px-1 text-center text-xs font-bold text-[#4d493f] transition-[flex-basis] duration-300 motion-reduce:transition-none" style={{ flexBasis: `${Math.max(0, phaseWidths[index] / cycleEnd * 100)}%`, backgroundColor: phaseTones[index] }}>{phase}</div>)}</div>
-        <div className="relative mt-1 flex justify-between text-xs tabular-nums text-muted"><span>0</span>{boundaries.slice(1, -1).map((day, index) => <span key={`${day}-${index}`} className="absolute -translate-x-1/2" style={{ left: `${day / cycleEnd * 100}%` }}>{day}</span>)}<span>{cycleEnd}</span></div>
-      </div>
-      {chronologyIssue && <p role="alert" className="mt-3 rounded-xl bg-haldi-soft p-3 text-sm font-semibold text-haldi-ink">Cycle ke din tartib mein rakhein: Ultrasound + checkup, khushk honay se pehle; aur khushk din, bachhay se pehle.</p>}
-    </section>
-    <div className="grid gap-4 sm:grid-cols-2">
-      <NumberStepper id="breeding-reminder-days" label="Nasl kashi reminder" icon={BellIcon} value={draft.reminder_days} min={1} max={30} suffix="din pehle" disabled={pending} onChange={(value) => setDraft("reminder_days", value)} />
-      <NumberStepper id="calving-reminder-days" label="Bachhay ka reminder" icon={BabyIcon} value={draft.calving_reminder_days} min={1} max={60} suffix="din pehle" disabled={pending} onChange={(value) => setDraft("calving_reminder_days", value)} />
-    </div>
-  </div>;
+function BreedingSettingsShortcut() {
+  return <section className="settings-card grid gap-3 p-4 sm:p-5" aria-labelledby="breeding-settings-shortcut">
+    <h3 id="breeding-settings-shortcut" className="font-display text-lg font-bold">Breeding ke din</h3>
+    <p className="text-sm text-muted">Cow aur buffalo ke schedules ab Breeding module mein alag set hote hain. Nayi entries par asar hoga; purane records ki dates nahi badlengin.</p>
+    <Link href="/breeding/settings/" className="inline-flex min-h-11 w-fit items-center gap-2 rounded-xl bg-berseem px-4 font-semibold text-white"><HeartIcon width={18} height={18} />Breeding Settings kholein<ArrowRightIcon width={16} height={16} /></Link>
+  </section>;
 }
 
 function ReminderFields({ draft, setDraft, pending }: { draft: SettingsDraft; setDraft: (key: keyof SettingsDraft, value: SettingsDraft[keyof SettingsDraft]) => void; pending: boolean }) {
@@ -635,8 +589,8 @@ function SettingsWorkspace({ initialSettings }: { initialSettings: LoadedFarmSet
       { text: `Alert ${settings.data.milk_drop_threshold_percent}%`, Icon: WarningIcon, tone: "text-settings-reminders" },
     ];
     if (id === "breeding") return [
-      { text: `Ultrasound ${settings.data.ultrasound_days}`, Icon: StethoscopeIcon, tone: "text-settings-breeding" },
-      { text: `Bachha ${settings.data.calving_days}`, Icon: BabyIcon, tone: "text-settings-breeding" },
+      { text: "Cow rules", Icon: HeartIcon, tone: "text-settings-breeding" },
+      { text: "Buffalo rules", Icon: HeartIcon, tone: "text-settings-breeding" },
     ];
     if (id === "reminders") return [
       { text: settings.data.gyarhwin_reminder_enabled ? "Gyarhwin chalu" : "Gyarhwin band", Icon: MoonIcon, tone: settings.data.gyarhwin_reminder_enabled ? "text-settings-accounts" : "text-muted" },
@@ -657,7 +611,7 @@ function SettingsWorkspace({ initialSettings }: { initialSettings: LoadedFarmSet
     {activeId === "farm" && <FarmFields draft={draft} setDraft={setField} pending={mutation.isPending} logoSupported={initialSettings.farm_logo_supported !== false} showOwnerPhoto={access.role === "admin"} />}
     {activeId === "language" && <LanguageSection />}
     {activeId === "milk" && <MilkFields draft={draft} setDraft={setField} pending={mutation.isPending} noonEnabled={noonDraft ?? noonQuery.data ?? false} noonLoading={noonQuery.isPending || noonQuery.isError} noonError={noonQuery.isError ? friendlyError(noonQuery.error) : noonMutation.isError ? friendlyError(noonMutation.error) : ""} noonSaving={noonMutation.isPending} onNoonChange={(value) => { if (!noonMutation.isPending) { setNoonDraft(value); noonMutation.reset(); noonMutation.mutate(value); } }} onNoonRetry={() => { noonMutation.reset(); void noonQuery.refetch(); }} />}
-    {activeId === "breeding" && <BreedingFields draft={draft} setDraft={setField} pending={mutation.isPending} />}
+    {activeId === "breeding" && <BreedingSettingsShortcut />}
     {activeId === "reminders" && <ReminderFields draft={draft} setDraft={setField} pending={mutation.isPending} />}
     {activeId === "accounts" && <AccountsPanel />}
     {activeId === "month" && <MonthCloseSection />}

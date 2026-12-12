@@ -1777,6 +1777,42 @@ export type Database = {
           },
         ]
       }
+      breeding_species_settings: {
+        Row: {
+          calving_days: number
+          calving_reminder_days: number
+          checkup_days: number
+          dry_off_days: number
+          fresh_days: number
+          reminder_days: number
+          species: string
+          ultrasound_days: number
+          updated_at: string
+        }
+        Insert: {
+          calving_days: number
+          calving_reminder_days: number
+          checkup_days: number
+          dry_off_days: number
+          fresh_days: number
+          reminder_days: number
+          species: string
+          ultrasound_days: number
+          updated_at?: string
+        }
+        Update: {
+          calving_days?: number
+          calving_reminder_days?: number
+          checkup_days?: number
+          dry_off_days?: number
+          fresh_days?: number
+          reminder_days?: number
+          species?: string
+          ultrasound_days?: number
+          updated_at?: string
+        }
+        Relationships: []
+      }
       settings: {
         Row: {
           reminder_days: number

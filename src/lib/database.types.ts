@@ -1395,31 +1395,43 @@ export type Database = {
       milk_shifts: {
         Row: {
           created_at: string
+          fat_percent: number | null
           id: string
+          lr: number | null
           milk_date: string
           mode: string
           notes: string | null
           shift: string
+          snf_percent: number | null
+          temperature_c: number | null
           total_litres: number
           updated_at: string
         }
         Insert: {
           created_at?: string
+          fat_percent?: number | null
           id?: string
+          lr?: number | null
           milk_date: string
           mode?: string
           notes?: string | null
           shift: string
+          snf_percent?: number | null
+          temperature_c?: number | null
           total_litres: number
           updated_at?: string
         }
         Update: {
           created_at?: string
+          fat_percent?: number | null
           id?: string
+          lr?: number | null
           milk_date?: string
           mode?: string
           notes?: string | null
           shift?: string
+          snf_percent?: number | null
+          temperature_c?: number | null
           total_litres?: number
           updated_at?: string
         }

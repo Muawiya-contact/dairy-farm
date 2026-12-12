@@ -42,8 +42,23 @@ export default function AppShell({ children }: { children: ReactNode }) {
   const { translate } = useLanguage();
   const path = usePathname() || "/";
   const hydrated = useSyncExternalStore(subscribeHydration, clientHydrated, serverHydrated);
+  const isSettingsPage = path === "/settings" || path.startsWith("/settings/");
   const settings = useQuery({ queryKey: ["settings"], queryFn: getSettings });
-  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(() => isSettingsPage);
+  const sidebarBeforeSettings = useRef<boolean | null>(null);
+  useEffect(() => {
+    if (isSettingsPage) {
+      if (sidebarBeforeSettings.current === null) {
+        sidebarBeforeSettings.current = sidebarCollapsed;
+        setSidebarCollapsed(true);
+      }
+    } else if (sidebarBeforeSettings.current !== null) {
+      setSidebarCollapsed(sidebarBeforeSettings.current);
+      sidebarBeforeSettings.current = null;
+    }
+    // Capture the user's current app-menu preference only when entering/leaving Settings.
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- Sidebar state is intentionally sampled at route transition.
+  }, [isSettingsPage]);
   // Start with the server-safe width, then restore the user's saved preference
   // after hydration. Reading storage during initial render makes Next retain the
   // server default on a full reload.
@@ -135,7 +150,7 @@ export default function AppShell({ children }: { children: ReactNode }) {
   return (
     <div className="min-h-dvh lg:flex">
       {/* Laptop: side menu */}
-      <aside style={{ width: sidebarCollapsed ? 64 : sidebarWidth }} className={`hidden lg:sticky lg:top-0 lg:h-dvh lg:shrink-0 lg:flex-col lg:border-r lg:py-6 lg:border-line lg:bg-paper lg:flex ${sidebarCollapsed ? "lg:px-2" : "lg:px-4"}`}>
+  <aside style={{ width: sidebarCollapsed ? 64 : sidebarWidth }} className={`hidden transition-[width] duration-300 ease-out motion-reduce:transition-none lg:sticky lg:top-0 lg:h-dvh lg:shrink-0 lg:flex-col lg:border-r lg:py-6 lg:border-line lg:bg-paper lg:flex ${sidebarCollapsed ? "lg:px-2" : "lg:px-4"}`}>
         <div className={`flex items-start pb-6 ${inventory && !sidebarCollapsed ? "justify-start gap-2 border-b border-line px-2" : sidebarCollapsed ? "justify-center" : "justify-between gap-2 px-3"}`}>
           {!collapsed && <div className="flex min-w-0 items-center gap-2">
             <LogoMark size={36} />

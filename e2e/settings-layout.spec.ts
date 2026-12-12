@@ -53,8 +53,9 @@ test("desktop keeps the split menu and opens each available section", async ({ p
 
   const menu = page.getByRole("navigation", { name: "Settings menu" });
   await expect(menu).toBeVisible();
-  const menuToggle = page.getByRole("button", { name: "Menu chhupayein" });
+  const menuToggle = page.getByRole("button", { name: "Menu dikhayein" });
   expect(await menuToggle.evaluate((button) => button.getBoundingClientRect().height)).toBeGreaterThanOrEqual(44);
+  await expect(menuToggle).toHaveAttribute("aria-expanded", "false");
   const checks: Array<{ menu: RegExp; content: RegExp }> = [
     { menu: /Farm ki pehchaan/, content: /Farm ka naam/ },
     { menu: /Zabaan/, content: /App ki zabaan/ },
@@ -188,7 +189,7 @@ test("laptop Settings keeps every section control inside its panel", async ({ pa
             }),
           };
         });
-        expect(farmMetrics.columns, `${width}px Farm columns`).toBe(farmMetrics.panelWidth >= 900 ? 2 : 1);
+        expect(farmMetrics.columns, `${width}px Farm columns`).toBe(farmMetrics.panelWidth >= 840 ? 2 : 1);
         expect(farmMetrics.copyWidth, `${width}px logo title width`).toBeGreaterThanOrEqual(192);
         expect(farmMetrics.copyWordBreak).not.toBe("break-all");
         expect(farmMetrics.actionsFit, `${width}px logo actions`).toBe(true);
@@ -210,9 +211,22 @@ test("laptop Settings keeps every section control inside its panel", async ({ pa
         });
         if (accountLayout) {
           expect(accountLayout.headDisplay === "none", `${width}px compact account rows`).toBe(accountLayout.panelWidth <= 760);
-          expect(accountLayout.summaryColumns, `${width}px account summary columns`).toBe(accountLayout.panelWidth >= 1000 ? 4 : accountLayout.panelWidth >= 480 ? 2 : 1);
+          expect(accountLayout.summaryColumns, `${width}px account summary columns`).toBe(accountLayout.panelWidth >= 880 ? 4 : accountLayout.panelWidth >= 480 ? 2 : 1);
           expect(accountLayout.tableFits, `${width}px account table`).toBe(true);
         }
+      }
+
+      if (/Data · Backup/.test(tile.source)) {
+        const dataLayout = await panel.locator('[data-testid="settings-active-content"]').evaluate((content) => {
+          const columns = content.querySelector<HTMLElement>(".settings-data-columns");
+          if (!columns) return null;
+          const style = getComputedStyle(content);
+          return {
+            panelWidth: content.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight),
+            columns: getComputedStyle(columns).gridTemplateColumns.split(" ").length,
+          };
+        });
+        if (dataLayout) expect(dataLayout.columns, `${width}px data columns`).toBe(dataLayout.panelWidth >= 840 ? 2 : 1);
       }
 
       const layout = await panel.evaluate((root) => ({

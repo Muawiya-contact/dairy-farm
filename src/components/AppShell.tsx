@@ -264,7 +264,7 @@ export default function AppShell({ children }: { children: ReactNode }) {
                     else { setAnimalMenuOverride(true); showNavigation(event, href); }
                   }}
                   className={`flex min-h-11 items-center gap-3 rounded-xl px-3 py-2.5 text-[15px] font-semibold ${on ? "bg-berseem-soft text-berseem-deep" : "text-muted hover:bg-ground hover:text-ink"}`}>
-                  <Icon className="nav-icon" />{animalLabel}<BackIcon width={15} height={15} className={`ms-auto ${animalExpanded ? "rotate-90" : "-rotate-90"}`} />
+                  <Icon className="nav-icon" />{label}<BackIcon width={15} height={15} className={`ms-auto ${animalExpanded ? "rotate-90" : "-rotate-90"}`} />
                 </Link>
                 <div id="animal-nav" hidden={!animalExpanded} className="ms-4 mt-1 grid gap-1">
                   {animalLinks.map((item) => <Link key={item.href} href={item.href} aria-current={isActive(path, item.href) ? "page" : undefined}
@@ -340,7 +340,7 @@ export default function AppShell({ children }: { children: ReactNode }) {
         className="fixed inset-x-0 bottom-0 z-20 grid border-t border-line bg-paper/95 px-0.5 pt-1 pb-[max(10px,env(safe-area-inset-bottom))] backdrop-blur lg:hidden"
       >
         {visibleNav.map(({ href, label: navLabel, Icon }) => {
-          const label = href === "/janwar/" ? animalLabel : navLabel;
+          const label = navLabel;
           const on = isActive(path, href);
           return (
             <Link

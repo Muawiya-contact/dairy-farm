@@ -1,10 +1,10 @@
 import { expect, test } from "@playwright/test";
-import { signIn, testId } from "./helpers";
+import { go, signIn, testId } from "./helpers";
 
 test("animal workspace filters, creates, weighs and switches to RTL", async ({ page }, info) => {
   const tag = testId(info, "ANIMAL-WORKSPACE");
   await signIn(page);
-  await page.getByRole("link", { name: "Animal", exact: true }).filter({ visible: true }).click();
+  await go(page, "Janwar");
   await expect(page.getByRole("heading", { name: "Animal List" })).toBeVisible();
   await page.getByRole("button", { name: "Add Animal", exact: true }).click();
   const add = page.getByRole("dialog", { name: "Add Animal" });

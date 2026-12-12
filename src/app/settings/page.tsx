@@ -164,7 +164,7 @@ function BackupStatus({ lastBackupAt, reminderSupported }: { lastBackupAt: strin
   const label = !reminderSupported ? "Reminder abhi band hai" : age === null ? "Backup nahi liya" : age === 0 ? "Aaj backup liya" : `${age} din pehle`;
   const hue = !reminderSupported ? "#b87800" : age === null ? "#a3302a" : age <= 7 ? "#1f7a6c" : "#b87800";
   const arc = !reminderSupported ? 68 : age === null ? 82 : age <= 7 ? 100 : 68;
-  return <section className={`settings-card flex min-w-0 flex-col gap-4 p-4 sm:flex-row sm:items-center sm:p-5 ${color}`} aria-labelledby="backup-health-title">
+  return <section className={`settings-backup-card settings-card flex min-w-0 flex-col gap-4 p-4 sm:flex-row sm:items-center sm:p-5 ${color}`} aria-labelledby="backup-health-title">
     <span role="img" aria-label={`Backup health: ${label}`} className="settings-backup-ring grid size-24 shrink-0 place-items-center rounded-full p-2" style={{ "--settings-backup-color": hue, "--settings-backup-target": `${arc}%` } as React.CSSProperties}><span className="grid size-full place-items-center rounded-full bg-white"><CloudIcon width={34} height={34} /></span></span>
     <span className="min-w-0 flex-1"><span className="inline-flex items-center gap-2 rounded-full bg-current/10 px-3 py-1 text-xs font-bold"><WarningIcon width={16} height={16} />{label}</span><strong id="backup-health-title" className="mt-2 block font-display text-xl font-bold">Apne farm ki mukammal copy rakhein</strong><span className="mt-1 block text-sm text-muted">{reminderSupported ? `Har hafte aik dafa · aakhri backup: ${backupDay ? formatDay(backupDay) : "kabhi nahi"}` : "Backup ki tareekh yaad rakhne ka feature abhi dastiyab nahi."}</span><span className="block text-xs text-muted">Yeh download reminder hai; restore ka button filhal mojood nahi.</span></span>
     <FileTypeBadge ext="JSON" className="hidden size-12 shrink-0 sm:block" />
@@ -176,7 +176,7 @@ function BackupStatus({ lastBackupAt, reminderSupported }: { lastBackupAt: strin
 function DataSection({ lastBackupAt, backupReminderSupported }: { lastBackupAt: string | null | undefined; backupReminderSupported: boolean }) {
   return <div className="grid min-w-0 gap-4">
     <BackupStatus lastBackupAt={lastBackupAt} reminderSupported={backupReminderSupported} />
-    <div className="grid min-w-0 gap-4 xl:grid-cols-2">
+    <div className="settings-data-columns grid min-w-0 gap-4 xl:grid-cols-2">
       <div className="settings-card min-w-0 overflow-hidden p-4 sm:p-5"><ExportPanel initialMode="reports" /></div>
       <ImportPreviewSection />
     </div>
@@ -184,7 +184,7 @@ function DataSection({ lastBackupAt, backupReminderSupported }: { lastBackupAt: 
       <summary className="flex min-h-12 cursor-pointer list-none items-center gap-3 rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-haldi"><span className="grid size-10 shrink-0 place-items-center rounded-xl bg-settings-reminders-soft text-settings-reminders"><BookIcon /></span><span className="min-w-0 flex-1"><strong className="block">Purana Khata / janwar record</strong><span className="block text-sm text-muted">Pichlay saalon ka history archive</span></span><span className="rounded-xl border border-line px-3 py-2 text-sm font-semibold">Kholein</span></summary>
       <div className="mt-4 border-t border-line pt-4"><HistoricalImportSection /></div>
     </details>
-    <div className="grid gap-3 sm:grid-cols-2">
+    <div className="settings-data-links grid gap-3 sm:grid-cols-2">
       <Link href="/history/" className="flex min-h-20 items-center gap-3 rounded-2xl border border-settings-data-soft bg-paper p-4 font-semibold text-settings-data hover:bg-settings-data-soft"><span className="grid size-10 shrink-0 place-items-center rounded-xl bg-settings-data-soft"><BookIcon /></span><span className="min-w-0 flex-1"><span className="block">Purana record</span><span className="block text-xs font-normal text-muted">Import ki hui history</span></span><span className="ml-auto inline-flex items-center gap-1 rounded-full bg-ground px-2 py-1 text-xs" aria-hidden="true">Dekhein <ArrowRightIcon width={14} height={14} /></span></Link>
       <div className="rounded-2xl border border-line bg-paper p-3"><ConnectionCheckSection /></div>
     </div>
@@ -205,22 +205,22 @@ function FarmFields({ draft, setDraft, pending, logoSupported }: { draft: Settin
     catch (error) { setLogoError(friendlyError(error)); }
     finally { setLogoBusy(false); }
   };
-  return <div className="grid min-w-0 gap-5 xl:grid-cols-[minmax(0,1.1fr)_minmax(18rem,.72fr)]">
+  return <div className="settings-farm-layout grid min-w-0 gap-5">
     <div className="grid min-w-0 content-start gap-5">
-      <article className="settings-card flex min-w-0 flex-wrap items-center gap-4 p-4 sm:p-5">
+      <article className="settings-farm-logo-card settings-card flex min-w-0 flex-wrap items-center gap-4 p-4 sm:p-5">
         <span className="grid size-20 shrink-0 place-items-center overflow-hidden rounded-2xl border border-line bg-ground p-2"><Image src={draft.farm_logo_data || "/brand/icon-192.png"} alt="Farm ka logo" width={64} height={64} unoptimized className="size-16 object-contain" /></span>
-        <div className="min-w-0 flex-1"><h3 className="font-display text-lg font-bold">Farm ka logo</h3><p className="text-sm text-muted">Bill, receipt aur PDF ke upar</p><p className="mt-1 text-xs text-muted">{logoSupported ? "PNG, JPG ya WebP · 5 MB tak" : "Farm logo save karne ki sahulat abhi dastiyab nahi."}</p></div>
+        <div className="settings-farm-logo-copy min-w-0 flex-1"><h3 className="font-display text-lg font-bold">Farm ka logo</h3><p className="text-sm text-muted">Bill, receipt aur PDF ke upar</p><p className="mt-1 text-xs text-muted">{logoSupported ? "PNG, JPG ya WebP · 5 MB tak" : "Farm logo save karne ki sahulat abhi dastiyab nahi."}</p></div>
         <input ref={logoInput} data-testid="farm-logo-file" type="file" accept="image/png,image/jpeg,image/webp" className="sr-only" disabled={!logoSupported || pending || logoBusy} onChange={(event) => { const file = event.currentTarget.files?.[0]; event.currentTarget.value = ""; void changeLogo(file); }} />
-        <button type="button" disabled={!logoSupported || pending || logoBusy} onClick={() => logoInput.current?.click()} className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-line bg-paper px-4 font-semibold transition-colors hover:bg-ground disabled:cursor-not-allowed disabled:opacity-50"><ImageUpIcon width={18} height={18} />{logoBusy ? "Logo tayyar ho raha hai…" : "Badlein"}</button>
-        <button type="button" aria-label="Farm logo hata dein" title="Logo hata dein" disabled={!logoSupported || pending || logoBusy || !draft.farm_logo_data} onClick={() => { if (window.confirm("Farm ka logo hatakar app ka default logo rakh dein?")) setDraft("farm_logo_data", null); }} className="grid min-h-11 min-w-11 place-items-center rounded-xl border border-line text-muted transition-colors hover:bg-udhaar-soft hover:text-udhaar disabled:cursor-not-allowed disabled:opacity-40"><TrashIcon width={18} height={18} /></button>
+        <button type="button" disabled={!logoSupported || pending || logoBusy} onClick={() => logoInput.current?.click()} className="settings-farm-logo-action inline-flex min-h-11 items-center gap-2 rounded-xl border border-line bg-paper px-4 font-semibold transition-colors hover:bg-ground disabled:cursor-not-allowed disabled:opacity-50"><ImageUpIcon width={18} height={18} />{logoBusy ? "Logo tayyar ho raha hai…" : "Badlein"}</button>
+        <button type="button" aria-label="Farm logo hata dein" title="Logo hata dein" disabled={!logoSupported || pending || logoBusy || !draft.farm_logo_data} onClick={() => { if (window.confirm("Farm ka logo hatakar app ka default logo rakh dein?")) setDraft("farm_logo_data", null); }} className="settings-farm-logo-action grid min-h-11 min-w-11 place-items-center rounded-xl border border-line text-muted transition-colors hover:bg-udhaar-soft hover:text-udhaar disabled:cursor-not-allowed disabled:opacity-40"><TrashIcon width={18} height={18} /></button>
         {logoError && <p role="alert" className="w-full text-sm text-udhaar">Logo tabdeel nahi hua: {logoError}</p>}
       </article>
-      <div className="grid min-w-0 gap-4 sm:grid-cols-2">
+      <div className="settings-farm-fields-grid grid min-w-0 gap-4">
         <label className="min-w-0 font-semibold"><SettingField icon={BarnIcon}>Farm ka naam</SettingField><input required maxLength={120} disabled={pending} placeholder="Farm ka naam" value={draft.farm_name} onChange={(event) => setDraft("farm_name", event.target.value)} className={inputClass} /></label>
         <label className="min-w-0 font-semibold"><SettingField icon={PeopleIcon}>Maalik ka naam</SettingField><input maxLength={120} disabled={pending} placeholder="Maalik ka naam" value={draft.owner_name} onChange={(event) => setDraft("owner_name", event.target.value)} className={inputClass} /></label>
         <label className="min-w-0 font-semibold"><SettingField icon={PhoneIcon}>Contact number</SettingField><input type="tel" inputMode="tel" disabled={pending} placeholder="03xxxxxxxxx (optional)" value={draft.contact_phone} onChange={(event) => setDraft("contact_phone", event.target.value)} className={inputClass} /><span className="mt-1 block text-xs font-normal text-muted">Bill aur receipt par nazar aayega.</span></label>
         <NumberStepper id="settings-rate" label="Doodh ka rate" icon={TagIcon} value={draft.default_milk_rate} min={0.01} max={99_999_999.99} step={0.01} suffix="Rs/L" disabled={pending} onChange={(value) => setDraft("default_milk_rate", value)} />
-        <label className="min-w-0 font-semibold sm:col-span-2"><SettingField icon={WhatsappIcon}>WhatsApp bill paigham</SettingField><input maxLength={300} disabled={pending} placeholder="Bill ke neeche paigham" value={draft.whatsapp_footer} onChange={(event) => setDraft("whatsapp_footer", event.target.value)} className={inputClass} /><span className="mt-1 block text-xs font-normal text-muted">Bill aur receipt ke akhir mein yahi paigham aayega.</span></label>
+        <label className="settings-farm-whatsapp min-w-0 font-semibold"><SettingField icon={WhatsappIcon}>WhatsApp bill paigham</SettingField><input maxLength={300} disabled={pending} placeholder="Bill ke neeche paigham" value={draft.whatsapp_footer} onChange={(event) => setDraft("whatsapp_footer", event.target.value)} className={inputClass} /><span className="mt-1 block text-xs font-normal text-muted">Bill aur receipt ke akhir mein yahi paigham aayega.</span></label>
       </div>
     </div>
     <aside className="min-w-0" aria-label="Live WhatsApp bill preview" aria-live="polite">

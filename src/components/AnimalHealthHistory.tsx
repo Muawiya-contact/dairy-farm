@@ -426,8 +426,8 @@ export function AnimalHealthHistory({ animalId, events, attachments, categories,
               <Syringe size={34} strokeWidth={1.8} />
             </div>
             <div className="min-w-0">
-              <h3 className="font-display text-lg font-bold">Vaccination schedule</h3>
-              <p className="mt-1 whitespace-nowrap text-[11px] text-muted sm:text-sm">Vaccine aur booster ki yaad jald.</p>
+              <h3 className="font-display text-lg font-bold">Vaccine ka schedule</h3>
+              <p className="mt-1 whitespace-nowrap text-[11px] text-muted sm:text-sm">Vaccine aur booster plan jald.</p>
               <span role="status" className="mt-2 inline-flex rounded-full bg-paper px-2.5 py-1 text-xs font-semibold text-berseem-deep">Jald aa raha hai</span>
             </div>
           </div>
@@ -467,8 +467,8 @@ export function AnimalHealthHistory({ animalId, events, attachments, categories,
             <Droplets size={34} strokeWidth={1.8} />
           </div>
           <div className="min-w-0">
-            <h3 className="font-display text-lg font-bold">Mastitis history</h3>
-            <p className="mt-1 whitespace-nowrap text-[11px] text-muted sm:text-sm">Mastitis history aur alerts jald.</p>
+            <h3 className="font-display text-lg font-bold">Mastitis ka record</h3>
+            <p className="mt-1 whitespace-nowrap text-[11px] text-muted sm:text-sm">Mastitis ki tafseel jald.</p>
             <span role="status" className="mt-2 inline-flex rounded-full bg-paper px-2.5 py-1 text-xs font-semibold text-berseem-deep">Jald aa raha hai</span>
           </div>
         </div>

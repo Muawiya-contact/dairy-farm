@@ -113,7 +113,7 @@ it("shows existing vaccine history read-only and an empty shell without fake act
   renderWithQuery(<AnimalHealthHistory animalId="animal-1" events={[]} attachments={[]} categories={[]} accounts={[]} today="2026-10-20" active={false} busy={false} run={async (task) => task()} />);
   await user.click(await screen.findByRole("tab", { name: "Vaccination" }));
   const emptyPanel = screen.getByRole("tabpanel", { name: "Vaccination" });
-  expect(emptyPanel).toHaveTextContent("Vaccine aur booster ki yaad jald.");
+  expect(emptyPanel).toHaveTextContent("Vaccine aur booster plan jald.");
   expect(emptyPanel.querySelectorAll("button, input, form, select, textarea, a")).toHaveLength(0);
 
   cleanup();

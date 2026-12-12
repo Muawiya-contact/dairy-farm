@@ -8,7 +8,20 @@ describe("milk quality input", () => {
     });
   });
 
-  it.each(["1e2", "+4", "4.123", "text", "-1", "0"]) ("rejects invalid Fat %s", (raw) => {
+  it("enforces each field's storage range and precision", () => {
+    expect(parseMilkQualityValue("fat_percent", "15")).toBe(15);
+    expect(() => parseMilkQualityValue("fat_percent", "15.01")).toThrow(RangeError);
+    expect(parseMilkQualityValue("snf_percent", "20")).toBe(20);
+    expect(() => parseMilkQualityValue("snf_percent", "20.01")).toThrow(RangeError);
+    expect(parseMilkQualityValue("lr", "50")).toBe(50);
+    expect(() => parseMilkQualityValue("lr", "50.01")).toThrow(RangeError);
+    expect(parseMilkQualityValue("temperature_c", "-5")).toBe(-5);
+    expect(parseMilkQualityValue("temperature_c", "60")).toBe(60);
+    expect(() => parseMilkQualityValue("temperature_c", "-5.1")).toThrow(RangeError);
+    expect(() => parseMilkQualityValue("temperature_c", "60.1")).toThrow(RangeError);
+  });
+
+  it.each(["abc", "1e2", "+4", "4..5", "--1", "4.", "4.123", "-1", "0"]) ("rejects invalid Fat %s", (raw) => {
     expect(() => parseMilkQualityValue("fat_percent", raw)).toThrow(RangeError);
   });
 
@@ -20,6 +33,15 @@ describe("milk quality input", () => {
 
   it("identifies readings that need a soft confirmation only", () => {
     expect(milkQualityWarnings({ fat_percent: 11, snf_percent: 8.5, lr: 28, temperature_c: 20 })).toEqual(["fat_percent"]);
+  });
+
+  it("warns below and above each soft range but accepts the inclusive boundaries", () => {
+    expect(milkQualityWarnings({ fat_percent: 2.49, snf_percent: 6.99, lr: 21.99, temperature_c: -0.1 }))
+      .toEqual(["fat_percent", "snf_percent", "lr", "temperature_c"]);
+    expect(milkQualityWarnings({ fat_percent: 10.01, snf_percent: 10.01, lr: 36.01, temperature_c: 40.1 }))
+      .toEqual(["fat_percent", "snf_percent", "lr", "temperature_c"]);
+    expect(milkQualityWarnings({ fat_percent: 2.5, snf_percent: 7, lr: 22, temperature_c: 0 })).toEqual([]);
+    expect(milkQualityWarnings({ fat_percent: 10, snf_percent: 10, lr: 36, temperature_c: 40 })).toEqual([]);
   });
 
   it("hides absent quality fields while a preview reads an older staging schema", () => {

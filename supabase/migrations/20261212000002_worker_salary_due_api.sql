@@ -19,9 +19,11 @@ end $$;
 
 create or replace function private.guard_salary_period_active_dates() returns trigger
 language plpgsql security definer set search_path = '' as $$
+declare v_retired date;
 begin
   if date_trunc('month', new.salary_month)::date > date_trunc('month', public.farm_today())::date then return new; end if;
-  if coalesce((select due from public.worker_salary_due_for_month(new.staff_id, new.salary_month)), 0) <= 0 then raise exception 'STAFF_SALARY_NOT_ACTIVE_IN_MONTH' using errcode = 'P0001'; end if;
+  select retired_on into v_retired from public.staff where id = new.staff_id;
+  if v_retired is not null and date_trunc('month', new.salary_month)::date > date_trunc('month', v_retired)::date then raise exception 'STAFF_SALARY_NOT_ACTIVE_IN_MONTH' using errcode = 'P0001'; end if;
   return new;
 end $$;
 

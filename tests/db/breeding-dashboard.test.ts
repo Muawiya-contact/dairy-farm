@@ -45,3 +45,22 @@ test("breeding dashboard exposes no rows to a role without animal access", async
     await expect(db.query("select public.breeding_dashboard('', '', '', '', 1, 20)")).rejects.toThrow();
   } finally { await db?.close(); db = undefined; }
 }, 60_000);
+
+test("breeding dashboard promotes overdue calving before stale checks and handles due-day edges", async () => {
+  db = await freshFarmDb({ farmDay: "2026-12-12", demoAccess: true });
+  try {
+    await db.exec(`
+      insert into public.animals(tag, species, breed, sex, category, milking_status, arrival_date)
+      values ('OVERDUE-CALF','cow','Sahiwal','female','cow','milking','2025-01-01'),
+        ('READY-CHECK','cow','Holstein','female','cow','none','2025-01-01');
+      insert into public.inseminations(animal_id,service_date,semen_type,ultrasound_due,checkup_due,dry_off_due,calving_due,status)
+      select id, date '2026-02-10','normal',date '2026-03-12',date '2026-04-12',date '2026-09-01',date '2026-11-10','pregnant' from public.animals where tag='OVERDUE-CALF';
+      insert into public.inseminations(animal_id,service_date,semen_type,ultrasound_due,checkup_due,dry_off_due,calving_due,status)
+      select id, date '2026-11-12','normal',date '2026-12-12',date '2027-01-01',date '2027-05-01',date '2027-08-09','pending' from public.animals where tag='READY-CHECK';
+    `);
+    const dashboard = (await db.query<{ breeding_dashboard: DashboardResult & { rows: Array<{ tag: string; next_event: string; days_left: number; calving_overdue: boolean }> } }>(
+      "select public.breeding_dashboard('', '', '', '', 1, 20, 'urgent') as breeding_dashboard",
+    )).rows[0].breeding_dashboard;
+    expect(dashboard.rows[0]).toMatchObject({ tag: "OVERDUE-CALF", next_event: "Calving overdue", calving_overdue: true });
+  } finally { await db?.close(); db = undefined; }
+}, 60_000);

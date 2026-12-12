@@ -125,6 +125,13 @@ export default function AppShell({ children }: { children: ReactNode }) {
   // server default on a full reload.
   const [sidebarWidth, setSidebarWidth] = useState(SIDEBAR_DEFAULT_WIDTH);
   const [breedingOpen, setBreedingOpen] = useState(() => path.startsWith("/breeding"));
+  const toggleSidebar = () => setSidebarCollapsed((value) => {
+    const next = !value;
+    // While Settings temporarily manages the sidebar, a deliberate user toggle
+    // becomes the state that should be restored on the next route.
+    if (isSettingsPage) sidebarBeforeSettings.current = next;
+    return next;
+  });
   useEffect(() => {
     const restore = window.setTimeout(() => {
       try {
@@ -231,7 +238,7 @@ export default function AppShell({ children }: { children: ReactNode }) {
             aria-expanded={!sidebarCollapsed}
             aria-controls="desktop-main-nav"
             title={sidebarCollapsed ? "Menu dikhayein" : "Menu chhupayein"}
-            onClick={() => setSidebarCollapsed((value) => !value)}
+            onClick={toggleSidebar}
             className="flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-xl border border-line text-berseem hover:bg-berseem-soft"
           >
             <BackIcon width={18} height={18} className={sidebarCollapsed ? "rotate-180" : undefined} />

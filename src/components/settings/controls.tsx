@@ -26,7 +26,6 @@ export function SettingsSwitch({ label, checked, onChange, disabled = false, id 
     className={`relative inline-flex min-h-11 min-w-[3.5rem] items-center rounded-full border-2 p-1 transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-haldi focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-60 motion-reduce:transition-none ${checked ? "border-berseem bg-berseem" : "border-line bg-ground"}`}
   >
     <span aria-hidden="true" className={`block size-7 rounded-full bg-white shadow-sm transition-transform duration-150 motion-reduce:transition-none ${checked ? "translate-x-5" : "translate-x-0"}`} />
-    <span className="sr-only">{checked ? "Chalu" : "Band"}</span>
   </button>;
 }
 

@@ -35,7 +35,7 @@ it("keeps the complete JSON backup separate from the selected report/table forma
   expect(within(backup).queryByRole("combobox")).not.toBeInTheDocument();
   expect(within(formats).queryByRole("combobox")).not.toBeInTheDocument();
 
-  await userEvent.click(within(formats).getByRole("button", { name: "PDF file PDF .pdf" }));
+  await userEvent.click(within(formats).getByRole("button", { name: "PDF" }));
   await userEvent.click(within(formats).getByRole("button", { name: "Download" }));
   await waitFor(() => expect(exportMocks.exportRows).toHaveBeenCalledWith(
     "dairy-milk_month_summary-2026-10", "Doodh ka khulasa", ["produced"], [{ produced: 7.5 }], "pdf",
@@ -43,12 +43,12 @@ it("keeps the complete JSON backup separate from the selected report/table forma
   await userEvent.click(within(formats).getByText("Mazeed reports aur table exports"));
   await userEvent.click(within(formats).getByRole("button", { name: "Janwar · Download PDF" }));
   await waitFor(() => expect(exportMocks.exportRows).toHaveBeenCalledWith("dairy-animals", "Janwar", ["tag"], [{ tag: "101" }], "pdf"));
-  await userEvent.click(within(formats).getByRole("button", { name: "XLSX file Excel .xlsx" }));
+  await userEvent.click(within(formats).getByRole("button", { name: "Excel" }));
   await userEvent.click(within(formats).getByRole("button", { name: "Download" }));
   await waitFor(() => expect(exportMocks.exportRows).toHaveBeenCalledWith(
     "dairy-milk_month_summary-2026-10", "Doodh ka khulasa", ["produced"], [{ produced: 7.5 }], "xlsx",
   ));
-  await userEvent.click(within(formats).getByRole("button", { name: "CSV file CSV .csv" }));
+  await userEvent.click(within(formats).getByRole("button", { name: "CSV" }));
   await userEvent.click(within(formats).getByRole("button", { name: "Nasl kashi register · Download CSV" }));
   await waitFor(() => expect(exportMocks.exportRows).toHaveBeenCalledWith(
     "dairy-nasl-kashi-register", "Nasl kashi register", ["tag"], [{ tag: "101" }], "csv",

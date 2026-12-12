@@ -78,35 +78,39 @@ a placeholder only. This change adds no database tables or migrations.
 
 ## Level 7: Regression and release evidence
 
-- **Auto:** the full unit suite passed (146 files, 626 tests). After the final
-  copy and branch adjustments, focused Sehat and shell tests passed (24/24).
-  ESLint passed with `.netlify/**` excluded; the default lint command also
-  scans this checkout's ignored Netlify static output and reports generated
-  minified JavaScript errors. Next route types and `tsc --noEmit` passed after
-  removing one stale ignored route type. The production build passed with a
-  local staging-shaped environment and a placeholder public key; no deploy was
-  made. E2E and architecture CI are still pending on the updated PR head.
+- **Auto:** the rebased full unit suite passed (156 files, 649 tests). ESLint
+  passed with `.netlify/**` excluded and two existing warnings (font loading
+  in `layout.tsx` and an `<img>` in Settings); no lint errors. Next route type
+  generation and `tsc --noEmit` passed. The production build passed with a
+  local staging-shaped environment, placeholder public key, and the Sehat flag
+  enabled. On code head `16f42d9`, GitHub `check`, E2E and architecture checks
+  passed. The next Deploy Preview build is required for the final manual tab
+  pass.
 - **Manual — staging Deploy Preview:** re-run the full
   [milk-withdrawal QA matrix](milk-withdrawal-qa.md), with special attention
   to treatment/vaccine/deworming holds, report totals and sale locks.
-- **Database:** these tabs add no migration. A read-only migration list shows
-  the withdrawal versions in this branch already recorded on staging
-  (`20261211000008`, `20261211000010`, `20261211150000`,
-  `20261211160000`, `20261211180000`). Staging still has remote-only history,
-  including `20261210235959`, `20261211000002–00003`, `20261211000006–00007`,
-  `20261211000009`, `20261211000011–00014`, and
-  `20261212000001–00003` / `20261212120000–20100`. Full repository/staging
-  parity is therefore not confirmed. No migration was applied or repaired in
-  this review; do not include unrelated history in this PR.
+- **Database:** the tabs add no schema changes. After PR #150 merged, its
+  `20261211000008_staging_demo_team_helpers.sql` exposed a version collision
+  with the withdrawal base migration. The withdrawal migration now uses the
+  unused, correctly ordered `20261211000005` version. A read-only staging
+  catalog check confirmed its tables, columns, constraints, indexes, policies,
+  RLS, triggers, and RPC functions already exist. On 12 Dec 2026, Codex
+  (authorized by Muawiya Amir) registered that version as applied in the
+  staging migration history; the SQL was not executed again. The resulting
+  migration list matches all migrations in this checkout. Staging still has
+  three remote-only versions (`20261210235959`, `20261212120000`,
+  `20261212120100`); they were not changed because they are outside this PR.
 - **Production:** no database, deploy or data changes were made. With the flag
   unset, upcoming tabs remain disabled; the production environment was not
   edited or independently rechecked for a configured override.
 
 ## Preview evidence
 
-Pending the updated `main`-based Deploy Preview build and staging flag
-configuration. The open Netlify settings tab is signed out, and this account's
-CLI cannot write environment variables. Attach screenshots for enabled tabs,
-flag-off single-section layout,
-Vaccination with and without existing events, Mastitis, and a 390px phone
-viewport after the preview is available.
+The existing live Deploy Preview still serves the older `e099055` build; its
+newest listed #152 deploy has not yet rebuilt the updated `main`-based head.
+The user is signed in to the browser and the staging project is accessible.
+On staging Netlify project `demo-dairy-app`,
+`NEXT_PUBLIC_SHOW_UPCOMING_SEHAT` is `true` for its main deploy and Deploy
+Previews, and `false` for branch deploys, Preview Server/Agent Runners, and
+local Netlify CLI. The separate production Netlify site was not changed. Final
+manual checks on the refreshed Deploy Preview remain pending.

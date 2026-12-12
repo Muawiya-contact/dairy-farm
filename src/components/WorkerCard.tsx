@@ -5,6 +5,8 @@ import { useEffect, useRef, useState } from "react";
 import type { Worker } from "@/lib/workers";
 import type { WorkerAccess } from "@/lib/workers";
 import { formatWorkerPhone } from "@/lib/workers";
+import { formatDay } from "@/lib/dates";
+import { money } from "@/lib/farm-data";
 import { WorkerDemoPortrait } from "./WorkerDemoPortrait";
 
 const palette: Record<string, string> = {
@@ -25,7 +27,7 @@ export function WorkerCard({ worker, superWorker, retired, onEdit, onRetire, onO
         {open && <div onClick={(event) => event.stopPropagation()} className="absolute right-0 z-10 mt-2 w-40 rounded-xl border border-line bg-paper p-1 text-sm shadow-lg"><button type="button" onClick={() => { setOpen(false); onEdit(); }} className="w-full rounded-lg px-3 py-2 text-left hover:bg-ground">Edit</button><button type="button" onClick={() => { setOpen(false); onRetire(); }} className="w-full rounded-lg px-3 py-2 text-left hover:bg-ground">{retired ? "Wapis laayein" : "Retire karein"}</button></div>}
       </div>
     </div>
-    <div className="p-4"><h2 title={worker.name} className="truncate font-display text-2xl font-bold">{worker.name}</h2><div className="mt-3 flex flex-wrap gap-2"><span className={`rounded-full px-3 py-1 text-sm font-bold ${retired ? "bg-ground text-muted" : palette[worker.role ?? "Mulazim"] ?? palette.Mulazim}`}>{retired ? "Retired" : worker.role}</span>{superWorker?.is_active && <span title="App mein login kar sakta hai" className="rounded-full bg-haldi-soft px-3 py-1 text-sm font-bold text-haldi-ink">⭐ Super worker</span>}{superWorker && !superWorker.is_active && <span className="rounded-full bg-ground px-3 py-1 text-sm font-bold text-muted">Login band</span>}</div>{retired && worker.retired_on && <p className="mt-2 text-xs text-muted">Retired: {worker.retired_on}</p>}<a onClick={(event) => event.stopPropagation()} href={`tel:${worker.phone ?? ""}`} className="mt-4 flex min-h-11 items-center gap-2 text-lg font-semibold"><span aria-hidden>☎</span>{formatWorkerPhone(worker.phone)}</a></div>
+    <div className="p-4"><h2 title={worker.name} className="truncate font-display text-2xl font-bold">{worker.name}</h2><div className="mt-3 flex flex-wrap gap-2"><span className={`rounded-full px-3 py-1 text-sm font-bold ${retired ? "bg-ground text-muted" : palette[worker.role ?? "Mulazim"] ?? palette.Mulazim}`}>{retired ? "Retired" : worker.role}</span>{superWorker?.is_active && <span title="App mein login kar sakta hai" className="rounded-full bg-haldi-soft px-3 py-1 text-sm font-bold text-haldi-ink">⭐ Super worker</span>}{superWorker && !superWorker.is_active && <span className="rounded-full bg-ground px-3 py-1 text-sm font-bold text-muted">Login band</span>}</div>{retired && worker.retired_on && <p className="mt-2 text-xs text-muted">Retired: {formatDay(worker.retired_on)}</p>}<a onClick={(event) => event.stopPropagation()} href={`tel:${worker.phone ?? ""}`} className="mt-4 flex min-h-11 items-center gap-2 text-lg font-semibold"><span aria-hidden>☎</span>{formatWorkerPhone(worker.phone)}</a><div className="mt-2 flex items-center justify-between gap-2 text-xs text-muted"><span>▣ Joined {formatDay(worker.joined_on)}</span><span className="font-semibold text-ink">{money(worker.monthly_salary ?? 0)}/month</span></div></div>
   </article>;
 }
 

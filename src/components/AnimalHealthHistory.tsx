@@ -1,7 +1,8 @@
 "use client";
 
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useRef, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
+import { Droplets, Pill, Syringe } from "lucide-react";
 import { canManageVeterinaryDetails, correctMilkWithdrawal, money, recordHealthEvent, shortDate, type Account, type ExpenseCategory, type HealthEvent, type HealthEventAttachment, type MilkWithdrawalPeriod } from "@/lib/farm-data";
 import { addDays } from "@/lib/dates";
 import { parseAmount } from "@/lib/format";
@@ -15,6 +16,40 @@ const kindLabel: Record<string, string> = { vaccine: "Vaccine", treatment: "Ilaj
 type HealthFilter = "all" | "vaccine" | "deworming";
 const milkWithdrawalKinds = new Set(["treatment", "vaccine", "deworming"]);
 const milkWithdrawalQuickDays = [3, 5, 7, 14, 21, 28] as const;
+type SehatTab = "ilaj" | "vaccination" | "mastitis";
+const sehatTabIds: SehatTab[] = ["ilaj", "vaccination", "mastitis"];
+const sehatTabStorageKey = "dairy-farm:sehat:last-tab";
+
+function isSehatTab(value: string | null): value is SehatTab {
+  return value !== null && sehatTabIds.includes(value as SehatTab);
+}
+
+function getRememberedSehatTab(): SehatTab | null {
+  try {
+    const value = window.localStorage.getItem(sehatTabStorageKey);
+    return isSehatTab(value) ? value : null;
+  } catch {
+    return null;
+  }
+}
+
+function rememberSehatTab(tab: SehatTab) {
+  try {
+    window.localStorage.setItem(sehatTabStorageKey, tab);
+  } catch {
+    // Tabs remain usable when browser storage is blocked or full.
+  }
+}
+
+export function upcomingSehatEnabled(value = process.env.NEXT_PUBLIC_SHOW_UPCOMING_SEHAT) {
+  return value === "true";
+}
+
+const sehatTabs = [
+  { id: "ilaj", label: "Ilaj aur milk hold", Icon: Pill },
+  { id: "vaccination", label: "Vaccination", Icon: Syringe },
+  { id: "mastitis", label: "Mastitis", Icon: Droplets },
+] as const;
 
 function WithdrawalPeriodControls({ period, eventDate, today }: { period: MilkWithdrawalPeriod; eventDate: string; today: string }) {
   const queryClient = useQueryClient();
@@ -133,6 +168,9 @@ export function AnimalHealthHistory({ animalId, events, attachments, categories,
   busy: boolean;
   run: (task: () => Promise<void>) => Promise<void>;
 }) {
+  const showUpcomingTabs = upcomingSehatEnabled();
+  const [activeSehatTab, setActiveSehatTab] = useState<SehatTab>("ilaj");
+  const tabRefs = useRef<Array<HTMLButtonElement | null>>([]);
   const [cost, setCost] = useState(0);
   const [kind, setKind] = useState("vaccine");
   const [milkWithdrawal, setMilkWithdrawal] = useState(false);
@@ -151,9 +189,58 @@ export function AnimalHealthHistory({ animalId, events, attachments, categories,
   const canManagePrivateDetails = veterinaryDetailsAccess.data === true && !veterinaryDetailsAccess.isFetching;
   const history = [...events].filter((event) => filter === "all" || event.kind === filter)
     .sort((a, b) => b.event_date.localeCompare(a.event_date) || b.created_at.localeCompare(a.created_at));
+  const vaccineHistory = events.filter((event) => event.kind === "vaccine")
+    .sort((a, b) => b.event_date.localeCompare(a.event_date) || b.created_at.localeCompare(a.created_at));
   const totalCost = events.reduce((sum, event) => sum + Number(event.cost || 0), 0);
   const farmCategories = categories.filter((category) => category.active && category.is_farm_cost);
   const activeAccounts = accounts.filter((account) => account.active);
+
+  useEffect(() => {
+    const syncFromUrl = () => {
+      const url = new URL(window.location.href);
+      const rawTab = url.searchParams.get("sehat");
+      const requestedTab = isSehatTab(rawTab) ? rawTab : null;
+      const nextTab: SehatTab = !showUpcomingTabs || (rawTab !== null && requestedTab === null)
+        ? "ilaj"
+        : requestedTab ?? getRememberedSehatTab() ?? "ilaj";
+
+      if ((rawTab !== null && rawTab !== nextTab) || (rawTab === null && nextTab !== "ilaj")) {
+        url.searchParams.set("sehat", nextTab);
+        window.history.replaceState(null, "", url);
+      }
+
+      setActiveSehatTab(nextTab);
+      rememberSehatTab(nextTab);
+    };
+
+    syncFromUrl();
+    window.addEventListener("popstate", syncFromUrl);
+    return () => window.removeEventListener("popstate", syncFromUrl);
+  }, [animalId, showUpcomingTabs]);
+
+  const selectSehatTab = (tab: SehatTab) => {
+    if (!showUpcomingTabs && tab !== "ilaj") return;
+    setActiveSehatTab(tab);
+    rememberSehatTab(tab);
+    const url = new URL(window.location.href);
+    if (url.searchParams.get("sehat") !== tab) {
+      url.searchParams.set("sehat", tab);
+      window.history.pushState(null, "", url);
+    }
+  };
+
+  const onSehatTabKeyDown = (event: KeyboardEvent<HTMLButtonElement>, index: number) => {
+    if (!showUpcomingTabs) return;
+    let nextIndex: number | null = null;
+    if (event.key === "ArrowRight") nextIndex = (index + 1) % sehatTabs.length;
+    if (event.key === "ArrowLeft") nextIndex = (index + sehatTabs.length - 1) % sehatTabs.length;
+    if (event.key === "Home") nextIndex = 0;
+    if (event.key === "End") nextIndex = sehatTabs.length - 1;
+    if (nextIndex === null) return;
+    event.preventDefault();
+    tabRefs.current[nextIndex]?.focus();
+    selectSehatTab(sehatTabs[nextIndex].id);
+  };
 
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -223,6 +310,30 @@ export function AnimalHealthHistory({ animalId, events, attachments, categories,
   ];
 
   return <Panel title="Sehat aur vet history" className="lg:col-span-2">
+    {showUpcomingTabs && <div className="-mx-1 mb-3 overflow-x-auto px-1 pb-1">
+      <div role="tablist" aria-label="Sehat ke sections" className="flex w-max min-w-full gap-2">
+        {sehatTabs.map(({ id, label, Icon }, index) => <button
+          key={id}
+          ref={(element) => { tabRefs.current[index] = element; }}
+          type="button"
+          id={`sehat-tab-${id}`}
+          role="tab"
+          aria-selected={activeSehatTab === id}
+          aria-controls={`sehat-panel-${id}`}
+          tabIndex={activeSehatTab === id ? 0 : -1}
+          onClick={() => selectSehatTab(id)}
+          onKeyDown={(event) => onSehatTabKeyDown(event, index)}
+          className={`inline-flex min-h-11 shrink-0 items-center gap-2 rounded-xl border px-3 text-sm font-semibold focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-berseem ${activeSehatTab === id ? "border-berseem bg-berseem-soft text-berseem-deep" : "border-line bg-paper text-ink hover:bg-ground"}`}
+        ><Icon aria-hidden="true" size={18} strokeWidth={2} />{label}</button>)}
+      </div>
+    </div>}
+    <div
+      id="sehat-panel-ilaj"
+      role={showUpcomingTabs ? "tabpanel" : undefined}
+      aria-labelledby={showUpcomingTabs ? "sehat-tab-ilaj" : undefined}
+      hidden={showUpcomingTabs && activeSehatTab !== "ilaj"}
+      className="min-w-0"
+    >
     <div className="flex flex-wrap items-center justify-between gap-2">
       <p className="text-sm text-muted">Health record par darj kharcha — farm expenses ke saath sirf aik dafa ledger mein jata hai.</p>
       <strong className="text-sm">Recorded medical total: {money(totalCost)}</strong>
@@ -300,5 +411,68 @@ export function AnimalHealthHistory({ animalId, events, attachments, categories,
         {canManagePrivateDetails && <HealthAttachments event={event} attachments={eventAttachments} busy={busy} run={run} />}
       </li>;
     })}</ol> : <p className="mt-3 text-sm text-muted">Is filter mein health record nahi.</p>}
+    </div>
+    {showUpcomingTabs && <>
+      <section
+        id="sehat-panel-vaccination"
+        role="tabpanel"
+        aria-labelledby="sehat-tab-vaccination"
+        hidden={activeSehatTab !== "vaccination"}
+        className="min-w-0"
+      >
+        <div className="grid min-w-0 gap-4 md:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)]">
+          <div className="flex min-w-0 items-center gap-4 rounded-2xl border border-line bg-ground p-4 sm:p-5">
+            <div aria-hidden="true" className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-berseem-soft text-berseem-deep sm:h-20 sm:w-20">
+              <Syringe size={34} strokeWidth={1.8} />
+            </div>
+            <div className="min-w-0">
+              <h3 className="font-display text-lg font-bold">Vaccine ka schedule</h3>
+              <p className="mt-1 whitespace-nowrap text-[11px] text-muted sm:text-sm">Vaccine aur booster plan jald.</p>
+              <span role="status" className="mt-2 inline-flex rounded-full bg-paper px-2.5 py-1 text-xs font-semibold text-berseem-deep">Jald aa raha hai</span>
+            </div>
+          </div>
+          {vaccineHistory.length > 0 && <div className="min-w-0 rounded-2xl border border-line p-4">
+            <h3 className="font-display font-bold">Pehle darj vaccine entries</h3>
+            <ol className="mt-2 divide-y divide-line">
+              {vaccineHistory.map((event) => <li key={event.id} className="py-3 text-sm first:pt-0 last:pb-0">
+                <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-1">
+                  <strong className="min-w-0 break-words">{event.title}</strong>
+                  <time className="shrink-0 text-muted">{shortDate(event.event_date)}</time>
+                </div>
+                {event.medicine && <p className="mt-1 text-muted">Product: {event.medicine}</p>}
+                {event.next_due_date && <p className="mt-1 font-semibold text-berseem-deep">Agli due tareekh: {shortDate(event.next_due_date)}</p>}
+              </li>)}
+            </ol>
+            <a
+              href={`/janwar/?id=${encodeURIComponent(animalId)}&sehat=ilaj`}
+              onClick={(event) => {
+                if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+                event.preventDefault();
+                selectSehatTab("ilaj");
+              }}
+              className="mt-4 inline-flex min-h-11 items-center font-semibold text-berseem-deep underline underline-offset-2 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-berseem"
+            >Nayi vaccine entry → Ilaj aur milk hold</a>
+          </div>}
+        </div>
+      </section>
+      <section
+        id="sehat-panel-mastitis"
+        role="tabpanel"
+        aria-labelledby="sehat-tab-mastitis"
+        hidden={activeSehatTab !== "mastitis"}
+        className="min-w-0"
+      >
+        <div className="flex min-w-0 items-center gap-4 rounded-2xl border border-line bg-ground p-4 sm:p-5">
+          <div aria-hidden="true" className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-berseem-soft text-berseem-deep sm:h-20 sm:w-20">
+            <Droplets size={34} strokeWidth={1.8} />
+          </div>
+          <div className="min-w-0">
+            <h3 className="font-display text-lg font-bold">Mastitis ka record</h3>
+            <p className="mt-1 whitespace-nowrap text-[11px] text-muted sm:text-sm">Mastitis ki tafseel jald.</p>
+            <span role="status" className="mt-2 inline-flex rounded-full bg-paper px-2.5 py-1 text-xs font-semibold text-berseem-deep">Jald aa raha hai</span>
+          </div>
+        </div>
+      </section>
+    </>}
   </Panel>;
 }

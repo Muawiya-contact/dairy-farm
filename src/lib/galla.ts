@@ -20,9 +20,11 @@ export async function getGallaToday(): Promise<string> {
   return data;
 }
 
-export async function getAccountMonth(month: string): Promise<AccountMonth[]> {
+export async function getAccountMonth(month: string, signal?: AbortSignal): Promise<AccountMonth[]> {
   const { start } = monthBounds(month);
-  const { data, error } = await getSupabase().rpc("account_month_summary", { p_month: start });
+  let query = getSupabase().rpc("account_month_summary", { p_month: start });
+  if (signal) query = query.abortSignal(signal);
+  const { data, error } = await query;
   if (error) throw error;
   return data ?? [];
 }

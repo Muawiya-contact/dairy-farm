@@ -41,9 +41,17 @@ export async function recordWorkerMoney(input: { id: string; staffId: string; ki
 export async function recordWorkerSalary(input: { id: string; staff: Worker; month: string; date: string; accountId: string; amount: number; note: string | null; options: WorkerPaymentOptions }): Promise<void> {
   const db = getSupabase(); let period = input.options.period;
   if (!period) {
-    const { data, error } = await db.from("salary_periods").insert({ id: crypto.randomUUID(), staff_id: input.staff.id, salary_month: `${input.month}-01`, agreed_amount: input.staff.monthly_salary }).select("*").single();
+    const { data: dueRows, error: dueError } = await (db.rpc as unknown as Rpc)<{ due: number }>("worker_salary_due_for_month", { p_staff: input.staff.id, p_month: `${input.month}-01` });
+    if (dueError) throw dueError;
+    const agreedAmount = Number(dueRows?.[0]?.due ?? 0);
+    const { data, error } = await db.from("salary_periods").insert({ id: crypto.randomUUID(), staff_id: input.staff.id, salary_month: `${input.month}-01`, agreed_amount: agreedAmount }).select("*").single();
     if (error) throw error; period = data;
   }
   if (!input.options.salaryCategory) throw new Error("SALARY_CATEGORY_MISSING");
   await recordSalaryPayment(input.id, input.options.salaryCategory.id, { date: input.date, periodId: period.id, staffId: input.staff.id, accountId: input.accountId, amount: input.amount, note: input.note });
+}
+
+export async function deleteWorkerPermanently(staffId: string, confirmedName: string): Promise<void> {
+  const { error } = await (getSupabase().rpc as unknown as (name: string, args: Record<string, unknown>) => Promise<{ error: Error | null }>)("delete_worker_permanently", { p_staff_id: staffId, p_confirm_name: confirmedName });
+  if (error) throw error;
 }

@@ -22,6 +22,7 @@ export default defineConfig({
   projects: [
     { name: "mobile", use: mobileDevice },
     { name: "desktop", use: { ...devices["Desktop Chrome"], viewport: { width: 1366, height: 900 } } },
+    { name: "firefox-hijri", testMatch: "**/settings-hijri-firefox.spec.ts", use: { ...devices["Desktop Firefox"] } },
   ],
   webServer: {
     command: "node scripts/e2e-webserver.mjs",

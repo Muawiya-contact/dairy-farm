@@ -1,6 +1,6 @@
-import { cleanup, fireEvent, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { beforeEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { farmMocks, renderWithQuery, supabaseMocks } from "./utils";
 import { AnimalHealthHistory } from "@/components/AnimalHealthHistory";
 import type { HealthEvent } from "@/lib/farm-data";
@@ -22,6 +22,127 @@ beforeEach(() => {
   supabaseMocks.getSupabase.mockReturnValue({
     rpc: vi.fn(() => rpcResponse(true)),
   } as never);
+});
+
+afterEach(() => {
+  vi.restoreAllMocks();
+  vi.unstubAllEnvs();
+  window.localStorage.clear();
+  window.history.replaceState(null, "", "/");
+});
+
+it("shows accessible Sehat tabs, supports keyboard navigation, and follows browser history", async () => {
+  vi.stubEnv("NEXT_PUBLIC_SHOW_UPCOMING_SEHAT", "true");
+  const user = userEvent.setup();
+  renderWithQuery(<AnimalHealthHistory animalId="animal-1" events={[]} attachments={[]} categories={[]} accounts={[]} today="2026-10-20" active={false} busy={false} run={async (task) => task()} />);
+
+  const tablist = await screen.findByRole("tablist", { name: "Sehat ke sections" });
+  const ilaj = screen.getByRole("tab", { name: "Ilaj aur milk hold" });
+  const vaccination = screen.getByRole("tab", { name: "Vaccination" });
+  const mastitis = screen.getByRole("tab", { name: "Mastitis" });
+  expect(tablist).toBeInTheDocument();
+  expect(ilaj).toHaveAttribute("aria-selected", "true");
+  expect(ilaj).toHaveAttribute("tabindex", "0");
+
+  ilaj.focus();
+  fireEvent.keyDown(ilaj, { key: "ArrowRight" });
+  expect(vaccination).toHaveFocus();
+  expect(vaccination).toHaveAttribute("aria-selected", "true");
+  expect(new URL(window.location.href).searchParams.get("sehat")).toBe("vaccination");
+
+  fireEvent.keyDown(vaccination, { key: "ArrowRight" });
+  expect(mastitis).toHaveFocus();
+  fireEvent.keyDown(mastitis, { key: "Home" });
+  expect(ilaj).toHaveFocus();
+  fireEvent.keyDown(ilaj, { key: "End" });
+  expect(mastitis).toHaveFocus();
+  fireEvent.keyDown(mastitis, { key: "ArrowLeft" });
+  expect(vaccination).toHaveFocus();
+
+  await user.click(mastitis);
+  expect(new URL(window.location.href).searchParams.get("sehat")).toBe("mastitis");
+  window.history.replaceState(null, "", "/janwar/?id=animal-1&sehat=vaccination");
+  fireEvent(window, new PopStateEvent("popstate"));
+  await waitFor(() => expect(vaccination).toHaveAttribute("aria-selected", "true"));
+});
+
+it("opens direct Sehat links, remembers the last tab, and falls back safely for unknown values", async () => {
+  vi.stubEnv("NEXT_PUBLIC_SHOW_UPCOMING_SEHAT", "true");
+  window.history.replaceState(null, "", "/janwar/?id=animal-1&sehat=mastitis");
+  const first = renderWithQuery(<AnimalHealthHistory animalId="animal-1" events={[]} attachments={[]} categories={[]} accounts={[]} today="2026-10-20" active={false} busy={false} run={async (task) => task()} />);
+  expect(await screen.findByRole("tab", { name: "Mastitis" })).toHaveAttribute("aria-selected", "true");
+  first.unmount();
+
+  window.history.replaceState(null, "", "/janwar/?id=animal-1");
+  renderWithQuery(<AnimalHealthHistory animalId="animal-1" events={[]} attachments={[]} categories={[]} accounts={[]} today="2026-10-20" active={false} busy={false} run={async (task) => task()} />);
+  expect(await screen.findByRole("tab", { name: "Mastitis" })).toHaveAttribute("aria-selected", "true");
+  expect(new URL(window.location.href).searchParams.get("sehat")).toBe("mastitis");
+
+  cleanup();
+  window.history.replaceState(null, "", "/janwar/?id=animal-1&sehat=unknown");
+  renderWithQuery(<AnimalHealthHistory animalId="animal-1" events={[]} attachments={[]} categories={[]} accounts={[]} today="2026-10-20" active={false} busy={false} run={async (task) => task()} />);
+  await waitFor(() => expect(screen.getByRole("tab", { name: "Ilaj aur milk hold" })).toHaveAttribute("aria-selected", "true"));
+  expect(new URL(window.location.href).searchParams.get("sehat")).toBe("ilaj");
+});
+
+it("keeps upcoming sections hidden when the feature flag is off", async () => {
+  vi.stubEnv("NEXT_PUBLIC_SHOW_UPCOMING_SEHAT", "false");
+  window.history.replaceState(null, "", "/janwar/?id=animal-1&sehat=vaccination");
+  renderWithQuery(<AnimalHealthHistory animalId="animal-1" events={[]} attachments={[]} categories={[]} accounts={[]} today="2026-10-20" active={false} busy={false} run={async (task) => task()} />);
+
+  await screen.findByText("Recorded medical total: Rs 0");
+  expect(screen.queryByRole("tablist")).not.toBeInTheDocument();
+  expect(screen.queryByText("Vaccination schedule")).not.toBeInTheDocument();
+  expect(new URL(window.location.href).searchParams.get("sehat")).toBe("ilaj");
+});
+
+it("keeps tab navigation usable when browser storage is blocked", async () => {
+  vi.stubEnv("NEXT_PUBLIC_SHOW_UPCOMING_SEHAT", "true");
+  vi.spyOn(Storage.prototype, "getItem").mockImplementation(() => { throw new Error("Storage is blocked"); });
+  vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => { throw new Error("Storage is blocked"); });
+  const user = userEvent.setup();
+  renderWithQuery(<AnimalHealthHistory animalId="animal-1" events={[]} attachments={[]} categories={[]} accounts={[]} today="2026-10-20" active={false} busy={false} run={async (task) => task()} />);
+
+  await user.click(await screen.findByRole("tab", { name: "Mastitis" }));
+  expect(screen.getByRole("tab", { name: "Mastitis" })).toHaveAttribute("aria-selected", "true");
+});
+
+it("shows existing vaccine history read-only and an empty shell without fake actions", async () => {
+  vi.stubEnv("NEXT_PUBLIC_SHOW_UPCOMING_SEHAT", "true");
+  const user = userEvent.setup();
+  renderWithQuery(<AnimalHealthHistory animalId="animal-1" events={[]} attachments={[]} categories={[]} accounts={[]} today="2026-10-20" active={false} busy={false} run={async (task) => task()} />);
+  await user.click(await screen.findByRole("tab", { name: "Vaccination" }));
+  const emptyPanel = screen.getByRole("tabpanel", { name: "Vaccination" });
+  expect(emptyPanel).toHaveTextContent("Vaccine aur booster plan jald.");
+  expect(emptyPanel.querySelectorAll("button, input, form, select, textarea, a")).toHaveLength(0);
+
+  cleanup();
+  renderWithQuery(<AnimalHealthHistory animalId="animal-1" events={[
+    event({ id: "vaccine-1", kind: "vaccine", title: "FMD vaccine", event_date: "2026-10-19", medicine: "Batch 4", next_due_date: "2027-04-19" }),
+    event({ id: "treatment-1", kind: "treatment", title: "Vet visit" }),
+  ]} attachments={[]} categories={[]} accounts={[]} today="2026-10-20" active={false} busy={false} run={async (task) => task()} />);
+  await user.click(await screen.findByRole("tab", { name: "Vaccination" }));
+  const vaccinePanel = screen.getByRole("tabpanel", { name: "Vaccination" });
+  expect(vaccinePanel).toHaveTextContent("FMD vaccine");
+  expect(vaccinePanel).toHaveTextContent("Batch 4");
+  expect(vaccinePanel).toHaveTextContent("Agli due tareekh");
+  expect(vaccinePanel).not.toHaveTextContent("Vet visit");
+  expect(vaccinePanel.querySelectorAll("button, input, form, select, textarea")).toHaveLength(0);
+  expect(within(vaccinePanel).getByRole("link", { name: "Nayi vaccine entry → Ilaj aur milk hold" })).toHaveAttribute("href", "/janwar/?id=animal-1&sehat=ilaj");
+});
+
+it("keeps an unsaved treatment draft while switching away and back", async () => {
+  vi.stubEnv("NEXT_PUBLIC_SHOW_UPCOMING_SEHAT", "true");
+  const user = userEvent.setup();
+  renderWithQuery(<AnimalHealthHistory animalId="animal-1" events={[]} attachments={[]} categories={[]} accounts={[]} today="2026-10-20" active busy={false} run={async (task) => task()} />);
+
+  const title = await screen.findByLabelText("Entry ka naam");
+  await user.type(title, "Recorded draft");
+  await user.click(screen.getByRole("tab", { name: "Mastitis" }));
+  const mastitisPanel = screen.getByRole("tabpanel", { name: "Mastitis" });
+  expect(mastitisPanel.querySelectorAll("button, input, form, select, textarea, a")).toHaveLength(0);
+  await user.click(screen.getByRole("tab", { name: "Ilaj aur milk hold" }));
+  expect(screen.getByLabelText("Entry ka naam")).toHaveValue("Recorded draft");
 });
 
 it("filters vaccine/deworming records and shows the full veterinary history and recorded cost total", async () => {

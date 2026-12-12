@@ -8,6 +8,7 @@ import {
   CODING_MOVES_DISPLAY_URL,
   CODING_MOVES_URL,
 } from "./coding-moves";
+import { getFarmLogoData } from "./settings";
 
 export const PDF_ACKNOWLEDGEMENT = "Yeh report app mein darj records se tayyar hui hai.";
 
@@ -22,6 +23,8 @@ export function formatPdfPrintTimestamp(date = new Date()): string {
 }
 
 let logoData: Promise<Uint8Array<ArrayBuffer>> | null = null;
+let savedFarmLogoData: string | null | undefined;
+let farmLogoFormat: "JPEG" | "PNG" = "PNG";
 let developerLogoData: Promise<Uint8Array<ArrayBuffer>> | null = null;
 const developerQrData = new Map<string, Promise<string>>();
 
@@ -224,13 +227,35 @@ export function loadPdfDeveloperQr(url = CODING_MOVES_URL): Promise<string> {
 
 export function loadPdfLogo(): Promise<Uint8Array<ArrayBuffer>> {
   if (!logoData) {
-    logoData = fetch("/brand/icon-192.png").then(async (response) => {
+    logoData = (async () => {
+      if (savedFarmLogoData === undefined) {
+        try {
+          savedFarmLogoData = await getFarmLogoData();
+        } catch { /* Older staging schemas use the built-in farm mark. */ }
+      }
+      if (savedFarmLogoData) {
+        farmLogoFormat = "JPEG";
+        const encoded = savedFarmLogoData.slice(savedFarmLogoData.indexOf(",") + 1);
+        const binary = atob(encoded);
+        const bytes = new Uint8Array(binary.length);
+        for (let index = 0; index < binary.length; index += 1) bytes[index] = binary.charCodeAt(index);
+        return bytes;
+      }
+      farmLogoFormat = "PNG";
+      const response = await fetch("/brand/icon-192.png");
       if (!response.ok) throw new Error("PDF ka logo load nahi hua.");
       return new Uint8Array(await response.arrayBuffer());
-    }).catch((error) => {
+    })().catch((error) => {
       logoData = null;
       throw error;
     });
   }
   return logoData;
+}
+
+export function getPdfLogoFormat(): "JPEG" | "PNG" { return farmLogoFormat; }
+
+export function setFarmPdfLogo(data: string | null): void {
+  savedFarmLogoData = data;
+  logoData = null;
 }

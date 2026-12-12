@@ -78,24 +78,35 @@ a placeholder only. This change adds no database tables or migrations.
 
 ## Level 7: Regression and release evidence
 
-- **Auto:** focused Sehat UI tests, targeted lint and TypeScript passed before
-  the final branch sync. Full `npm run check`, E2E and architecture CI must be
-  rerun on the final `main`-based head.
+- **Auto:** the full unit suite passed (146 files, 626 tests). After the final
+  copy and branch adjustments, focused Sehat and shell tests passed (24/24).
+  ESLint passed with `.netlify/**` excluded; the default lint command also
+  scans this checkout's ignored Netlify static output and reports generated
+  minified JavaScript errors. Next route types and `tsc --noEmit` passed after
+  removing one stale ignored route type. The production build passed with a
+  local staging-shaped environment and a placeholder public key; no deploy was
+  made. E2E and architecture CI are still pending on the updated PR head.
 - **Manual — staging Deploy Preview:** re-run the full
   [milk-withdrawal QA matrix](milk-withdrawal-qa.md), with special attention
   to treatment/vaccine/deworming holds, report totals and sale locks.
-- **Database:** no migration is added. The current staging audit confirms the
-  PR #152 migration versions are recorded, but two unrelated remote-only
-  versions (`20261212120000`, `20261212120100`) prevent confirmation that the
-  entire repository migration history matches staging. No migration was
-  changed in this review.
+- **Database:** these tabs add no migration. A read-only migration list shows
+  the withdrawal versions in this branch already recorded on staging
+  (`20261211000008`, `20261211000010`, `20261211150000`,
+  `20261211160000`, `20261211180000`). Staging still has remote-only history,
+  including `20261210235959`, `20261211000002–00003`, `20261211000006–00007`,
+  `20261211000009`, `20261211000011–00014`, and
+  `20261212000001–00003` / `20261212120000–20100`. Full repository/staging
+  parity is therefore not confirmed. No migration was applied or repaired in
+  this review; do not include unrelated history in this PR.
 - **Production:** no database, deploy or data changes were made. With the flag
   unset, upcoming tabs remain disabled; the production environment was not
   edited or independently rechecked for a configured override.
 
 ## Preview evidence
 
-Pending final `main`-based Deploy Preview build and staging flag configuration.
-Attach screenshots for enabled tabs, flag-off single-section layout,
+Pending the updated `main`-based Deploy Preview build and staging flag
+configuration. The open Netlify settings tab is signed out, and this account's
+CLI cannot write environment variables. Attach screenshots for enabled tabs,
+flag-off single-section layout,
 Vaccination with and without existing events, Mastitis, and a 390px phone
 viewport after the preview is available.

@@ -308,6 +308,7 @@ export type Database = {
           exit_date: string | null
           exit_reason: string | null
           id: string
+          lactation_no: number
           life_status: string
           milking_status: string
           mother_id: string | null
@@ -336,6 +337,7 @@ export type Database = {
           exit_date?: string | null
           exit_reason?: string | null
           id?: string
+          lactation_no?: number
           life_status?: string
           milking_status?: string
           mother_id?: string | null
@@ -364,6 +366,7 @@ export type Database = {
           exit_date?: string | null
           exit_reason?: string | null
           id?: string
+          lactation_no?: number
           life_status?: string
           milking_status?: string
           mother_id?: string | null
@@ -495,6 +498,7 @@ export type Database = {
           birth_weight_kg: number | null
           calving_id: string
           created_at: string
+          farm_status: string
           id: string
           notes: string | null
           outcome: string
@@ -507,6 +511,7 @@ export type Database = {
           birth_weight_kg?: number | null
           calving_id: string
           created_at?: string
+          farm_status?: string
           id?: string
           notes?: string | null
           outcome: string
@@ -519,6 +524,7 @@ export type Database = {
           birth_weight_kg?: number | null
           calving_id?: string
           created_at?: string
+          farm_status?: string
           id?: string
           notes?: string | null
           outcome?: string
@@ -562,6 +568,7 @@ export type Database = {
           outcome: string
           request_hash: string | null
           request_id: string | null
+          recorded_by: string | null
         }
         Insert: {
           animal_id: string
@@ -575,6 +582,7 @@ export type Database = {
           outcome?: string
           request_hash?: string | null
           request_id?: string | null
+          recorded_by?: string | null
         }
         Update: {
           animal_id?: string
@@ -588,6 +596,7 @@ export type Database = {
           outcome?: string
           request_hash?: string | null
           request_id?: string | null
+          recorded_by?: string | null
         }
         Relationships: [
           {
@@ -1851,9 +1860,27 @@ export type Database = {
         Relationships: []
       }
       breeding_existing_status: {
-        Row: { animal_id: string; calving_due: string | null; calving_due_override: string | null; checkup_due: string | null; checkup_due_override: string | null; created_at: string; dry_off_due: string | null; dry_off_due_override: string | null; id: string; is_current: boolean; last_calving_date: string | null; semen_detail: string | null; service_date: string | null; status: string; ultrasound_due: string | null; ultrasound_due_override: string | null; updated_at: string }
-        Insert: { animal_id: string; calving_due?: string | null; calving_due_override?: string | null; checkup_due?: string | null; checkup_due_override?: string | null; created_at?: string; dry_off_due?: string | null; dry_off_due_override?: string | null; id?: string; is_current?: boolean; last_calving_date?: string | null; semen_detail?: string | null; service_date?: string | null; status: string; ultrasound_due?: string | null; ultrasound_due_override?: string | null; updated_at?: string }
-        Update: { animal_id?: string; calving_due?: string | null; calving_due_override?: string | null; checkup_due?: string | null; checkup_due_override?: string | null; created_at?: string; dry_off_due?: string | null; dry_off_due_override?: string | null; id?: string; is_current?: boolean; last_calving_date?: string | null; semen_detail?: string | null; service_date?: string | null; status?: string; ultrasound_due?: string | null; ultrasound_due_override?: string | null; updated_at?: string }
+        Row: { animal_id: string; calving_due: string | null; calving_due_override: string | null; checkup_date: string | null; checkup_due: string | null; checkup_due_override: string | null; checkup_result: string | null; created_at: string; dry_off_date: string | null; dry_off_due: string | null; dry_off_due_override: string | null; id: string; is_current: boolean; last_calving_date: string | null; semen_detail: string | null; service_date: string | null; status: string; ultrasound_date: string | null; ultrasound_due: string | null; ultrasound_due_override: string | null; ultrasound_result: string | null; updated_at: string }
+        Insert: { animal_id: string; calving_due?: string | null; calving_due_override?: string | null; checkup_date?: string | null; checkup_due?: string | null; checkup_due_override?: string | null; checkup_result?: string | null; created_at?: string; dry_off_date?: string | null; dry_off_due?: string | null; dry_off_due_override?: string | null; id?: string; is_current?: boolean; last_calving_date?: string | null; semen_detail?: string | null; service_date?: string | null; status: string; ultrasound_date?: string | null; ultrasound_due?: string | null; ultrasound_due_override?: string | null; ultrasound_result?: string | null; updated_at?: string }
+        Update: { animal_id?: string; calving_due?: string | null; calving_due_override?: string | null; checkup_date?: string | null; checkup_due?: string | null; checkup_due_override?: string | null; checkup_result?: string | null; created_at?: string; dry_off_date?: string | null; dry_off_due?: string | null; dry_off_due_override?: string | null; id?: string; is_current?: boolean; last_calving_date?: string | null; semen_detail?: string | null; service_date?: string | null; status?: string; ultrasound_date?: string | null; ultrasound_due?: string | null; ultrasound_due_override?: string | null; ultrasound_result?: string | null; updated_at?: string }
+        Relationships: []
+      }
+      breeding_pregnancy_checks: {
+        Row: { actor_id: string | null; animal_id: string; check_date: string; checked_by: string | null; created_at: string; existing_status_id: string | null; id: string; insemination_id: string | null; kind: string; next_check_date: string | null; remarks: string | null; result: string }
+        Insert: { actor_id?: string | null; animal_id: string; check_date: string; checked_by?: string | null; created_at?: string; existing_status_id?: string | null; id?: string; insemination_id?: string | null; kind: string; next_check_date?: string | null; remarks?: string | null; result: string }
+        Update: { actor_id?: string | null; animal_id?: string; check_date?: string; checked_by?: string | null; created_at?: string; existing_status_id?: string | null; id?: string; insemination_id?: string | null; kind?: string; next_check_date?: string | null; remarks?: string | null; result?: string }
+        Relationships: []
+      }
+      breeding_custom_reminders: {
+        Row: { actor_id: string | null; animal_id: string; created_at: string; done_at: string | null; id: string; note: string; reminder_date: string; updated_at: string }
+        Insert: { actor_id?: string | null; animal_id: string; created_at?: string; done_at?: string | null; id?: string; note: string; reminder_date: string; updated_at?: string }
+        Update: { actor_id?: string | null; animal_id?: string; created_at?: string; done_at?: string | null; id?: string; note?: string; reminder_date?: string; updated_at?: string }
+        Relationships: []
+      }
+      breeding_reminder_audit: {
+        Row: { action: string; actor_id: string | null; after_row: Json; animal_id: string; before_row: Json | null; changed_at: string; id: string; reminder_id: string }
+        Insert: { action: string; actor_id?: string | null; after_row: Json; animal_id: string; before_row?: Json | null; changed_at?: string; id?: string; reminder_id: string }
+        Update: { action?: string; actor_id?: string | null; after_row?: Json; animal_id?: string; before_row?: Json | null; changed_at?: string; id?: string; reminder_id?: string }
         Relationships: []
       }
       settings: {
@@ -2583,6 +2610,24 @@ export type Database = {
         }
         Returns: string
       }
+      record_breeding_check: {
+        Args: { p_animal_id: string; p_check_date: string; p_checked_by?: string | null; p_kind: string; p_next_check_date?: string | null; p_remarks?: string | null; p_result: string }
+        Returns: string
+      }
+      record_breeding_dry_off: {
+        Args: { p_animal_id: string; p_dry_off_date: string; p_notes?: string | null }
+        Returns: undefined
+      }
+      record_breeding_calving: {
+        Args: { p_animal_id: string; p_calving_date: string; p_insemination_id: string | null; p_notes?: string | null; p_offspring: Json; p_request_id: string }
+        Returns: string
+      }
+      save_breeding_reminder: {
+        Args: { p_animal_id: string; p_note: string; p_reminder_date: string; p_reminder_id: string | null }
+        Returns: string
+      }
+      complete_breeding_reminder: { Args: { p_reminder_id: string }; Returns: undefined }
+      reschedule_breeding_event: { Args: { p_animal_id: string; p_due_date: string; p_kind: string }; Returns: undefined }
       record_health_event: {
         Args: {
           p_account_id: string

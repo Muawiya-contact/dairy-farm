@@ -113,7 +113,7 @@ test("desktop keeps the split menu and opens each available section", async ({ p
     { menu: /Zabaan/, content: /App ki zabaan/ },
     { menu: /Yaad-dihani/, content: /Eid ul Adha ka pehla din/ },
     { menu: /Doodh ke auqaat/, content: /Doodh kami alert/ },
-    { menu: /Nasl ke din/, content: /Ultrasound/ },
+    { menu: /Nasl ke din/, content: /Breeding Settings kholein/ },
     { menu: /Accounts/, content: /Galla, bank aur logon ke khatay/ },
     { menu: /Maheena band/, content: /Wajah \(zaroori\)/ },
     { menu: /Data · Backup · Import/, content: /Apne farm ki mukammal copy rakhein/ },
@@ -170,7 +170,7 @@ test("laptop Settings keeps every section control inside its panel", async ({ pa
     { tile: /Zabaan/, content: /App ki zabaan/ },
     { tile: /Yaad-dihani/, content: /Eid ki tareekhein/ },
     { tile: /Doodh ke auqaat/, content: /Doodh kami alert/ },
-    { tile: /Nasl ke din/, content: /Ultrasound ke din/ },
+    { tile: /Nasl ke din/, content: /Breeding Settings kholein/ },
     { tile: /Accounts/, content: /Galla, bank aur logon ke khatay/ },
     { tile: /Maheena band/, content: /Wajah \(zaroori\)/ },
     { tile: /Team · Super workers/, content: /Har Super worker aik maujooda mulazim record se linked hota hai/ },
@@ -511,71 +511,40 @@ test("account drawer creates an account and confirms opening-balance edits", asy
   await expect.poll(async () => Number((await totalValue.innerText()).replace(/[^\d.-]/g, ""))).toBe(beforeTotal + 250);
 });
 
-test("breeding timeline follows available panel width without overlapping controls", async ({ page }, info) => {
+test("breeding settings remain usable across phone, laptop, and desktop widths", async ({ page }, info) => {
   test.skip(info.project.name !== "desktop");
   await signIn(page);
-  await page.goto("/settings/?section=breeding");
-  const timeline = page.getByTestId("settings-breeding-timeline");
-
-  const gantt = page.getByTestId("settings-breeding-gantt");
-  const beforeGantt = await gantt.getAttribute("aria-label");
-  if (beforeGantt === null) throw new Error("The breeding Gantt label is missing.");
-  await page.getByRole("button", { name: "Ultrasound ke din: barhayein" }).click();
-  await expect(gantt).not.toHaveAttribute("aria-label", beforeGantt);
+  await page.goto("/breeding/settings/");
+  await expect(page.getByRole("heading", { name: /Breeding ke Din/ })).toBeVisible();
+  const inputs = page.locator('input[type="number"]');
+  await expect(inputs).toHaveCount(7);
+  await page.getByRole("tab", { name: "Buffalo (Bhains) Rules" }).click();
+  await expect(page.getByRole("heading", { name: "Bhains ke liye Breeding Rules" })).toBeVisible();
+  await page.getByRole("tab", { name: "Cow (Gaye) Rules" }).click();
+  await expect(page.getByRole("heading", { name: "Gaye ke liye Breeding Rules" })).toBeVisible();
 
   for (const width of [360, 390, 768, 1024, 1037, 1280, 1440, 1920]) {
     await page.setViewportSize({ width, height: 900 });
-    await expect(timeline).toBeVisible();
+    await expect(inputs.first()).toBeVisible();
+    await expect(page.getByRole("button", { name: "Reset Default" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Save Settings" })).toBeVisible();
     const layout = await page.evaluate(() => ({
       viewport: document.documentElement.clientWidth,
       document: document.documentElement.scrollWidth,
     }));
-    const metrics = await timeline.evaluate((element) => {
-      const columns = getComputedStyle(element).gridTemplateColumns.split(" ").length;
-      const panelWidth = element.parentElement?.clientWidth ?? 0;
-      const steps = [...element.querySelectorAll<HTMLElement>("[data-breeding-step]")].map((article) => {
-        const articleRect = article.getBoundingClientRect();
-        const input = article.querySelector<HTMLInputElement>("input[type=number]");
-        if (!input) return { title: article.innerText, controlsFit: true, controlsDoNotOverlap: true, labelClearsControls: true };
-        const stepper = article.querySelector<HTMLElement>("[data-breeding-step-control]")!;
-        const stepperRect = stepper.getBoundingClientRect();
-        const decrease = article.querySelector<HTMLButtonElement>("button[aria-label$='kam karein']")!.getBoundingClientRect();
-        const inputRect = input.getBoundingClientRect();
-        const increase = article.querySelector<HTMLButtonElement>("button[aria-label$='barhayein']")!.getBoundingClientRect();
-        const title = article.querySelector<HTMLElement>("p:first-of-type")!.getBoundingClientRect();
-        return {
-          title: article.innerText,
-          controlsFit: decrease.left >= articleRect.left - 1 && increase.right <= articleRect.right + 1 && increase.right <= stepperRect.right + 1,
-          controlsDoNotOverlap: decrease.right <= inputRect.left + 1 && inputRect.right <= increase.left + 1,
-          labelClearsControls: title.bottom <= decrease.top + 1,
-        };
-      });
-      const iconsCentered = [...element.querySelectorAll<HTMLElement>("[data-breeding-step-control]")].every((control) => ["kam karein", "barhayein"].every((verb) => {
-        const button = control.querySelector<HTMLButtonElement>(`button[aria-label$='${verb}']`);
-        const icon = button?.querySelector<SVGElement>("svg");
-        if (!button || !icon) return false;
-        const buttonRect = button.getBoundingClientRect();
-        const iconRect = icon.getBoundingClientRect();
-        return Math.abs((buttonRect.left + buttonRect.right) / 2 - (iconRect.left + iconRect.right) / 2) <= 1
-          && Math.abs((buttonRect.top + buttonRect.bottom) / 2 - (iconRect.top + iconRect.bottom) / 2) <= 1;
-      }));
-      return { columns, panelWidth, steps, iconsCentered };
-    });
-
     expect(layout.document).toBeLessThanOrEqual(layout.viewport);
-    expect(metrics.columns).toBe(metrics.panelWidth >= 768 ? 6 : 1);
-    expect(metrics.iconsCentered).toBe(true);
-    for (const step of metrics.steps) {
-      expect(step.controlsFit, `${width}px: ${step.title}`).toBe(true);
-      expect(step.controlsDoNotOverlap, `${width}px: ${step.title}`).toBe(true);
-      expect(step.labelClearsControls, `${width}px: ${step.title}`).toBe(true);
-    }
-
-    if (width < 1024) {
-      const saveBar = page.getByTestId("settings-save-bar");
-      await expect(saveBar).toBeVisible();
-      const saveButton = saveBar.getByRole("button", { name: "Save karein" });
-      expect(await saveButton.evaluate((button) => button.getBoundingClientRect().height)).toBeGreaterThanOrEqual(44);
+    const controls = await page.locator("main").evaluate((main) => {
+      const bounds = main.getBoundingClientRect();
+      return [...main.querySelectorAll<HTMLInputElement | HTMLButtonElement>("input,button")]
+        .filter((element) => element.getBoundingClientRect().width > 0)
+        .map((element) => {
+          const rect = element.getBoundingClientRect();
+          return { label: element.getAttribute("aria-label") ?? element.textContent?.trim() ?? element.tagName, left: rect.left, right: rect.right, mainLeft: bounds.left, mainRight: bounds.right };
+        });
+    });
+    for (const control of controls) {
+      expect(control.left, `${width}px: ${control.label}`).toBeGreaterThanOrEqual(control.mainLeft - 1);
+      expect(control.right, `${width}px: ${control.label}`).toBeLessThanOrEqual(control.mainRight + 1);
     }
   }
 });

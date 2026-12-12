@@ -1697,6 +1697,8 @@ export type Database = {
           gyarhwin_reminder_enabled: boolean
           hijri_date_adjustment: number
           id: number
+          last_backup_at: string | null
+          farm_logo_data: string | null
           owner_name: string
           owner_photo_path: string | null
           ultrasound_days: number
@@ -1719,6 +1721,8 @@ export type Database = {
           gyarhwin_reminder_enabled?: boolean
           hijri_date_adjustment?: number
           id?: number
+          last_backup_at?: string | null
+          farm_logo_data?: string | null
           owner_name?: string
           owner_photo_path?: string | null
           ultrasound_days?: number
@@ -1741,6 +1745,8 @@ export type Database = {
           gyarhwin_reminder_enabled?: boolean
           hijri_date_adjustment?: number
           id?: number
+          last_backup_at?: string | null
+          farm_logo_data?: string | null
           owner_name?: string
           owner_photo_path?: string | null
           ultrasound_days?: number
@@ -2022,6 +2028,10 @@ export type Database = {
           name: string
           opening: number
         }[]
+      }
+      account_opening_balance_total: {
+        Args: Record<PropertyKey, never>
+        Returns: number
       }
       can_manage_veterinary_details: {
         Args: never

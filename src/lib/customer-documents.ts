@@ -3,7 +3,7 @@ import type { FarmSettings } from "./settings";
 import type { CustomerPeriodLedgerLine, CustomerPeriodLedgerSummary } from "./reporting";
 import { formatDay, formatMonth } from "./dates";
 import { downloadBlob } from "./export-data";
-import { addPdfDocumentFooter, loadPdfDeveloperLogo, loadPdfDeveloperQr, loadPdfLogo, pdfTrackingUrl, formatPdfPrintTimestamp } from "./pdf-brand";
+import { addPdfDocumentFooter, getPdfLogoFormat, loadPdfDeveloperLogo, loadPdfDeveloperQr, loadPdfLogo, pdfTrackingUrl, formatPdfPrintTimestamp } from "./pdf-brand";
 import { PDF_FOOTER_RESERVE_MM } from "./pdf/layout";
 import { installPdfFonts } from "./pdf/fonts";
 import { SHIFT_LABELS } from "./milk-shifts";
@@ -140,7 +140,7 @@ function drawHeader(
   const farmName = farm.farm_name.trim() || "Dairy Farm";
   const owner = [farm.owner_name, farm.contact_phone].filter(Boolean).join(" · ");
 
-  pdf.addImage(logo, "PNG", 14, 10, 12, 12);
+  pdf.addImage(logo, getPdfLogoFormat(), 14, 10, 12, 12);
   pdf.setFont("BricolageGrotesque", "extrabold"); pdf.setFontSize(14); pdf.setTextColor(23, 41, 28);
   const nameLines = pdf.splitTextToSize(farmName, farmWidth) as string[];
   pdf.text(nameLines, 30, 16);

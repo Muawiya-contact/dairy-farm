@@ -4,7 +4,7 @@ import { BackIcon } from "./icons";
 import { UI_TEXT } from "@/lib/text";
 
 
-export function PageHeader({ title, sub, back, action }: { title?: string; sub?: ReactNode; back?: string; action?: ReactNode }) {
+export function PageHeader({ title, sub, back, action }: { title?: ReactNode; sub?: ReactNode; back?: string; action?: ReactNode }) {
   return (
     <header className="flex items-start gap-2 px-4 pt-5 pb-3 sm:px-6 lg:px-8 lg:pt-8">
       {back && (

@@ -7,6 +7,7 @@ import { downloadFile } from "@/lib/export-data";
 import { friendlyError } from "@/lib/errors";
 import { buildHistoricalTemplateRows, HISTORICAL_IMPORT_TEMPLATES, previewHistoricalTemplate, sha256Hex, type HistoricalTemplateKind, type HistoricalTemplatePreview, type HistoricalTemplateTarget } from "@/lib/historical-template-import";
 import { saveHistoricalTemplateRows, searchHistoricalImportTargets } from "@/lib/historical-records";
+import { SettingsSelect } from "@/components/settings/SettingsSelect";
 
 type TargetOption = HistoricalTemplateTarget & { detail: string };
 type ParsedFile = { matrix: string[][]; sheetName: string; fileSha256: string };
@@ -108,12 +109,7 @@ export function HistoricalImportSection() {
     <p className="mt-1 text-sm text-muted">Pehle record ki qism chunein, template download karein aur maujooda profile select karein. Har row ka naam ya tag us profile se bilkul match hona chahiye. Data sirf purane record ke archive mein save hoga; live Khata, Galla, milk stock ya animal events nahi badlenge.</p>
 
     <div className="mt-4 grid gap-3 sm:grid-cols-2">
-      <label className="text-sm font-semibold">Purane data ki qism
-        <select value={kind} disabled={reading || importMutation.isPending} onChange={(event) => chooseKind(event.target.value as HistoricalTemplateKind)} className="mt-1 min-h-11 w-full rounded-xl border border-line bg-paper px-3 disabled:opacity-60">
-          <option value="customer_khata">Customer Khata</option>
-          <option value="animal_history">Janwar ka record</option>
-        </select>
-      </label>
+      <div className="min-w-0 text-sm font-semibold"><span className="mb-1 block">Purane data ki qism</span><SettingsSelect label="Purane data ki qism" value={kind} disabled={reading || importMutation.isPending} options={[{ value: "customer_khata", label: "Customer Khata" }, { value: "animal_history", label: "Janwar ka record" }]} onChange={(value) => chooseKind(value as HistoricalTemplateKind)} /></div>
       <div>
         <label htmlFor="historical-target-search" className="text-sm font-semibold">Maujooda {kind === "customer_khata" ? "customer" : "janwar"} dhoondein</label>
         <input id="historical-target-search" type="search" minLength={2} maxLength={80} value={search} disabled={reading || importMutation.isPending} onChange={(event) => { setSearch(event.target.value); setTarget(null); setError(""); clearImportedFile(); }} placeholder={kind === "customer_khata" ? "Customer ka naam likhein" : "Janwar ka tag likhein"} className="mt-1 min-h-11 w-full rounded-xl border border-line bg-paper px-3 disabled:opacity-60" />

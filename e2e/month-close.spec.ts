@@ -1,28 +1,35 @@
 import { expect, test } from "@playwright/test";
 import { addDays, formatMonth, monthStart } from "../src/lib/dates";
-import { go, section, signIn, todayPK } from "./helpers";
+import { go, signIn, todayPK } from "./helpers";
 
 test("a closed month rejects milk edits and can reopen only with the typed month", async ({ page }) => {
   await signIn(page);
   const lastDay = addDays(monthStart(todayPK()), -1);
   const month = lastDay.slice(0, 7);
   const name = formatMonth(`${month}-01`);
-  await page.goto("/settings/");
-  await page.getByRole("button", { name: "Maheena band", exact: true }).click();
-  const close = section(page, "Maheena band karein");
+  await page.goto("/settings/?section=month");
+  const close = page.getByRole("region", { name: "Maheena band" }).last();
+  const monthTile = close.getByRole("button", { name: `${name}: Khula`, exact: true });
+  await expect(monthTile).toBeVisible();
+  if (test.info().project.name === "mobile") {
+    const monthLabel = monthTile.locator("span span").first();
+    const labelFits = await monthLabel.evaluate((label) => label.scrollWidth <= label.clientWidth + 1 && getComputedStyle(label).textOverflow !== "ellipsis");
+    expect(labelFits).toBe(true);
+  }
   // The mobile and desktop projects share a disposable database. If an earlier
   // viewport was interrupted after closing this month, restore the precondition
   // before exercising the same complete close/reopen workflow.
-  const initialReopen = close.getByRole("button", { name: "Maheena dobara kholein" });
+  const initialReopen = close.getByRole("button", { name: "Kholein", exact: true });
   if (await initialReopen.isVisible()) {
-    await close.getByRole("textbox", { name: "Dobara kholne ki wajah" }).fill("E2E precondition reset");
-    await close.getByRole("textbox", { name: `Tasdeeq ke liye ${name} likhein` }).fill(name);
+    await close.getByRole("textbox", { name: "Wajah (zaroori)" }).fill("E2E precondition reset");
+    await close.getByRole("textbox", { name: `${name} likh kar tasdeeq karein` }).fill(name);
     await initialReopen.click();
     await expect(close.getByRole("status").filter({ hasText: "Maheena dobara khul gaya." })).toBeVisible();
   }
-  await expect(close.getByText("Band karne se pehle hisaab dekhein")).toBeVisible();
-  await close.getByRole("checkbox", { name: "Maine is maheene ka hisaab dekh liya hai." }).check();
-  await close.getByRole("button", { name: "Maheena band karein" }).click();
+  await expect(close.getByText("Hisaab check karke band karein")).toBeVisible();
+  await close.getByRole("checkbox", { name: "Hisaab dekh liya" }).check();
+  await close.getByRole("textbox", { name: "Wajah (zaroori)" }).fill("E2E month close check");
+  await close.getByRole("button", { name: "Band karein", exact: true }).click();
   await expect(close.getByRole("status").filter({ hasText: "Maheena band ho gaya." })).toBeVisible();
 
   await go(page, "Doodh");
@@ -40,16 +47,14 @@ test("a closed month rejects milk edits and can reopen only with the typed month
   }
   await expect(page.getByRole("alert").filter({ hasText: "Yeh maheena band hai." })).toBeVisible();
 
-  await page.goto("/settings/");
-  const settingsToggle = page.getByRole("button", { name: "Maheena band", exact: true });
-  if (await settingsToggle.getAttribute("aria-expanded") !== "true") await settingsToggle.click();
-  const reopen = section(page, "Maheena band karein");
-  await expect(reopen.getByText(`${name}: Band`, { exact: false })).toBeVisible();
-  await reopen.getByRole("textbox", { name: "Dobara kholne ki wajah" }).fill("E2E month test finished");
-  const confirm = reopen.getByRole("textbox", { name: `Tasdeeq ke liye ${name} likhein` });
+  await page.goto("/settings/?section=month");
+  const reopen = page.getByRole("region", { name: "Maheena band" }).last();
+  await expect(reopen.getByRole("button", { name: `${name}: Band`, exact: true })).toBeVisible();
+  await reopen.getByRole("textbox", { name: "Wajah (zaroori)" }).fill("E2E month test finished");
+  const confirm = reopen.getByRole("textbox", { name: `${name} likh kar tasdeeq karein` });
   await confirm.fill("Wrong month");
-  await expect(reopen.getByRole("button", { name: "Maheena dobara kholein" })).toBeDisabled();
+  await expect(reopen.getByRole("button", { name: "Kholein", exact: true })).toBeDisabled();
   await confirm.fill(name);
-  await reopen.getByRole("button", { name: "Maheena dobara kholein" }).click();
+  await reopen.getByRole("button", { name: "Kholein", exact: true }).click();
   await expect(reopen.getByRole("status").filter({ hasText: "Maheena dobara khul gaya." })).toBeVisible();
 });

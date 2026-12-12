@@ -2,11 +2,13 @@
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { getSupabase } from "@/lib/supabase";
+import { requestWithTimeout } from "@/lib/request";
 import { DEFAULT_LOCALE, isLocale, LOCALE_STORAGE_KEY, t, type Locale } from "@/lib/i18n";
 
 type LanguageContextValue = {
   locale: Locale;
   setLocale: (locale: Locale) => Promise<void>;
+  retryLoad: () => void;
   isReady: boolean;
   isSaving: boolean;
   saveError: boolean;
@@ -22,6 +24,7 @@ let hasMemoryLocale = false;
 const fallbackLanguage: LanguageContextValue = {
   locale: DEFAULT_LOCALE,
   setLocale: async () => {},
+  retryLoad: () => {},
   isReady: true,
   isSaving: false,
   saveError: false,
@@ -57,6 +60,7 @@ function saveStoredLocale(locale: Locale) {
 }
 
 export function LanguageProvider({ children }: { children: ReactNode }) {
+  const [loadAttempt, setLoadAttempt] = useState(0);
   const [isReady, setIsReady] = useState(() => !requiresAuth());
   const localeSnapshot = useCallback(
     () => requiresAuth() && !isReady ? DEFAULT_LOCALE : readStoredLocale(),
@@ -98,7 +102,7 @@ export function LanguageProvider({ children }: { children: ReactNode }) {
       try {
         // Supabase auth listeners run under an internal lock. This request is
         // made after the listener callback returns, never from inside it.
-        const { data, error } = await client.from("user_locale_preferences").select("locale").eq("user_id", id).maybeSingle();
+        const { data, error } = await requestWithTimeout(async (signal) => await client.from("user_locale_preferences").select("locale").eq("user_id", id).abortSignal(signal).maybeSingle());
         if (disposed || thisRequest !== requestVersion) return;
         if (error) {
           setLoadError(true);
@@ -119,7 +123,7 @@ export function LanguageProvider({ children }: { children: ReactNode }) {
       window.setTimeout(() => { if (!disposed) void load(id); }, 0);
     });
     const initialAuthEventVersion = authEventVersion;
-    void client.auth.getUser().then(({ data, error }) => {
+    void requestWithTimeout(() => client.auth.getUser()).then(({ data, error }) => {
       if (disposed || authEventVersion !== initialAuthEventVersion) return;
       if (error) {
         setLoadError(true);
@@ -138,7 +142,7 @@ export function LanguageProvider({ children }: { children: ReactNode }) {
       requestVersion += 1;
       listener.subscription.unsubscribe();
     };
-  }, []);
+  }, [loadAttempt]);
 
   useEffect(() => {
     document.documentElement.lang = locale === "english" ? "en" : "ur-Latn";
@@ -154,7 +158,7 @@ export function LanguageProvider({ children }: { children: ReactNode }) {
     const savingUserId = userId;
     setIsSaving(true);
     try {
-      const { error } = await getSupabase().from("user_locale_preferences").upsert({ user_id: userId, locale: next }, { onConflict: "user_id" });
+      const { error } = await requestWithTimeout(async (signal) => await getSupabase().from("user_locale_preferences").upsert({ user_id: userId, locale: next }, { onConflict: "user_id" }).abortSignal(signal));
       if (error && currentUserId.current === savingUserId) setSaveError(true);
     } catch {
       if (currentUserId.current === savingUserId) setSaveError(true);
@@ -163,10 +167,12 @@ export function LanguageProvider({ children }: { children: ReactNode }) {
     }
   }, [isReady, userId]);
 
+  const retryLoad = useCallback(() => setLoadAttempt((attempt) => attempt + 1), []);
+
   const value = useMemo<LanguageContextValue>(() => ({
-    locale, setLocale, isReady, isSaving, saveError, loadError,
+    locale, setLocale, retryLoad, isReady, isSaving, saveError, loadError,
     translate: (key, values) => t(locale, key, values),
-  }), [locale, setLocale, isReady, isSaving, saveError, loadError]);
+  }), [locale, setLocale, retryLoad, isReady, isSaving, saveError, loadError]);
   return <LanguageContext.Provider value={value}>{children}</LanguageContext.Provider>;
 }
 

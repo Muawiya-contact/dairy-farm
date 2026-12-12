@@ -134,8 +134,10 @@ async function report<T>(name: Report, args: Record<string, string>): Promise<T[
   return (data ?? []) as T[];
 }
 
-export async function milkShiftHistory(): Promise<MilkShiftConfig[]> {
-  const { data, error } = await getSupabase().rpc("milk_shift_history");
+export async function milkShiftHistory(signal?: AbortSignal): Promise<MilkShiftConfig[]> {
+  let query = getSupabase().rpc("milk_shift_history");
+  if (signal) query = query.abortSignal(signal);
+  const { data, error } = await query;
   if (error) throw error;
   return data ?? [];
 }

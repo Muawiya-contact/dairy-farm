@@ -33,6 +33,17 @@ test("phone Settings opens, saves, restores, and returns to the tile home", asyn
   expect(phoneMetrics.height / phoneMetrics.width).toBeGreaterThanOrEqual(1.9);
   expect(phoneMetrics.screenWidth).toBeLessThan(phoneMetrics.width);
   expect(phoneMetrics.sendIconClass).toContain("lucide-send");
+  await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+  const phoneSendClearance = await page.evaluate(() => {
+    const send = document.querySelector<HTMLElement>("[data-testid='settings-phone-send']");
+    const saveBar = document.querySelector<HTMLElement>("[data-testid='settings-save-bar']");
+    if (!send || !saveBar) throw new Error("The phone send control or sticky save bar is missing.");
+    const sendBounds = send.getBoundingClientRect();
+    const saveBounds = saveBar.getBoundingClientRect();
+    return { sendBottom: sendBounds.bottom, saveTop: saveBounds.top, sendHeight: sendBounds.height };
+  });
+  expect(phoneSendClearance.sendHeight).toBeGreaterThanOrEqual(44);
+  expect(phoneSendClearance.sendBottom).toBeLessThanOrEqual(phoneSendClearance.saveTop);
   await page.getByRole("button", { name: "Settings tiles par wapas" }).click();
 
   const settingsSearch = page.getByRole("searchbox", { name: "Setting dhoondein" });

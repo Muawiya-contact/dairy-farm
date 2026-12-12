@@ -228,7 +228,7 @@ function FarmFields({ draft, setDraft, pending, logoSupported }: { draft: Settin
         <label className="settings-farm-whatsapp min-w-0 font-semibold"><SettingField icon={WhatsappIcon}>WhatsApp bill paigham</SettingField><input maxLength={300} disabled={pending} placeholder="Bill ke neeche paigham" value={draft.whatsapp_footer} onChange={(event) => setDraft("whatsapp_footer", event.target.value)} className={inputClass} /><span className="mt-1 block text-xs font-normal text-muted">Bill aur receipt ke akhir mein yahi paigham aayega.</span></label>
       </div>
     </div>
-    <aside className="min-w-0" aria-label="Live WhatsApp bill preview" aria-live="polite">
+    <aside className="min-w-0 pb-20 lg:pb-0" aria-label="Live WhatsApp bill preview" aria-live="polite">
       <div className="mb-3 flex justify-center"><span className="inline-flex min-h-9 items-center gap-2 rounded-full bg-[#e7f5ed] px-3 text-sm font-bold text-[#12804b]"><WhatsappIcon width={18} height={18} />Customer ko aisa dikhega</span></div>
       <div data-testid="settings-phone-preview" className="settings-phone mx-auto flex w-full max-w-[18rem] flex-col rounded-[2.65rem] border-[9px] border-[#18181b] bg-[#18181b] p-[3px] shadow-[0_22px_46px_rgba(16,24,40,.24)]">
         <div data-testid="settings-phone-screen" className="flex min-h-[34rem] flex-col overflow-hidden rounded-[2.15rem] bg-[#f6f1e8]">

@@ -199,7 +199,7 @@ it("paginates long report tables but keeps every row in CSV and PDF exports", as
   expect(within(qualityShiftTable as HTMLElement).getAllByRole("row")).toHaveLength(51);
   await user.click(screen.getByRole("button", { name: "Shift quality agla safha" }));
   expect(within(qualityShiftTable as HTMLElement).getAllByRole("row")).toHaveLength(34);
-  expect(within(qualityShiftTable as HTMLElement).getByText(dates[60])).toBeInTheDocument();
+  expect(within(qualityShiftTable as HTMLElement).getAllByText(dates[60])).toHaveLength(3);
   await user.click(screen.getByRole("button", { name: "Shift quality pichla safha" }));
 
   const shiftPanel = screen.getByRole("heading", { name: "Shift-wise milk distribution" }).closest("section");

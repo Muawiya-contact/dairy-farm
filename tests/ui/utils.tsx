@@ -27,6 +27,8 @@ const farmMocks = vi.hoisted(() => ({
   closeAnimal: vi.fn(),
   updateAnimal: vi.fn(),
   recordHealthEvent: vi.fn(),
+  correctMilkWithdrawal: vi.fn(),
+  loadMilkWithdrawalOverview: vi.fn(() => Promise.resolve([] as { animal_id: string; tag: string; name: string | null; withdrawal_until: string }[])),
   loadHerdAlerts: vi.fn(() => Promise.resolve([])),
 }));
 const supabaseMocks = vi.hoisted(() => ({ getSupabase: vi.fn() }));
@@ -47,9 +49,9 @@ export function makeFarmData(overrides: Record<string, unknown> = {}) {
     animals: [fixtures.cow],
     accounts: [fixtures.account],
     customers: [fixtures.customer],
-    shifts: [], animalMilk: [], deliveries: [], dispositions: [], rates: [], settings: {},
+    shifts: [], animalMilk: [], deliveries: [], dispositions: [], rates: [], settings: {}, animalStatus: [],
     milkShiftConfig: [{ effective_from: fixtures.today, noon_enabled: true }],
-    health: [], healthAttachments: [], inseminations: [], calvings: [], calvingOffspring: [], animalCareTasks: [], animalWeights: [], animalFeed: [], animalIncome: [], categories: [], alerts: [],
+    health: [], healthAttachments: [], milkWithdrawals: [], inseminations: [], calvings: [], calvingOffspring: [], animalCareTasks: [], animalWeights: [], animalFeed: [], animalIncome: [], categories: [], alerts: [],
     ...overrides,
   };
 }

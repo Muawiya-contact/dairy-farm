@@ -14,6 +14,117 @@ export type Database = {
   }
   public: {
     Tables: {
+      user_locale_preferences: {
+        Row: {
+          locale: string
+          updated_at: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          locale?: string
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          locale?: string
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
+      khata_payment_receipts: {
+        Row: {
+          after_balance: number
+          amount: number
+          before_balance: number
+          created_at: string
+          customer_id: string
+          id: string
+          method: string
+          payment_date: string
+        }
+        ComputedFields: never
+        Insert: {
+          after_balance: number
+          amount: number
+          before_balance: number
+          created_at?: string
+          customer_id: string
+          id: string
+          method: string
+          payment_date: string
+        }
+        Update: {
+          after_balance?: number
+          amount?: number
+          before_balance?: number
+          created_at?: string
+          customer_id?: string
+          id?: string
+          method?: string
+          payment_date?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "khata_payment_receipts_customer_id_fkey"
+            columns: ["customer_id"]
+            isOneToOne: false
+            referencedRelation: "customer_balances"
+            referencedColumns: ["customer_id"]
+          },
+          {
+            foreignKeyName: "khata_payment_receipts_customer_id_fkey"
+            columns: ["customer_id"]
+            isOneToOne: false
+            referencedRelation: "customers"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      khata_milk_receipts: {
+        Row: {
+          created_at: string
+          customer_id: string
+          details: NonNullable<Json>
+          id: string
+          sale_date: string
+          shift: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          customer_id: string
+          details: NonNullable<Json>
+          id: string
+          sale_date: string
+          shift: string
+        }
+        Update: {
+          created_at?: string
+          customer_id?: string
+          details?: NonNullable<Json>
+          id?: string
+          sale_date?: string
+          shift?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "khata_milk_receipts_customer_id_fkey"
+            columns: ["customer_id"]
+            isOneToOne: false
+            referencedRelation: "customer_balances"
+            referencedColumns: ["customer_id"]
+          },
+          {
+            foreignKeyName: "khata_milk_receipts_customer_id_fkey"
+            columns: ["customer_id"]
+            isOneToOne: false
+            referencedRelation: "customers"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       historical_records: {
         Row: {
           source_key: string
@@ -22,6 +133,7 @@ export type Database = {
           source_label: string | null
           canonical_label: string | null
           customer_id: string | null
+          animal_id: string | null
           source_workbook: string
           source_sheet: string
           source_cell: string
@@ -45,6 +157,7 @@ export type Database = {
           source_label?: string | null
           canonical_label?: string | null
           customer_id?: string | null
+          animal_id?: string | null
           source_workbook: string
           source_sheet: string
           source_cell: string
@@ -68,6 +181,7 @@ export type Database = {
           source_label?: string | null
           canonical_label?: string | null
           customer_id?: string | null
+          animal_id?: string | null
           source_workbook?: string
           source_sheet?: string
           source_cell?: string
@@ -90,6 +204,13 @@ export type Database = {
             columns: ["customer_id"]
             isOneToOne: false
             referencedRelation: "customers"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "historical_records_animal_id_fkey"
+            columns: ["animal_id"]
+            isOneToOne: false
+            referencedRelation: "animals"
             referencedColumns: ["id"]
           },
         ]
@@ -1023,6 +1144,104 @@ export type Database = {
           },
         ]
       }
+      milk_withdrawal_periods: {
+        Row: {
+          animal_id: string
+          created_at: string
+          created_by: string | null
+          health_event_id: string
+          id: string
+          starts_on: string
+          until_date: string
+          updated_at: string
+          updated_by: string | null
+          version: number
+          void_reason: string | null
+          voided_at: string | null
+        }
+        Insert: {
+          animal_id: string
+          created_at?: string
+          created_by?: string | null
+          health_event_id: string
+          id?: string
+          starts_on: string
+          until_date: string
+          updated_at?: string
+          updated_by?: string | null
+          version?: number
+          void_reason?: string | null
+          voided_at?: string | null
+        }
+        Update: {
+          animal_id?: string
+          created_at?: string
+          created_by?: string | null
+          health_event_id?: string
+          id?: string
+          starts_on?: string
+          until_date?: string
+          updated_at?: string
+          updated_by?: string | null
+          version?: number
+          void_reason?: string | null
+          voided_at?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "milk_withdrawal_periods_animal_id_fkey"
+            columns: ["animal_id"]
+            isOneToOne: false
+            referencedRelation: "animals"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "milk_withdrawal_periods_health_event_id_fkey"
+            columns: ["health_event_id"]
+            isOneToOne: true
+            referencedRelation: "health_events"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      milk_withdrawal_audit: {
+        Row: {
+          actor_id: string | null
+          after_row: Json
+          before_row: Json | null
+          changed_at: string
+          id: string
+          reason: string
+          withdrawal_id: string
+        }
+        Insert: {
+          actor_id?: string | null
+          after_row: Json
+          before_row?: Json | null
+          changed_at?: string
+          id?: string
+          reason: string
+          withdrawal_id: string
+        }
+        Update: {
+          actor_id?: string | null
+          after_row?: Json
+          before_row?: Json | null
+          changed_at?: string
+          id?: string
+          reason?: string
+          withdrawal_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "milk_withdrawal_audit_withdrawal_id_fkey"
+            columns: ["withdrawal_id"]
+            isOneToOne: false
+            referencedRelation: "milk_withdrawal_periods"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       health_event_attachments: {
         Row: {
           content_type: string
@@ -1576,7 +1795,10 @@ export type Database = {
           gyarhwin_reminder_enabled: boolean
           hijri_date_adjustment: number
           id: number
+          last_backup_at: string | null
+          farm_logo_data: string | null
           owner_name: string
+          owner_photo_path: string | null
           ultrasound_days: number
           whatsapp_footer: string
         }
@@ -1597,7 +1819,10 @@ export type Database = {
           gyarhwin_reminder_enabled?: boolean
           hijri_date_adjustment?: number
           id?: number
+          last_backup_at?: string | null
+          farm_logo_data?: string | null
           owner_name?: string
+          owner_photo_path?: string | null
           ultrasound_days?: number
           whatsapp_footer?: string
         }
@@ -1618,7 +1843,10 @@ export type Database = {
           gyarhwin_reminder_enabled?: boolean
           hijri_date_adjustment?: number
           id?: number
+          last_backup_at?: string | null
+          farm_logo_data?: string | null
           owner_name?: string
+          owner_photo_path?: string | null
           ultrasound_days?: number
           whatsapp_footer?: string
         }
@@ -1627,35 +1855,80 @@ export type Database = {
       staff: {
         Row: {
           active: boolean
+          address: string | null
           created_at: string
+          email: string | null
           id: string
+          joined_on: string
           monthly_salary: number
           name: string
           phone: string | null
+          photo_path: string | null
+          retired_on: string | null
           role: string | null
           updated_at: string
         }
         Insert: {
           active?: boolean
+          address?: string | null
           created_at?: string
+          email?: string | null
           id?: string
+          joined_on?: string
           monthly_salary?: number
           name: string
           phone?: string | null
+          photo_path?: string | null
+          retired_on?: string | null
           role?: string | null
           updated_at?: string
         }
         Update: {
           active?: boolean
+          address?: string | null
           created_at?: string
+          email?: string | null
           id?: string
+          joined_on?: string
           monthly_salary?: number
           name?: string
           phone?: string | null
+          photo_path?: string | null
+          retired_on?: string | null
           role?: string | null
           updated_at?: string
         }
         Relationships: []
+      }
+      staff_private: {
+        Row: {
+          cnic: string | null
+          cnic_back_path: string | null
+          cnic_front_path: string | null
+          staff_id: string
+          updated_at: string
+        }
+        Insert: {
+          cnic?: string | null
+          cnic_back_path?: string | null
+          cnic_front_path?: string | null
+          staff_id: string
+          updated_at?: string
+        }
+        Update: {
+          cnic?: string | null
+          cnic_back_path?: string | null
+          cnic_front_path?: string | null
+          staff_id?: string
+          updated_at?: string
+        }
+        Relationships: [{
+          foreignKeyName: "staff_private_staff_id_fkey"
+          columns: ["staff_id"]
+          isOneToOne: true
+          referencedRelation: "staff"
+          referencedColumns: ["id"]
+        }]
       }
       transfers: {
         Row: {
@@ -1798,6 +2071,34 @@ export type Database = {
       }
     }
     Functions: {
+      save_khata_milk_sale: {
+        Args: {
+          p_account: string
+          p_advance: number
+          p_customer: string
+          p_date: string
+          p_id: string
+          p_litres: number
+          p_payment_date: string
+          p_rate: number
+          p_received: number
+          p_shift: string
+          p_version: string
+        }
+        Returns: Json
+      }
+      khata_collection_summary: {
+        Args: { p_date: string }
+        Returns: {
+          advance: number
+          outstanding: number
+          received: number
+        }[]
+      }
+      import_historical_records: {
+        Args: { p_rows: Json }
+        Returns: Json
+      }
       account_balance_on: {
         Args: { p_account: string; p_date: string }
         Returns: number
@@ -1825,6 +2126,10 @@ export type Database = {
           name: string
           opening: number
         }[]
+      }
+      account_opening_balance_total: {
+        Args: Record<PropertyKey, never>
+        Returns: number
       }
       can_manage_veterinary_details: {
         Args: never
@@ -2202,6 +2507,52 @@ export type Database = {
           p_vet: string
         }
         Returns: string
+      }
+      record_treatment_withdrawal_event: {
+        Args: {
+          p_account_id: string | null
+          p_animal_id: string
+          p_category_id: string | null
+          p_cost: number
+          p_current_condition: string | null
+          p_diagnosis: string | null
+          p_dosage: string | null
+          p_event_date: string
+          p_kind: string
+          p_medicine: string | null
+          p_medicine_type: string | null
+          p_next_due_date: string | null
+          p_notes: string | null
+          p_route: string | null
+          p_severity: string | null
+          p_symptoms: string | null
+          p_title: string
+          p_treatment_end_date: string | null
+          p_treatment_start_date: string | null
+          p_vet: string | null
+          p_withdrawal_starts_on: string | null
+          p_withdrawal_until: string | null
+        }
+        Returns: string
+      }
+      correct_milk_withdrawal: {
+        Args: {
+          p_expected_version: number
+          p_reason: string
+          p_starts_on: string | null
+          p_until_date: string | null
+          p_void: boolean
+          p_withdrawal_id: string
+        }
+        Returns: number
+      }
+      milk_withdrawal_animals: {
+        Args: { p_date: string }
+        Returns: { animal_id: string; name: string | null; period_count: number; tag: string; withdrawal_until: string }[]
+      }
+      milk_withdrawal_report_distribution: {
+        Args: { p_from: string; p_to: string }
+        Returns: { held_animals: Json; milk_shift: string; report_date: string; withheld_litres: number }[]
       }
       reopen_farm_month: {
         Args: { p_month: string; p_reason: string }

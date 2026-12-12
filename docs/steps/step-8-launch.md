@@ -4,13 +4,18 @@
 
 The existing dashboard, monthly reports, and CSV/Excel/PDF exports continue to
 read Supabase. This PR adds an owner action for closing or reopening a complete
-past month, an import **dry run**, and a read-only connection check in Settings.
-The owner can download a manual farm-data copy from Settings. No backup
-scheduler, restore tool, or Supabase plan change is included.
+past month with a required close reason, an import **dry run**, and a read-only
+connection check in Settings. The owner can download a manual farm-data copy
+from Settings. After the browser starts a complete JSON download, Settings
+records the handoff time and reminds the owner when no copy is recorded or the
+last handoff is more than seven days old. This is a reminder only: it does not
+verify that the file was kept, and no backup scheduler, restore tool, or
+Supabase plan change is included.
 
 ## Month close
 
 In Settings, select a past month and close it after reconciling the reports.
+The owner must enter a reason; a rejected close does not leave a partial lock.
 The database rejects dated milk (including direct per-animal rows), delivery, payment, expense, transfer, income,
 cash-count, and salary writes for a closed month. Changing an account opening
 balance/date, a customer opening balance/date, or farm-versus-home expense
@@ -28,16 +33,23 @@ production periods until the owner has checked the real books.
 
 ## Import preparation
 
-Settings offers CSV templates for animals, customers, and accounts. CSV and
-`.xlsx` files are read in the browser, validated, and previewed for up to 5,000
-rows / 2 MB. The dry run checks columns, types, dates, amounts, basic business
-rules, and duplicate tags or customer/account names **within the file**. It does not
-write to Supabase and cannot detect conflicts with existing database records.
-The source files are not available yet, so there is no production import in
-this PR. Before a later import: get the client's files, review mapping and
-duplicates against staging, agree opening dates and balances with the owner,
-then test an idempotent, transactional import on staging before production.
-Never put real client records in the public staging demo.
+Settings offers CSV templates for animals, customers, and accounts. These
+profile templates are read in the browser, validated, and previewed for up to
+5,000 rows / 2 MB; they do not create new profiles. The dry run checks columns,
+types, dates, amounts, basic business rules, and duplicate tags or
+customer/account names **within the file**. It cannot detect conflicts with
+existing database records.
+
+Settings also offers exact templates for previous **Customer Khata** and
+**Animal history** archive rows. The owner selects an existing profile first;
+every row's customer name or animal tag must exactly match it. Invalid rows,
+wrong profile names/tags, duplicate source IDs, and changed content at an
+existing source ID block the whole import. A preview and explicit confirmation
+are required. The database revalidates the profile and PostgreSQL field types,
+then imports the batch atomically and idempotently into `historical_records`.
+This preserves historical evidence without changing active balances, reports,
+milk records, or animal operations. Never put real client records in the public
+staging demo; use fictional rows only.
 
 ## Connection and launch checks
 
@@ -80,9 +92,14 @@ row counts, export time, and a SHA-256 checksum. The app fetches each table in
 ordered pages and stops without downloading a partial file if any table fails.
 The CSV, Excel and PDF selector applies to the individual report and table
 buttons; it does not change the full-farm JSON backup button.
-The checksum detects later changes to the downloaded JSON, but the tables are
-read one after another, so the file is not a transactionally consistent
-database snapshot if users edit data during the download. It excludes Auth
+After the browser download handoff succeeds, the app updates `last_backup_at`
+on the farm settings row. A failed data export or browser handoff does not
+update the reminder date. A database failure after the download begins is
+reported separately so the owner knows the file may exist but the reminder
+date was not saved. This timestamp records browser handoff, not that the user
+kept the file. The checksum detects later changes to the downloaded JSON, but
+the tables are read one after another, so the file is not a transactionally
+consistent database snapshot if users edit data during the download. It excludes Auth
 accounts, private schema, and any external file storage. There is no restore
 button; preserve migrations separately and test a restore procedure before
 relying on this file for disaster recovery. Store the download securely because

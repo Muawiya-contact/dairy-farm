@@ -4,7 +4,7 @@ import { BackIcon } from "./icons";
 import { UI_TEXT } from "@/lib/text";
 
 
-export function PageHeader({ title, sub, back, action }: { title: string; sub?: ReactNode; back?: string; action?: ReactNode }) {
+export function PageHeader({ title, sub, back, action }: { title?: ReactNode; sub?: ReactNode; back?: string; action?: ReactNode }) {
   return (
     <header className="flex items-start gap-2 px-4 pt-5 pb-3 sm:px-6 lg:px-8 lg:pt-8">
       {back && (
@@ -12,10 +12,11 @@ export function PageHeader({ title, sub, back, action }: { title: string; sub?: 
           <BackIcon />
         </Link>
       )}
-      <div className="min-w-0 flex-1">
-        <h1 className="font-display text-[26px] font-bold leading-tight tracking-[-0.01em] lg:text-[32px]">{title}</h1>
+      {(title || sub) && <div className="min-w-0 flex-1">
+        {title && <h1 className="font-display text-[26px] font-bold leading-tight tracking-[-0.01em] lg:text-[32px]">{title}</h1>}
         {sub && <div className="mt-0.5 text-[15px] text-muted">{sub}</div>}
-      </div>
+      </div>}
+      {!(title || sub) && <div className="flex-1" />}
       {action}
     </header>
   );

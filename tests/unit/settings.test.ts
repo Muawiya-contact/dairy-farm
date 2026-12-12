@@ -13,6 +13,8 @@ it("validates the breeding ranges before saving", () => {
   expect(validateSettings(settings)).toBeNull();
   expect(validateSettings({ ...settings, calving_days: 199 })).toContain("Bachha");
   expect(validateSettings({ ...settings, fresh_days: 201 })).toContain("Fresh");
+  expect(validateSettings({ ...settings, ultrasound_days: 150, checkup_days: 75 })).toContain("khushk honay se pehle");
+  expect(validateSettings({ ...settings, dry_off_days: 280 })).toContain("bachhay ke din se pehle");
   expect(validateSettings({ ...settings, reminder_days: 0 })).toContain("1 se 30");
   expect(validateSettings({ ...settings, reminder_days: 31 })).toContain("1 se 30");
   expect(validateSettings({ ...settings, milk_drop_threshold_percent: 4 })).toContain("5 se 80");
@@ -22,6 +24,8 @@ it("validates the breeding ranges before saving", () => {
   expect(validateSettings({ ...settings, default_milk_rate: 12.345 })).toContain("2 decimal");
   expect(validateSettings({ ...settings, default_milk_rate: 100_000_000 })).toContain("10 crore");
   expect(validateSettings({ ...settings, farm_name: " " })).toContain("naam");
+  expect(validateSettings({ ...settings, farm_logo_data: "data:image/svg+xml;base64,PHN2Zz4=" })).toContain("logo");
+  expect(validateSettings({ ...settings, farm_logo_data: "data:image/jpeg;base64,/9j/2Q==" })).toBeNull();
   expect(validateSettings({ ...settings, contact_phone: "invalid" })).toContain("Phone number");
   expect(validateSettings({ ...settings, contact_phone: "+923001234567" })).toBeNull();
   expect(validateSettings({ ...settings, hijri_date_adjustment: -3 })).toContain("Hijri");

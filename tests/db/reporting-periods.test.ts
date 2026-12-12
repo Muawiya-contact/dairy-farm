@@ -62,6 +62,91 @@ test("period report and customer ledger reject invalid dates and preserve date o
   expect(summary).toMatchObject({ opening_balance: "300.00", litres: "4.00", charges: "600.00", payments: "300.00", closing_balance: "600.00" });
 });
 
+test("customer ledger keeps same-day deliveries and payments in saved transaction order", async () => {
+  await db.exec("begin");
+  try {
+    const buyer = (await db.query<{ id: string }>(
+      "insert into customers(name,kind,opening_date) values ('Chronology buyer','regular','2026-10-01') returning id",
+    )).rows[0];
+    await db.query("insert into customer_rates(customer_id,rate,effective_from) values ($1,150,'2026-10-01')", [buyer.id]);
+    await db.query("insert into milk_shifts(milk_date,shift,total_litres) values ('2026-10-11','morning',1)");
+    await db.query(
+      "insert into milk_deliveries(delivery_date,shift,customer_id,litres,created_at) values ('2026-10-11','morning',$1,1,'2026-10-11 10:00:00+00')",
+      [buyer.id],
+    );
+    const account = (await db.query<{ id: string }>("select id from accounts where is_farm_cash limit 1")).rows[0];
+    await db.query(
+      "insert into payments(customer_id,payment_date,amount,kind,method,account_id,created_at) values ($1,'2026-10-11',50,'payment','cash',$2,'2026-10-11 10:00:00+00'),($1,'2026-10-11',100,'payment','cash',$2,'2026-10-11 10:05:00+00')",
+      [buyer.id, account.id],
+    );
+
+    const rows = (await db.query<{ entry_kind: string; payment: string; running_balance: string }>(
+      "select entry_kind,payment,running_balance from customer_period_ledger($1,'2026-10-11','2026-10-11')",
+      [buyer.id],
+    )).rows;
+    expect(rows.map((row) => [row.entry_kind, Number(row.payment), Number(row.running_balance)])).toEqual([
+      ["delivery", 0, 150],
+      ["payment", 50, 100],
+      ["payment", 100, 0],
+    ]);
+  } finally {
+    await db.exec("rollback");
+  }
+});
+
+test("customer period ledger rejects dates before opening and includes leap/year boundary days", async () => {
+  await db.exec("begin");
+  try {
+    const customer = (await db.query<{ id: string }>(
+      "insert into customers(name,kind,opening_date,opening_balance) values ('Period boundary buyer','regular','2024-02-29',1280) returning id",
+    )).rows[0];
+    await db.query("insert into customer_rates(customer_id,rate,effective_from) values ($1,180,'2024-02-29')", [customer.id]);
+    await db.query(`insert into milk_shifts(milk_date,shift,total_litres) values
+      ('2024-02-29','morning',9), ('2024-03-01','morning',1), ('2024-03-31','evening',1),
+      ('2024-04-01','morning',1), ('2024-12-31','evening',1), ('2025-01-01','morning',1)`);
+    await db.query(`insert into milk_deliveries(delivery_date,shift,customer_id,litres)
+      select ms.milk_date, ms.shift, $1, case when ms.milk_date='2024-02-29' then 9 else 1 end
+      from milk_shifts ms where ms.milk_date between '2024-02-29' and '2025-01-01'`, [customer.id]);
+
+    await db.exec("savepoint before_opening_ledger");
+    await expect(db.query("select * from customer_period_ledger($1,'2024-02-28','2024-02-28')", [customer.id]))
+      .rejects.toThrow("CUSTOMER_PERIOD_BEFORE_OPENING_DATE");
+    await db.exec("rollback to savepoint before_opening_ledger");
+    await db.exec("savepoint before_opening_summary");
+    await expect(db.query("select * from customer_period_ledger_summary($1,'2024-02-28','2024-02-28')", [customer.id]))
+      .rejects.toThrow("CUSTOMER_PERIOD_BEFORE_OPENING_DATE");
+    await db.exec("rollback to savepoint before_opening_summary");
+
+    const leapRange = (await db.query<{ entry_date: string; running_balance: string }>(
+      "select entry_date::text, running_balance::text from customer_period_ledger($1,'2024-02-29','2024-03-01')",
+      [customer.id],
+    )).rows;
+    expect(leapRange).toEqual([
+      { entry_date: "2024-02-29", running_balance: "2900.00" },
+      { entry_date: "2024-03-01", running_balance: "3080.00" },
+    ]);
+
+    const march = (await db.query<{ entry_date: string; running_balance: string }>(
+      "select entry_date::text, running_balance::text from customer_period_ledger($1,'2024-03-01','2024-03-31')",
+      [customer.id],
+    )).rows;
+    expect(march).toEqual([
+      { entry_date: "2024-03-01", running_balance: "3080.00" },
+      { entry_date: "2024-03-31", running_balance: "3260.00" },
+    ]);
+    const yearBoundary = (await db.query<{ entry_date: string; running_balance: string }>(
+      "select entry_date::text, running_balance::text from customer_period_ledger($1,'2024-12-31','2025-01-01')",
+      [customer.id],
+    )).rows;
+    expect(yearBoundary).toEqual([
+      { entry_date: "2024-12-31", running_balance: "3620.00" },
+      { entry_date: "2025-01-01", running_balance: "3800.00" },
+    ]);
+  } finally {
+    await db.exec("rollback");
+  }
+});
+
 test("Khata summary carries an earlier balance into the selected period", async () => {
   const rows = (await db.query<Record<string, string>>(
     "select name, litres, charges, payments, opening_balance, closing_balance from khata_period_summary('2026-10-10', '2026-10-10')",

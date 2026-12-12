@@ -11,6 +11,37 @@ category, and page filters and shows the workbook/sheet/cell of each entry.
 The archive has no effect on live Khata, Galla, milk totals, profit, or reports.
 The regular farm backup includes its rows after the migration is applied.
 
+## Import a previous customer or animal record in Settings
+
+Settings supports two exact, downloadable templates: **Customer Khata** and
+**Animal history**. Choose the data type, search for and select the existing
+customer or animal, download its template, fill the rows, then upload the
+completed CSV or single-sheet XLSX. Each `customer_name` or `animal_tag` must
+exactly match the selected profile. Unknown profiles are not created, and
+records are not matched by a guessed name. The selected database profile ID is
+stored as the foreign key; both the selected ID and row identity are validated
+again by the database during save.
+
+Template headers and their order are fixed. Customer rows validate the date,
+entry type, litres, money fields, description, and stable `record_id`. Animal
+rows validate the selected tag, date, event type, description, and `record_id`.
+The whole file is previewed before saving. Any invalid row blocks the entire
+file. The owner confirms the selected profile by typing its exact name or tag.
+The database checks profile links and value types again and writes all rows in
+one RPC transaction.
+
+Each profile and `record_id` identify one imported archive row. Re-importing an
+unchanged row is idempotent; changing its contents while keeping the same ID
+returns a conflict instead of overwriting the original. Use a new ID only for
+a genuinely new source record. This feature stores read-only evidence. It does
+not add a balance, delivery, payment, Galla transaction, milk production, or
+operational animal event. The regular customer/animal/account profile templates
+remain browser-only previews; they do not create new profiles.
+
+The public staging demo permits fictional rows through the guarded import RPC.
+Never upload real customer, financial, or animal data to staging. Staging rows
+are marked as demo data and remain distinct from production records.
+
 ## Link old names to current customer profiles
 
 Migration `20261025000003_historical_customer_link.sql` adds an optional

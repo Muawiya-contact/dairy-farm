@@ -25,7 +25,12 @@ export type Animal = {
 };
 export type AnimalStatus = { id: string; breeding_status: string; service_date: string | null; calving_due: string | null };
 type HealthEventDetailValues = Omit<Database["public"]["Tables"]["health_event_details"]["Row"], "health_event_id">;
-export type HealthEvent = Database["public"]["Tables"]["health_events"]["Row"] & Partial<HealthEventDetailValues>;
+export type MilkWithdrawalPeriod = {
+  id: string; health_event_id: string; animal_id: string; starts_on: string; until_date: string;
+  voided_at: string | null; void_reason: string | null; created_by: string | null; created_at: string;
+  updated_by: string | null; updated_at: string; version: number;
+};
+export type HealthEvent = Database["public"]["Tables"]["health_events"]["Row"] & Partial<HealthEventDetailValues> & { milk_withdrawal?: MilkWithdrawalPeriod };
 type HealthEventDetails = Database["public"]["Tables"]["health_event_details"]["Row"];
 export type HealthEventAttachment = Database["public"]["Tables"]["health_event_attachments"]["Row"];
 export type Insemination = Database["public"]["Tables"]["inseminations"]["Row"];
@@ -58,11 +63,11 @@ export type MilkDayDistribution = {
   wasted_litres: number; allocated_litres: number; remaining_litres: number;
   khata_amount: number; cash_sale_amount: number; cash_received: number; shifts: MilkShiftDistribution[];
 };
-export type Payment = { id: string; customer_id: string; payment_date: string; amount: number; kind: string; method: string | null; account_id: string | null; delivery_id: string | null; note: string | null; revision: number };
+export type Payment = { id: string; customer_id: string; payment_date: string; amount: number; kind: string; method: string | null; account_id: string | null; delivery_id: string | null; note: string | null; revision: number; created_at?: string };
 export type ExpenseCategory = { id: string; name: string; is_farm_cost: boolean; is_salary: boolean; active: boolean; sort_order: number };
 export type Expense = { id: string; expense_date: string; category_id: string; amount: number; account_id: string; note: string | null; received_by: string | null; salary_period_id: string | null; revision: number };
 export type Account = { id: string; name: string; kind: string; is_farm_cash: boolean; active: boolean; opening_date: string };
-export type CompanyBill = { id: string; customer_id: string; from_date: string; to_date: string; litres: number; amount: number };
+export type CompanyBill = { id: string; customer_id: string; from_date: string; to_date: string; litres: number; amount: number; created_at?: string };
 export type OtherIncome = { id: string; income_date: string; amount: number; kind: string; note: string | null; animal_id: string | null };
 export type CustomerReport = { customer_id: string; name: string; kind: string; litres: number; amount: number; previous_balance: number; paid: number; discount: number; refund: number; balance_adjustment: number; balance: number };
 export type CustomerClosure = { id: string; closed_date: string; settlement_kind: "payment" | "discount" | "refund" | "zero"; amount: number; reason: string; payment_id: string | null; reopened_at: string | null };
@@ -73,6 +78,7 @@ export type Pnl = { milk_income: number; other_income: number; total_income: num
 export type FarmData = {
   today: string; settings: LoadedFarmSettings; animals: Animal[]; animalStatus: AnimalStatus[];
   health: HealthEvent[]; healthAttachments: HealthEventAttachment[];
+  milkWithdrawals: MilkWithdrawalPeriod[];
   inseminations: Insemination[]; calvings: Calving[]; calvingOffspring: CalvingOffspring[]; animalMilk: AnimalMilk[];
   animalCareTasks: AnimalCareTask[]; animalWeights: AnimalWeightRecord[];
   animalFeed: AnimalFeedRecord[]; animalIncome: AnimalIncomeEntry[];
@@ -92,7 +98,7 @@ type Table = keyof Database["public"]["Tables"];
 type View = keyof Database["public"]["Views"];
 type Report = "customer_month_report" | "herd_alerts" | "pnl_month";
 
-type RowFilter = { column: string; op: "eq" | "gte" | "lt" | "in"; value: string };
+type RowFilter = { column: string; op: "eq" | "gte" | "lt" | "in" | "is"; value: string };
 
 export async function allRows<T>(table: Table, key = "id", filters: RowFilter[] = []): Promise<T[]> {
   const result: T[] = [];
@@ -134,8 +140,10 @@ async function report<T>(name: Report, args: Record<string, string>): Promise<T[
   return (data ?? []) as T[];
 }
 
-export async function milkShiftHistory(): Promise<MilkShiftConfig[]> {
-  const { data, error } = await getSupabase().rpc("milk_shift_history");
+export async function milkShiftHistory(signal?: AbortSignal): Promise<MilkShiftConfig[]> {
+  let query = getSupabase().rpc("milk_shift_history");
+  if (signal) query = query.abortSignal(signal);
+  const { data, error } = await query;
   if (error) throw error;
   return data ?? [];
 }
@@ -208,7 +216,7 @@ export async function loadFarmData(scope: FarmScope, id = "", date = farmToday()
     only(scope === "dashboard" || detail, () => loadHerdAlerts(today)),
     Promise.all(months.map(async (item) => ({ month: item, data: (await report<Pnl>("pnl_month", { p_month: item }))[0] }))),
   ]);
-  const [animalMilk, calvingOffspring, animalCareTasks, animalWeights, animalFeedEntries, animalIncome, healthAttachments, healthDetails] = await Promise.all([
+  const [animalMilk, calvingOffspring, animalCareTasks, animalWeights, animalFeedEntries, animalIncome, healthAttachments, healthDetails, milkWithdrawals] = await Promise.all([
     only(detail || scope === "milk", () => allRows<AnimalMilk>("animal_milk", "id",
       detail ? eq("animal_id", id) : shifts.length ? [{ column: "shift_id", op: "in", value: `(${shifts.map((s) => s.id).join(",")})` }] : eq("shift_id", "00000000-0000-0000-0000-000000000000"))),
     only(detail, async () => {
@@ -223,9 +231,17 @@ export async function loadFarmData(scope: FarmScope, id = "", date = farmToday()
     only(detail, () => allRows<AnimalIncomeEntry>("other_income", "income_date", eq("animal_id", id))),
     only(detail && health.length > 0, () => rowsForIds<HealthEventAttachment>("health_event_attachments", "health_event_id", health.map((event) => event.id))),
     only(detail && health.length > 0, () => rowsForIds<HealthEventDetails>("health_event_details", "health_event_id", health.map((event) => event.id), "health_event_id")),
+    only(scope === "milk" || (detail && health.length > 0), () => scope === "milk"
+      ? allRows<MilkWithdrawalPeriod>("milk_withdrawal_periods", "id", [
+        { column: "starts_on", op: "lt", value: addDays(date, 1) },
+        { column: "until_date", op: "gte", value: date },
+        { column: "voided_at", op: "is", value: "null" },
+      ])
+      : rowsForIds<MilkWithdrawalPeriod>("milk_withdrawal_periods", "health_event_id", health.map((event) => event.id), "health_event_id")),
   ]);
   const detailsByEvent = new Map(healthDetails.map(({ health_event_id, ...details }) => [health_event_id, details]));
-  const detailedHealth: HealthEvent[] = health.map((event) => ({ ...event, ...detailsByEvent.get(event.id) }));
+  const withdrawalsByEvent = new Map(milkWithdrawals.map((period) => [period.health_event_id, period]));
+  const detailedHealth: HealthEvent[] = health.map((event) => ({ ...event, ...detailsByEvent.get(event.id), milk_withdrawal: withdrawalsByEvent.get(event.id) }));
   const feedItems = animalFeedEntries.length
     ? await rowsForIds<Database["public"]["Views"]["inventory_items"]["Row"]>("inventory_items" as Table, "id", animalFeedEntries.map((entry) => entry.inventory_item_id))
     : [];
@@ -248,7 +264,7 @@ export async function loadFarmData(scope: FarmScope, id = "", date = farmToday()
   const relevantShifts = detail
     ? [...new Map([...shifts, ...animalHistoryShifts].map((shift) => [shift.id, shift])).values()]
     : shifts;
-  return { today, settings, animals, animalStatus, health: detailedHealth, healthAttachments, inseminations, calvings: animalCalvings, calvingOffspring, animalMilk, animalCareTasks, animalWeights, animalFeed, animalIncome,
+  return { today, settings, animals, animalStatus, health: detailedHealth, healthAttachments, milkWithdrawals, inseminations, calvings: animalCalvings, calvingOffspring, animalMilk, animalCareTasks, animalWeights, animalFeed, animalIncome,
     customers, rates, shifts: relevantShifts, deliveries, dispositions, milkShiftConfig, payments, categories, expenses, accounts,
     companyBills, otherIncome, reports, balances, alerts, monthlyPnl: pnl };
 }
@@ -288,8 +304,8 @@ export function milkShiftLegacyFreeCustomers(data: Pick<FarmData, "customers" | 
 
 export async function loadMilkDayDistribution(date: string): Promise<MilkDayDistribution> {
   const [daily, shifts] = await Promise.all([
-    getSupabase().rpc("milk_day_distribution_summary" as never, { p_date: date } as never),
-    getSupabase().rpc("milk_shift_distribution_summary" as never, { p_date: date } as never),
+    getSupabase().rpc("milk_day_distribution_summary" as never, { p_date: date } as never).abortSignal(AbortSignal.timeout(30_000)),
+    getSupabase().rpc("milk_shift_distribution_summary" as never, { p_date: date } as never).abortSignal(AbortSignal.timeout(30_000)),
   ]);
   if (daily.error) throw daily.error;
   if (shifts.error) throw shifts.error;
@@ -318,7 +334,7 @@ export async function saveMilkEntry(input: { date: string; shift: MilkShiftName;
     p_date: input.date, p_shift: input.shift, p_total: input.total, p_mode: input.mode,
     p_animals: input.animals, p_deliveries: input.deliveries, p_dispositions: input.dispositions,
     p_expected_updated_at: input.expectedUpdatedAt, p_notes: input.notes,
-  } as never);
+  } as never).abortSignal(AbortSignal.timeout(30_000));
   if (error) throw error;
   if (!data) throw new Error("MILK_STALE");
   return data;
@@ -329,7 +345,7 @@ export async function correctMilkEntry(input: { date: string; shift: MilkShiftNa
     p_date: input.date, p_shift: input.shift, p_total: input.total, p_mode: input.mode,
     p_animals: input.animals, p_deliveries: input.deliveries, p_dispositions: input.dispositions,
     p_expected_updated_at: input.expectedUpdatedAt, p_notes: input.notes, p_reason: input.reason,
-  } as never);
+  } as never).abortSignal(AbortSignal.timeout(30_000));
   if (error) throw error;
   if (!data) throw new Error("MILK_STALE");
   return data as string;
@@ -475,6 +491,7 @@ export async function recordHealthEvent(input: {
   symptoms?: string | null; diagnosis?: string | null; severity?: string | null; currentCondition?: string | null;
   medicineType?: string | null; dosage?: string | null; route?: string | null;
   treatmentStartDate?: string | null; treatmentEndDate?: string | null;
+  withdrawalStartsOn?: string | null; withdrawalUntil?: string | null;
 }) {
   const args = {
     p_animal_id: input.animalId, p_event_date: input.date, p_kind: input.kind,
@@ -486,13 +503,52 @@ export async function recordHealthEvent(input: {
     p_dosage: input.dosage ?? null, p_route: input.route ?? null,
     p_treatment_start_date: input.treatmentStartDate ?? null, p_treatment_end_date: input.treatmentEndDate ?? null,
   };
+  if (input.withdrawalStartsOn || input.withdrawalUntil) {
+    const { error } = await getSupabase().rpc("record_treatment_withdrawal_event" as never, {
+      ...args, p_withdrawal_starts_on: input.withdrawalStartsOn ?? null, p_withdrawal_until: input.withdrawalUntil ?? null,
+    } as never).abortSignal(AbortSignal.timeout(30_000));
+    if (error) throw error;
+    return;
+  }
   // PostgreSQL accepts NULL for optional event details, although typegen marks RPC args as strings.
   const { error } = await getSupabase().rpc("record_detailed_health_event", args as unknown as Database["public"]["Functions"]["record_detailed_health_event"]["Args"]);
   if (error) throw error;
 }
 
+export async function correctMilkWithdrawal(input: {
+  withdrawalId: string; expectedVersion: number; startsOn: string | null; untilDate: string | null;
+  void: boolean; reason: string;
+}): Promise<number> {
+  const { data, error } = await getSupabase().rpc("correct_milk_withdrawal" as never, {
+    p_withdrawal_id: input.withdrawalId, p_expected_version: input.expectedVersion,
+    p_starts_on: input.startsOn, p_until_date: input.untilDate, p_void: input.void, p_reason: input.reason,
+  } as never).abortSignal(AbortSignal.timeout(30_000));
+  if (error) throw error;
+  return Number(data);
+}
+
+export type MilkWithdrawalOverviewRow = { animal_id: string; tag: string; name: string | null; withdrawal_until: string };
+export async function loadMilkWithdrawalOverview(date: string): Promise<MilkWithdrawalOverviewRow[]> {
+  const { data, error } = await getSupabase().rpc("milk_withdrawal_overview" as never, { p_date: date } as never)
+    .abortSignal(AbortSignal.timeout(15_000));
+  if (error) throw error;
+  return (data ?? []) as unknown as MilkWithdrawalOverviewRow[];
+}
+
+export type MilkWithdrawalReportRow = { report_date: string; milk_shift: MilkShiftName; withheld_litres: number; held_animals: { tag: string; litres: number; until?: string; event_types?: string[] }[] };
+export async function loadMilkWithdrawalReport(from: string, to: string): Promise<MilkWithdrawalReportRow[]> {
+  const { data, error } = await getSupabase().rpc("milk_withdrawal_report_distribution" as never, { p_from: from, p_to: to } as never)
+    .abortSignal(AbortSignal.timeout(30_000));
+  if (error) throw error;
+  return ((data ?? []) as unknown as MilkWithdrawalReportRow[]).map((row) => ({
+    ...row, report_date: String(row.report_date), milk_shift: row.milk_shift,
+    withheld_litres: Number(row.withheld_litres ?? 0),
+    held_animals: Array.isArray(row.held_animals) ? row.held_animals.map((animal) => ({ ...animal, litres: Number(animal.litres ?? 0) })) : [],
+  }));
+}
+
 export async function canManageVeterinaryDetails(): Promise<boolean> {
-  const { data, error } = await getSupabase().rpc("can_manage_veterinary_details");
+  const { data, error } = await getSupabase().rpc("can_manage_veterinary_details").abortSignal(AbortSignal.timeout(30_000));
   if (error) throw error;
   return data;
 }

@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState, useSyncExternalStore, type KeyboardEvent, type MouseEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
-import { BackIcon, BookIcon, ChartIcon, PeopleIcon, BoxesIcon, CanIcon, CoinsIcon, CowIcon, HomeIcon, ReportIcon, SettingsIcon, SignOutIcon, WalletIcon } from "./icons";
+import { BackIcon, BookIcon, ChartIcon, PeopleIcon, BoxesIcon, CanIcon, CoinsIcon, CowIcon, HeartIcon, HomeIcon, ReportIcon, SettingsIcon, SignOutIcon, WalletIcon } from "./icons";
 import { useQuery } from "@tanstack/react-query";
 import { getSettings } from "@/lib/settings";
 import { getSupabase } from "@/lib/supabase";
@@ -24,6 +24,7 @@ const NAV = [
   { href: "/galla/", key: "nav.galla", Icon: CoinsIcon, permission: "galla.view" },
   { href: "/kharcha/", key: "nav.expenses", Icon: WalletIcon, permission: "expenses.view" },
   { href: "/inventory/", key: "nav.inventory", Icon: BoxesIcon, permission: "inventory.view" },
+  { href: "/breeding/", key: "nav.breeding", Icon: HeartIcon, permission: "animals.view" },
   { href: "/workers/", key: "nav.workers", Icon: PeopleIcon, permission: "workers.view" },
   { href: "/reports/", key: "nav.reports", Icon: ReportIcon, permission: "reports.view" },
 ];
@@ -44,6 +45,7 @@ function assistantRoutePermission(path: string) {
   const clean = path.replace(/\/$/, "") || "/";
   if (clean === "/") return "dashboard.view";
   if (clean.startsWith("/janwar")) return "animals.view";
+  if (clean.startsWith("/breeding")) return "animals.view";
   if (clean.startsWith("/doodh")) return "milk.view";
   if (clean.startsWith("/inventory")) return "inventory.view";
   if (clean.startsWith("/workers")) return "workers.view";
@@ -97,7 +99,7 @@ function AssistantPinButton() {
 }
 
 export default function AppShell({ children }: { children: ReactNode }) {
-  const { translate } = useLanguage();
+  const { translate, locale } = useLanguage();
   const access = useFarmAccess();
   const path = usePathname() || "/";
   const hydrated = useSyncExternalStore(subscribeHydration, clientHydrated, serverHydrated);
@@ -122,6 +124,7 @@ export default function AppShell({ children }: { children: ReactNode }) {
   // after hydration. Reading storage during initial render makes Next retain the
   // server default on a full reload.
   const [sidebarWidth, setSidebarWidth] = useState(SIDEBAR_DEFAULT_WIDTH);
+  const [breedingOpen, setBreedingOpen] = useState(() => path.startsWith("/breeding"));
   useEffect(() => {
     const restore = window.setTimeout(() => {
       try {
@@ -236,6 +239,17 @@ export default function AppShell({ children }: { children: ReactNode }) {
         <nav id="desktop-main-nav" aria-label="Main" className={collapsed ? "hidden" : `flex flex-col gap-1 ${inventory ? "mt-3" : ""}`}>
           {desktopNav.map(({ href, label, Icon }) => {
             const on = isActive(path, href);
+            if (href === "/breeding/") return <div key={href} className="rounded-xl">
+              <div className={`flex min-h-11 items-center rounded-xl ${on ? "bg-berseem-soft text-berseem-deep" : "text-muted hover:bg-ground hover:text-ink"}`}>
+                <Link href={href} onClick={(event) => showNavigation(event, href)} aria-current={on ? "page" : undefined} className="flex min-h-11 min-w-0 flex-1 items-center gap-3 px-3 py-2.5 text-[15px] font-semibold"><Icon className="nav-icon" />{label}</Link>
+                <button type="button" aria-label="Breeding & AI submenu" aria-expanded={breedingOpen || on} onClick={() => setBreedingOpen((open) => !open)} className="grid min-h-11 min-w-11 place-items-center rounded-xl hover:bg-paper"><BackIcon width={16} className={breedingOpen || on ? "-rotate-90" : "rotate-180"} /></button>
+              </div>
+              {(breedingOpen || on) && <div className="ml-5 mt-1 grid border-l border-line pl-3 text-sm">
+                {[
+                  ["/breeding/", locale === "roman-urdu" ? "Breeding Dashboard / Nasl Kashi" : "Breeding Dashboard"], ["/breeding/new/", locale === "roman-urdu" ? "New Breeding Entry / Nayi entry" : "New Breeding Entry"], ["/breeding/calendar/", locale === "roman-urdu" ? "Calendar & Alerts / Calendar aur alerts" : "Calendar & Alerts"], ["/breeding/history/", locale === "roman-urdu" ? "Past History / Purani history" : "Past History"], ["/breeding/status/", locale === "roman-urdu" ? "Breeding Settings / Purana status" : "Breeding Settings"],
+                ].map(([subHref, subLabel]) => <Link key={subHref} href={subHref} onClick={(event) => showNavigation(event, subHref)} aria-current={isActive(path, subHref) ? "page" : undefined} className={`min-h-10 rounded-lg px-3 py-2 font-medium ${isActive(path, subHref) ? "bg-berseem-soft text-berseem-deep" : "text-muted hover:text-ink"}`}>{subLabel}</Link>)}
+              </div>}
+            </div>;
             return (
               <Link
                 key={href}

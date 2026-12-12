@@ -34,7 +34,8 @@
 ## Level 7: regression
 
 - **Auto:** targeted breeding tests, TypeScript, lint (two existing warnings only), and static production build pass locally.
-- **Pending:** full `npm run check`, Playwright suite, deploy-preview browser QA, and staging migration parity must be repeated after the PR is pushed and a preview exists.
+- **Blocked locally:** `npm run e2e` could not start because this environment denies the local Supabase container namespace (`newuidmap ... write to uid_map failed: Operation not permitted`). No Playwright test ran and this is not represented as an application pass/fail.
+- **Pending:** full `npm run check`, CI Playwright suite, deploy-preview browser QA, and staging migration parity must be repeated after the PR is pushed and a preview exists.
 
 ## Staging migration audit
 

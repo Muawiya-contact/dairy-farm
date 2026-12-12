@@ -18,6 +18,17 @@ NEXT_PUBLIC_APP_ENV=staging
 
 The publishable key is safe for the browser; service-role keys, access tokens and database passwords are not. A build fails if a required value is missing, if its Supabase project does not match `NEXT_PUBLIC_APP_ENV`, or if production does not require sign-in. Staging displays a demo banner on every screen.
 
+### Upcoming Sehat sections
+
+`NEXT_PUBLIC_SHOW_UPCOMING_SEHAT` is read at build time. On the staging demo
+site, set it to `true` in the `production` context (the staging site's `main`
+deploy) and the `deploy-preview` context so reviewers can test the Vaccination
+and Mastitis placeholder sections. On the production site, set it to `false`
+in both `production` and `deploy-preview`; production-connected previews must
+not show unfinished screens. If the value is missing or anything other than
+`true`, only the complete Ilaj aur milk hold section is shown. Updating the
+value requires a new build/deploy.
+
 The separate production Netlify site is connected to the `production` branch. Keep its site-level **Builds** variables set to:
 
 ```text

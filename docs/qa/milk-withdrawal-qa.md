@@ -130,10 +130,8 @@ Cases requiring new or modified records (such as overlapping holds, sale conflic
 1. **Total mode:** keep conservative whole-shift hold; show a clear warning and a one-tap switch to Per Animal mode.
 2. **Historical attribution:** require an explicit zero-or-more milk value for every held milking animal on any date in the hold, including backdated dates. Dry/non-milking animals are excluded. Old milk corrections remain available and audited.
 3. **Future hold start:** disallow it. Treatment is entered when it happens; the end date may be set ahead within the configured ten-year bound.
-4. **Branch order:** #152 remains stacked on #150 and must stay Draft until #150 merges; then retarget/rebase onto `main`.
+4. **Branch order:** At the owner's direction, #152 is being isolated on `main` and does not wait for or include PR #150. It remains Draft until the resulting `main`-based diff, preview and migration audit have been checked.
 
 ## Staging migration audit
 
-Applied the feature migrations to staging project `dairy-staging` (`dlirssfoazlxzyamsltv`) only. The current linked migration list shows all local and remote versions matching through `20261211180000_milk_withdrawal_vaccines_visibility.sql`; a fresh `supabase db push --linked --dry-run` returns `upToDate: true` with no pending migrations. Production was not accessed or changed.
-
-The stacked checkout includes source files for previously applied migrations `20261211130600` and `20261211130601` so local history remains aligned with staging. These are already recorded remotely and were not reapplied in this pass.
+Earlier work applied the PR #152 treatment-withdrawal migrations to staging only. On 12 Dec 2026, an explicit read-only migration-list check against `dlirssfoazlxzyamsltv` confirmed those PR-specific versions are recorded. Staging also has two remote-only versions (`20261212120000` and `20261212120100`) that are absent from this checkout; therefore full repository/staging migration parity is **not confirmed**, and a new dry-run is blocked until the matching migration sources are available. No migration was applied during this review, and neither remote-only version was repaired or changed. The Sehat section tabs add no schema changes. Production was not accessed or changed.

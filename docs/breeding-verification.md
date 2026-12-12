@@ -8,7 +8,7 @@ PR: [#156](https://github.com/Muawiya-contact/dairy-farm/pull/156)
 
 ## Result
 
-The breeding module and its migrations are implemented. Local database tests and the full application test suite pass. The preview is deployed, but its configured Supabase database does not contain the new breeding schema: requests to `breeding_species_settings` return HTTP 404 (`PGRST205`). This blocks live data checks for several screens. No shared staging or production migration was applied; test data remained local/dev seed data. The PR is not ready for merge until the preview database is synchronized and the remaining browser checks pass.
+The breeding module and its migrations are implemented. Local database tests and the full application test suite pass. The preview is deployed, but its configured Supabase database does not contain the new breeding schema: requests to `breeding_species_settings` return HTTP 404 (`PGRST205`). This blocks live data checks for several screens. No writes or migrations were applied to shared staging or production; automated database tests use local PGlite/dev seed data. The PR is not ready for merge until the preview uses a synchronized development/seed database and the remaining browser checks pass.
 
 The preview error originally collapsed this setup failure into a generic message. `src/lib/errors.ts` now explains that the database setup is incomplete and advises contacting the farm admin; a retry control remains available. The two PGRST schema-cache codes have unit coverage.
 
@@ -78,7 +78,7 @@ The preview error originally collapsed this setup failure into a generic message
 
 ## Remaining before merge
 
-1. Apply this PR’s breeding migrations to a development/seed database used by the deploy preview, not production.
+1. Point the deploy preview at a development/seed database with this PR’s breeding migrations applied, not production.
 2. Wait for the latest GitHub E2E run and fix any remaining failures.
 3. Repeat Browser Use on the updated preview for every blocked screen, including fields, filters, date validators, drawer close/focus, PDF and WhatsApp actions; do not create persistent records except synthetic QA records on an approved dev/seed DB.
 4. Replace the FAIL/PARTIAL entries above with PASS only after collecting that evidence. The PR remains a draft until then.

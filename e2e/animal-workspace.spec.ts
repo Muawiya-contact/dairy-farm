@@ -36,10 +36,20 @@ test("animal workspace filters, creates, weighs and switches to RTL", async ({ p
   const animalPicker = page.getByRole("combobox", { name: "Animal", exact: true });
   await expect(animalPicker.getByRole("option", { name: tag, exact: true })).toBeAttached();
   await animalPicker.selectOption({ label: tag });
+  const animalId = await animalPicker.inputValue();
   await page.getByLabel("Weight (kg)").fill("437.50");
   await expect(page.getByText("+7.5 kg")).toBeVisible();
   await page.getByRole("button", { name: "Save weight" }).click();
   await expect(page.getByRole("status").filter({ hasText: "Weight saved." })).toBeVisible();
+  await page.goto(`/janwar/?id=${encodeURIComponent(animalId)}&tab=weights`);
+  await expect(page.getByRole("heading", { name: "Weight records" })).toBeVisible();
+  await expect(page.getByRole("img", { name: "Weight trend chart" })).toBeVisible();
+  const pageWidth = await page.evaluate(() => document.documentElement.clientWidth);
+  if ((page.viewportSize()?.width ?? 0) < 1024) {
+    const tableScroller = page.getByRole("table").locator("xpath=..");
+    expect(await tableScroller.evaluate((element) => element.scrollWidth)).toBeGreaterThan(await tableScroller.evaluate((element) => element.clientWidth));
+  }
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(pageWidth);
   await page.getByRole("button", { name: "اردو" }).click();
   await expect(page.locator("section[lang=ur]")).toHaveAttribute("dir", "rtl");
   const viewportWidth = await page.evaluate(() => document.documentElement.clientWidth);

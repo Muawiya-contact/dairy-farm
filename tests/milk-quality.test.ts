@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { milkQualityWarnings, parseMilkQuality, parseMilkQualityValue } from "../src/lib/milk-quality";
+import { milkQualityDisplay, milkQualityWarnings, parseMilkQuality, parseMilkQualityValue } from "../src/lib/milk-quality";
 
 describe("milk quality input", () => {
   it("accepts blank optional readings and Pakistani comma decimals", () => {
@@ -20,5 +20,9 @@ describe("milk quality input", () => {
 
   it("identifies readings that need a soft confirmation only", () => {
     expect(milkQualityWarnings({ fat_percent: 11, snf_percent: 8.5, lr: 28, temperature_c: 20 })).toEqual(["fat_percent"]);
+  });
+
+  it("hides absent quality fields while a preview reads an older staging schema", () => {
+    expect(milkQualityDisplay({ fat_percent: undefined, snf_percent: undefined, lr: undefined, temperature_c: undefined })).toEqual([]);
   });
 });

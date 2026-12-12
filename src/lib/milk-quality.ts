@@ -67,10 +67,12 @@ export function milkQualityLabel(field: MilkQualityField): string {
   return RULES[field].label;
 }
 
-export function milkQualityDisplay(quality: MilkQuality): string[] {
+export function milkQualityDisplay(quality: Partial<MilkQuality>): string[] {
   return (Object.keys(RULES) as MilkQualityField[]).flatMap((field) => {
     const value = quality[field];
-    if (value === null) return [];
+    // A preview can briefly read rows from staging before this PR's additive
+    // columns are applied, in which case PostgREST omits them as undefined.
+    if (value == null) return [];
     const suffix = field === "temperature_c" ? "°C" : field === "lr" ? "" : "%";
     return [`${RULES[field].label} ${value}${suffix}`];
   });

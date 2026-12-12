@@ -13,7 +13,7 @@ import { addDays, todayPK } from "@/lib/dates";
 import { SHIFT_LABELS } from "@/lib/milk-shifts";
 import { getSettings } from "@/lib/settings";
 import { loadMilkWithdrawalReport, shortDate } from "@/lib/farm-data";
-import { isReportDateRange, loadMilkReportBounds, loadMilkReportCustomers, loadMilkReportDaily, loadMilkReportDistributionDaily, loadMilkReportDistributionShifts, loadMilkReportDistributionTotals, saveMilkDayWaste, type MilkReportDistributionDetail } from "@/lib/reporting";
+import { isReportDateRange, loadMilkQualityReportDaily, loadMilkQualityReportSummary, loadMilkReportBounds, loadMilkReportCustomers, loadMilkReportDaily, loadMilkReportDistributionDaily, loadMilkReportDistributionShifts, loadMilkReportDistributionTotals, saveMilkDayWaste, type MilkReportDistributionDetail } from "@/lib/reporting";
 import { sharePdfFile } from "@/lib/pdf-share";
 
 const field = "min-h-11 w-full rounded-xl border border-line bg-paper px-3";
@@ -33,6 +33,8 @@ const dispositionLabel = (category: string) => ({
 const detailsLabel = (details: MilkReportDistributionDetail[]) => details.map((detail) => [
   dispositionLabel(detail.category), detail.recipient, detail.note, `${litres(detail.litres)}`,
 ].filter(Boolean).join(" · ")).join("; ");
+const qualityValue = (value: number | null, suffix = "") => value == null ? "Record nahi" : `${Number(value.toFixed(2))}${suffix}`;
+const qualityCoverage = (measured: number, total: number) => `${measured} / ${total} shifts mein napa gaya`;
 
 function TablePagination({ label, page, totalRows, onPage }: { label: string; page: number; totalRows: number; onPage: (page: number) => void }) {
   const pageCount = Math.ceil(totalRows / reportPageSize);
@@ -68,11 +70,12 @@ export default function MilkReport() {
     queryKey: ["milk-report", from, to], enabled: valid,
     retry: false,
     queryFn: async () => {
-      const [daily, shifts, customers, totals, withdrawals] = await Promise.all([
+      const [daily, shifts, customers, totals, withdrawals, quality, qualityDaily] = await Promise.all([
         loadMilkReportDistributionDaily(from, to), loadMilkReportDistributionShifts(from, to),
         loadMilkReportCustomers(from, to), loadMilkReportDistributionTotals(from, to), loadMilkWithdrawalReport(from, to),
+        loadMilkQualityReportSummary(from, to), loadMilkQualityReportDaily(from, to),
       ]);
-      return { daily, shifts, customers, totals, withdrawals };
+      return { daily, shifts, customers, totals, withdrawals, quality, qualityDaily };
     },
   });
   const currentPagination = pagination.revision === report.dataUpdatedAt
@@ -140,7 +143,7 @@ export default function MilkReport() {
     if (action === "print") { window.print(); setPdfStatus("Print dialog khul gaya."); return; }
     setPdfBusy(true);
     try {
-      const { daily, shifts, customers, totals, withdrawals } = report.data;
+      const { daily, shifts, customers, totals, withdrawals, quality, qualityDaily } = report.data;
       const totalHeld = withdrawals.reduce((sum, row) => sum + row.withheld_litres, 0);
       const summaryRows = [
         ["Selected muddat", `${from} se ${to}`], ["PDF tayyar ki tareekh", today],
@@ -154,6 +157,10 @@ export default function MilkReport() {
         ["Khata billed", rs(totals.khata_amount)], ["Cash sale amount", rs(totals.cash_sale_amount)],
         ["Kul milk sales", rs(totals.total_sales_amount)], ["Muddat mein wasool hui raqam", rs(totals.cash_received)],
         ["Cash sale se Galla mein", rs(totals.galla_cash_received)], ["Aakhir Khata baqaya", rs(totals.outstanding_khata_amount)],
+        ["Quality Fat (weighted avg)", `${qualityValue(quality.fat_percent, "%")} · ${qualityCoverage(quality.fat_coverage, quality.shift_count)}`],
+        ["Quality SNF (weighted avg)", `${qualityValue(quality.snf_percent, "%")} · ${qualityCoverage(quality.snf_coverage, quality.shift_count)}`],
+        ["Quality LR (weighted avg)", `${qualityValue(quality.lr)} · ${qualityCoverage(quality.lr_coverage, quality.shift_count)}`],
+        ["Temperature", quality.temperature_avg_c == null ? "Record nahi" : `Avg ${qualityValue(quality.temperature_avg_c, "°C")} · Min ${qualityValue(quality.temperature_min_c, "°C")} · Max ${qualityValue(quality.temperature_max_c, "°C")}`],
       ].map(([item, value]) => ({ item, value }));
       const dailyRows = daily.map((row) => ({
         report_date: row.report_date, opening_litres: litres(row.opening_litres), produced_litres: litres(row.produced_litres), available_litres: litres(row.available_litres),
@@ -182,11 +189,18 @@ export default function MilkReport() {
         report_date: row.report_date, shift: shiftLabel(row.milk_shift), animal_or_scope: animal.tag,
         event_type: withdrawalKindsLabel(animal.event_types), held_litres: litres(animal.litres), hold_through: animal.until ?? "Multiple active periods",
       })));
+      const qualityRows = qualityDaily.map((row) => ({ report_date: row.report_date ?? "", shifts: row.shift_count,
+        fat: qualityValue(row.fat_percent, "%"), fat_coverage: qualityCoverage(row.fat_coverage, row.shift_count),
+        snf: qualityValue(row.snf_percent, "%"), snf_coverage: qualityCoverage(row.snf_coverage, row.shift_count),
+        lr: qualityValue(row.lr), lr_coverage: qualityCoverage(row.lr_coverage, row.shift_count),
+        temperature: row.temperature_avg_c == null ? "Record nahi" : `Avg ${qualityValue(row.temperature_avg_c, "°C")} · ${qualityValue(row.temperature_min_c, "°C")}–${qualityValue(row.temperature_max_c, "°C")}`,
+      }));
       const sections: PdfSection[] = [
         { title: "Grand summary", columns: ["item", "value"], rows: summaryRows },
         { title: "Daily milk distribution and collections", columns: ["report_date", "opening_litres", "produced_litres", "available_litres", "khata_litres", "cash_litres", "free_litres", "farm_use_litres", "wasted_litres", "milk_hold_litres", "allocated_litres", "remaining_litres", "khata_delivery_amount", "company_bill_amount", "khata_amount", "cash_sale_amount", "total_sales_amount", "cash_received", "galla_cash_received", "free_details", "farm_use_details", "waste_details"], rows: dailyRows, repeatColumns: ["report_date"] },
         { title: "Shift distribution and collections", columns: ["report_date", "milk_shift", "opening_litres", "produced_litres", "available_litres", "khata_litres", "cash_litres", "free_litres", "farm_use_litres", "wasted_litres", "milk_hold_litres", "allocated_litres", "remaining_litres", "khata_delivery_amount", "cash_sale_amount", "cash_received", "galla_cash_received", "free_details", "farm_use_details", "waste_details"], rows: shiftRows, repeatColumns: ["report_date", "milk_shift"] },
         { title: "Milk hold (included in allocated; not sold or income)", columns: ["report_date", "shift", "animal_or_scope", "event_type", "held_litres", "hold_through"], rows: withdrawalRows },
+        { title: "Milk quality", columns: ["report_date", "shifts", "fat", "fat_coverage", "snf", "snf_coverage", "lr", "lr_coverage", "temperature"], rows: qualityRows },
         { title: "Customer sales and outstanding", columns: ["name", "kind", "litres", "charged", "paid", "outstanding"], rows: customerRows },
       ];
       const bytes = await withTimeout(buildPdfReport(`Milk Report — ${from} se ${to}`, sections, settings.data!.farm_name), 30_000);
@@ -237,6 +251,9 @@ export default function MilkReport() {
         ["Cash sale amount", rs(data.totals.cash_sale_amount)], ["Kul milk sales", rs(data.totals.total_sales_amount)],
         ["Muddat mein wasool hui raqam", rs(data.totals.cash_received)], ["Cash sale se Galla mein", rs(data.totals.galla_cash_received)],
         ["Aakhir Khata baqaya", rs(data.totals.outstanding_khata_amount)],
+        ["Quality Fat (weighted avg)", `${qualityValue(data.quality.fat_percent, "%")} · ${qualityCoverage(data.quality.fat_coverage, data.quality.shift_count)}`],
+        ["Quality SNF (weighted avg)", `${qualityValue(data.quality.snf_percent, "%")} · ${qualityCoverage(data.quality.snf_coverage, data.quality.shift_count)}`],
+        ["Quality LR (weighted avg)", `${qualityValue(data.quality.lr)} · ${qualityCoverage(data.quality.lr_coverage, data.quality.shift_count)}`],
       ];
       summary.forEach(([item, value]) => rows.push({ section: "Grand summary", item, value }));
       data.daily.forEach((row) => rows.push({
@@ -269,7 +286,13 @@ export default function MilkReport() {
         section: "Customer sales and outstanding", customer: row.name, customer_kind: kindLabel(row.kind),
         litres: litres(row.litres), charged: rs(row.charged), paid: rs(row.paid), outstanding: rs(row.outstanding),
       }));
-      const columns = ["section", "report_date", "milk_shift", "item", "value", "opening_litres", "produced_litres", "available_litres", "khata_litres", "cash_litres", "free_litres", "farm_use_litres", "wasted_litres", "milk_hold_litres", "allocated_litres", "remaining_litres", "khata_delivery_amount", "company_bill_amount", "khata_amount", "cash_sale_amount", "total_sales_amount", "cash_received", "galla_cash_received", "customer", "customer_kind", "litres", "charged", "paid", "outstanding", "animal_or_scope", "event_type", "hold_through", "details"];
+      data.qualityDaily.forEach((row) => rows.push({ section: "Milk quality", report_date: row.report_date ?? "", shifts: row.shift_count,
+        fat: qualityValue(row.fat_percent, "%"), fat_coverage: qualityCoverage(row.fat_coverage, row.shift_count),
+        snf: qualityValue(row.snf_percent, "%"), snf_coverage: qualityCoverage(row.snf_coverage, row.shift_count),
+        lr: qualityValue(row.lr), lr_coverage: qualityCoverage(row.lr_coverage, row.shift_count),
+        temperature: row.temperature_avg_c == null ? "Record nahi" : `Avg ${qualityValue(row.temperature_avg_c, "°C")} · ${qualityValue(row.temperature_min_c, "°C")}–${qualityValue(row.temperature_max_c, "°C")}`,
+      }));
+      const columns = ["section", "report_date", "milk_shift", "item", "value", "opening_litres", "produced_litres", "available_litres", "khata_litres", "cash_litres", "free_litres", "farm_use_litres", "wasted_litres", "milk_hold_litres", "allocated_litres", "remaining_litres", "khata_delivery_amount", "company_bill_amount", "khata_amount", "cash_sale_amount", "total_sales_amount", "cash_received", "galla_cash_received", "customer", "customer_kind", "litres", "charged", "paid", "outstanding", "animal_or_scope", "event_type", "hold_through", "details", "shifts", "fat", "fat_coverage", "snf", "snf_coverage", "lr", "lr_coverage", "temperature"];
       downloadFile(`milk-report-${from}-to-${to}.csv`, toCsv(columns, rows, "Milk Report"), "text/csv;charset=utf-8");
       setCsvStatus("Milk Report CSV download ho gayi.");
     } catch (error) { setCsvStatus(`CSV nahi bani: ${friendlyError(error)}`); }
@@ -352,6 +375,17 @@ export default function MilkReport() {
               ["Kul milk sales", rs(data.totals.total_sales_amount)], ["Muddat mein wasool hui raqam", rs(data.totals.cash_received)],
               ["Cash sale se Galla mein", rs(data.totals.galla_cash_received)], ["Aakhir Khata baqaya", rs(data.totals.outstanding_khata_amount)],
             ].map(([label, value]) => <div key={label} className="rounded-xl bg-ground p-3"><dt className="text-sm text-muted">{label}</dt><dd className="font-bold">{value}</dd></div>)}
+          </dl>
+        </Panel>
+        <Panel title="Doodh ki quality">
+          <p className="mb-3 text-sm text-muted">Fat, SNF aur LR ka average litres ke hisaab se weighted hai. Jis shift mein reading nahi thi use average mein shamil nahi kiya gaya.</p>
+          <dl className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
+            {[
+              ["Fat", qualityValue(data.quality.fat_percent, "%"), qualityCoverage(data.quality.fat_coverage, data.quality.shift_count)],
+              ["SNF", qualityValue(data.quality.snf_percent, "%"), qualityCoverage(data.quality.snf_coverage, data.quality.shift_count)],
+              ["LR", qualityValue(data.quality.lr), qualityCoverage(data.quality.lr_coverage, data.quality.shift_count)],
+              ["Temperature", data.quality.temperature_avg_c == null ? "Record nahi" : `Avg ${qualityValue(data.quality.temperature_avg_c, "°C")}`, data.quality.temperature_avg_c == null ? qualityCoverage(data.quality.temperature_coverage, data.quality.shift_count) : `Min ${qualityValue(data.quality.temperature_min_c, "°C")} · Max ${qualityValue(data.quality.temperature_max_c, "°C")}`],
+            ].map(([label, value, detail]) => <div key={String(label)} className="rounded-xl bg-ground p-3"><dt className="text-sm text-muted">{label}</dt><dd className="font-bold">{value}</dd><dd className="mt-1 text-xs text-muted">{detail}</dd></div>)}
           </dl>
         </Panel>
         <Panel title="Shift ke baghair waste record" className="no-print">

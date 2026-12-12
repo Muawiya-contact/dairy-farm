@@ -6,9 +6,11 @@ import { FarmLoading } from "./FarmDashboard";
 import { FarmObservances } from "./FarmObservances";
 import { CanIcon, MinusIcon, PlusIcon } from "./icons";
 import { Body } from "./ui";
+import { ConfirmActionDialog } from "./ConfirmActionDialog";
 import { refreshFarmViews } from "@/lib/query-refresh";
 import { amount, correctMilkEntry, customerRate, loadMilkDayDistribution, longDate, milkShiftAnimals, milkShiftCustomers, localMilkShiftCustomers, money, saveMilkEntry, shortDate, useFarmData, type FarmData, type MilkDayDistribution, type MilkDelivery, type MilkDisposition } from "@/lib/farm-data";
 import { animalMilkRows, milkLitres, milkShiftOpeningStock, sumMilkLitres, type MilkDispositionInput } from "@/lib/milk-entry";
+import { milkQualityDisplay, milkQualityLabel, milkQualityWarnings, parseMilkQuality, type MilkQualityField } from "@/lib/milk-quality";
 import { friendlyError } from "@/lib/errors";
 import { litres } from "@/lib/format";
 import { SHIFT_LABELS, noonEnabledOn, visibleShifts, type MilkShiftName } from "@/lib/milk-shifts";
@@ -161,12 +163,22 @@ function ShiftProduction({ data, date, shift, summary, savedDeliveries, savedDis
     return [animal.id, row ? String(row.litres) : ""];
   })));
   const [note, setNote] = useState(existing?.notes ?? "");
+  const [quality, setQuality] = useState<Record<MilkQualityField, string>>(() => ({
+    fat_percent: existing?.fat_percent == null ? "" : String(existing.fat_percent),
+    snf_percent: existing?.snf_percent == null ? "" : String(existing.snf_percent),
+    lr: existing?.lr == null ? "" : String(existing.lr),
+    temperature_c: existing?.temperature_c == null ? "" : String(existing.temperature_c),
+  }));
   const [reason, setReason] = useState("");
   const [needReason, setNeedReason] = useState(false);
   const [busy, setBusy] = useState(false);
   const savingRef = useRef(false);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
+  const [qualityWarning, setQualityWarning] = useState<MilkQualityField[]>([]);
+  const qualityConfirmed = useRef(false);
+  const formRef = useRef<HTMLFormElement>(null);
+  const qualityFirstRef = useRef<HTMLInputElement>(null);
   const parsedAnimals = useMemo(() => {
     try { if (mode === "total" && !total.trim()) return { rows: [], total: 0, error: "Kul doodh likhein. Production na hui ho to 0 likhein." }; const rows = mode === "per_animal" ? animalMilkRows(animals, animalValues) : []; return { rows, total: mode === "per_animal" ? sumMilkLitres(rows.map((row) => row.litres)) : milkLitres(total, 5000), error: "" }; }
     catch (problem) { return { rows: [], total: 0, error: friendlyError(problem) }; }
@@ -181,6 +193,12 @@ function ShiftProduction({ data, date, shift, summary, savedDeliveries, savedDis
     if ((existing || version) && reason.trim().length < 3) { setNeedReason(true); setError("Is saved shift ki tabdeeli ke liye wajah likhein."); return; }
     if (parsedAnimals.error) { setError(parsedAnimals.error); return; }
     if (note.length > 500) { setError("Shift note 500 harf tak rakhein."); return; }
+    let parsedQuality;
+    try { parsedQuality = parseMilkQuality(quality); }
+    catch (problem) { setError(friendlyError(problem)); qualityFirstRef.current?.focus(); return; }
+    const warnings = milkQualityWarnings(parsedQuality);
+    if (warnings.length && !qualityConfirmed.current) { setQualityWarning(warnings); return; }
+    qualityConfirmed.current = false;
     if (savingRef.current) return;
     savingRef.current = true;
     setBusy(true);
@@ -188,7 +206,8 @@ function ShiftProduction({ data, date, shift, summary, savedDeliveries, savedDis
       const input = { date, shift, total: parsedAnimals.total, mode, animals: parsedAnimals.rows,
         deliveries: savedDeliveries.map(({ customer_id, litres: quantity }) => ({ customer_id, litres: quantity })),
         dispositions: savedDispositions.filter((row) => row.disposition_type !== "withheld").map(({ disposition_type, category, litres: quantity, recipient, note: detail }) => ({ disposition_type, category, litres: quantity, recipient, note: detail })),
-        expectedUpdatedAt: version, notes: note.trim() };
+        expectedUpdatedAt: version, notes: note.trim(), quality: parsedQuality,
+        clearQuality: (Object.keys(quality) as MilkQualityField[]).filter((field) => existing?.[field] != null && !quality[field].trim()) };
       const updatedAt = existing || version
         ? await correctMilkEntry({ ...input, expectedUpdatedAt: version ?? existing?.updated_at ?? "", reason: reason.trim() })
         : await saveMilkEntry(input);
@@ -203,7 +222,7 @@ function ShiftProduction({ data, date, shift, summary, savedDeliveries, savedDis
   };
 
   return <Section title="Milk Production Entry" icon="▣">
-    <form onSubmit={submit} className="grid min-w-0 gap-2">
+    <form ref={formRef} onSubmit={submit} className="grid min-w-0 gap-2">
       {activeWithdrawals.length > 0 && <div role="status" className="rounded-xl border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-950">
         <strong>Milk sale hold is active through {shortDate(activeWithdrawals.reduce((latest, period) => period.until_date > latest ? period.until_date : latest, activeWithdrawals[0].until_date))}.</strong>
         {mode === "total"
@@ -219,6 +238,16 @@ function ShiftProduction({ data, date, shift, summary, savedDeliveries, savedDis
         <Labeled label="Shift Note (Optional)"><input aria-label="Shift Note (Optional)" value={note} maxLength={500} onChange={(event) => setNote(event.target.value)} className={control} placeholder="Misal: normal production" /></Labeled>
         <div className="self-end"><button type="submit" disabled={!canSave} className="min-h-11 w-full rounded-xl bg-berseem px-4 font-bold text-white shadow-sm hover:bg-berseem-deep disabled:opacity-50 sm:w-auto">{busy ? "Save ho raha hai…" : "▣  Save Production"}</button></div>
       </div>
+      <details className="rounded-xl border border-line bg-ground px-3 py-2" open={Boolean(existing && milkQualityDisplay(existing).length)}>
+        <summary className="cursor-pointer font-semibold text-ink">Doodh ki quality (optional){existing && milkQualityDisplay(existing).length ? ` · ${milkQualityDisplay(existing).join(" · ")}` : ""}</summary>
+        <p className="mt-1 text-xs text-muted">Kul ya per-animal production ke liye aik hi reading. Khali chhorne par quality save nahi hogi.</p>
+        <div className="mt-2 grid gap-2 min-[360px]:grid-cols-2 lg:grid-cols-4">
+          <Labeled label="Fat %"><div className="relative"><input ref={qualityFirstRef} aria-label="Fat percent" value={quality.fat_percent} inputMode="decimal" onChange={(event) => setQuality((current) => ({ ...current, fat_percent: event.target.value }))} className={`${control} pr-8`} placeholder="e.g. 4.2" /><span className="pointer-events-none absolute right-3 top-3 text-sm text-muted">%</span></div></Labeled>
+          <Labeled label="SNF %"><div className="relative"><input aria-label="SNF percent" value={quality.snf_percent} inputMode="decimal" onChange={(event) => setQuality((current) => ({ ...current, snf_percent: event.target.value }))} className={`${control} pr-8`} placeholder="e.g. 8.5" /><span className="pointer-events-none absolute right-3 top-3 text-sm text-muted">%</span></div></Labeled>
+          <Labeled label="LR"><input aria-label="LR" value={quality.lr} inputMode="decimal" onChange={(event) => setQuality((current) => ({ ...current, lr: event.target.value }))} className={control} placeholder="e.g. 28" /></Labeled>
+          <Labeled label="Temperature"><div className="relative"><input aria-label="Temperature celsius" value={quality.temperature_c} inputMode="decimal" onChange={(event) => setQuality((current) => ({ ...current, temperature_c: event.target.value }))} className={`${control} pr-9`} placeholder="e.g. 4" /><span className="pointer-events-none absolute right-3 top-3 text-sm text-muted">°C</span></div></Labeled>
+        </div>
+      </details>
       {mode === "per_animal" && <div className="max-h-48 overflow-auto rounded-xl border border-line bg-ground/60 p-2"><ul className="grid gap-1 sm:grid-cols-2 lg:grid-cols-3">{animals.map((animal) => {
         const withdrawal = activeWithdrawals.filter((period) => period.animal_id === animal.id).sort((a, b) => b.until_date.localeCompare(a.until_date))[0];
         return <li key={animal.id} className="flex min-h-10 items-center gap-2 rounded-lg bg-white px-2"><span className="min-w-0 flex-1"><span className="block truncate text-sm font-semibold">{animal.tag} · {animal.name || animal.breed || "Janwar"}</span>{withdrawal && <span className="block text-[11px] font-semibold text-amber-800">Hold · {shortDate(withdrawal.until_date)} tak</span>}</span><button type="button" aria-label={`${animal.tag} kam`} onClick={() => setAnimalValues((current) => ({ ...current, [animal.id]: String(Math.max(0, Math.round(((Number(current[animal.id]) || 0) - 0.5) * 100) / 100)) }))} className="flex h-9 w-9 items-center justify-center rounded-lg border border-line"><MinusIcon width={16} height={16} /></button><input aria-label={`${animal.tag} litres`} type="number" min="0" max="60" step="0.01" inputMode="decimal" value={animalValues[animal.id] ?? ""} onChange={(event) => setAnimalValues((current) => ({ ...current, [animal.id]: event.target.value }))} className="h-9 w-20 rounded-lg border border-line px-1 text-center text-sm font-bold" placeholder="0.00" /><button type="button" aria-label={`${animal.tag} zyada`} onClick={() => setAnimalValues((current) => ({ ...current, [animal.id]: String(Math.min(60, Math.round(((Number(current[animal.id]) || 0) + 0.5) * 100) / 100)) }))} className="flex h-9 w-9 items-center justify-center rounded-lg border border-line"><PlusIcon width={16} height={16} /></button></li>;
@@ -231,6 +260,7 @@ function ShiftProduction({ data, date, shift, summary, savedDeliveries, savedDis
         <p className="col-span-2 flex items-center text-xs text-berseem-deep sm:col-span-1">Production Subah, Dopehr aur Shaam mein jama hoti hai.</p>
       </dl>}
     </form>
+    {qualityWarning.length > 0 && <ConfirmActionDialog title="Kya yeh sahi hai?" message={`${qualityWarning.map(milkQualityLabel).join(", ")} ki reading aam range se bahar hai. Agar meter reading theek hai to save kar dein.`} confirmLabel="Haan, save karein" onCancel={() => setQualityWarning([])} onConfirm={() => { qualityConfirmed.current = true; setQualityWarning([]); formRef.current?.requestSubmit(); }} />}
   </Section>;
 }
 

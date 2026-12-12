@@ -82,6 +82,7 @@ const messages: [RegExp, string][] = [
   [/MONTH_INVALID/i, "Sirf guzra hua poora maheena band karein."],
   [/MONTH_REASON_REQUIRED/i, "Band karne ya dobara kholne ki wajah 5 se 500 harf tak likhein."],
   [/MILK_STALE/i, "Doodh ki is shift ka record badal chuka hai. Page reload karke nayi entry dekhein."],
+  [/MILK_QUALITY_INVALID/i, "Fat, SNF, LR aur temperature ki reading dobara check karein."],
   [/MILK_WITHDRAWAL_ALLOCATION_BLOCKED|MILK_WITHDRAWAL_ALLOCATION_CONFLICT/i, "Is doodh par milk hold hai. Hold ke litres ko sale se alag rakhein."],
   [/MILK_WITHDRAWAL_HOLD_MISMATCH/i, "Milk hold ka stock record match nahi hua. Page refresh karke dobara koshish karein."],
   [/MILK_WITHDRAWAL_ANIMAL_ENTRY_REQUIRED/i, "Withdrawal par janwar ki litres darj karein; agar doodh nahi nikla to 0 likhein."],

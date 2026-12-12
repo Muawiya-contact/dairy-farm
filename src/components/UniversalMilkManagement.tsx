@@ -148,9 +148,10 @@ function RecentMilkActivity({ data, date, onEdit }: { data: FarmData; date: stri
   </section>;
 }
 
-function ShiftProduction({ data, date, shift, summary, savedDeliveries, savedDispositions, version, onVersion, onSaved }: {
+function ShiftProduction({ data, date, shift, summary, savedDeliveries, savedDispositions, version, message, onMessage, onVersion, onSaved }: {
   data: FarmData; date: string; shift: MilkShiftName; summary: MilkDayDistribution | undefined;
   savedDeliveries: SavedDelivery[]; savedDispositions: MilkDisposition[]; version: string | null;
+  message: string; onMessage: (value: string) => void;
   onVersion: (value: string) => void; onSaved: () => Promise<void>;
 }) {
   const existing = data.shifts.find((row) => row.milk_date === date && row.shift === shift);
@@ -174,7 +175,6 @@ function ShiftProduction({ data, date, shift, summary, savedDeliveries, savedDis
   const [needReason, setNeedReason] = useState(false);
   const [busy, setBusy] = useState(false);
   const savingRef = useRef(false);
-  const [message, setMessage] = useState("");
   const [error, setError] = useState("");
   const [qualityWarning, setQualityWarning] = useState<MilkQualityField[]>([]);
   const qualityConfirmed = useRef(false);
@@ -189,7 +189,7 @@ function ShiftProduction({ data, date, shift, summary, savedDeliveries, savedDis
 
   const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    setError(""); setMessage("");
+    setError(""); onMessage("");
     if (!summary) { setError("Doodh stock ka saved hisaab pehle load hone dein."); return; }
     if ((existing || version) && reason.trim().length < 3) { setNeedReason(true); setError("Is saved shift ki tabdeeli ke liye wajah likhein."); return; }
     if (parsedAnimals.error) { setError(parsedAnimals.error); return; }
@@ -222,7 +222,7 @@ function ShiftProduction({ data, date, shift, summary, savedDeliveries, savedDis
       setTotal(String(parsedAnimals.total));
       setAnimalValues(Object.fromEntries(parsedAnimals.rows.map((row) => [row.animal_id, String(row.litres)])));
       setNote(note.trim()); setReason(""); setNeedReason(false);
-      setMessage("Production save ho gayi; saved allocations aur chiller stock mehfooz hain.");
+      onMessage("Production save ho gayi; saved allocations aur chiller stock mehfooz hain.");
       await onSaved();
     } catch (problem) { setError(friendlyError(problem)); }
     finally { savingRef.current = false; setBusy(false); }
@@ -518,6 +518,7 @@ function ShiftManagement({ data, date, shift, summary, editTarget, onSaved }: {
 }) {
   const existing = data.shifts.find((row) => row.milk_date === date && row.shift === shift);
   const existingVersion = existing?.updated_at ?? null;
+  const [productionMessage, setProductionMessage] = useState("");
   const dataDeliveries = data.deliveries.filter((row) => row.delivery_date === date && row.shift === shift);
   const dataDispositions = data.dispositions.filter((row) => row.shift_id === existing?.id && row.disposition_type !== "withheld");
   const [localSnapshot, setLocalSnapshot] = useState<{
@@ -546,7 +547,7 @@ function ShiftManagement({ data, date, shift, summary, editTarget, onSaved }: {
   };
   const setLatestVersion = (value: string) => rememberLocalVersion(value);
   return <div className="grid min-w-0 gap-2">
-    <ShiftProduction key={existing?.updated_at ?? "new-shift"} data={data} date={date} shift={shift} summary={summary} savedDeliveries={deliveries} savedDispositions={dispositions} version={version} onVersion={setLatestVersion} onSaved={onSaved} />
+    <ShiftProduction key={existing?.updated_at ?? "new-shift"} data={data} date={date} shift={shift} summary={summary} savedDeliveries={deliveries} savedDispositions={dispositions} version={version} message={productionMessage} onMessage={setProductionMessage} onVersion={setLatestVersion} onSaved={onSaved} />
     <AllocationForm key={editTarget?.id ?? "allocation"} data={data} date={date} shift={shift} summary={summary} version={version} onVersion={setLatestVersion} savedDeliveries={deliveries} savedDispositions={dispositions}
       onSave={(nextDeliveries, nextDispositions, updatedAt) => rememberLocalVersion(updatedAt, nextDeliveries, nextDispositions)} editTarget={editTarget} />
   </div>;

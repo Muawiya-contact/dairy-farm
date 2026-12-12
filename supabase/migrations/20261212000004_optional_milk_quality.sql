@@ -169,13 +169,13 @@ returns table(
 ) language sql stable security invoker set search_path = public, pg_temp as $$
   select s.milk_date, count(*)::bigint,
     count(*) filter (where s.fat_percent is not null)::bigint,
-    sum(s.total_litres * s.fat_percent) filter (where s.fat_percent is not null) / nullif(sum(s.total_litres) filter (where s.fat_percent is not null),0),
+    round(sum(s.total_litres * s.fat_percent) filter (where s.fat_percent is not null) / nullif(sum(s.total_litres) filter (where s.fat_percent is not null),0),2),
     count(*) filter (where s.snf_percent is not null)::bigint,
-    sum(s.total_litres * s.snf_percent) filter (where s.snf_percent is not null) / nullif(sum(s.total_litres) filter (where s.snf_percent is not null),0),
+    round(sum(s.total_litres * s.snf_percent) filter (where s.snf_percent is not null) / nullif(sum(s.total_litres) filter (where s.snf_percent is not null),0),2),
     count(*) filter (where s.lr is not null)::bigint,
-    sum(s.total_litres * s.lr) filter (where s.lr is not null) / nullif(sum(s.total_litres) filter (where s.lr is not null),0),
+    round(sum(s.total_litres * s.lr) filter (where s.lr is not null) / nullif(sum(s.total_litres) filter (where s.lr is not null),0),2),
     count(*) filter (where s.temperature_c is not null)::bigint,
-    avg(s.temperature_c) filter (where s.temperature_c is not null),
+    round(avg(s.temperature_c) filter (where s.temperature_c is not null),1),
     min(s.temperature_c) filter (where s.temperature_c is not null),
     max(s.temperature_c) filter (where s.temperature_c is not null)
   from public.milk_shifts s
@@ -193,13 +193,13 @@ returns table(
 ) language sql stable security invoker set search_path = public, pg_temp as $$
   select count(*)::bigint,
     count(*) filter (where s.fat_percent is not null)::bigint,
-    sum(s.total_litres * s.fat_percent) filter (where s.fat_percent is not null) / nullif(sum(s.total_litres) filter (where s.fat_percent is not null),0),
+    round(sum(s.total_litres * s.fat_percent) filter (where s.fat_percent is not null) / nullif(sum(s.total_litres) filter (where s.fat_percent is not null),0),2),
     count(*) filter (where s.snf_percent is not null)::bigint,
-    sum(s.total_litres * s.snf_percent) filter (where s.snf_percent is not null) / nullif(sum(s.total_litres) filter (where s.snf_percent is not null),0),
+    round(sum(s.total_litres * s.snf_percent) filter (where s.snf_percent is not null) / nullif(sum(s.total_litres) filter (where s.snf_percent is not null),0),2),
     count(*) filter (where s.lr is not null)::bigint,
-    sum(s.total_litres * s.lr) filter (where s.lr is not null) / nullif(sum(s.total_litres) filter (where s.lr is not null),0),
+    round(sum(s.total_litres * s.lr) filter (where s.lr is not null) / nullif(sum(s.total_litres) filter (where s.lr is not null),0),2),
     count(*) filter (where s.temperature_c is not null)::bigint,
-    avg(s.temperature_c) filter (where s.temperature_c is not null),
+    round(avg(s.temperature_c) filter (where s.temperature_c is not null),1),
     min(s.temperature_c) filter (where s.temperature_c is not null),
     max(s.temperature_c) filter (where s.temperature_c is not null)
   from public.milk_shifts s where s.milk_date between p_from and p_to;

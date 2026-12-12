@@ -109,7 +109,7 @@ insert into payments (customer_id, payment_date, amount, method, account_id)
 select c.id, farm_today() - 3, 30000, 'bank', a.id
 from customers c, accounts a where c.name = 'Rana Sweets' and a.name = 'Jahangir Sahab';
 
-insert into staff (name, role, monthly_salary) values ('Ismail', 'Worker', 25000);
+insert into staff (name, role, monthly_salary, joined_on) values ('Ismail', 'Worker', 25000, farm_today() - 30);
 insert into salary_periods (staff_id, salary_month, agreed_amount)
 select id, date_trunc('month', farm_today())::date, 25000
 from staff where name = 'Ismail';

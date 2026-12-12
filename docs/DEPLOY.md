@@ -44,6 +44,26 @@ After migration `20261015000043_farm_editors.sql` is applied to **production**, 
 
 The production sign-in page also has **Password bhool gaye?**. It asks Supabase Auth to email a reset link and redirects back to the same production site's root, where the password form uses `updateUser`. Add that exact root URL to production Auth's allowed redirect URLs, and verify the reset email with one authorized farm account after release. Supabase's default email sender only delivers to addresses belonging to the Supabase organization team and is limited to two emails per hour; configure a custom SMTP provider before expecting invitations or resets to reach other farm users. The form gives the same success response whether an email belongs to a farm account or not.
 
+## Assistant phone/PIN access
+
+Assistant accounts are created by the farm owner in **Settings → Team & Assistants**. They use a phone number and a four-digit PIN; the PIN is bcrypt-hashed, and Supabase Auth receives only a server-derived password. The database limits each owner to five active assistants. The Standard preset is intentionally conservative: dashboard, animal records, new milk entries, stock visibility, and care tasks are available; financial sections, exports, settings, staff/payroll, deletion, and historical corrections remain restricted.
+
+### Forgotten Super-worker PIN
+
+An owner cannot view, edit, reset, or reassign a Super worker’s PIN after creation. This is intentional: the temporary PIN is shown once and the Super worker must change it at first sign-in. If it is forgotten, the worker should contact the farm owner, who must verify the worker’s identity and contact the approved Coding Moves support/developer channel. The support process verifies the owner and worker identity, records the request in the access audit, and issues a replacement credential through the controlled support procedure; it must never expose the previous PIN or its hash. Do not add a browser-side admin PIN-reset screen.
+
+This feature also needs these Supabase Edge Functions in each environment:
+
+```sh
+npx supabase functions deploy assistant-login --project-ref <project-ref>
+npx supabase functions deploy assistant-change-pin --project-ref <project-ref>
+npx supabase functions deploy assistant-admin --project-ref <project-ref>
+```
+
+Before deploying, set a distinct random `ASSISTANT_AUTH_PEPPER` secret in that same project. For production, also set `ALLOWED_ORIGIN=https://dairy-app-prod.netlify.app` (or the approved production domain) so browser calls are origin-restricted. Do not commit, share, or copy either secret between environments. The staging demo can retain its isolated preview origin policy. The `assistant-login` function intentionally does not require an existing JWT; its own phone/PIN rate limiter applies five failed attempts per phone or IP within fifteen minutes. The other two functions require a valid admin/assistant JWT.
+
+For the staging demo only, deploy `assistant-demo-admin` with `STAGING_DEMO_TEAM_ACCESS=true` and an internal `STAGING_DEMO_ADMIN_ID` for the dedicated demo owner. Keep its legacy service credential in the staging-only `DAIRY_SERVICE_ROLE_KEY` secret when the hosted runtime cannot query Auth users through its built-in service key. Never add either secret to Netlify, the repository, or production.
+
 ## Free-plan activity safeguard
 
 `.github/workflows/keep-alive.yml` calls the narrow `keep_alive` RPC three times a day using only the production URL and publishable-key GitHub secrets. It writes a timestamp to `private.heartbeat`; it does not read or change farm, customer, or financial data. The workflow retries short network/DNS failures and fails visibly if Supabase cannot be reached. Check **GitHub → Actions → Keep production Supabase active** after a deployment and keep GitHub Actions failure notifications enabled.

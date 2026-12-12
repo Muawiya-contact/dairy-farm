@@ -2,6 +2,8 @@ import { act, fireEvent, screen } from "@testing-library/react";
 import type { AnchorHTMLAttributes, ReactNode } from "react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import AppShell from "@/components/AppShell";
+import { LanguageProvider } from "@/components/LanguageProvider";
+import { LOCALE_STORAGE_KEY } from "@/lib/i18n";
 import { renderWithQuery } from "./utils";
 
 const route = vi.hoisted(() => ({ pathname: "/" }));
@@ -118,6 +120,14 @@ it("keeps the existing light sidebar theme on dashboard and module pages", () =>
   view.rerender(<AppShell><h1>Inventory</h1></AppShell>);
   expect(sidebar).toHaveClass("lg:bg-paper", "lg:border-line");
   expect(screen.getAllByRole("link", { name: "Inventory" })[0]).toHaveClass("bg-berseem-soft", "text-berseem-deep");
+});
+
+it("uses the selected language for shared navigation", () => {
+  window.localStorage.setItem(LOCALE_STORAGE_KEY, "english");
+  renderWithQuery(<LanguageProvider><AppShell><h1>Home</h1></AppShell></LanguageProvider>);
+
+  expect(screen.getAllByRole("link", { name: /^Milk$/ }).length).toBeGreaterThan(0);
+  expect(screen.getAllByRole("link", { name: /^Workers$/ }).length).toBeGreaterThan(0);
 });
 
 it("keeps notification controls off module pages while retaining mobile settings access", () => {

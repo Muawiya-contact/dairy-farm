@@ -12,6 +12,14 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
+    // Local deploy artifacts and sibling checkouts are not application source.
+    ".netlify/**",
+    ".worktrees/**",
+    ".agents/**",
+    ".codex/**",
+    "artifacts/**",
+    "output/**",
+    "qa-artifacts/**",
   ]),
 ]);
 

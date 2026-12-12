@@ -1,14 +1,5 @@
-import { Body, PageHeader, Panel } from "@/components/ui";
+import type { Metadata } from "next";
+import FarmWorkers from "@/components/FarmWorkers";
 
-export default function WorkersPage() {
-  return (
-    <>
-      <PageHeader title="Workers" />
-      <Body>
-        <Panel>
-          <p className="text-sm text-muted">Yeh section abhi khaali hai.</p>
-        </Panel>
-      </Body>
-    </>
-  );
-}
+export const metadata: Metadata = { title: "Workers" };
+export default function WorkersPage() { return <FarmWorkers />; }

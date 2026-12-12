@@ -65,6 +65,19 @@ it("shows reconciled daily and customer results and exports the selected period"
   const user = userEvent.setup();
   withdrawalRpc.mockImplementation(() => abortableWithdrawalResponse([{ report_date: "2026-10-16", milk_shift: "morning", withheld_litres: 2,
     held_animals: [{ tag: "101", litres: 2, until: "2026-10-19", event_types: ["vaccine"] }] }]));
+  reportMocks.loadMilkReportDistributionDaily.mockResolvedValueOnce([{
+    report_date: "2026-10-16", opening_litres: 2, produced_litres: 10, available_litres: 12, khata_litres: 4, cash_litres: 0,
+    free_litres: 2, farm_use_litres: 0, wasted_litres: 1, allocated_litres: 7, remaining_litres: 5,
+    khata_delivery_amount: 600, company_bill_amount: 0, khata_amount: 600, cash_sale_amount: 0, total_sales_amount: 600,
+    cash_received: 300, galla_cash_received: 0, free_details: [{ category: "charity", recipient: "QA guest", note: "QA note", litres: 2 }],
+    farm_use_details: [], waste_details: [],
+  }]);
+  reportMocks.loadMilkReportDistributionShifts.mockResolvedValueOnce([{
+    report_date: "2026-10-16", milk_shift: "morning", opening_litres: 2, produced_litres: 10, available_litres: 12,
+    khata_litres: 4, cash_litres: 0, free_litres: 2, farm_use_litres: 0, wasted_litres: 0, allocated_litres: 6, remaining_litres: 4,
+    khata_delivery_amount: 600, cash_sale_amount: 0, cash_received: 0, galla_cash_received: 0,
+    free_details: [{ category: "charity", recipient: "QA guest", note: "QA note", litres: 2 }], farm_use_details: [], waste_details: [],
+  }]);
   renderWithQuery(<MilkReport />);
   await screen.findByRole("heading", { name: "2026-10-16 se 2026-10-16 ka grand summary" });
   expect(withdrawalRpc).toHaveBeenCalledWith("milk_withdrawal_report_distribution", { p_from: "2026-10-16", p_to: "2026-10-16" });
@@ -79,8 +92,16 @@ it("shows reconciled daily and customer results and exports the selected period"
     "Milk Report — 2026-10-16 se 2026-10-16",
     expect.arrayContaining([
       expect.objectContaining({ title: "Grand summary" }),
-      expect.objectContaining({ title: "Daily milk distribution and collections", repeatColumns: ["report_date"] }),
-      expect.objectContaining({ title: "Shift distribution and collections", repeatColumns: ["report_date", "milk_shift"] }),
+      expect.objectContaining({ title: "Milk quality summary" }),
+      expect.objectContaining({ title: "Milk quality by shift" }),
+      expect.objectContaining({ title: "Daily milk balance", orientation: "landscape" }),
+      expect.objectContaining({ title: "Daily allocation by use" }),
+      expect.objectContaining({ title: "Daily sales and collections" }),
+      expect.objectContaining({ title: "Daily use details" }),
+      expect.objectContaining({ title: "Shift milk balance" }),
+      expect.objectContaining({ title: "Shift allocation breakdown" }),
+      expect.objectContaining({ title: "Shift sales and collections" }),
+      expect.objectContaining({ title: "Shift use details" }),
       expect.objectContaining({ title: "Customer sales and outstanding" }),
     ]),
     "Saim Dairy Farm",
@@ -96,10 +117,17 @@ it("shows reconciled daily and customer results and exports the selected period"
   expect(screen.getAllByText("Rs 900").length).toBeGreaterThan(0);
   expect(reportMocks.buildPdfReport.mock.calls[0]?.[1]).toEqual(expect.arrayContaining([
     expect.objectContaining({ title: "Grand summary", rows: expect.arrayContaining([expect.objectContaining({ item: "Khata billed", value: "Rs 600" })]) }),
-    expect.objectContaining({ title: "Daily milk distribution and collections", rows: expect.arrayContaining([expect.objectContaining({ khata_litres: "4 L", cash_received: "Rs 300" })]) }),
-    expect.objectContaining({ title: "Shift distribution and collections", rows: expect.arrayContaining([expect.objectContaining({ milk_shift: "Subah", khata_delivery_amount: "Rs 600" })]) }),
-      expect.objectContaining({ title: "Milk quality by shift", rows: expect.arrayContaining([expect.objectContaining({ milk_shift: "Subah", total_litres: "10 L", temperature: "4°C" })]) }),
-      expect.objectContaining({ title: "Milk hold (included in allocated; not sold or income)", rows: [expect.objectContaining({ animal_or_scope: "101", event_type: "Vaccine", held_litres: "2 L", hold_through: "2026-10-19" })] }),
+    expect.objectContaining({ title: "Milk quality summary", rows: expect.arrayContaining([expect.objectContaining({ item: "Fat weighted avg", value: "4.25% · 1 / 2 shifts mein napa gaya" })]) }),
+    expect.objectContaining({ title: "Milk quality by shift", rows: expect.arrayContaining([expect.objectContaining({ milk_shift: "Subah", total_litres: "10 L", temperature: "4°C" })]) }),
+    expect.objectContaining({ title: "Daily milk balance", rows: expect.arrayContaining([expect.objectContaining({ allocated_litres: "7 L", produced_litres: "10 L" })]) }),
+    expect.objectContaining({ title: "Daily allocation by use", rows: expect.arrayContaining([expect.objectContaining({ khata_litres: "4 L", milk_hold_litres: "2 L" })]) }),
+    expect.objectContaining({ title: "Daily sales and collections", rows: expect.arrayContaining([expect.objectContaining({ khata_litres: "4 L", cash_received: "Rs 300" })]) }),
+    expect.objectContaining({ title: "Daily use details", rows: [expect.objectContaining({ free_details: "Khairat · QA guest · QA note · 2 L" })] }),
+    expect.objectContaining({ title: "Shift milk balance", rows: expect.arrayContaining([expect.objectContaining({ milk_shift: "Subah", produced_litres: "10 L" })]) }),
+    expect.objectContaining({ title: "Shift allocation breakdown", rows: expect.arrayContaining([expect.objectContaining({ milk_shift: "Subah", khata_litres: "4 L" })]) }),
+    expect.objectContaining({ title: "Shift sales and collections", rows: expect.arrayContaining([expect.objectContaining({ milk_shift: "Subah", khata_delivery_amount: "Rs 600" })]) }),
+    expect.objectContaining({ title: "Shift use details", rows: [expect.objectContaining({ free_details: "Khairat · QA guest · QA note · 2 L" })] }),
+    expect.objectContaining({ title: "Milk hold (included in allocated; not sold or income)", rows: [expect.objectContaining({ animal_or_scope: "101", event_type: "Vaccine", held_litres: "2 L", hold_through: "2026-10-19" })] }),
   ]));
   expect(reportMocks.downloadBlob).toHaveBeenCalledWith("milk-report-2026-10-16-to-2026-10-16.pdf", expect.any(Blob));
 });
@@ -227,9 +255,22 @@ it("paginates long report tables but keeps every row in CSV and PDF exports", as
 
   await user.click(screen.getByRole("button", { name: "PDF download" }));
   await waitFor(() => expect(reportMocks.buildPdfReport).toHaveBeenCalledOnce());
-  const sections = reportMocks.buildPdfReport.mock.calls[0]?.[1] as Array<{ title: string; rows: unknown[] }>;
-  expect(sections.find((section) => section.title === "Daily milk distribution and collections")?.rows).toHaveLength(61);
-  expect(sections.find((section) => section.title === "Shift distribution and collections")?.rows).toHaveLength(51);
+  const sections = reportMocks.buildPdfReport.mock.calls[0]?.[1] as Array<{ title: string; columns: string[]; rows: unknown[]; orientation?: "landscape" }>;
+  expect(sections.find((section) => section.title === "Daily milk balance")?.rows).toHaveLength(61);
+  expect(sections.find((section) => section.title === "Daily allocation by use")?.rows).toHaveLength(61);
+  expect(sections.find((section) => section.title === "Daily sales and collections")?.rows).toHaveLength(61);
+  expect(sections.find((section) => section.title === "Shift milk balance")?.rows).toHaveLength(51);
+  expect(sections.find((section) => section.title === "Shift allocation breakdown")?.rows).toHaveLength(51);
+  expect(sections.find((section) => section.title === "Shift sales and collections")?.rows).toHaveLength(51);
+  expect(Math.max(...sections.map((section) => section.columns.length))).toBe(9);
+  expect(sections.find((section) => section.title === "Daily milk balance")?.orientation).toBe("landscape");
+  expect(sections.flatMap((section) => section.columns)).toEqual(expect.arrayContaining([
+    "opening_litres", "produced_litres", "available_litres", "khata_litres", "cash_litres", "free_litres",
+    "farm_use_litres", "wasted_litres", "milk_hold_litres", "allocated_litres", "remaining_litres",
+    "khata_delivery_amount", "company_bill_amount", "khata_amount", "cash_sale_amount", "total_sales_amount",
+    "cash_received", "galla_cash_received",
+  ]));
+  expect(sections.some((section) => section.title === "Daily use details" || section.title === "Shift use details")).toBe(false);
   expect(sections.find((section) => section.title === "Milk hold (included in allocated; not sold or income)")?.rows).toHaveLength(51);
   expect(sections.find((section) => section.title === "Customer sales and outstanding")?.rows).toHaveLength(51);
   expect(sections.find((section) => section.title === "Milk quality")?.rows).toHaveLength(61);

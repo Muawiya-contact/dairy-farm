@@ -298,6 +298,7 @@ export type PdfSection = {
   columns: string[];
   rows: Record<string, unknown>[];
   repeatColumns?: string[];
+  orientation?: "landscape";
 };
 
 const pdfNumericColumn = /(amount|money|balance|cash|payment|profit|expense|income|charge|paid|litres?|quantity|stock|count|entries|days|weight|rate|price|opening|closing|total|variance|difference|withdrawals|deposits|payable|receivable)/i;
@@ -356,7 +357,7 @@ export async function buildPdfReport(title: string, sections: PdfSection[], farm
   // Table-only exports are also used by the offline test harness. A missing
   // Settings row must not prevent a readable document from being generated.
   const settings = await getSettings().catch(() => null);
-  const landscape = sections.some((section) => section.columns.length > 9);
+  const landscape = sections.some((section) => section.orientation === "landscape" || section.columns.length > 9);
   const pdf = new jsPDF({ orientation: landscape ? "landscape" : "portrait", unit: "mm", format: "a4" });
   await installPdfFonts(pdf);
   const trackingUrl = pdfTrackingUrl(reportSlug);

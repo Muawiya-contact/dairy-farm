@@ -157,10 +157,6 @@ export default function MilkReport() {
         ["Khata billed", rs(totals.khata_amount)], ["Cash sale amount", rs(totals.cash_sale_amount)],
         ["Kul milk sales", rs(totals.total_sales_amount)], ["Muddat mein wasool hui raqam", rs(totals.cash_received)],
         ["Cash sale se Galla mein", rs(totals.galla_cash_received)], ["Aakhir Khata baqaya", rs(totals.outstanding_khata_amount)],
-        ["Quality Fat (weighted avg)", `${qualityValue(quality.fat_percent, "%")} · ${qualityCoverage(quality.fat_coverage, quality.shift_count)}`],
-        ["Quality SNF (weighted avg)", `${qualityValue(quality.snf_percent, "%")} · ${qualityCoverage(quality.snf_coverage, quality.shift_count)}`],
-        ["Quality LR (weighted avg)", `${qualityValue(quality.lr)} · ${qualityCoverage(quality.lr_coverage, quality.shift_count)}`],
-        ["Temperature", quality.temperature_avg_c == null ? "Record nahi" : `Avg ${qualityValue(quality.temperature_avg_c, "°C")} · Min ${qualityValue(quality.temperature_min_c, "°C")} · Max ${qualityValue(quality.temperature_max_c, "°C")}`],
       ].map(([item, value]) => ({ item, value }));
       const dailyRows = daily.map((row) => ({
         report_date: row.report_date, opening_litres: litres(row.opening_litres), produced_litres: litres(row.produced_litres), available_litres: litres(row.available_litres),
@@ -195,14 +191,29 @@ export default function MilkReport() {
         lr: qualityValue(row.lr), lr_coverage: qualityCoverage(row.lr_coverage, row.shift_count),
         temperature: row.temperature_avg_c == null ? "Record nahi" : `Avg ${qualityValue(row.temperature_avg_c, "°C")} · ${qualityValue(row.temperature_min_c, "°C")}–${qualityValue(row.temperature_max_c, "°C")}`,
       }));
+      const qualitySummaryRows = [
+        { item: "Fat weighted avg", value: `${qualityValue(quality.fat_percent, "%")} · ${qualityCoverage(quality.fat_coverage, quality.shift_count)}` },
+        { item: "SNF weighted avg", value: `${qualityValue(quality.snf_percent, "%")} · ${qualityCoverage(quality.snf_coverage, quality.shift_count)}` },
+        { item: "LR weighted avg", value: `${qualityValue(quality.lr)} · ${qualityCoverage(quality.lr_coverage, quality.shift_count)}` },
+        { item: "Milk temperature", value: quality.temperature_avg_c == null ? "Record nahi" : `Avg ${qualityValue(quality.temperature_avg_c, "°C")} · Min ${qualityValue(quality.temperature_min_c, "°C")} · Max ${qualityValue(quality.temperature_max_c, "°C")} · ${qualityCoverage(quality.temperature_coverage, quality.shift_count)}` },
+      ];
       const qualityShiftRows = qualityShifts.map((row) => ({ report_date: row.report_date, milk_shift: shiftLabel(row.milk_shift),
         total_litres: litres(row.total_litres), fat: qualityValue(row.fat_percent, "%"), snf: qualityValue(row.snf_percent, "%"),
         lr: qualityValue(row.lr), temperature: qualityValue(row.temperature_c, "°C"),
       }));
+      const dailyDetails = dailyRows.filter((row) => row.free_details || row.farm_use_details || row.waste_details);
+      const shiftDetails = shiftRows.filter((row) => row.free_details || row.farm_use_details || row.waste_details);
       const sections: PdfSection[] = [
         { title: "Grand summary", columns: ["item", "value"], rows: summaryRows },
-        { title: "Daily milk distribution and collections", columns: ["report_date", "opening_litres", "produced_litres", "available_litres", "khata_litres", "cash_litres", "free_litres", "farm_use_litres", "wasted_litres", "milk_hold_litres", "allocated_litres", "remaining_litres", "khata_delivery_amount", "company_bill_amount", "khata_amount", "cash_sale_amount", "total_sales_amount", "cash_received", "galla_cash_received", "free_details", "farm_use_details", "waste_details"], rows: dailyRows, repeatColumns: ["report_date"] },
-        { title: "Shift distribution and collections", columns: ["report_date", "milk_shift", "opening_litres", "produced_litres", "available_litres", "khata_litres", "cash_litres", "free_litres", "farm_use_litres", "wasted_litres", "milk_hold_litres", "allocated_litres", "remaining_litres", "khata_delivery_amount", "cash_sale_amount", "cash_received", "galla_cash_received", "free_details", "farm_use_details", "waste_details"], rows: shiftRows, repeatColumns: ["report_date", "milk_shift"] },
+        { title: "Milk quality summary", columns: ["item", "value"], rows: qualitySummaryRows },
+        { title: "Daily milk balance", columns: ["report_date", "opening_litres", "produced_litres", "available_litres", "allocated_litres", "remaining_litres"], rows: dailyRows, orientation: "landscape" },
+        { title: "Daily allocation by use", columns: ["report_date", "khata_litres", "cash_litres", "free_litres", "farm_use_litres", "wasted_litres", "milk_hold_litres", "allocated_litres"], rows: dailyRows },
+        { title: "Daily sales and collections", columns: ["report_date", "khata_delivery_amount", "company_bill_amount", "khata_amount", "cash_sale_amount", "total_sales_amount", "cash_received", "galla_cash_received"], rows: dailyRows },
+        ...(dailyDetails.length ? [{ title: "Daily use details", columns: ["report_date", "free_details", "farm_use_details", "waste_details"], rows: dailyDetails }] : []),
+        { title: "Shift milk balance", columns: ["report_date", "milk_shift", "opening_litres", "produced_litres", "available_litres", "allocated_litres", "remaining_litres"], rows: shiftRows },
+        { title: "Shift allocation breakdown", columns: ["report_date", "milk_shift", "khata_litres", "cash_litres", "free_litres", "farm_use_litres", "wasted_litres", "milk_hold_litres", "allocated_litres"], rows: shiftRows },
+        { title: "Shift sales and collections", columns: ["report_date", "milk_shift", "khata_delivery_amount", "cash_sale_amount", "cash_received", "galla_cash_received"], rows: shiftRows },
+        ...(shiftDetails.length ? [{ title: "Shift use details", columns: ["report_date", "milk_shift", "free_details", "farm_use_details", "waste_details"], rows: shiftDetails }] : []),
         { title: "Milk hold (included in allocated; not sold or income)", columns: ["report_date", "shift", "animal_or_scope", "event_type", "held_litres", "hold_through"], rows: withdrawalRows },
         { title: "Milk quality", columns: ["report_date", "shifts", "fat", "fat_coverage", "snf", "snf_coverage", "lr", "lr_coverage", "temperature"], rows: qualityRows },
         { title: "Milk quality by shift", columns: ["report_date", "milk_shift", "total_litres", "fat", "snf", "lr", "temperature"], rows: qualityShiftRows, repeatColumns: ["report_date", "milk_shift"] },

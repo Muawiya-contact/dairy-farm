@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useRef, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { useQuery, useQueryClient, type UseQueryResult } from "@tanstack/react-query";
 import { FarmLoading } from "./FarmDashboard";
 import { FarmObservances } from "./FarmObservances";
@@ -518,8 +518,15 @@ function ShiftManagement({ data, date, shift, summary, editTarget, onSaved }: {
 }) {
   const existing = data.shifts.find((row) => row.milk_date === date && row.shift === shift);
   const [version, setVersion] = useState<string | null>(existing?.updated_at ?? null);
+  const observedVersion = useRef(existing?.updated_at ?? null);
   const [deliveries, setDeliveries] = useState<SavedDelivery[]>(() => data.deliveries.filter((row) => row.delivery_date === date && row.shift === shift));
   const [dispositions, setDispositions] = useState<MilkDisposition[]>(() => data.dispositions.filter((row) => row.shift_id === existing?.id && row.disposition_type !== "withheld"));
+  useEffect(() => {
+    const latestVersion = existing?.updated_at ?? null;
+    if (latestVersion === observedVersion.current) return;
+    observedVersion.current = latestVersion;
+    setVersion(latestVersion);
+  }, [existing?.updated_at]);
   const setLatestVersion = (value: string) => setVersion(value);
   return <div className="grid min-w-0 gap-2">
     <ShiftProduction key={existing?.updated_at ?? "new-shift"} data={data} date={date} shift={shift} summary={summary} savedDeliveries={deliveries} savedDispositions={dispositions} version={version} onVersion={setLatestVersion} onSaved={onSaved} />
@@ -541,7 +548,6 @@ export default function UniversalMilkManagement() {
   const shifts = visibleShifts(chosen, data.milkShiftConfig, data.shifts);
   const selectedShift = shifts.includes(shift) ? shift : "morning";
   const retainedNoon = !noonEnabledOn(chosen, data.milkShiftConfig) && data.shifts.some((row) => row.milk_date === chosen && row.shift === "noon");
-  const selectedShiftRecord = data.shifts.find((row) => row.milk_date === chosen && row.shift === selectedShift);
   const totalAllocated = summaryQuery.data?.allocated_litres ?? 0;
   const savedQualityShifts = data.shifts.filter((row) => row.milk_date === chosen && milkQualityDisplay(row).length > 0);
   const onEdit = (row: MilkActivity) => {
@@ -567,7 +573,7 @@ export default function UniversalMilkManagement() {
       {retainedNoon && <p className="mb-2 rounded-lg bg-amber-50 px-3 py-1.5 text-xs text-amber-950">Dopehr shift band hai; purani entry edit ho sakti hai, nayi entry nahi.</p>}
       {savedQualityShifts.length > 0 && <nav aria-label="Saved shift quality readings" className="mb-2 flex flex-wrap gap-2">{savedQualityShifts.map((row) => <button key={row.id} type="button" onClick={() => { setShift(row.shift); setEditTarget(null); }} aria-current={selectedShift === row.shift ? "true" : undefined} className={`min-h-11 rounded-xl border px-3 py-1.5 text-left ${selectedShift === row.shift ? "border-berseem bg-berseem-soft" : "border-line bg-white"}`}><span className="block text-xs font-bold">{SHIFT_LABELS[row.shift]}</span><span className="block text-xs text-muted">{milkQualityDisplay(row).join(" · ")}</span></button>)}</nav>}
       <div className="grid min-w-0 gap-2">
-        <ShiftManagement key={`${chosen}-${selectedShift}-${selectedShiftRecord?.updated_at ?? "new-shift"}`} data={data} date={chosen} shift={selectedShift} summary={summaryQuery.data} editTarget={editTarget} onSaved={refreshSummary} />
+        <ShiftManagement key={`${chosen}-${selectedShift}`} data={data} date={chosen} shift={selectedShift} summary={summaryQuery.data} editTarget={editTarget} onSaved={refreshSummary} />
         <MilkDaySummary query={summaryQuery} date={chosen} data={data} />
         <AllocationBreakdown query={summaryQuery} data={data} date={chosen} />
         <RecentMilkActivity data={data} date={chosen} onEdit={onEdit} />

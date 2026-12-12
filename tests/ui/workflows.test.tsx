@@ -126,12 +126,15 @@ it("refreshes the correction version and quality fields after another device edi
   let data: Record<string, unknown> = makeFarmData({ shifts: [first] });
   farmMocks.useFarmData.mockImplementation(() => ({ data, error: null }));
   const { rerender } = renderWithQuery(<FarmMilk />);
+  const cashQuantity = screen.getByRole("spinbutton", { name: "Cash sale quantity" });
+  await user.type(cashQuantity, "2");
   data = makeFarmData({ shifts: [{ ...first, total_litres: 105, updated_at: "2026-10-16T12:05:00Z", fat_percent: 4.6, snf_percent: 8.7 }] });
   rerender(<FarmMilk />);
 
   expect(screen.getByRole("spinbutton", { name: "Total Milk Produced (Litres)" })).toHaveValue(105);
   expect(screen.getByRole("textbox", { name: "Fat percent" })).toHaveValue("4.6");
   expect(screen.getByRole("textbox", { name: "SNF percent" })).toHaveValue("8.7");
+  expect(screen.getByRole("spinbutton", { name: "Cash sale quantity" })).toHaveValue(2);
 
   const total = screen.getByRole("spinbutton", { name: "Total Milk Produced (Litres)" });
   await user.clear(total);

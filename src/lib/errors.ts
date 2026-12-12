@@ -141,6 +141,7 @@ const messages: [RegExp, string][] = [
   [/NO_FARM_CASH/i, "Farm galla account nahi bana. Settings dekhein."],
   [/STALE/i, "Kisi aur ne yeh entry badal di hai. Reload karein."],
   [/PGRST116|result contains 0 rows/i, "Yeh entry ab nahi milti. Reload karein."],
+  [/PGRST202|PGRST205|Could not find the (function|table).*schema cache/i, "Database setup mukammal nahi. Farm admin se setup check karwa kar dobara koshish karein."],
   [/customer_rates_customer_id_effective_from_key/i, "Is tareekh ka rate pehle se hai, usay edit karein."],
   [/insem_dates_after_service/i, "Yeh tareekh tukhm-rezi se pehle nahi ho sakti."],
   [/insem_dry_after_service/i, "Khushk hone ki tareekh tukhm-rezi se pehle nahi ho sakti."],

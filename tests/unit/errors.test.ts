@@ -18,6 +18,8 @@ describe("friendly database errors", () => {
     expect(friendlyError({ status: 503, message: "Service unavailable" })).toContain("data abhi dastiyab nahi");
     expect(friendlyError({ status: 401 })).toContain("Dobara login");
     expect(friendlyError({ code: "PGRST116", message: "The result contains 0 rows" })).toContain("Reload karein");
+    expect(friendlyError({ code: "PGRST205", message: "Could not find the table 'public.breeding_species_settings' in the schema cache" })).toContain("Database setup mukammal nahi");
+    expect(friendlyError({ code: "PGRST202", message: "Could not find the function in the schema cache" })).toContain("Farm admin");
     expect(friendlyError(new Error("Supabase URL aur publishable key set nahi hain."))).toContain("data rabta set nahi");
     expect(friendlyError(new Error("Is phone number ke saath assistant pehle se maujood hai."))).toContain("assistant pehle se maujood");
   });

@@ -564,6 +564,7 @@ export type Database = {
           ease_score: number | null
           id: string
           insemination_id: string | null
+          lactation_no: number | null
           notes: string | null
           outcome: string
           request_hash: string | null
@@ -578,6 +579,7 @@ export type Database = {
           ease_score?: number | null
           id?: string
           insemination_id?: string | null
+          lactation_no?: number | null
           notes?: string | null
           outcome?: string
           request_hash?: string | null
@@ -592,6 +594,7 @@ export type Database = {
           ease_score?: number | null
           id?: string
           insemination_id?: string | null
+          lactation_no?: number | null
           notes?: string | null
           outcome?: string
           request_hash?: string | null
@@ -1883,6 +1886,18 @@ export type Database = {
         Update: { action?: string; actor_id?: string | null; after_row?: Json; animal_id?: string; before_row?: Json | null; changed_at?: string; id?: string; reminder_id?: string }
         Relationships: []
       }
+      breeding_past_records: {
+        Row: { actor_id: string | null; animal_id: string; calf_sex: string; calf_status: string; calf_tag: string | null; calving_date: string; created_at: string; dry_off_date: string | null; id: string; lactation_no: number; notes: string | null; semen_detail: string | null; service_date: string | null }
+        Insert: { actor_id?: string | null; animal_id: string; calf_sex: string; calf_status: string; calf_tag?: string | null; calving_date: string; created_at?: string; dry_off_date?: string | null; id?: string; lactation_no: number; notes?: string | null; semen_detail?: string | null; service_date?: string | null }
+        Update: { actor_id?: string | null; animal_id?: string; calf_sex?: string; calf_status?: string; calf_tag?: string | null; calving_date?: string; created_at?: string; dry_off_date?: string | null; id?: string; lactation_no?: number; notes?: string | null; semen_detail?: string | null; service_date?: string | null }
+        Relationships: []
+      }
+      breeding_past_record_audit: {
+        Row: { action: string; actor_id: string | null; after_row: Json; animal_id: string; changed_at: string; id: string; past_record_id: string }
+        Insert: { action: string; actor_id?: string | null; after_row: Json; animal_id: string; changed_at?: string; id?: string; past_record_id: string }
+        Update: { action?: string; actor_id?: string | null; after_row?: Json; animal_id?: string; changed_at?: string; id?: string; past_record_id?: string }
+        Relationships: []
+      }
       settings: {
         Row: {
           reminder_days: number
@@ -2086,6 +2101,14 @@ export type Database = {
       }
     }
     Views: {
+      breeding_history_cycles: {
+        Row: { animal_id: string | null; calf_count: number | null; calves: Json | null; calving_date: string | null; cycle_no: number | null; dry_off_date: string | null; female_count: number | null; male_count: number | null; method: string | null; notes: string | null; record_id: string | null; semen_detail: string | null; service_date: string | null; source: string | null }
+        Relationships: []
+      }
+      breeding_history_summary: {
+        Row: { animal_id: string | null; breed: string | null; current_lactation: number | null; current_status: string | null; female_calves: number | null; last_calving: string | null; last_lactation: number | null; current_service_date: string | null; last_method: string | null; last_semen: string | null; male_calves: number | null; name: string | null; species: string | null; tag: string | null; total_calves: number | null; total_cycles: number | null }
+        Relationships: []
+      }
       animal_status: {
         Row: {
           birth_date: string | null
@@ -2177,6 +2200,13 @@ export type Database = {
       }
     }
     Functions: {
+      add_breeding_past_record: {
+        Args: { p_animal_id: string; p_calving_date: string; p_calf_sex: string; p_calf_status: string; p_calf_tag: string | null; p_dry_off_date: string | null; p_lactation_no: number; p_notes: string | null; p_semen_detail: string | null; p_service_date: string | null }
+        Returns: string
+      }
+      breeding_full_history: { Args: { p_animal_id: string }; Returns: Json }
+      breeding_history_years: { Args: never; Returns: number[] }
+      breeding_history_list: { Args: { p_page?: number; p_page_size?: number; p_search?: string; p_sort?: string; p_species?: string; p_year?: number | null }; Returns: Json }
       insert_breeding_record: {
         Args: {
           p_animal_id: string

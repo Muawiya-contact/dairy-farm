@@ -1,6 +1,13 @@
 import { getSupabase } from "./supabase";
 
-const ANIMAL_PHOTO_MIME_TYPES = ["image/jpeg", "image/png"] as const;
+export const ANIMAL_PHOTO_MAX_BYTES = 5 * 1024 * 1024;
+export const ANIMAL_PHOTO_MIME_TYPES = ["image/jpeg", "image/png"] as const;
+
+export function validateAnimalPhoto(file: Pick<File, "type" | "size">): string | null {
+  if (!(ANIMAL_PHOTO_MIME_TYPES as readonly string[]).includes(file.type)) return "JPEG ya PNG photo chunein.";
+  if (file.size <= 0 || file.size > ANIMAL_PHOTO_MAX_BYTES) return "Photo 5 MB ya us se chhoti honi chahiye.";
+  return null;
+}
 
 export async function signedAnimalPhotoUrl(path: string): Promise<string> {
   const { data, error } = await getSupabase().storage.from("animal-photos").createSignedUrl(path, 60 * 60);

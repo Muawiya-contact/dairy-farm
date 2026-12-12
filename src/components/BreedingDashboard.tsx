@@ -43,7 +43,7 @@ function PhaseChip({ phase, count, active, onClick, label }: { phase: BreedingPh
 
 function dashboardErrorReason(error: unknown, locale: "english" | "roman-urdu") {
   const raw = error instanceof Error ? error.message : String(error ?? "");
-  if (/breeding_dashboard|PGRST202|function.*does not exist/i.test(raw)) return locale === "roman-urdu" ? "Server par Breeding Dashboard abhi tayyar nahi hai." : "The Breeding Dashboard service is not available on the server yet.";
+  if (/breeding_dashboard|PGRST202|function.*does not exist/i.test(raw)) return locale === "roman-urdu" ? "Server par Breeding Dashboard abhi tayyar nahi hai." : "The Breeding Dashboard is not ready on the server.";
   if (/fetch|network|failed to fetch|timed? out/i.test(raw)) return locale === "roman-urdu" ? "Server se jawab nahi aaya." : "The server did not respond.";
   return friendlyError(error);
 }

@@ -42,5 +42,10 @@ test("animal workspace filters, creates, weighs and switches to RTL", async ({ p
   await expect(page.getByRole("status").filter({ hasText: "Weight saved." })).toBeVisible();
   await page.getByRole("button", { name: "اردو" }).click();
   await expect(page.locator("section[lang=ur]")).toHaveAttribute("dir", "rtl");
-  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(await page.evaluate(() => window.innerWidth));
+  const viewportWidth = await page.evaluate(() => document.documentElement.clientWidth);
+  const resizeHandle = await page.getByRole("separator", { name: "Sidebar ki chaudai badlein" }).boundingBox();
+  expect(resizeHandle).not.toBeNull();
+  expect(resizeHandle!.x).toBeGreaterThanOrEqual(0);
+  expect(resizeHandle!.x + resizeHandle!.width).toBeLessThanOrEqual(viewportWidth);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(viewportWidth);
 });

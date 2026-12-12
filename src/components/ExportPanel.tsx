@@ -75,12 +75,12 @@ export function ExportPanel({ initialMode = "all" }: { initialMode?: "all" | "ba
     const rows = await fetchDataset(dataset);
     if (format === "pdf" && output === "preview") await previewPdfRows(dataset.label, dataset.columns, rows);
     else await exportRows(`dairy-${dataset.table}`, dataset.label, dataset.columns, rows, format);
-  }, output === "preview" ? "PDF preview naye tab mein khul gaya." : undefined);
+  }, output === "preview" ? "PDF preview khul gaya hai. Dekhne ke baad PDF download karein." : undefined);
   const exportReport = (report: (typeof REPORTS)[number], output: "download" | "preview" = "download") => void run(`${report.label} ${output === "preview" ? "PDF preview" : "export"}`, async () => {
     const rows = await fetchReport(report.name, month);
     if (format === "pdf" && output === "preview") await previewPdfRows(report.label, [...report.columns], rows);
     else await exportRows(`dairy-${report.name}-${month}`, report.label, [...report.columns], rows, format);
-  }, output === "preview" ? "PDF preview naye tab mein khul gaya." : undefined);
+  }, output === "preview" ? "PDF preview khul gaya hai. Dekhne ke baad PDF download karein." : undefined);
   const exportBackup = () => void run("Mukammal JSON", async () => {
     const backup = await buildFarmBackup();
     downloadFile(`dairy-backup-${todayPK()}.json`, JSON.stringify(backup, null, 2), "application/json;charset=utf-8");
@@ -96,7 +96,7 @@ export function ExportPanel({ initialMode = "all" }: { initialMode?: "all" | "ba
     const rows = await fetchBreedingRegister();
     if (format === "pdf" && output === "preview") await previewPdfRows("Nasl kashi register", BREEDING_COLUMNS, rows);
     else await exportRows("dairy-nasl-kashi-register", "Nasl kashi register", BREEDING_COLUMNS, rows, format);
-  }, output === "preview" ? "PDF preview naye tab mein khul gaya." : undefined);
+  }, output === "preview" ? "PDF preview khul gaya hai. Dekhne ke baad PDF download karein." : undefined);
 
   return <section className={initialMode === "reports" ? "w-full min-w-0" : "w-full rounded-2xl border border-line bg-paper p-5"}>
     {initialMode === "all" && <h2 className="font-display text-xl font-bold">Data ki copy aur export</h2>}

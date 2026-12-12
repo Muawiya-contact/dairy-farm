@@ -56,7 +56,7 @@ export function NumberStepper({ id, label, icon: Icon, value, min, max, step = 1
     <span className={`${compact ? "sr-only" : "flex items-center gap-2"}`}>{Icon && <Icon width={17} height={17} className="shrink-0 text-settings-farm" />}{label}</span>
     <span className={`mt-1 flex items-stretch ${compact ? "min-h-8 gap-0.5" : "min-h-12 gap-2"}`}>
       <button type="button" aria-label={`${label}: kam karein`} disabled={disabled || (canStep && parsed <= min)}
-        onClick={() => changeBy(-1)} className={`min-h-11 min-w-11 ${compact ? "rounded-lg" : "rounded-xl"} border border-line bg-paper text-ink transition-colors hover:bg-ground disabled:opacity-45 motion-reduce:transition-none`}><MinusIcon width={14} height={14} /></button>
+      onClick={() => changeBy(-1)} className={`inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center ${compact ? "rounded-lg" : "rounded-xl"} border border-line bg-paper text-ink transition-colors hover:bg-ground disabled:opacity-45 motion-reduce:transition-none`}><MinusIcon width={14} height={14} /></button>
       <span className="relative min-w-0 flex-1">
         <input id={id} type="number" inputMode="decimal" min={min} max={max} step={step} value={value} disabled={disabled}
           aria-label={label} onChange={(event) => onChange(event.target.value)}
@@ -64,7 +64,7 @@ export function NumberStepper({ id, label, icon: Icon, value, min, max, step = 1
         {suffix && <span aria-hidden="true" className={`pointer-events-none absolute inset-y-0 flex items-center text-sm text-muted ${compact ? "right-1.5" : "right-3"}`}>{suffix}</span>}
       </span>
       <button type="button" aria-label={`${label}: barhayein`} disabled={disabled || (canStep && parsed >= max)}
-        onClick={() => changeBy(1)} className={`min-h-11 min-w-11 ${compact ? "rounded-lg" : "rounded-xl"} border border-line bg-paper text-ink transition-colors hover:bg-ground disabled:opacity-45 motion-reduce:transition-none`}><PlusIcon width={14} height={14} /></button>
+        onClick={() => changeBy(1)} className={`inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center ${compact ? "rounded-lg" : "rounded-xl"} border border-line bg-paper text-ink transition-colors hover:bg-ground disabled:opacity-45 motion-reduce:transition-none`}><PlusIcon width={14} height={14} /></button>
     </span>
   </div>;
 }

@@ -483,12 +483,5 @@ export async function exportRows(filename: string, title: string, columns: strin
 export async function previewPdfRows(title: string, columns: string[], rows: Record<string, unknown>[]): Promise<void> {
   const farm = await getSettings();
   const blob = new Blob([await buildPdf(title, columns, rows, farm.farm_name)], { type: "application/pdf" });
-  const url = URL.createObjectURL(blob);
-  const preview = window.open(url, "_blank");
-  if (!preview) {
-    URL.revokeObjectURL(url);
-    throw new Error("PDF preview nahi khula. Browser mein pop-up allow karein ya Download PDF dabayein.");
-  }
-  preview.opener = null;
-  window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
+  downloadBlob(`${title.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "dairy-report"}.pdf`, blob);
 }

@@ -7,8 +7,15 @@ test("phone Settings opens, saves, restores, and returns to the tile home", asyn
   test.skip(test.info().project.name !== "mobile");
   await signIn(page);
   await page.setViewportSize({ width: 360, height: 780 });
+  await page.evaluate(() => window.localStorage.setItem("farm-settings-section", "farm"));
   await page.goto("/settings/");
   await expect(page.getByTestId("mobile-settings-shortcut")).toHaveCount(0);
+  await expect(page.getByTestId("mobile-farm-header")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /Farm ki pehchaan/ })).toBeVisible();
+  await expect(page.getByRole("textbox", { name: "Farm ka naam" })).toHaveCount(0);
+  const ownerAvatar = page.getByTestId("settings-owner-avatar");
+  await expect(ownerAvatar).toBeVisible();
+  await expect(ownerAvatar).toHaveText(/^[A-Z]{1,2}$/);
   await expect(page.getByRole("heading", { name: "Settings", level: 1 })).toBeVisible();
 
   const settingsSearch = page.getByRole("searchbox", { name: "Setting dhoondein" });
@@ -43,6 +50,23 @@ test("phone Settings opens, saves, restores, and returns to the tile home", asyn
   });
   await logout.click();
   await expect(page.getByRole("searchbox", { name: "Setting dhoondein" })).toBeVisible();
+});
+
+test("opening Settings from the app menu collapses it and restores the previous state on exit", async ({ page }, info) => {
+  test.skip(info.project.name !== "desktop");
+  await signIn(page);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/");
+
+  await expect(page.getByRole("button", { name: "Menu chhupayein" })).toHaveAttribute("aria-expanded", "true");
+  await page.getByRole("link", { name: "Settings", exact: true }).click();
+  const collapsedToggle = page.getByRole("button", { name: "Menu dikhayein" });
+  await expect(collapsedToggle).toHaveAttribute("aria-expanded", "false");
+
+  await collapsedToggle.click();
+  await expect(page.getByRole("button", { name: "Menu chhupayein" })).toHaveAttribute("aria-expanded", "true");
+  await page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Home", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Menu chhupayein" })).toHaveAttribute("aria-expanded", "true");
 });
 
 test("desktop keeps the split menu and opens each available section", async ({ page }) => {
@@ -170,6 +194,7 @@ test("laptop Settings keeps every section control inside its panel", async ({ pa
       }
 
       if (/Farm ki pehchaan/.test(tile.source)) {
+        await expect(panel.getByRole("img", { name: "Farm ka logo" }).first()).toBeVisible();
         const farmMetrics = await panel.locator(".settings-farm-layout").evaluate((layout) => {
           const activeContent = layout.closest<HTMLElement>("[data-testid='settings-active-content']");
           const logoCard = layout.querySelector<HTMLElement>(".settings-farm-logo-card");
@@ -193,6 +218,23 @@ test("laptop Settings keeps every section control inside its panel", async ({ pa
         expect(farmMetrics.copyWidth, `${width}px logo title width`).toBeGreaterThanOrEqual(192);
         expect(farmMetrics.copyWordBreak).not.toBe("break-all");
         expect(farmMetrics.actionsFit, `${width}px logo actions`).toBe(true);
+      }
+
+      if (/Yaad-dihani/.test(tile.source)) {
+        const hintAlignment = await panel.locator('label[for="eid-fitr-date"]').evaluate((label) => {
+          const heading = label.parentElement;
+          const hint = heading?.querySelector<HTMLButtonElement>('button[aria-label="Tareekh ka format"]');
+          if (!heading || !hint) return null;
+          const headingRect = heading.getBoundingClientRect();
+          const labelRect = label.getBoundingClientRect();
+          const hintRect = hint.getBoundingClientRect();
+          return { headingRect, labelRect, hintRect };
+        });
+        expect(hintAlignment).not.toBeNull();
+        if (hintAlignment) {
+          expect(Math.abs((hintAlignment.labelRect.top + hintAlignment.labelRect.bottom) / 2 - (hintAlignment.hintRect.top + hintAlignment.hintRect.bottom) / 2)).toBeLessThanOrEqual(2);
+          expect(hintAlignment.hintRect.right).toBeLessThanOrEqual(hintAlignment.headingRect.right + 1);
+        }
       }
 
       if (/Accounts/.test(tile.source)) {
@@ -246,7 +288,6 @@ test("laptop Settings keeps every section control inside its panel", async ({ pa
       expect(layout.document).toBeLessThanOrEqual(layout.viewport);
       expect(layout.panelContent).toBeLessThanOrEqual(layout.panel + 1);
       expect(layout.overflowing, `${width}px: ${tile.source}`).toEqual([]);
-      await page.getByRole("button", { name: "Settings tiles par wapas" }).click();
     }
   }
 });
@@ -320,7 +361,7 @@ test("Data dropzone previews a valid CSV and rejects unsupported files without s
   await expect(page.getByRole("alert").filter({ hasText: "CSV ya Excel .xlsx file chunein" })).toBeVisible();
 });
 
-test("PDF export opens a preview tab instead of reporting a popup error", async ({ page }, info) => {
+test("PDF export opens an in-app preview instead of depending on pop-ups", async ({ page }, info) => {
   test.skip(info.project.name !== "desktop");
   await signIn(page);
   await page.setViewportSize({ width: 1440, height: 900 });
@@ -328,12 +369,12 @@ test("PDF export opens a preview tab instead of reporting a popup error", async 
   await page.getByRole("button", { name: "PDF", exact: true }).click();
   await page.getByText("Mazeed reports aur table exports").click();
 
-  const popup = page.waitForEvent("popup");
   await page.getByRole("button", { name: "PDF preview" }).first().click();
-  const preview = await popup;
-  await expect.poll(() => preview.url()).toMatch(/^blob:/);
-  await expect(page.getByRole("status").filter({ hasText: "PDF preview naye tab mein khul gaya" })).toBeVisible();
-  await preview.close();
+  const preview = page.getByRole("dialog", { name: "PDF preview" });
+  await expect(preview).toBeVisible();
+  await expect(preview.locator("iframe")).toHaveAttribute("src", /^blob:/);
+  await expect(page.getByRole("status").filter({ hasText: "PDF preview khul gaya hai" })).toBeVisible();
+  await preview.getByRole("button", { name: "PDF preview band karein" }).click();
 });
 
 test("farm logo preview saves, survives reload, and returns to the built-in mark when removed", async ({ page }, info) => {
@@ -384,7 +425,7 @@ test("account drawer creates an account and confirms opening-balance edits", asy
   await dialog.getByRole("spinbutton", { name: /Shuru ka baqaya/ }).fill("125");
   await dialog.getByRole("button", { name: "Account shamil karein" }).click();
 
-  const account = page.locator("article").filter({ hasText: name }).first();
+  const account = page.getByTestId("settings-account-grid").locator('[role="row"][data-testid^="account-row-"]').filter({ hasText: name }).first();
   await expect(account).toBeVisible();
   await expect.poll(async () => Number((await totalValue.innerText()).replace(/[^\d.-]/g, ""))).toBe(beforeTotal + 125);
   const accountGrid = page.getByTestId("settings-account-grid");
@@ -478,11 +519,21 @@ test("breeding timeline follows available panel width without overlapping contro
           labelClearsControls: title.bottom <= decrease.top + 1,
         };
       });
-      return { columns, panelWidth, steps };
+      const iconsCentered = [...element.querySelectorAll<HTMLElement>("[data-breeding-step-control]")].every((control) => ["kam karein", "barhayein"].every((verb) => {
+        const button = control.querySelector<HTMLButtonElement>(`button[aria-label$='${verb}']`);
+        const icon = button?.querySelector<SVGElement>("svg");
+        if (!button || !icon) return false;
+        const buttonRect = button.getBoundingClientRect();
+        const iconRect = icon.getBoundingClientRect();
+        return Math.abs((buttonRect.left + buttonRect.right) / 2 - (iconRect.left + iconRect.right) / 2) <= 1
+          && Math.abs((buttonRect.top + buttonRect.bottom) / 2 - (iconRect.top + iconRect.bottom) / 2) <= 1;
+      }));
+      return { columns, panelWidth, steps, iconsCentered };
     });
 
     expect(layout.document).toBeLessThanOrEqual(layout.viewport);
     expect(metrics.columns).toBe(metrics.panelWidth >= 768 ? 6 : 1);
+    expect(metrics.iconsCentered).toBe(true);
     for (const step of metrics.steps) {
       expect(step.controlsFit, `${width}px: ${step.title}`).toBe(true);
       expect(step.controlsDoNotOverlap, `${width}px: ${step.title}`).toBe(true);

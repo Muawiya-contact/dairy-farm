@@ -13,12 +13,16 @@ test("language setting updates the app, survives reload, and can be switched bac
     await english.check();
     await expect(page.getByText("Your language preference has been saved.", { exact: true })).toBeVisible();
     await expect(page.locator("html")).toHaveAttribute("lang", "en");
+    const showMenu = page.getByRole("button", { name: "Menu dikhayein" });
+    if (await showMenu.isVisible()) await showMenu.click();
     await expect(page.getByRole("link", { name: "Milk", exact: true }).first()).toBeVisible();
     await expect(page.getByRole("link", { name: "Workers", exact: true }).first()).toBeVisible();
 
     await page.reload();
     await expect(page.locator("html")).toHaveAttribute("lang", "en");
     await expect(english).toBeChecked();
+    const showMenuAfterReload = page.getByRole("button", { name: "Menu dikhayein" });
+    if (await showMenuAfterReload.isVisible()) await showMenuAfterReload.click();
     await expect(page.getByRole("link", { name: "Milk", exact: true }).first()).toBeVisible();
     await expect(page.getByRole("link", { name: "Workers", exact: true }).first()).toBeVisible();
 

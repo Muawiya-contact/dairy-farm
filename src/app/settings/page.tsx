@@ -6,6 +6,7 @@ import Link from "next/link";
 import Image from "next/image";
 import { Body, PageHeader } from "@/components/ui";
 import { FileTypeBadge } from "@/components/icons/FileTypeBadge";
+import LogoMark from "@/components/LogoMark";
 import { AccountsPanel } from "@/components/settings/AccountsPanel";
 import { DateInput, NumberStepper, SettingsSwitch as Switch } from "@/components/settings/controls";
 import { InfoTip } from "@/components/settings/InfoTip";
@@ -57,6 +58,10 @@ const GROUPS = ["Farm aur log", "Rozana kaam", "Hisaab aur data"];
 const EDITABLE_SECTIONS = new Set<SectionId>(["farm", "milk", "breeding", "reminders"]);
 const inputClass = "mt-1 min-h-12 w-full min-w-0 rounded-xl border border-line bg-paper px-3 outline-none focus:border-settings-farm";
 const sectionIds = new Set(SECTIONS.map((item) => item.id));
+
+function ownerInitials(ownerName?: string | null) {
+  return ownerName?.trim().split(/\s+/).filter(Boolean).slice(0, 2).map((part) => part[0]).join("").toUpperCase() || "DF";
+}
 
 function makeDraft(settings: LoadedFarmSettings): SettingsDraft {
   return {
@@ -208,7 +213,7 @@ function FarmFields({ draft, setDraft, pending, logoSupported }: { draft: Settin
   return <div className="settings-farm-layout grid min-w-0 gap-5">
     <div className="grid min-w-0 content-start gap-5">
       <article className="settings-farm-logo-card settings-card flex min-w-0 flex-wrap items-center gap-4 p-4 sm:p-5">
-        <span className="grid size-20 shrink-0 place-items-center overflow-hidden rounded-2xl border border-line bg-ground p-2"><Image src={draft.farm_logo_data || "/brand/icon-192.png"} alt="Farm ka logo" width={64} height={64} unoptimized className="size-16 object-contain" /></span>
+        <span className="grid size-20 shrink-0 place-items-center overflow-hidden rounded-2xl border border-line bg-ground p-2">{draft.farm_logo_data ? <Image src={draft.farm_logo_data} alt="Farm ka logo" width={64} height={64} unoptimized loading="eager" className="size-16 object-contain" /> : <LogoMark size={64} title="Farm ka logo" />}</span>
         <div className="settings-farm-logo-copy min-w-0 flex-1"><h3 className="font-display text-lg font-bold">Farm ka logo</h3><p className="text-sm text-muted">Bill, receipt aur PDF ke upar</p><p className="mt-1 text-xs text-muted">{logoSupported ? "PNG, JPG ya WebP · 5 MB tak" : "Farm logo save karne ki sahulat abhi dastiyab nahi."}</p></div>
         <input ref={logoInput} data-testid="farm-logo-file" type="file" accept="image/png,image/jpeg,image/webp" className="sr-only" disabled={!logoSupported || pending || logoBusy} onChange={(event) => { const file = event.currentTarget.files?.[0]; event.currentTarget.value = ""; void changeLogo(file); }} />
         <button type="button" disabled={!logoSupported || pending || logoBusy} onClick={() => logoInput.current?.click()} className="settings-farm-logo-action inline-flex min-h-11 items-center gap-2 rounded-xl border border-line bg-paper px-4 font-semibold transition-colors hover:bg-ground disabled:cursor-not-allowed disabled:opacity-50"><ImageUpIcon width={18} height={18} />{logoBusy ? "Logo tayyar ho raha hai…" : "Badlein"}</button>
@@ -226,7 +231,7 @@ function FarmFields({ draft, setDraft, pending, logoSupported }: { draft: Settin
     <aside className="min-w-0" aria-label="Live WhatsApp bill preview" aria-live="polite">
       <div className="mb-3 flex justify-center"><span className="inline-flex min-h-9 items-center gap-2 rounded-full bg-[#e7f5ed] px-3 text-sm font-bold text-[#12804b]"><WhatsappIcon width={18} height={18} />Customer ko aisa dikhega</span></div>
       <div className="settings-phone mx-auto flex min-h-[31rem] max-w-[21rem] flex-col overflow-hidden rounded-[2.4rem] border-[10px] border-[#151515] bg-[#f6f1e8] shadow-[0_20px_45px_rgba(16,24,40,.18)]">
-        <div className="flex min-h-[4.4rem] items-center gap-3 bg-[#075E54] px-4 text-white"><BackIcon width={20} height={20} /><span className="grid size-10 shrink-0 place-items-center rounded-full bg-berseem-deep"><Image src={draft.farm_logo_data || "/brand/icon-192.png"} alt="" width={28} height={28} unoptimized className="size-7 object-contain" /></span><span className="min-w-0 flex-1"><strong className="block truncate leading-5">{draft.farm_name.trim() || "Aap ki farm"}</strong><span className="text-xs text-white/75">Business account</span></span><PhoneIcon width={19} height={19} /></div>
+        <div className="flex min-h-[4.4rem] items-center gap-3 bg-[#075E54] px-4 text-white"><BackIcon width={20} height={20} /><span className="grid size-10 shrink-0 place-items-center overflow-hidden rounded-full bg-berseem-deep">{draft.farm_logo_data ? <Image src={draft.farm_logo_data} alt="" width={28} height={28} unoptimized loading="eager" className="size-7 object-contain" /> : <LogoMark size={28} />}</span><span className="min-w-0 flex-1"><strong className="block truncate leading-5">{draft.farm_name.trim() || "Aap ki farm"}</strong><span className="text-xs text-white/75">Business account</span></span><PhoneIcon width={19} height={19} /></div>
         <div className="flex flex-1 flex-col justify-end gap-4 bg-[radial-gradient(#e3d9ca_1px,transparent_1px)] bg-[length:14px_14px] p-3">
           <span className="mx-auto rounded-full bg-white/80 px-3 py-1 text-xs text-muted">{formatMonth(todayPK())}</span>
           <article className="ml-auto w-[92%] rounded-2xl rounded-tr-md bg-[#D9FDD3] p-3 shadow-sm">
@@ -348,7 +353,7 @@ function ReminderFields({ draft, setDraft, pending }: { draft: SettingsDraft; se
     </section>
     <section className="rounded-2xl border border-line bg-paper p-4">
       <h3 className="flex items-center gap-2 font-display text-lg font-bold"><MoonIcon className="text-settings-reminders" />Eid ki tareekhein</h3>
-      <div className="mt-3 grid gap-4 sm:grid-cols-2"><label className="font-semibold"><SettingField icon={StarIcon}>Eid ul Fitr</SettingField><DateInput id="eid-fitr-date" label="Eid ul Fitr ka pehla din" required={false} disabled={pending} value={draft.eid_fitr_start_date} onChange={(value) => setDraft("eid_fitr_start_date", value)} /><DateFormatHint kind="date" optional /></label><label className="font-semibold"><SettingField icon={MoonIcon}>Eid ul Adha</SettingField><DateInput id="eid-adha-date" label="Eid ul Adha ka pehla din" required={false} disabled={pending} value={draft.eid_adha_start_date} onChange={(value) => setDraft("eid_adha_start_date", value)} /><DateFormatHint kind="date" optional /></label></div>
+      <div className="mt-3 grid gap-4 sm:grid-cols-2"><div className="font-semibold"><div className="flex min-h-11 items-center justify-between gap-2"><label htmlFor="eid-fitr-date"><SettingField icon={StarIcon}>Eid ul Fitr</SettingField></label><DateFormatHint kind="date" optional /></div><DateInput id="eid-fitr-date" label="Eid ul Fitr ka pehla din" required={false} disabled={pending} value={draft.eid_fitr_start_date} onChange={(value) => setDraft("eid_fitr_start_date", value)} /></div><div className="font-semibold"><div className="flex min-h-11 items-center justify-between gap-2"><label htmlFor="eid-adha-date"><SettingField icon={MoonIcon}>Eid ul Adha</SettingField></label><DateFormatHint kind="date" optional /></div><DateInput id="eid-adha-date" label="Eid ul Adha ka pehla din" required={false} disabled={pending} value={draft.eid_adha_start_date} onChange={(value) => setDraft("eid_adha_start_date", value)} /></div></div>
       <p className="mt-3 flex items-center gap-2 text-xs text-muted"><InfoTip label="Eid date">Sirf pehla din save karein. Us se teen din tak Eid reminder card nazar aata hai.</InfoTip><span>Eid card · 3 din</span><a href="https://mora.gov.pk/LatestNews" target="_blank" rel="noopener noreferrer" className="font-semibold text-settings-reminders underline">Ruet-e-Hilal</a></p>
     </section>
   </div>;
@@ -358,7 +363,7 @@ export default function SettingsPage() {
   const { translate } = useLanguage();
   const settings = useQuery({ queryKey: ["settings"], queryFn: ({ signal }) => getSettingsWithLogoWithSignal(signal), retry: 1, retryDelay: 750 });
   return <>
-    <PageHeader title={<span className="inline-flex items-center gap-2"><SettingsIcon className="text-settings-farm" />{translate("settings.title")}</span>} />
+    <PageHeader title={<span className="inline-flex items-center gap-2"><SettingsIcon className="text-settings-farm" />{translate("settings.title")}</span>} action={<span data-testid="settings-owner-avatar" aria-hidden="true" className="grid size-10 shrink-0 place-items-center rounded-full bg-berseem-deep font-display font-bold text-white sm:hidden">{ownerInitials(settings.data?.owner_name)}</span>} />
     <Body className="settings-workspace grid min-w-0 gap-4 pb-5">
       {settings.isPending && <div role="status" aria-label="Settings load ho rahi hain" className="grid gap-3 rounded-2xl border border-line bg-paper p-4"><div className="h-8 w-40 animate-pulse rounded-lg bg-ground motion-reduce:animate-none" /><div className="grid grid-cols-2 gap-3 sm:grid-cols-4"><div className="h-28 animate-pulse rounded-2xl bg-ground motion-reduce:animate-none" /><div className="h-28 animate-pulse rounded-2xl bg-ground motion-reduce:animate-none" /><div className="h-28 animate-pulse rounded-2xl bg-ground motion-reduce:animate-none" /><div className="h-28 animate-pulse rounded-2xl bg-ground motion-reduce:animate-none" /></div></div>}
       {settings.isError && <div role="alert" className="flex items-start gap-3 rounded-2xl border border-udhaar bg-udhaar-soft p-4 text-udhaar"><WarningIcon className="mt-0.5 shrink-0" /><div className="min-w-0 flex-1"><p className="font-bold">Settings nahi khulin</p><p className="text-sm">{friendlyError(settings.error)}</p><button type="button" onClick={() => void settings.refetch()} className="mt-2 min-h-11 rounded-xl border border-udhaar px-3 font-semibold">Dobara koshish</button></div></div>}
@@ -435,7 +440,8 @@ function SettingsWorkspace({ initialSettings }: { initialSettings: LoadedFarmSet
     }
     try {
       const remembered = window.localStorage.getItem("farm-settings-section");
-      if (remembered && sectionIds.has(remembered as SectionId)) {
+      const desktop = window.matchMedia?.("(min-width: 1024px)").matches ?? false;
+      if (desktop && remembered && sectionIds.has(remembered as SectionId)) {
         const id = remembered as SectionId;
         setActiveSection(id); writeUrl(id, true);
       }

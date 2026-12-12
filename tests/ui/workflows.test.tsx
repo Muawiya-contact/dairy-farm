@@ -96,10 +96,10 @@ it("shows saved quality chips, clears one reading, and resyncs when the saved ve
   const user = userEvent.setup();
   const shift = { id: "quality-shift", milk_date: fixtures.today, shift: "morning" as const, total_litres: 100, mode: "total" as const,
     notes: null, updated_at: "2026-10-16T12:00:00Z", fat_percent: 4.2, snf_percent: 8.5, lr: 28, temperature_c: 4 };
-  const data = makeFarmData({ shifts: [shift] });
+  let data: Record<string, unknown> = makeFarmData({ shifts: [shift] });
   farmMocks.useFarmData.mockImplementation(() => ({ data, error: null }));
   farmMocks.correctMilkEntry.mockImplementation(async () => {
-    data.shifts[0] = { ...shift, fat_percent: null, updated_at: "2026-10-16T12:00:02Z" };
+    data = makeFarmData({ shifts: [{ ...shift, fat_percent: null, updated_at: "2026-10-16T12:00:02Z" }] });
     return "2026-10-16T12:00:02Z";
   });
   const { rerender } = renderWithQuery(<FarmMilk />);
@@ -123,10 +123,10 @@ it("refreshes the correction version and quality fields after another device edi
   const user = userEvent.setup();
   const first = { id: "quality-shift", milk_date: fixtures.today, shift: "morning" as const, total_litres: 100, mode: "total" as const,
     notes: null, updated_at: "2026-10-16T12:00:00Z", fat_percent: 4.2, snf_percent: 8.5, lr: 28, temperature_c: 4 };
-  const data = makeFarmData({ shifts: [first] });
+  let data: Record<string, unknown> = makeFarmData({ shifts: [first] });
   farmMocks.useFarmData.mockImplementation(() => ({ data, error: null }));
   const { rerender } = renderWithQuery(<FarmMilk />);
-  data.shifts[0] = { ...first, total_litres: 105, updated_at: "2026-10-16T12:05:00Z", fat_percent: 4.6, snf_percent: 8.7 };
+  data = makeFarmData({ shifts: [{ ...first, total_litres: 105, updated_at: "2026-10-16T12:05:00Z", fat_percent: 4.6, snf_percent: 8.7 }] });
   rerender(<FarmMilk />);
 
   expect(screen.getByRole("spinbutton", { name: "Total Milk Produced (Litres)" })).toHaveValue(105);

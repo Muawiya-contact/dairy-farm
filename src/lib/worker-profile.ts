@@ -50,3 +50,8 @@ export async function recordWorkerSalary(input: { id: string; staff: Worker; mon
   if (!input.options.salaryCategory) throw new Error("SALARY_CATEGORY_MISSING");
   await recordSalaryPayment(input.id, input.options.salaryCategory.id, { date: input.date, periodId: period.id, staffId: input.staff.id, accountId: input.accountId, amount: input.amount, note: input.note });
 }
+
+export async function deleteWorkerPermanently(staffId: string, confirmedName: string): Promise<void> {
+  const { error } = await (getSupabase().rpc as unknown as (name: string, args: Record<string, unknown>) => Promise<{ error: Error | null }>)("delete_worker_permanently", { p_staff_id: staffId, p_confirm_name: confirmedName });
+  if (error) throw error;
+}

@@ -1,10 +1,9 @@
+import { Suspense } from "react";
 import type { Metadata } from "next";
-import BreedingEntry from "@/components/BreedingEntry";
+import BreedingEntrySearch from "@/components/BreedingEntrySearch";
 
 export const metadata: Metadata = { title: "New Breeding Entry" };
 
-export default async function NewBreedingPage({ searchParams }: { searchParams: Promise<{ animal?: string | string[] }> }) {
-  const params = await searchParams;
-  const animalId = Array.isArray(params.animal) ? params.animal[0] ?? "" : params.animal ?? "";
-  return <BreedingEntry initialAnimalId={animalId} />;
+export default function NewBreedingPage() {
+  return <Suspense fallback={<main className="p-6 text-muted">Loading breeding entry…</main>}><BreedingEntrySearch /></Suspense>;
 }

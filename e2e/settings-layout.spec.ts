@@ -18,6 +18,23 @@ test("phone Settings opens, saves, restores, and returns to the tile home", asyn
   await expect(ownerAvatar).toHaveText(/^[A-Z]{1,2}$/);
   await expect(page.getByRole("heading", { name: "Settings", level: 1 })).toBeVisible();
 
+  await page.getByRole("button", { name: /Farm ki pehchaan/ }).click();
+  const phonePreview = page.getByTestId("settings-phone-preview");
+  await expect(phonePreview).toBeVisible();
+  const phoneMetrics = await phonePreview.evaluate((device) => {
+    const screen = device.querySelector<HTMLElement>("[data-testid='settings-phone-screen']");
+    const sendIcon = device.querySelector<SVGElement>("[data-testid='settings-phone-send'] svg");
+    if (!screen || !sendIcon) throw new Error("The WhatsApp phone preview is missing its screen or send icon.");
+    const deviceBounds = device.getBoundingClientRect();
+    const screenBounds = screen.getBoundingClientRect();
+    return { width: deviceBounds.width, height: deviceBounds.height, screenWidth: screenBounds.width, sendIconClass: sendIcon.getAttribute("class") ?? "" };
+  });
+  expect(phoneMetrics.width).toBeLessThanOrEqual(300);
+  expect(phoneMetrics.height / phoneMetrics.width).toBeGreaterThanOrEqual(1.9);
+  expect(phoneMetrics.screenWidth).toBeLessThan(phoneMetrics.width);
+  expect(phoneMetrics.sendIconClass).toContain("lucide-send");
+  await page.getByRole("button", { name: "Settings tiles par wapas" }).click();
+
   const settingsSearch = page.getByRole("searchbox", { name: "Setting dhoondein" });
   await expect(settingsSearch).toBeVisible();
   await settingsSearch.focus();
@@ -164,7 +181,7 @@ test("laptop Settings keeps every section control inside its panel", async ({ pa
       await expect(panel).toContainText(content);
 
       if (/Data · Backup/.test(tile.source)) {
-        const disclosures = panel.locator("details.rounded-2xl > summary");
+        const disclosures = panel.locator("details > summary").filter({ hasText: "Mazeed reports aur table exports" });
         await expect(disclosures).toHaveCount(1);
         await expect(panel.locator("select")).toHaveCount(0);
         await expect(panel.getByText("Kaam par maujood mulazim chunein")).toHaveCount(0);
@@ -393,11 +410,11 @@ test("farm logo preview saves, survives reload, and returns to the built-in mark
 
   page.once("dialog", (dialog) => dialog.accept());
   await page.getByRole("button", { name: "Farm logo hata dein" }).click();
-  await expect(page.getByRole("img", { name: "Farm ka logo" })).toHaveAttribute("src", "/brand/icon-192.png");
+  await expect(page.getByRole("img", { name: "Farm ka logo" })).toHaveAttribute("viewBox", "0 0 512 512");
   await page.getByRole("button", { name: "Save karein" }).click();
   await expect(page.getByRole("status").filter({ hasText: "Settings save ho gayi" })).toBeVisible();
   await page.reload();
-  await expect(page.getByRole("img", { name: "Farm ka logo" })).toHaveAttribute("src", "/brand/icon-192.png");
+  await expect(page.getByRole("img", { name: "Farm ka logo" })).toHaveAttribute("viewBox", "0 0 512 512");
 });
 
 test("account drawer creates an account and confirms opening-balance edits", async ({ page }, info) => {
@@ -467,7 +484,9 @@ test("account drawer creates an account and confirms opening-balance edits", asy
   await expect(statusSwitch).toHaveAttribute("aria-checked", "false");
   await statusSwitch.click();
   await expect(statusSwitch).toHaveAttribute("aria-checked", "true");
-  await account.getByRole("button", { name: `${name} actions` }).click();
+  const actions = account.locator("summary[aria-label]");
+  await expect(actions).toHaveCount(1);
+  await actions.click();
   await account.getByRole("button", { name: "Edit account" }).click();
   await account.getByRole("spinbutton", { name: /Shuru ka baqaya/ }).fill("250");
   page.once("dialog", async (dialogEvent) => {

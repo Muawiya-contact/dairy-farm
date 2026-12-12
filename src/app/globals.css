@@ -76,7 +76,10 @@ input[type="number"]::-webkit-outer-spin-button { margin: 0; -webkit-appearance:
 .settings-status-dot--error { background: #a3302a; box-shadow: 0 0 0 3px rgba(163,48,42,.13); }
 .settings-status-dot--idle { background: #89958d; }
 @keyframes settings-status-pulse { 0% { box-shadow: 0 0 0 0 currentColor; } 70% { box-shadow: 0 0 0 5px transparent; } 100% { box-shadow: 0 0 0 0 transparent; } }
-.settings-phone { background-color: #f6f1e8; }
+.settings-phone { position: relative; isolation: isolate; background-color: #f6f1e8; }
+.settings-phone::before, .settings-phone::after { position: absolute; z-index: -1; width: .35rem; border-radius: 999px; background: linear-gradient(90deg,#29292d,#55555b,#29292d); content: ""; }
+.settings-phone::before { top: 6.75rem; left: -.7rem; height: 3.25rem; box-shadow: 0 3.7rem 0 -1px #39393e; }
+.settings-phone::after { top: 9rem; right: -.7rem; height: 4.1rem; }
 @property --settings-backup-progress {
   syntax: "<percentage>";
   inherits: false;

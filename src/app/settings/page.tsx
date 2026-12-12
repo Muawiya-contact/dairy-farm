@@ -11,7 +11,7 @@ import { AccountsPanel } from "@/components/settings/AccountsPanel";
 import { DateInput, NumberStepper, SettingsSwitch as Switch } from "@/components/settings/controls";
 import { InfoTip } from "@/components/settings/InfoTip";
 import { SettingsSectionBoundary } from "@/components/settings/SettingsSectionBoundary";
-import { ArrowRightIcon, BabyIcon, BackIcon, BarnIcon, BellIcon, BookIcon, CalendarIcon, CanIcon, ChartIcon, CheckIcon, ChevronRightIcon, ClockIcon, CloudIcon, HeartIcon, ImageUpIcon, LanguagesIcon, LockIcon, MoonIcon, PauseIcon, PeopleIcon, PhoneIcon, SaveIcon, SearchIcon, SettingsIcon, SignOutIcon, ShareIcon, StarIcon, StethoscopeIcon, SunriseIcon, SunIcon, SyringeIcon, TagIcon, TrashIcon, WalletIcon, WarningIcon, WhatsappIcon } from "@/components/icons";
+import { ArrowRightIcon, BabyIcon, BackIcon, BarnIcon, BellIcon, BookIcon, CalendarIcon, CanIcon, ChartIcon, CheckIcon, ChevronRightIcon, ClockIcon, CloudIcon, HeartIcon, ImageUpIcon, LanguagesIcon, LockIcon, MoonIcon, PauseIcon, PeopleIcon, PhoneIcon, SaveIcon, SearchIcon, SendIcon, SettingsIcon, SignOutIcon, StarIcon, StethoscopeIcon, SunriseIcon, SunIcon, SyringeIcon, TagIcon, TrashIcon, WalletIcon, WarningIcon, WhatsappIcon } from "@/components/icons";
 import { CodingMovesCredit } from "@/components/CodingMovesCredit";
 import { ConnectionCheckSection } from "@/components/ConnectionCheckSection";
 import { DateFormatHint } from "@/components/DateFormatHint";
@@ -230,20 +230,23 @@ function FarmFields({ draft, setDraft, pending, logoSupported }: { draft: Settin
     </div>
     <aside className="min-w-0" aria-label="Live WhatsApp bill preview" aria-live="polite">
       <div className="mb-3 flex justify-center"><span className="inline-flex min-h-9 items-center gap-2 rounded-full bg-[#e7f5ed] px-3 text-sm font-bold text-[#12804b]"><WhatsappIcon width={18} height={18} />Customer ko aisa dikhega</span></div>
-      <div className="settings-phone mx-auto flex min-h-[31rem] max-w-[21rem] flex-col overflow-hidden rounded-[2.4rem] border-[10px] border-[#151515] bg-[#f6f1e8] shadow-[0_20px_45px_rgba(16,24,40,.18)]">
-        <div className="flex min-h-[4.4rem] items-center gap-3 bg-[#075E54] px-4 text-white"><BackIcon width={20} height={20} /><span className="grid size-10 shrink-0 place-items-center overflow-hidden rounded-full bg-berseem-deep">{draft.farm_logo_data ? <Image src={draft.farm_logo_data} alt="" width={28} height={28} unoptimized loading="eager" className="size-7 object-contain" /> : <LogoMark size={28} />}</span><span className="min-w-0 flex-1"><strong className="block truncate leading-5">{draft.farm_name.trim() || "Aap ki farm"}</strong><span className="text-xs text-white/75">Business account</span></span><PhoneIcon width={19} height={19} /></div>
-        <div className="flex flex-1 flex-col justify-end gap-4 bg-[radial-gradient(#e3d9ca_1px,transparent_1px)] bg-[length:14px_14px] p-3">
-          <span className="mx-auto rounded-full bg-white/80 px-3 py-1 text-xs text-muted">{formatMonth(todayPK())}</span>
-          <article className="ml-auto w-[92%] rounded-2xl rounded-tr-md bg-[#D9FDD3] p-3 shadow-sm">
-            <div className="flex items-center gap-3 rounded-xl bg-[#c8efc2] p-2.5"><FileTypeBadge ext="PDF" className="size-10 shrink-0" /><span className="min-w-0"><strong className="block truncate text-sm">{draft.farm_name.trim() || "Farm"} bill.pdf</strong><span className="text-xs text-muted">Misali bill · PDF</span></span></div>
-            <p className="mt-2 font-display font-bold">{draft.farm_name.trim() || "Aap ki farm"} — {formatMonth(todayPK())}</p>
-            <p className="text-sm">Doodh: 90 L × Rs {rate.toLocaleString("en-PK")}</p>
-            <p className="text-sm"><strong>Kul: Rs {total.toLocaleString("en-PK")}</strong></p>
-            {sampleFooter && <p className="mt-1 whitespace-pre-wrap text-sm">{sampleFooter}</p>}
-            <span className="mt-2 flex justify-end gap-1 text-[11px] text-[#536058]">9:41 <CheckIcon width={15} height={15} className="text-[#53BDEB]" /></span>
-          </article>
+      <div data-testid="settings-phone-preview" className="settings-phone mx-auto flex w-full max-w-[18rem] flex-col rounded-[2.65rem] border-[9px] border-[#18181b] bg-[#18181b] p-[3px] shadow-[0_22px_46px_rgba(16,24,40,.24)]">
+        <div data-testid="settings-phone-screen" className="flex min-h-[38rem] flex-col overflow-hidden rounded-[2.15rem] bg-[#f6f1e8]">
+          <div className="relative flex min-h-8 items-center justify-between bg-[#075E54] px-5 pt-1 text-[10px] font-bold text-white"><span>9:41</span><span aria-hidden="true" className="absolute left-1/2 top-1/2 h-3.5 w-[4.4rem] -translate-x-1/2 -translate-y-1/2 rounded-full bg-[#071b19]" /><span aria-hidden="true" className="flex items-center gap-1.5"><span>▮▮▮</span><span>◕</span><span className="rounded-sm border border-white/80 px-1">100</span></span></div>
+          <div className="flex min-h-[4.2rem] items-center gap-3 bg-[#075E54] px-4 text-white"><BackIcon width={20} height={20} /><span className="grid size-10 shrink-0 place-items-center overflow-hidden rounded-full bg-berseem-deep">{draft.farm_logo_data ? <Image src={draft.farm_logo_data} alt="" width={28} height={28} unoptimized loading="eager" className="size-7 object-contain" /> : <LogoMark size={28} />}</span><span className="min-w-0 flex-1"><strong className="block truncate leading-5">{draft.farm_name.trim() || "Aap ki farm"}</strong><span className="text-xs text-white/75">Business account</span></span><PhoneIcon width={19} height={19} /></div>
+          <div className="flex flex-1 flex-col justify-end gap-4 bg-[radial-gradient(#e3d9ca_1px,transparent_1px)] bg-[length:14px_14px] p-3">
+            <span className="mx-auto rounded-full bg-white/80 px-3 py-1 text-xs text-muted">{formatMonth(todayPK())}</span>
+            <article className="ml-auto w-[92%] rounded-2xl rounded-tr-md bg-[#D9FDD3] p-3 shadow-sm">
+              <div className="flex items-center gap-3 rounded-xl bg-[#c8efc2] p-2.5"><FileTypeBadge ext="PDF" className="size-10 shrink-0" /><span className="min-w-0"><strong className="block truncate text-sm">{draft.farm_name.trim() || "Farm"} bill.pdf</strong><span className="text-xs text-muted">Misali bill · PDF</span></span></div>
+              <p className="mt-2 font-display font-bold">{draft.farm_name.trim() || "Aap ki farm"} — {formatMonth(todayPK())}</p>
+              <p className="text-sm">Doodh: 90 L × Rs {rate.toLocaleString("en-PK")}</p>
+              <p className="text-sm"><strong>Kul: Rs {total.toLocaleString("en-PK")}</strong></p>
+              {sampleFooter && <p className="mt-1 whitespace-pre-wrap text-sm">{sampleFooter}</p>}
+              <span className="mt-2 flex justify-end gap-1 text-[11px] text-[#536058]">9:41 <CheckIcon width={15} height={15} className="text-[#53BDEB]" /></span>
+            </article>
+          </div>
+          <div className="flex min-h-14 items-center gap-2 bg-[#f0f2f4] px-3"><span aria-hidden="true" className="h-9 flex-1 rounded-full bg-white" /><span data-testid="settings-phone-send" aria-hidden="true" className="grid size-11 shrink-0 place-items-center rounded-full bg-[#00a884] text-white shadow-sm"><SendIcon width={19} height={19} /></span></div>
         </div>
-        <div className="flex min-h-14 items-center gap-2 bg-[#f0f2f4] px-3"><span className="h-9 flex-1 rounded-full bg-white" /><span aria-hidden="true" className="grid size-10 place-items-center rounded-full bg-[#00a884] text-white"><ShareIcon width={18} height={18} /></span></div>
       </div>
     </aside>
   </div>;

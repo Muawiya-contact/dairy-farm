@@ -5,7 +5,7 @@ import {
   Download, EllipsisVertical, LayoutGrid, List, CircleCheck, CircleX, Languages,
   ArrowRight, ChevronRight, ImageUp, Trash2,
   FileChartColumn, HeartPulse, History, House, Info, Landmark, Lock, LockOpen, LogOut,
-  Milk, Minus, Moon, Pencil, Phone, Plus, Search, Settings, Share2, Save, Star,
+  Milk, Minus, Moon, Pencil, Phone, Plus, Search, Send, Settings, Share2, Save, Star,
   Stethoscope, Sun, Sunrise, Syringe, Tag, TriangleAlert, Users, WalletCards, Wifi,
   X,
 } from "lucide-react";
@@ -85,3 +85,4 @@ export const ArrowRightIcon = wrap(ArrowRight);
 export const ChevronRightIcon = wrap(ChevronRight);
 export const ImageUpIcon = wrap(ImageUp);
 export const TrashIcon = wrap(Trash2);
+export const SendIcon = wrap(Send);

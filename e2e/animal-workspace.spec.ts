@@ -16,7 +16,7 @@ test("animal workspace filters, creates, weighs and switches to RTL", async ({ p
   await add.getByLabel("Weight (kg), optional").fill("430");
   await add.getByRole("button", { name: "Save animal" }).click();
   await expect(page.getByRole("status").filter({ hasText: "Animal saved." })).toBeVisible();
-  await expect(page.locator("article").filter({ hasText: tag })).toContainText("430.00 kg");
+  await expect(page.getByRole("link").filter({ hasText: tag })).toContainText("430.00 kg");
 
   await page.getByRole("button", { name: "Filter", exact: true }).click();
   const filter = page.getByRole("dialog", { name: "Animal Filter Options" });

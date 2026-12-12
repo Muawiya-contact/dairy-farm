@@ -105,7 +105,6 @@ export default function AnimalProfilePhase2({ id }: { id: string }) {
   const shifts = new Map(data.shifts.map((shift) => [shift.id, shift]));
   const milk = data.animalMilk.filter((item) => item.animal_id === id).map((item) => ({ ...item, shift: shifts.get(item.shift_id) })).filter((item) => item.shift).sort((a, b) => (b.shift?.milk_date ?? "").localeCompare(a.shift?.milk_date ?? ""));
   const filteredMilk = milk.filter((item) => (!milkFrom || (item.shift?.milk_date ?? "") >= milkFrom) && (!milkTo || (item.shift?.milk_date ?? "") <= milkTo));
-  const milkByDay = [...filteredMilk.reduce((map, row) => map.set(row.shift!.milk_date, [...(map.get(row.shift!.milk_date) ?? []), amount(row.litres)]), new Map<string, number[]>())].map(([date, values]) => ({ date, litres: sumMilkLitres(values) })).sort((a, b) => b.date.localeCompare(a.date));
   const allMilkByDay: MilkGraphDay[] = [...milk.reduce((map, row) => map.set(row.shift!.milk_date, [...(map.get(row.shift!.milk_date) ?? []), amount(row.litres)]), new Map<string, number[]>())].map(([date, values]) => ({ date, litres: sumMilkLitres(values) })).sort((a, b) => a.date.localeCompare(b.date));
   const profile = animalProfileStatuses(animal, status?.breeding_status, health, data.today);
   const events = animalLifeEvents(animal, data);

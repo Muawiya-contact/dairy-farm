@@ -1,4 +1,5 @@
 import { screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { expect, it } from "vitest";
 import AnimalMilkGraphTab, { type MilkGraphDay } from "@/components/AnimalMilkGraphTab";
 import { renderWithQuery } from "./utils";
@@ -23,5 +24,20 @@ it("uses slim bars for two entries", () => {
 it("renders the smooth chart for thirty entries", () => {
   const { container } = renderWithQuery(<AnimalMilkGraphTab today="2026-12-12" records={records(30)} />);
   expect(screen.getByRole("img", { name: "Milk trend chart" })).toBeInTheDocument();
+  expect(container.querySelectorAll("svg title")).toHaveLength(30);
+});
+
+it("updates the selected range accessibly and labels its recorded-day average", async () => {
+  const user = userEvent.setup();
+  const { container } = renderWithQuery(<AnimalMilkGraphTab today="2026-12-12" records={records(30)} />);
+  expect(screen.getByText("7 din ka ausat (darj din)")).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "30 din" })).toHaveAttribute("aria-pressed", "true");
+
+  await user.click(screen.getByRole("button", { name: "7 din" }));
+  expect(screen.getByRole("button", { name: "7 din" })).toHaveAttribute("aria-pressed", "true");
+  expect(container.querySelectorAll("svg title")).toHaveLength(7);
+
+  await user.click(screen.getByRole("button", { name: "90 din" }));
+  expect(screen.getByRole("button", { name: "90 din" })).toHaveAttribute("aria-pressed", "true");
   expect(container.querySelectorAll("svg title")).toHaveLength(30);
 });

@@ -17,7 +17,8 @@ The ZIP's outlined wordmarks contain the fixed text “SDF Dairy Farm”. They a
 PDF table exports, customer bills, payment receipts, and the printable monthly
 report include a small **Developed by Coding Moves** credit. The credit links to
 `https://codingmoves.com/`, the official Coding Moves site. Settings shows only
-the small logo and one clickable **Developed by Coding Moves** credit. Shared
+the small logo and one clickable **Developed by Coding Moves Services** credit,
+linking to `https://codingmoves.com/services`. Shared
 PDFs additionally show the official domain and `contact@codingmoves.com`, so a
 recipient of a shared document has a direct way to enquire. PDFs also show the
 clickable phone number `+92 371 0178815` with a phone icon. PDFs use the

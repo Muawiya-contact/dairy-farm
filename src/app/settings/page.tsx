@@ -181,6 +181,10 @@ function SettingField({ icon: Icon, children }: { icon: SettingsIcon; children: 
   return <span className="flex items-center gap-2"><Icon width={17} height={17} className="shrink-0 text-settings-farm" />{children}</span>;
 }
 
+function BetaBadge() {
+  return <span className="inline-flex shrink-0 items-center rounded-full border border-line bg-ground px-2 py-0.5 text-[10px] font-bold uppercase leading-4 tracking-wide text-muted">Beta</span>;
+}
+
 function LanguageSection() {
   const { locale, setLocale, retryLoad, isReady, isSaving, saveError, loadError, translate } = useLanguage();
   const [saved, setSaved] = useState(false);
@@ -189,7 +193,7 @@ function LanguageSection() {
     setSaved(false); await setLocale(next); setSaved(true);
   };
   return <section className="grid gap-4" aria-labelledby="language-heading">
-    <div className="flex items-center gap-2"><h3 id="language-heading" className="font-display text-lg font-bold">{translate("language.title")}</h3><InfoTip label="Zabaan ki maloomat">{translate("language.description")}</InfoTip></div>
+    <div className="flex flex-wrap items-center gap-x-2 gap-y-1"><h3 id="language-heading" className="font-display text-lg font-bold">{translate("language.title")}</h3><BetaBadge /><InfoTip label="Zabaan ki maloomat">{translate("language.description")}</InfoTip></div>
     <fieldset className="grid gap-3 sm:grid-cols-2"><legend className="sr-only">App ki zabaan</legend>
       {(["roman-urdu", "english"] as const).map((option) => <label key={option} className={`relative flex min-h-32 cursor-pointer items-center gap-4 rounded-2xl border-2 p-4 font-semibold transition-colors duration-150 focus-within:ring-2 focus-within:ring-haldi ${locale === option ? "border-settings-farm bg-settings-farm-soft text-settings-farm" : "border-line bg-paper hover:bg-ground"}`}>
         <input type="radio" name="user-locale" value={option} checked={locale === option} disabled={!isReady || isSaving} onChange={() => void choose(option)} className="size-5 accent-settings-farm" />
@@ -405,7 +409,7 @@ function ReminderFields({ draft, setDraft, pending }: { draft: SettingsDraft; se
       <p className="mt-3 flex items-center gap-2 text-xs text-muted"><InfoTip label="Hijri andaza">Yeh tabular Hijri andaza hai. Pakistan ka Ruet-e-Hilal elaan aik din ka farq rakh sakta hai. Adjustment sirf is andazay ko badalta hai.</InfoTip><span>Andaza · Ruet-e-Hilal se milayein</span></p>
     </section>
     <section className="rounded-2xl border border-line bg-paper p-4">
-      <h3 className="flex items-center gap-2 font-display text-lg font-bold"><MoonIcon className="text-settings-reminders" />Eid ki tareekhein</h3>
+      <h3 className="flex flex-wrap items-center gap-2 font-display text-lg font-bold"><MoonIcon className="shrink-0 text-settings-reminders" />Eid ki tareekhein<BetaBadge /></h3>
       <div className="mt-3 grid gap-4 sm:grid-cols-2"><div className="font-semibold"><div className="flex min-h-11 items-center justify-between gap-2"><label htmlFor="eid-fitr-date"><SettingField icon={StarIcon}>Eid ul Fitr</SettingField></label><DateFormatHint kind="date" optional /></div><DateInput id="eid-fitr-date" label="Eid ul Fitr ka pehla din" required={false} disabled={pending} value={draft.eid_fitr_start_date} onChange={(value) => setDraft("eid_fitr_start_date", value)} /></div><div className="font-semibold"><div className="flex min-h-11 items-center justify-between gap-2"><label htmlFor="eid-adha-date"><SettingField icon={MoonIcon}>Eid ul Adha</SettingField></label><DateFormatHint kind="date" optional /></div><DateInput id="eid-adha-date" label="Eid ul Adha ka pehla din" required={false} disabled={pending} value={draft.eid_adha_start_date} onChange={(value) => setDraft("eid_adha_start_date", value)} /></div></div>
       <p className="mt-3 flex items-center gap-2 text-xs text-muted"><InfoTip label="Eid date">Sirf pehla din save karein. Us se teen din tak Eid reminder card nazar aata hai.</InfoTip><span>Eid card · 3 din</span><a href="https://mora.gov.pk/LatestNews" target="_blank" rel="noopener noreferrer" className="font-semibold text-settings-reminders underline">Ruet-e-Hilal</a></p>
     </section>

@@ -22,6 +22,7 @@ import { friendlyError } from "@/lib/errors";
 import { signedAnimalPhotoUrl } from "@/lib/animal-photos";
 import { t } from "@/lib/i18n";
 import SetExistingBreedingStatusDrawer from "./SetExistingBreedingStatusDrawer";
+import BreedingActionDrawer from "./BreedingActionDrawer";
 import {
   BREEDING_PHASES,
   breedingDaysLabel,
@@ -383,8 +384,9 @@ export default function BreedingDashboard() {
     Math.max(1, Number(read("page")) || 1),
   );
   const [sheetOpen, setSheetOpen] = useState(false);
-  const [comingSoon, setComingSoon] = useState<string | null>(null);
   const [existingStatusOpen, setExistingStatusOpen] = useState(false);
+  const [actionDrawer, setActionDrawer] = useState<{ row: BreedingDashboardRow; action: "ultrasound" | "checkup" | "dry_off" | "calving" } | null>(null);
+  const [openRowMenu, setOpenRowMenu] = useState<string | null>(null);
   const setUrl = (
     next: Partial<{
       q: string;
@@ -518,7 +520,7 @@ export default function BreedingDashboard() {
             </button>
             <button
               type="button"
-              onClick={() => setComingSoon(text.add)}
+              onClick={() => router.push("/breeding/new/")}
               className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-berseem px-4 text-sm font-bold text-white"
             >
               <PlusIcon width={18} />
@@ -689,12 +691,17 @@ export default function BreedingDashboard() {
                 {rows.map((row) => {
                   const tone = breedingDueTone(row.days_left);
                   const action = row.calving_overdue
-                    ? text.recordCalving
+                    ? "calving"
                     : row.phase === "ai_done"
-                      ? text.ultrasound
+                      ? "ultrasound"
                       : row.phase === "open"
-                        ? text.newBreeding
+                        ? "new"
                         : null;
+                  const menuActions: { action: "ultrasound" | "checkup" | "dry_off" | "calving"; label: string }[] = [];
+                  if (row.phase === "ai_done" && action !== "ultrasound") menuActions.push({ action: "ultrasound", label: "Record Ultrasound" });
+                  if (row.phase === "pregnant" && row.next_event === "Checkup") menuActions.push({ action: "checkup", label: "Record Checkup" });
+                  if (row.phase === "pregnant" && row.next_event === "Dry-off check") menuActions.push({ action: "dry_off", label: "Mark Dry-off" });
+                  if ((row.phase === "pregnant" || row.phase === "dry") && action !== "calving") menuActions.push({ action: "calving", label: text.recordCalving });
                   return (
                     <article
                       key={row.animal_id}
@@ -766,26 +773,23 @@ export default function BreedingDashboard() {
                       <p className="min-w-0 text-sm font-medium tabular-nums">
                         {breedingDaysLabel(row, locale)}
                       </p>
-                      <div className="flex min-h-11 items-center justify-end gap-2">
+                      <div className="relative flex min-h-11 items-center justify-end gap-2">
                         {action ? (
                           <button
                             type="button"
                             onClick={(event) => {
                               event.stopPropagation();
-                            if (row.phase === "open" && !row.calving_overdue) {
-                              router.push(`/breeding/new/?animal=${encodeURIComponent(row.animal_id)}`);
-                            } else {
-                              setComingSoon(action);
-                            }
+                              if (action === "new") router.push(`/breeding/new/?animal=${encodeURIComponent(row.animal_id)}`);
+                              else setActionDrawer({ row, action });
                             }}
                             className={`inline-flex min-h-10 whitespace-nowrap items-center justify-center gap-1.5 rounded-xl px-3 text-sm font-bold text-white ${row.calving_overdue ? "bg-udhaar" : "bg-berseem"}`}
                           >
-                            {row.calving_overdue ? (
+                            {action === "calving" ? (
                               <BabyIcon width={17} />
                             ) : (
                               <HeartIcon width={17} />
                             )}
-                            {action}
+                            {action === "calving" ? text.recordCalving : action === "new" ? text.newBreeding : text.ultrasound}
                           </button>
                         ) : (
                           <span />
@@ -794,13 +798,16 @@ export default function BreedingDashboard() {
                           type="button"
                           onClick={(event) => {
                             event.stopPropagation();
-                            setComingSoon(`${row.tag} ${text.menu}`);
+                            setOpenRowMenu((current) => current === row.animal_id ? null : row.animal_id);
                           }}
                           aria-label={`${row.tag} ${text.menu}`}
                           className="grid min-h-11 min-w-11 place-items-center rounded-xl text-muted hover:bg-ground"
                         >
                           <MoreVerticalIcon width={19} />
                         </button>
+                        {openRowMenu === row.animal_id && menuActions.length > 0 && <div className="absolute right-2 top-12 z-20 min-w-48 rounded-xl border border-line bg-paper p-1.5 shadow-xl" role="menu" aria-label={`${row.tag} actions`} onClick={(event) => event.stopPropagation()}>
+                          {menuActions.map((item) => <button key={item.action} type="button" role="menuitem" onClick={() => { setOpenRowMenu(null); setActionDrawer({ row, action: item.action }); }} className="min-h-10 w-full rounded-lg px-3 text-left text-sm font-semibold hover:bg-ground">{item.label}</button>)}
+                        </div>}
                       </div>
                     </article>
                   );
@@ -903,33 +910,8 @@ export default function BreedingDashboard() {
           </div>
         </div>
       )}
-      {comingSoon && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="breeding-coming-soon"
-          className="fixed inset-0 z-50 grid place-items-center bg-ink/30 p-4"
-        >
-          <div className="w-full max-w-md rounded-2xl bg-paper p-6 shadow-xl">
-            <h2
-              id="breeding-coming-soon"
-              className="font-display text-xl font-bold"
-            >
-              {locale === "roman-urdu" ? "Jald aa raha hai" : "Coming soon"}
-            </h2>
-            <p className="mt-2 text-muted">{comingSoon}</p>
-            <button
-              type="button"
-              autoFocus
-              onClick={() => setComingSoon(null)}
-              className="mt-5 min-h-11 rounded-xl bg-berseem px-4 font-semibold text-white"
-            >
-              {locale === "roman-urdu" ? "Band karein" : "Close"}
-            </button>
-          </div>
-        </div>
-      )}
       {existingStatusOpen && <SetExistingBreedingStatusDrawer open onClose={() => setExistingStatusOpen(false)} />}
+      {actionDrawer && <BreedingActionDrawer row={actionDrawer.row} action={actionDrawer.action} onClose={() => setActionDrawer(null)} />}
     </>
   );
 }

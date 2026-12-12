@@ -50,6 +50,8 @@ test("animal workspace filters, creates, weighs and switches to RTL", async ({ p
     expect(await tableScroller.evaluate((element) => element.scrollWidth)).toBeGreaterThan(await tableScroller.evaluate((element) => element.clientWidth));
   }
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(pageWidth);
+  await page.goto("/janwar/");
+  await expect(page.getByRole("heading", { name: "Animal List" })).toBeVisible();
   await page.getByRole("button", { name: "اردو" }).click();
   await expect(page.locator("section[lang=ur]")).toHaveAttribute("dir", "rtl");
   const viewportWidth = await page.evaluate(() => document.documentElement.clientWidth);

@@ -173,6 +173,7 @@ test("laptop Settings keeps every section control inside its panel", async ({ pa
     { tile: /Nasl ke din/, content: /Ultrasound ke din/ },
     { tile: /Accounts/, content: /Galla, bank aur logon ke khatay/ },
     { tile: /Maheena band/, content: /Wajah \(zaroori\)/ },
+    { tile: /Team · Super workers/, content: /Sab Super workers ki ijazat/ },
     { tile: /Data · Backup · Import/, content: /Apne farm ki mukammal copy rakhein/ },
   ];
 

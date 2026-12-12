@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState, type ComponentType } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ComponentType } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
 import Image from "next/image";
@@ -30,10 +30,13 @@ import { getAccountsPage } from "@/lib/accounts";
 import { getMonthLocksWithSignal, recentClosedMonths } from "@/lib/month-close";
 import { getSupabase } from "@/lib/supabase";
 import { requestWithTimeout } from "@/lib/request";
+import { TeamAssistantsSection } from "@/components/TeamAssistantsSection";
+import { useFarmAccess } from "@/lib/farm-access";
+import { removeProfilePhoto, signedProfilePhotoUrl, uploadProfilePhoto, uploadStagingOwnerPhoto } from "@/lib/profile-photos";
 import { useLanguage } from "@/components/LanguageProvider";
 import type { Locale } from "@/lib/i18n";
 
-type SectionId = "farm" | "milk" | "breeding" | "reminders" | "accounts" | "month" | "data" | "language";
+type SectionId = "farm" | "milk" | "breeding" | "reminders" | "accounts" | "month" | "team" | "data" | "language";
 type SettingsDraft = {
   farm_name: string; owner_name: string; contact_phone: string; default_milk_rate: string; whatsapp_footer: string; farm_logo_data?: string | null;
   ultrasound_days: string; checkup_days: string; dry_off_days: string; calving_days: string; fresh_days: string;
@@ -51,6 +54,7 @@ const SECTIONS: SectionConfig[] = [
   { id: "breeding", title: "Nasl ke din", description: "Tekka se bachhay tak ke din", group: "Rozana kaam", keywords: ["nasl", "breeding", "tekka", "ultrasound", "checkup", "khushk", "bachha", "fresh", "janwar", "calving"], color: "text-settings-breeding", soft: "bg-settings-breeding-soft", Icon: HeartIcon },
   { id: "accounts", title: "Accounts", description: "Cash, bank aur person khatay", group: "Hisaab aur data", keywords: ["account", "cash", "bank", "person", "galla", "opening", "balance", "maalik"], color: "text-settings-accounts", soft: "bg-settings-accounts-soft", Icon: WalletIcon },
   { id: "month", title: "Maheena band", description: "Purane maheenay lock ya kholein", group: "Hisaab aur data", keywords: ["month", "maheena", "lock", "band", "khula", "close", "reopen", "history"], color: "text-settings-month", soft: "bg-settings-month-soft", Icon: LockIcon },
+  { id: "team", title: "Team · Super workers", description: "Team aur ijazat sambhalein", group: "Hisaab aur data", keywords: ["team", "assistant", "super worker", "permission", "pin", "staff"], color: "text-settings-accounts", soft: "bg-settings-accounts-soft", Icon: PeopleIcon },
   { id: "data", title: "Data · Backup · Import", description: "Backup, export aur purana record", group: "Hisaab aur data", keywords: ["data", "backup", "export", "csv", "excel", "pdf", "import", "template", "purana", "history", "rabta", "connection"], color: "text-settings-data", soft: "bg-settings-data-soft", Icon: CloudIcon },
 ];
 
@@ -61,6 +65,51 @@ const sectionIds = new Set(SECTIONS.map((item) => item.id));
 
 function ownerInitials(ownerName?: string | null) {
   return ownerName?.trim().split(/\s+/).filter(Boolean).slice(0, 2).map((part) => part[0]).join("").toUpperCase() || "DF";
+}
+
+function AdminProfilePhoto() {
+  const client = useQueryClient();
+  const input = useRef<HTMLInputElement>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
+  const photo = useQuery({ queryKey: ["owner-profile-photo"], queryFn: async () => {
+    const { data, error: queryError } = await getSupabase().from("settings").select("owner_photo_path").eq("id", 1).single();
+    if (queryError) throw queryError;
+    return data?.owner_photo_path ?? null;
+  } });
+  const signedPhoto = useQuery({ queryKey: ["owner-profile-photo-url", photo.data], queryFn: () => signedProfilePhotoUrl(photo.data ?? ""), enabled: Boolean(photo.data), retry: false });
+  const save = async (file: File) => {
+    setBusy(true); setError(""); setNotice("");
+    let newPath: string | null = null;
+    try {
+      const stagingDemo = process.env.NEXT_PUBLIC_APP_ENV === "staging" && process.env.NEXT_PUBLIC_REQUIRE_AUTH === "false";
+      if (stagingDemo) newPath = await uploadStagingOwnerPhoto(file);
+      else {
+        const { data: userData, error: userError } = await getSupabase().auth.getUser();
+        if (userError || !userData.user) throw userError ?? new Error("Dakhla zaroori hai.");
+        newPath = await uploadProfilePhoto(`owners/${userData.user.id}`, file);
+        const { error: saveError } = await getSupabase().from("settings").update({ owner_photo_path: newPath }).eq("id", 1);
+        if (saveError) throw saveError;
+        if (photo.data && photo.data !== newPath) await removeProfilePhoto(photo.data).catch(() => undefined);
+      }
+      await client.invalidateQueries({ queryKey: ["owner-profile-photo"] });
+      setNotice("Profile photo save ho gayi.");
+    } catch (saveError) {
+      if (newPath) await removeProfilePhoto(newPath).catch(() => undefined);
+      setError(friendlyError(saveError));
+    } finally { setBusy(false); if (input.current) input.current.value = ""; }
+  };
+  return <section className="settings-card flex min-w-0 flex-wrap items-center gap-4 p-4 sm:p-5" aria-labelledby="owner-photo-title">
+    {signedPhoto.data ? <img src={signedPhoto.data} alt="Maalik profile" className="size-16 shrink-0 rounded-full border border-line object-cover" /> : <span aria-hidden="true" className="grid size-16 shrink-0 place-items-center rounded-full bg-berseem-soft font-display text-2xl font-bold text-berseem-deep">M</span>}
+    <div className="min-w-0 flex-1"><h3 id="owner-photo-title" className="font-display text-lg font-bold">Maalik ki profile photo</h3><p className="text-sm text-muted">JPEG, PNG ya WebP · zyada se zyada 2 MB.</p>
+      <input ref={input} type="file" accept="image/jpeg,image/png,image/webp" className="sr-only" onChange={(event) => { const file = event.target.files?.[0]; if (file) void save(file); }} />
+      <button type="button" disabled={busy} onClick={() => input.current?.click()} className="mt-2 min-h-11 rounded-xl border border-line bg-paper px-3 text-sm font-semibold disabled:opacity-50">{busy ? "Upload ho raha hai…" : "Photo badlein"}</button>
+    </div>
+    {photo.isError && <p role="alert" className="w-full text-sm text-udhaar">Profile photo load nahi hui: {friendlyError(photo.error)}</p>}
+    {notice && <p role="status" className="w-full text-sm text-berseem-deep">{notice}</p>}
+    {error && <p role="alert" className="w-full text-sm text-udhaar">{error}</p>}
+  </section>;
 }
 
 function makeDraft(settings: LoadedFarmSettings): SettingsDraft {
@@ -196,7 +245,7 @@ function DataSection({ lastBackupAt, backupReminderSupported }: { lastBackupAt: 
   </div>;
 }
 
-function FarmFields({ draft, setDraft, pending, logoSupported }: { draft: SettingsDraft; setDraft: (key: keyof SettingsDraft, value: SettingsDraft[keyof SettingsDraft]) => void; pending: boolean; logoSupported: boolean }) {
+function FarmFields({ draft, setDraft, pending, logoSupported, showOwnerPhoto }: { draft: SettingsDraft; setDraft: (key: keyof SettingsDraft, value: SettingsDraft[keyof SettingsDraft]) => void; pending: boolean; logoSupported: boolean; showOwnerPhoto: boolean }) {
   const logoInput = useRef<HTMLInputElement>(null);
   const [logoBusy, setLogoBusy] = useState(false);
   const [logoError, setLogoError] = useState("");
@@ -220,6 +269,7 @@ function FarmFields({ draft, setDraft, pending, logoSupported }: { draft: Settin
         <button type="button" aria-label="Farm logo hata dein" title="Logo hata dein" disabled={!logoSupported || pending || logoBusy || !draft.farm_logo_data} onClick={() => { if (window.confirm("Farm ka logo hatakar app ka default logo rakh dein?")) setDraft("farm_logo_data", null); }} className="settings-farm-logo-action grid min-h-11 min-w-11 place-items-center rounded-xl border border-line text-muted transition-colors hover:bg-udhaar-soft hover:text-udhaar disabled:cursor-not-allowed disabled:opacity-40"><TrashIcon width={18} height={18} /></button>
         {logoError && <p role="alert" className="w-full text-sm text-udhaar">Logo tabdeel nahi hua: {logoError}</p>}
       </article>
+      {showOwnerPhoto && <AdminProfilePhoto />}
       <div className="settings-farm-fields-grid grid min-w-0 gap-4">
         <label className="min-w-0 font-semibold"><SettingField icon={BarnIcon}>Farm ka naam</SettingField><input required maxLength={120} disabled={pending} placeholder="Farm ka naam" value={draft.farm_name} onChange={(event) => setDraft("farm_name", event.target.value)} className={inputClass} /></label>
         <label className="min-w-0 font-semibold"><SettingField icon={PeopleIcon}>Maalik ka naam</SettingField><input maxLength={120} disabled={pending} placeholder="Maalik ka naam" value={draft.owner_name} onChange={(event) => setDraft("owner_name", event.target.value)} className={inputClass} /></label>
@@ -378,6 +428,8 @@ export default function SettingsPage() {
 
 function SettingsWorkspace({ initialSettings }: { initialSettings: LoadedFarmSettings }) {
   const { translate } = useLanguage();
+  const access = useFarmAccess();
+  const accessibleSections = useMemo(() => SECTIONS.filter((section) => section.id !== "team" || access.role === "admin"), [access.role]);
   const client = useQueryClient();
   const settings = { data: initialSettings, isPending: false };
   const accountPreview = useQuery({ queryKey: ["settings-accounts", 0, ""], queryFn: ({ signal }) => getAccountsPage(0, 20, "", signal), retry: 1, retryDelay: 750 });
@@ -425,10 +477,10 @@ function SettingsWorkspace({ initialSettings }: { initialSettings: LoadedFarmSet
     return () => media.removeEventListener?.("change", update);
   }, []);
 
-  const sectionFromUrl = () => {
+  const sectionFromUrl = useCallback(() => {
     const value = new URL(window.location.href).searchParams.get("section");
-    return value && sectionIds.has(value as SectionId) ? value as SectionId : null;
-  };
+    return value && sectionIds.has(value as SectionId) && (value !== "team" || access.role === "admin") ? value as SectionId : null;
+  }, [access.role]);
   const writeUrl = (section: SectionId | null, replace = false) => {
     const url = new URL(window.location.href);
     if (section) url.searchParams.set("section", section);
@@ -444,12 +496,12 @@ function SettingsWorkspace({ initialSettings }: { initialSettings: LoadedFarmSet
     try {
       const remembered = window.localStorage.getItem("farm-settings-section");
       const desktop = window.matchMedia?.("(min-width: 1024px)").matches ?? false;
-      if (desktop && remembered && sectionIds.has(remembered as SectionId)) {
+      if (desktop && remembered && accessibleSections.some((section) => section.id === remembered)) {
         const id = remembered as SectionId;
         setActiveSection(id); writeUrl(id, true);
       }
     } catch { /* Opening Settings still works when browser storage is unavailable. */ }
-  }, []);
+  }, [access.role, accessibleSections, sectionFromUrl]);
 
   useEffect(() => {
     const onPopState = () => {
@@ -467,10 +519,11 @@ function SettingsWorkspace({ initialSettings }: { initialSettings: LoadedFarmSet
     window.addEventListener("popstate", onPopState);
     window.addEventListener("beforeunload", onBeforeUnload);
     return () => { window.removeEventListener("popstate", onPopState); window.removeEventListener("beforeunload", onBeforeUnload); };
-  }, [baseline]);
+  }, [access.role, baseline, sectionFromUrl]);
 
-  const activeId = activeSection ?? (isDesktop ? "farm" : null);
-  const active = SECTIONS.find((item) => item.id === activeId) ?? null;
+  const requestedActiveId = activeSection ?? (isDesktop ? "farm" : null);
+  const activeId = requestedActiveId && accessibleSections.some((section) => section.id === requestedActiveId) ? requestedActiveId : (isDesktop ? "farm" : null);
+  const active = accessibleSections.find((item) => item.id === activeId) ?? null;
   const mutation = useMutation({
     mutationFn: (values: Omit<FarmSettings, "id">) => updateSettings(values, initialSettings.backup_reminder_supported !== false),
     onSuccess: (saved) => {
@@ -544,8 +597,8 @@ function SettingsWorkspace({ initialSettings }: { initialSettings: LoadedFarmSet
   };
   const matching = useMemo(() => {
     const term = search.trim().toLocaleLowerCase();
-    return SECTIONS.filter((section) => !term || `${section.title} ${section.description} ${section.keywords.join(" ")}`.toLocaleLowerCase().includes(term));
-  }, [search]);
+    return accessibleSections.filter((section) => !term || `${section.title} ${section.description} ${section.keywords.join(" ")}`.toLocaleLowerCase().includes(term));
+  }, [accessibleSections, search]);
   useEffect(() => {
     const nav = desktopNavRef.current;
     if (!nav || !isDesktop || !activeId) { setNavIndicator(null); return; }
@@ -590,19 +643,21 @@ function SettingsWorkspace({ initialSettings }: { initialSettings: LoadedFarmSet
       { text: closedCount === undefined ? "12 maheenay" : `${closedCount} band`, Icon: LockIcon, tone: "text-settings-month" },
       { text: formatMonth(`${todayPK().slice(0, 7)}-01`), Icon: CalendarIcon, tone: "text-settings-accounts" },
     ];
+    if (id === "team") return [{ text: "Team aur ijazat", Icon: PeopleIcon, tone: "text-settings-accounts" }];
     if (initialSettings.backup_reminder_supported === false) return [{ text: "Migration darkar", Icon: CloudIcon, tone: "text-settings-reminders" }];
     const age = backupAge(backup);
     return [{ text: age === null ? "Kabhi nahi" : age > 7 ? `${age} din pehle` : age === 0 ? "Aaj backup" : `${age} din pehle`, Icon: CloudIcon, tone: age === null ? "text-udhaar" : age > 7 ? "text-settings-reminders" : "text-settings-accounts" }];
   };
   const groups = GROUPS.map((group) => ({ name: group, sections: matching.filter((section) => section.group === group) })).filter((group) => group.sections.length > 0);
   const content = activeId ? <>
-    {activeId === "farm" && <FarmFields draft={draft} setDraft={setField} pending={mutation.isPending} logoSupported={initialSettings.farm_logo_supported !== false} />}
+    {activeId === "farm" && <FarmFields draft={draft} setDraft={setField} pending={mutation.isPending} logoSupported={initialSettings.farm_logo_supported !== false} showOwnerPhoto={access.role === "admin"} />}
     {activeId === "language" && <LanguageSection />}
     {activeId === "milk" && <MilkFields draft={draft} setDraft={setField} pending={mutation.isPending} noonEnabled={noonDraft ?? noonQuery.data ?? false} noonLoading={noonQuery.isPending || noonQuery.isError} noonError={noonQuery.isError ? friendlyError(noonQuery.error) : noonMutation.isError ? friendlyError(noonMutation.error) : ""} noonSaving={noonMutation.isPending} onNoonChange={(value) => { if (!noonMutation.isPending) { setNoonDraft(value); noonMutation.reset(); noonMutation.mutate(value); } }} onNoonRetry={() => { noonMutation.reset(); void noonQuery.refetch(); }} />}
     {activeId === "breeding" && <BreedingFields draft={draft} setDraft={setField} pending={mutation.isPending} />}
     {activeId === "reminders" && <ReminderFields draft={draft} setDraft={setField} pending={mutation.isPending} />}
     {activeId === "accounts" && <AccountsPanel />}
     {activeId === "month" && <MonthCloseSection />}
+    {activeId === "team" && access.role === "admin" && <TeamAssistantsSection />}
     {activeId === "data" && <DataSection lastBackupAt={backup} backupReminderSupported={initialSettings.backup_reminder_supported !== false} />}
   </> : null;
 

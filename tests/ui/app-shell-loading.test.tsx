@@ -149,7 +149,7 @@ it("fits every mobile navigation destination without horizontal scrolling", () =
   expect(navigation?.style.gridTemplateColumns).toMatch(/repeat\(9, minmax\(0(?:px)?, 1fr\)\)/);
   expect(navigation?.querySelectorAll("a")).toHaveLength(9);
   expect(navigation?.querySelector("a span.truncate")).toHaveClass("min-w-0", "max-w-full", "tracking-tight");
-  expect(screen.getByRole("link", { name: "Inventory" })).toBeInTheDocument();
+  expect(navigation?.querySelector('a[aria-label="Inventory"]')).not.toBeNull();
   expect(navigation?.querySelector('a[href="/reports/"]')).not.toBeNull();
 });
 

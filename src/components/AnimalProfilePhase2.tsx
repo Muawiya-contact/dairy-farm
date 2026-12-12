@@ -16,6 +16,7 @@ import { Body, Panel, StatusTag } from "./ui";
 import { AnimalCareTasks } from "./AnimalCareTasks";
 import { AnimalHealthHistory } from "./AnimalHealthHistory";
 import AnimalWeightsTab, { AnimalWeightSummary } from "./AnimalWeightsTab";
+import AnimalMilkGraphTab, { type MilkGraphDay } from "./AnimalMilkGraphTab";
 import { ANIMAL_PHOTO_ACCEPT } from "@/lib/animal-photo-policy.mjs";
 import { uploadProcessedAnimalPhoto } from "@/lib/animal-photo-upload";
 import { words } from "@/lib/animal-workspace-copy";
@@ -105,6 +106,7 @@ export default function AnimalProfilePhase2({ id }: { id: string }) {
   const milk = data.animalMilk.filter((item) => item.animal_id === id).map((item) => ({ ...item, shift: shifts.get(item.shift_id) })).filter((item) => item.shift).sort((a, b) => (b.shift?.milk_date ?? "").localeCompare(a.shift?.milk_date ?? ""));
   const filteredMilk = milk.filter((item) => (!milkFrom || (item.shift?.milk_date ?? "") >= milkFrom) && (!milkTo || (item.shift?.milk_date ?? "") <= milkTo));
   const milkByDay = [...filteredMilk.reduce((map, row) => map.set(row.shift!.milk_date, [...(map.get(row.shift!.milk_date) ?? []), amount(row.litres)]), new Map<string, number[]>())].map(([date, values]) => ({ date, litres: sumMilkLitres(values) })).sort((a, b) => b.date.localeCompare(a.date));
+  const allMilkByDay: MilkGraphDay[] = [...milk.reduce((map, row) => map.set(row.shift!.milk_date, [...(map.get(row.shift!.milk_date) ?? []), amount(row.litres)]), new Map<string, number[]>())].map(([date, values]) => ({ date, litres: sumMilkLitres(values) })).sort((a, b) => a.date.localeCompare(b.date));
   const profile = animalProfileStatuses(animal, status?.breeding_status, health, data.today);
   const events = animalLifeEvents(animal, data);
   const children = data.calvingOffspring.filter((child) => child.animal_id && data.calvings.some((calving) => calving.id === child.calving_id && calving.animal_id === id)).map((child) => data.animals.find((item) => item.id === child.animal_id)).filter(Boolean) as Animal[];
@@ -112,7 +114,7 @@ export default function AnimalProfilePhase2({ id }: { id: string }) {
   const siblings = animal.mother_id ? data.animals.filter((item) => item.mother_id === animal.mother_id && item.id !== animal.id) : [];
   const latest = weights[0];
   const previous = weights[1];
-  const milkToday = milkByDay.find((row) => row.date === data.today);
+  const milkToday = allMilkByDay.find((row) => row.date === data.today);
   const alert = data.alerts.find((item) => item.animal_id === id && item.due_date <= data.today) ?? data.alerts.find((item) => item.animal_id === id);
   const activeTab = (next: Tab) => `/janwar/?id=${encodeURIComponent(id)}&tab=${next}`;
   const orderedAnimals = [...data.animals].sort((a, b) => a.tag.localeCompare(b.tag, undefined, { numeric: true }));
@@ -134,7 +136,7 @@ export default function AnimalProfilePhase2({ id }: { id: string }) {
     {tab === "weights" && <AnimalWeightsTab animalId={animal.id} history={weights} showSummary={false} />}
     {tab === "family" && <Panel title="Family"><div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">{[...parents.map((item) => ({ item, relation: "Parent" })), ...siblings.map((item) => ({ item, relation: "Sibling" })), ...children.map((item) => ({ item, relation: "Child" }))].map(({ item, relation }) => <Link key={`${relation}-${item.id}`} href={`/janwar/?id=${item.id}`} className="rounded-xl border border-line p-3 hover:bg-ground"><div className="text-3xl">🐄</div><strong>{item.tag}</strong><p className="text-sm text-muted">{item.name || "--"} · {item.breed || "--"}</p><span className="text-xs font-semibold text-berseem">{relation}</span></Link>)}{!parents.length && !siblings.length && !children.length && <p className="text-muted">No family relations recorded.</p>}</div></Panel>}
     {tab === "milk" && <Panel title="Milk"><div className="mb-3 flex flex-wrap gap-2"><label className="text-sm font-semibold">From<input type="date" value={milkFrom} onChange={(event) => setMilkFrom(event.target.value)} className={field} /></label><label className="text-sm font-semibold">To<input type="date" value={milkTo} onChange={(event) => setMilkTo(event.target.value)} className={field} /></label></div>{animal.sex === "male" ? <p className="text-muted">Milk records are available for female animals only.</p> : <div className="overflow-x-auto"><table className="w-full text-sm"><thead><tr><th className="p-2 text-left">Date</th><th className="p-2 text-left">Session</th><th className="p-2 text-left">Litres</th></tr></thead><tbody>{filteredMilk.map((row) => <tr key={row.id} className="border-t border-line"><td className="p-2">{longDate(row.shift!.milk_date)}</td><td className="p-2">{row.shift!.shift}</td><td className="p-2 font-semibold">{amount(row.litres)} L</td></tr>)}</tbody></table>{!filteredMilk.length && <p className="p-4 text-muted">No milk records for this animal.</p>}</div>}</Panel>}
-    {tab === "milk-graph" && <Panel title="Milk Graph">{animal.sex === "male" ? <p className="text-muted">Milk records are available for female animals only.</p> : milkByDay.length ? <div className="grid gap-2 sm:grid-cols-3">{milkByDay.slice(0, 14).map((row) => <div key={row.date} className="rounded-xl bg-ground p-3"><div className="h-32 flex items-end"><div className="w-full rounded-t-lg bg-berseem" style={{ height: `${Math.max(8, Math.min(100, row.litres * 8))}%` }} /></div><p className="mt-2 text-sm">{longDate(row.date)}</p><strong>{row.litres} L</strong></div>)}</div> : <p className="text-muted">No milk records for this animal.</p>}</Panel>}
+    {tab === "milk-graph" && <AnimalMilkGraphTab today={data.today} records={allMilkByDay} male={animal.sex === "male"} />}
     {tab === "health" && <><AnimalCareTasks animalId={id} tasks={care} today={data.today} active={animal.life_status === "active"} busy={busy} run={run} /><AnimalHealthHistory animalId={id} events={health} attachments={data.healthAttachments} categories={data.categories} accounts={data.accounts} today={data.today} active={animal.life_status === "active"} busy={busy} run={run} /></>}
     {error && <p role="alert" className="text-red-700">{error}</p>}
     {editOpen && <EditAnimalModal animal={animal} today={data.today} onClose={() => setEditOpen(false)} onSaved={() => { setEditOpen(false); void query.refetch(); }} />}

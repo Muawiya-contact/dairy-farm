@@ -6,12 +6,13 @@ import type { Animal, FarmData } from "@/lib/farm-data";
 
 const photoMocks = vi.hoisted(() => ({
   removeAnimalPhoto: vi.fn(),
-  replaceAnimalPhoto: vi.fn(),
+  uploadProcessedAnimalPhoto: vi.fn(),
   signedAnimalPhotoUrl: vi.fn(),
   refreshFarmViews: vi.fn(),
 }));
 
 vi.mock("@/lib/animal-photos", () => photoMocks);
+vi.mock("@/lib/animal-photo-upload", () => photoMocks);
 vi.mock("@/lib/query-refresh", () => ({ refreshFarmViews: photoMocks.refreshFarmViews }));
 
 import { AnimalProfilePhoto } from "@/components/AnimalProfilePhoto";
@@ -24,7 +25,7 @@ afterEach(() => vi.clearAllMocks());
 it("keeps the saved photo and reports a refresh warning when the upload refetch fails", async () => {
   const user = userEvent.setup();
   const photoPath = `${animal.id}/new-photo.jpg`;
-  photoMocks.replaceAnimalPhoto.mockResolvedValue({ cleanupWarning: false, photoPath });
+  photoMocks.uploadProcessedAnimalPhoto.mockResolvedValue({ cleanupWarning: false, photoPath });
   photoMocks.refreshFarmViews.mockRejectedValue(new Error("temporary network failure"));
   const { client } = renderWithQuery(<AnimalProfilePhoto animal={animal} />);
   const queryKey = ["farm-data", "animals", animal.id, ""];

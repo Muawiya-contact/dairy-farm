@@ -43,8 +43,8 @@ it("marks a notification read when its animal link is opened", async () => {
   renderWithQuery(<HerdReminders onNavigate={onNavigate} />);
   fireEvent.click(await screen.findByRole("button", { name: "2 unread notifications" }));
   fireEvent.click(await screen.findByRole("link", { name: /Bachay ki paidaish · C-101/ }));
-  expect(onNavigate).toHaveBeenCalledWith(expect.anything(), "/janwar/?id=animal-1");
-  expect(screen.queryByRole("region", { name: "Farm notifications" })).not.toBeInTheDocument();
+  expect(onNavigate).toHaveBeenCalledWith(expect.anything(), "/janwar/?records=1&id=animal-1");
+  expect(screen.getByRole("region", { name: "Farm notifications" })).toBeInTheDocument();
   expect(screen.getByRole("button", { name: "1 unread notifications" })).toBeInTheDocument();
 });
 

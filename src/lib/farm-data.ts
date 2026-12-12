@@ -16,7 +16,7 @@ export type Animal = {
   breed: string | null; sex: "female" | "male"; category: "cow" | "heifer" | "calf" | "bull";
   birth_date: string | null; arrival_date: string | null; estimated_age_months_at_arrival: number | null;
   mother_id: string | null; purchase_date: string | null;
-  purchase_price: number | null; seller_name: string | null; purchase_location: string | null; photo_path: string | null;
+  purchase_price: number | null; seller_name: string | null; purchase_location: string | null; photo_path: string | null; photo_thumb_path?: string | null;
   source: "born" | "purchased" | "gift" | "transfer" | "other"; sire: string | null;
   milking_status: "milking" | "dry" | "none";
   life_status: "active" | "sold" | "dead" | "removed"; exit_date: string | null;

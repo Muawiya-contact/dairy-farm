@@ -6,6 +6,7 @@ import { createServer } from "node:http";
 import { resolve, sep } from "node:path";
 import { createClient } from "@supabase/supabase-js";
 import pg from "pg";
+import processAnimalPhotoRequest from "../netlify/functions/animal-photo-process.mjs";
 
 const root = process.cwd();
 const cli = resolve(root, "node_modules/supabase/dist/supabase.js");
@@ -62,7 +63,22 @@ const output = resolve(root, "out");
 const mime = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8",
   ".json": "application/json", ".svg": "image/svg+xml", ".png": "image/png", ".ico": "image/x-icon",
   ".webmanifest": "application/manifest+json", ".woff": "font/woff", ".woff2": "font/woff2" };
-createServer((request, response) => {
+Object.assign(process.env, {
+  NEXT_PUBLIC_APP_ENV: "test",
+  NEXT_PUBLIC_SUPABASE_URL: keys.API_URL,
+  NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: keys.PUBLISHABLE_KEY,
+});
+createServer(async (request, response) => {
+  if (request.url?.startsWith("/.netlify/functions/animal-photo-process?")) {
+    try {
+      const result = await processAnimalPhotoRequest(new Request(new URL(request.url, "http://127.0.0.1:4173"), {
+        method: request.method,
+        headers: request.headers.authorization ? { Authorization: request.headers.authorization } : {},
+      }));
+      response.writeHead(result.status, Object.fromEntries(result.headers)).end(await result.text());
+    } catch { response.writeHead(500).end(); }
+    return;
+  }
   if (request.method !== "GET" && request.method !== "HEAD") { response.writeHead(405).end(); return; }
   let path;
   try { path = decodeURIComponent(new URL(request.url ?? "/", "http://127.0.0.1:4173").pathname); }

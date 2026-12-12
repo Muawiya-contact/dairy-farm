@@ -19,12 +19,18 @@ export async function signIn(page: Page): Promise<void> {
 }
 
 export async function go(page: Page, name: string): Promise<void> {
+  if (name === "Janwar") {
+    await page.goto("/janwar/?records=1");
+    return;
+  }
+  const animalMenu = page.getByRole("button", { name: /^(Animal menu|جانوروں کا مینو)$/ });
+  if (await animalMenu.isVisible().catch(() => false)) await animalMenu.click();
   const destination = page.getByRole("link", { name, exact: true }).first();
   if (!(await destination.isVisible().catch(() => false))) {
     const expandMenu = page.getByRole("button", { name: "Menu dikhayein" });
     if (await expandMenu.isVisible().catch(() => false)) await expandMenu.click();
   }
-  await destination.click();
+  await page.getByRole("link", { name, exact: true }).filter({ visible: true }).first().click();
 }
 
 export async function downloadFromPdfPreview(page: Page, action: Locator): Promise<Download> {

@@ -97,3 +97,36 @@ The expected counts are `owners = 1` and `editors = 2`. Use the production site'
 Release sequence: test a PR preview on staging; merge to `main` after owner review; update `production` from `main` only when the owner chooses to release; verify production build, owner login, read/write flow, reports and logs. No Git merge or production cutover happens automatically through this document. The owner handles periodic backups separately.
 
 For a client payment and annual access renewal, follow the admin-only [subscription renewal procedure](steps/step-9-final-hardening.md#renew-access-after-the-client-pays). It identifies the production project, verifies the existing date, saves the owner-approved paid-through date, and checks the result.
+
+## Animal workspace photo processing
+
+The Animal workspace uploads the original photo into the private
+`animal-photo-input` storage bucket. The Netlify `animal-photo-process`
+function reads it using the current user's Supabase session and existing
+storage permissions, then saves a normalized JPEG and a thumbnail in
+`animal-photos`. The function receives identifiers only, so Netlify's
+request-body limit does not apply to original files. Keep the Supabase
+project Storage file size limit at or above the application limit in
+`src/lib/animal-photo-policy.mjs`.
+
+Enable Functions scope as well as Builds scope for
+`NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` and
+`NEXT_PUBLIC_APP_ENV` on each site's deploy contexts. No new private key is
+required. Deploy the animal workspace migration before publishing the
+frontend or function that uses it. On staging, verify both JPEG paths,
+temporary-object removal and replacement with synthetic photos.
+
+## Local Animal workspace demo data
+
+Use a disposable local Supabase stack with demo access enabled and all
+migrations applied. Set `ANIMAL_DEMO_DB_URL` to that stack's localhost
+database URL and run `node scripts/animals-demo.mjs seed`. The command
+inserts 68 flagged animals with built-in cow and buffalo placeholders and
+4 to 6 measurements for most animals. Running it again fills missing demo
+animals without duplicating existing ones.
+
+Run `node scripts/animals-demo.mjs delete` to remove that batch and its
+weights. For demo animals that have uploaded photos, also set
+`ANIMAL_DEMO_API_URL` and `ANIMAL_DEMO_SERVICE_KEY` for the same local
+stack. The command rejects non-local endpoints. Demo data is never
+inserted by the workspace migration.

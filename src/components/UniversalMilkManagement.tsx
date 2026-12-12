@@ -517,14 +517,39 @@ function ShiftManagement({ data, date, shift, summary, editTarget, onSaved }: {
   editTarget: EditTarget | null; onSaved: () => Promise<void>;
 }) {
   const existing = data.shifts.find((row) => row.milk_date === date && row.shift === shift);
-  const [version, setVersion] = useState<string | null>(existing?.updated_at ?? null);
-  const [deliveries, setDeliveries] = useState<SavedDelivery[]>(() => data.deliveries.filter((row) => row.delivery_date === date && row.shift === shift));
-  const [dispositions, setDispositions] = useState<MilkDisposition[]>(() => data.dispositions.filter((row) => row.shift_id === existing?.id && row.disposition_type !== "withheld"));
-  const setLatestVersion = (value: string) => setVersion(value);
+  const existingVersion = existing?.updated_at ?? null;
+  const dataDeliveries = data.deliveries.filter((row) => row.delivery_date === date && row.shift === shift);
+  const dataDispositions = data.dispositions.filter((row) => row.shift_id === existing?.id && row.disposition_type !== "withheld");
+  const [localSnapshot, setLocalSnapshot] = useState<{
+    versions: (string | null)[]; latestVersion: string; formKeyVersion: string;
+    deliveries: SavedDelivery[]; dispositions: MilkDisposition[];
+  } | null>(null);
+  const activeLocalSnapshot = localSnapshot?.versions.includes(existingVersion) ? localSnapshot : null;
+  const deliveries = activeLocalSnapshot ? activeLocalSnapshot.deliveries : dataDeliveries;
+  const dispositions = activeLocalSnapshot ? activeLocalSnapshot.dispositions : dataDispositions;
+  const version = activeLocalSnapshot ? activeLocalSnapshot.latestVersion : existingVersion;
+  const allocationFormVersion = activeLocalSnapshot ? activeLocalSnapshot.formKeyVersion : existingVersion ?? "new-shift";
+  const rememberLocalVersion = (updatedAt: string, nextDeliveries = deliveries, nextDispositions = dispositions) => {
+    setLocalSnapshot((current) => {
+      const currentMatches = current?.versions.includes(existingVersion) ?? false;
+      const base = currentMatches && current ? current : {
+        versions: [existingVersion], latestVersion: existingVersion,
+        formKeyVersion: existingVersion ?? "new-shift", deliveries: dataDeliveries, dispositions: dataDispositions,
+      };
+      return {
+        ...base,
+        versions: base.versions.includes(updatedAt) ? base.versions : [...base.versions, updatedAt],
+        latestVersion: updatedAt,
+        deliveries: nextDeliveries,
+        dispositions: nextDispositions,
+      };
+    });
+  };
+  const setLatestVersion = (value: string) => rememberLocalVersion(value);
   return <div className="grid min-w-0 gap-2">
     <ShiftProduction key={existing?.updated_at ?? "new-shift"} data={data} date={date} shift={shift} summary={summary} savedDeliveries={deliveries} savedDispositions={dispositions} version={version} onVersion={setLatestVersion} onSaved={onSaved} />
-    <AllocationForm key={editTarget?.id ?? "allocation"} data={data} date={date} shift={shift} summary={summary} version={version} onVersion={setLatestVersion} savedDeliveries={deliveries} savedDispositions={dispositions}
-      onSave={(nextDeliveries, nextDispositions, updatedAt) => { setDeliveries(nextDeliveries); setDispositions(nextDispositions); setVersion(updatedAt); }} editTarget={editTarget} />
+    <AllocationForm key={`${editTarget?.id ?? "allocation"}-${allocationFormVersion}`} data={data} date={date} shift={shift} summary={summary} version={version} onVersion={setLatestVersion} savedDeliveries={deliveries} savedDispositions={dispositions}
+      onSave={(nextDeliveries, nextDispositions, updatedAt) => rememberLocalVersion(updatedAt, nextDeliveries, nextDispositions)} editTarget={editTarget} />
   </div>;
 }
 
@@ -541,7 +566,6 @@ export default function UniversalMilkManagement() {
   const shifts = visibleShifts(chosen, data.milkShiftConfig, data.shifts);
   const selectedShift = shifts.includes(shift) ? shift : "morning";
   const retainedNoon = !noonEnabledOn(chosen, data.milkShiftConfig) && data.shifts.some((row) => row.milk_date === chosen && row.shift === "noon");
-  const selectedShiftRecord = data.shifts.find((row) => row.milk_date === chosen && row.shift === selectedShift);
   const totalAllocated = summaryQuery.data?.allocated_litres ?? 0;
   const savedQualityShifts = data.shifts.filter((row) => row.milk_date === chosen && milkQualityDisplay(row).length > 0);
   const onEdit = (row: MilkActivity) => {
@@ -567,7 +591,7 @@ export default function UniversalMilkManagement() {
       {retainedNoon && <p className="mb-2 rounded-lg bg-amber-50 px-3 py-1.5 text-xs text-amber-950">Dopehr shift band hai; purani entry edit ho sakti hai, nayi entry nahi.</p>}
       {savedQualityShifts.length > 0 && <nav aria-label="Saved shift quality readings" className="mb-2 flex flex-wrap gap-2">{savedQualityShifts.map((row) => <button key={row.id} type="button" onClick={() => { setShift(row.shift); setEditTarget(null); }} aria-current={selectedShift === row.shift ? "true" : undefined} className={`min-h-11 rounded-xl border px-3 py-1.5 text-left ${selectedShift === row.shift ? "border-berseem bg-berseem-soft" : "border-line bg-white"}`}><span className="block text-xs font-bold">{SHIFT_LABELS[row.shift]}</span><span className="block text-xs text-muted">{milkQualityDisplay(row).join(" · ")}</span></button>)}</nav>}
       <div className="grid min-w-0 gap-2">
-        <ShiftManagement key={`${chosen}-${selectedShift}-${selectedShiftRecord?.updated_at ?? "new-shift"}`} data={data} date={chosen} shift={selectedShift} summary={summaryQuery.data} editTarget={editTarget} onSaved={refreshSummary} />
+        <ShiftManagement key={`${chosen}-${selectedShift}-${editTarget?.id ?? "new-entry"}`} data={data} date={chosen} shift={selectedShift} summary={summaryQuery.data} editTarget={editTarget} onSaved={refreshSummary} />
         <MilkDaySummary query={summaryQuery} date={chosen} data={data} />
         <AllocationBreakdown query={summaryQuery} data={data} date={chosen} />
         <RecentMilkActivity data={data} date={chosen} onEdit={onEdit} />

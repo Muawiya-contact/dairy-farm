@@ -68,6 +68,62 @@ it("saves production through the existing audited milk entry flow", async () => 
   await waitFor(() => expect(screen.getByRole("spinbutton", { name: "Total Milk Produced (Litres)" })).toHaveValue(12.5));
 });
 
+it("keeps the Khata receipt and selected sale form visible after the saved shift refreshes", async () => {
+  const user = userEvent.setup();
+  const previousVersion = "2026-10-16T12:00:00Z";
+  const updatedVersion = "2026-10-16T12:00:02Z";
+  const data = makeFarmData({
+    customers: [{ ...fixtures.customer, name: "QA credit buyer", kind: "regular", active: true, opening_date: fixtures.today }],
+    rates: [{ id: "rate-1", customer_id: fixtures.customer.id, rate: 100, effective_from: fixtures.today }],
+    shifts: [{ id: "shift-1", milk_date: fixtures.today, shift: "morning", total_litres: 100, mode: "total", notes: null, updated_at: previousVersion }],
+  });
+  const shifts = data.shifts as Array<Record<string, unknown>>;
+  farmMocks.useFarmData.mockImplementation(() => ({ data, error: null }));
+  farmMocks.loadMilkDayDistribution.mockResolvedValue({ report_date: fixtures.today, opening_litres: 0, produced_litres: 100, available_litres: 100, khata_litres: 0, cash_litres: 0, free_litres: 0, farm_use_litres: 0, wasted_litres: 0, allocated_litres: 0, remaining_litres: 100, khata_amount: 0, cash_sale_amount: 0, cash_received: 0, shifts: [] });
+  const receipt = { id: "receipt-1", customer_id: fixtures.customer.id, delivery_id: "delivery-1", sale_date: fixtures.today,
+    payment_date: fixtures.today, method: "cash", litres: 1, rate: 100, bill: 100, received: 125,
+    previous_outstanding: 0, previous_advance: 0, advance_adjusted: 0, outstanding: 0, advance_balance: 25,
+    status: "advance", updated_at: updatedVersion };
+  const balanceQuery = { select: () => balanceQuery, eq: () => balanceQuery, single: () => Promise.resolve({ data: { balance: 0 }, error: null }) };
+  const rpc = vi.fn((name: string) => {
+    if (name === "save_khata_milk_sale") {
+      shifts[0] = { ...shifts[0], updated_at: updatedVersion };
+      return rpcResponse(receipt);
+    }
+    return rpcResponse(name === "khata_collection_summary" ? [{ received: 0, outstanding: 0, advance: 0 }] : true);
+  });
+  supabaseMocks.getSupabase.mockReturnValue({
+    from: () => balanceQuery,
+    rpc,
+  });
+
+  const rendered = renderWithQuery(<FarmMilk />);
+  const allocation = screen.getByRole("heading", { name: "Milk Allocation / Usage" }).closest("section")!;
+  await user.click(within(allocation).getByRole("button", { name: /Khata Sale/ }));
+  await user.type(within(allocation).getByRole("searchbox", { name: "Khata customer search" }), "QA credit buyer");
+  await user.click(within(allocation).getByRole("option", { name: /QA credit buyer/ }));
+  await user.type(within(allocation).getByRole("spinbutton", { name: "Khata quantity" }), "1");
+  await user.type(within(allocation).getByRole("spinbutton", { name: "Amount received" }), "125");
+  const save = within(allocation).getByRole("button", { name: /Save Allocation/ });
+  await waitFor(() => expect(save).toBeEnabled());
+  // happy-dom can mark decimal inputs with min=step=0.01 invalid even for whole numbers.
+  save.closest("form")!.noValidate = true;
+  await user.click(save);
+  expect(rpc).toHaveBeenCalledWith("save_khata_milk_sale", expect.anything());
+
+  const savedReceipt = await screen.findByRole("article", { name: "Khata sale receipt" });
+  expect(savedReceipt).toHaveTextContent("Bill ada, advance baqi");
+  expect(savedReceipt).toHaveTextContent("Rs 25");
+  expect(within(allocation).getByRole("button", { name: /Khata Sale/ })).toHaveAttribute("aria-pressed", "true");
+  expect(within(allocation).getByRole("status")).toHaveTextContent("Allocation save ho gayi");
+
+  shifts[0] = { ...shifts[0], updated_at: "2026-10-16T12:00:04Z" };
+  rendered.rerender(<FarmMilk />);
+  await waitFor(() => expect(screen.queryByRole("article", { name: "Khata sale receipt" })).not.toBeInTheDocument());
+  const refreshedAllocation = screen.getByRole("heading", { name: "Milk Allocation / Usage" }).closest("section")!;
+  expect(within(refreshedAllocation).getByRole("button", { name: "Cash Sale" })).toHaveAttribute("aria-pressed", "true");
+});
+
 it("shows quality errors on the first bad field and keeps unusual readings when corrected", async () => {
   const user = userEvent.setup();
   renderWithQuery(<FarmMilk />);

@@ -6,11 +6,24 @@ import { useRouter } from "next/navigation";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Body, PageHeader, Panel } from "./ui";
 import { WorkerFormDrawer } from "./WorkerFormDrawer";
-import { ConfirmActionDialog } from "./ConfirmActionDialog";
 import { FormValidationDialog } from "./FormValidationDialog";
 import { WorkerPortrait } from "./WorkerCard";
-import { deleteWorkerPermanently, loadWorkerPaymentOptions, loadWorkerProfile, recordWorkerMoney, recordWorkerSalary, type WorkerPaymentKind } from "@/lib/worker-profile";
-import { loadWorkerAccess, saveWorker, setWorkerRetired, type Worker, type WorkerFields } from "@/lib/workers";
+import {
+  deleteWorkerPermanently,
+  loadWorkerPaymentOptions,
+  loadWorkerProfile,
+  recordWorkerMoney,
+  recordWorkerSalary,
+  type WorkerPaymentKind,
+  type WorkerSummary,
+} from "@/lib/worker-profile";
+import {
+  loadWorkerAccess,
+  saveWorker,
+  setWorkerRetired,
+  type Worker,
+  type WorkerFields,
+} from "@/lib/workers";
 import Link from "next/link";
 import { todayPK, formatDay, formatMonth } from "@/lib/dates";
 import { money } from "@/lib/farm-data";
@@ -21,68 +34,871 @@ import { buildWorkerStatementPdf } from "@/lib/worker-documents";
 import { sharePdfFile } from "@/lib/pdf-share";
 import { replaceWorkerPhoto } from "@/lib/worker-photos";
 
-const labels: Record<string, string> = { salary: "Salary Payment", loan: "Advance / Loan", loan_cash_repayment: "Loan Repayment", loan_salary_deduction: "Salary se loan cut", deduction: "Deduction", bonus: "Bonus" };
-const chips: Record<string, string> = { salary: "bg-berseem-soft text-berseem-deep", loan: "bg-udhaar-soft text-udhaar", loan_cash_repayment: "bg-neel-soft text-neel", loan_salary_deduction: "bg-neel-soft text-neel", deduction: "bg-haldi-soft text-haldi-ink", bonus: "bg-[#eee3f3] text-[#65417d]" };
-const input = "mt-1 min-h-11 w-full rounded-xl border border-line bg-paper px-3";
+const labels: Record<string, string> = {
+  salary: "Salary Payment",
+  loan: "Advance / Loan",
+  loan_cash_repayment: "Loan Repayment",
+  loan_salary_deduction: "Salary se loan cut",
+  deduction: "Deduction",
+  bonus: "Bonus",
+};
+const chips: Record<string, string> = {
+  salary: "bg-berseem-soft text-berseem-deep",
+  loan: "bg-udhaar-soft text-udhaar",
+  loan_cash_repayment: "bg-neel-soft text-neel",
+  loan_salary_deduction: "bg-neel-soft text-neel",
+  deduction: "bg-haldi-soft text-haldi-ink",
+  bonus: "bg-[#eee3f3] text-[#65417d]",
+};
+const input =
+  "mt-1 min-h-11 w-full rounded-xl border border-line bg-paper px-3";
 
 export function WorkerProfileFromSearch() {
   const id = useSearchParams().get("id");
-  if (!id || !/^[0-9a-f-]{36}$/i.test(id)) return <><PageHeader title="Worker profile" back="/workers/" /><Body><p role="alert">Sahi mulazim chunein.</p></Body></>;
+  if (!id || !/^[0-9a-f-]{36}$/i.test(id))
+    return (
+      <>
+        <PageHeader title="Worker profile" back="/workers/" />
+        <Body>
+          <p role="alert">Sahi mulazim chunein.</p>
+        </Body>
+      </>
+    );
   return <WorkerProfile id={id} />;
 }
 
 export default function WorkerProfile({ id }: { id: string }) {
-  const today = todayPK(), month = today.slice(0, 7), client = useQueryClient(), router = useRouter();
-  const [tab, setTab] = useState<"salary" | "transactions">("salary"); const [filter, setFilter] = useState<"all" | "month" | "year">("all"); const [details, setDetails] = useState(false); const [editing, setEditing] = useState(false); const [retiring, setRetiring] = useState(false); const [deleting, setDeleting] = useState(false); const [deleteName, setDeleteName] = useState(""); const [busy, setBusy] = useState(false); const [pdfBusy, setPdfBusy] = useState(false); const [notice, setNotice] = useState(""); const [problems, setProblems] = useState<string[]>([]);
-  const profile = useQuery({ queryKey: ["worker-profile", id], queryFn: () => loadWorkerProfile(id, month) });
-  const access = useQuery({ queryKey: ["worker-access"], queryFn: loadWorkerAccess });
-  const settings = useQuery({ queryKey: ["settings"], queryFn: getSettings, staleTime: 60_000 });
-  const options = useQuery({ queryKey: ["worker-payment-options", id, month], enabled: !!profile.data, queryFn: () => loadWorkerPaymentOptions(id, month) });
-  const refresh = async () => { await Promise.all([client.invalidateQueries({ queryKey: ["worker-profile", id] }), client.invalidateQueries({ queryKey: ["worker-payment-options", id] }), client.invalidateQueries({ queryKey: ["workers"] }), refreshFarmViews(client, "salary")]); };
-  const rows = useMemo(() => (profile.data?.transactions ?? []).filter((row) => filter === "all" || filter === "month" && row.entry_date.startsWith(month) || filter === "year" && row.entry_date.startsWith(today.slice(0, 4))).sort((a, b) => b.entry_date.localeCompare(a.entry_date) || b.created_at.localeCompare(a.created_at)), [profile.data?.transactions, filter, month, today]);
-  if (!profile.data) return <><PageHeader title="Worker profile" back="/workers/" /><Body><p role={profile.error ? "alert" : "status"}>{profile.error ? friendlyError(profile.error) : "Profile load ho raha hai…"}</p></Body></>;
+  const today = todayPK(),
+    month = today.slice(0, 7),
+    client = useQueryClient(),
+    router = useRouter();
+  const [tab, setTab] = useState<"salary" | "transactions">("salary");
+  const [filter, setFilter] = useState<"all" | "month" | "year">("all");
+  const [details, setDetails] = useState(false);
+  const [editing, setEditing] = useState(false);
+  const [retiring, setRetiring] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  const [deleteName, setDeleteName] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [pdfBusy, setPdfBusy] = useState(false);
+  const [notice, setNotice] = useState("");
+  const [problems, setProblems] = useState<string[]>([]);
+  const profile = useQuery({
+    queryKey: ["worker-profile", id],
+    queryFn: () => loadWorkerProfile(id, month),
+  });
+  const access = useQuery({
+    queryKey: ["worker-access"],
+    queryFn: loadWorkerAccess,
+  });
+  const settings = useQuery({
+    queryKey: ["settings"],
+    queryFn: getSettings,
+    staleTime: 60_000,
+  });
+  const options = useQuery({
+    queryKey: ["worker-payment-options", id, month],
+    enabled: !!profile.data,
+    queryFn: () => loadWorkerPaymentOptions(id, month),
+  });
+  const refresh = async () => {
+    await Promise.all([
+      client.invalidateQueries({ queryKey: ["worker-profile", id] }),
+      client.invalidateQueries({ queryKey: ["worker-payment-options", id] }),
+      client.invalidateQueries({ queryKey: ["workers"] }),
+      refreshFarmViews(client, "salary"),
+    ]);
+  };
+  const rows = useMemo(
+    () =>
+      (profile.data?.transactions ?? [])
+        .filter(
+          (row) =>
+            filter === "all" ||
+            (filter === "month" && row.entry_date.startsWith(month)) ||
+            (filter === "year" && row.entry_date.startsWith(today.slice(0, 4))),
+        )
+        .sort(
+          (a, b) =>
+            b.entry_date.localeCompare(a.entry_date) ||
+            b.created_at.localeCompare(a.created_at),
+        ),
+    [profile.data?.transactions, filter, month, today],
+  );
+  if (!profile.data)
+    return (
+      <>
+        <PageHeader title="Worker profile" back="/workers/" />
+        <Body>
+          <p role={profile.error ? "alert" : "status"}>
+            {profile.error
+              ? friendlyError(profile.error)
+              : "Profile load ho raha hai…"}
+          </p>
+        </Body>
+      </>
+    );
   const { worker, summary } = profile.data;
   const login = access.data?.find((member) => member.staff_id === worker.id);
   const printStatement = async () => {
     if (!settings.data || pdfBusy) return;
     setPdfBusy(true);
     try {
-      const bytes = await buildWorkerStatementPdf({ farm: settings.data, worker, rows, filter });
-      const safeWorkerName = worker.name.replace(/[^a-z0-9]+/gi, "-").replace(/^-|-$/g, "").toLowerCase() || "statement";
-      const outcome = await sharePdfFile(`worker-${safeWorkerName}-salary-statement.pdf`, bytes, `${worker.name} salary statement`, "Worker salary statement");
-      setNotice(outcome === "shared" ? "Worker receipt share ho gayi." : "Worker receipt PDF tayyar hai. Download ya print karein.");
-    } catch (error) { setProblems([friendlyError(error)]); }
-    finally { setPdfBusy(false); }
+      const bytes = await buildWorkerStatementPdf({
+        farm: settings.data,
+        worker,
+        rows,
+        filter,
+      });
+      const safeWorkerName =
+        worker.name
+          .replace(/[^a-z0-9]+/gi, "-")
+          .replace(/^-|-$/g, "")
+          .toLowerCase() || "statement";
+      const outcome = await sharePdfFile(
+        `worker-${safeWorkerName}-salary-statement.pdf`,
+        bytes,
+        `${worker.name} salary statement`,
+        "Worker salary statement",
+      );
+      setNotice(
+        outcome === "shared"
+          ? "Worker receipt share ho gayi."
+          : "Worker receipt PDF tayyar hai. Download ya print karein.",
+      );
+    } catch (error) {
+      setProblems([friendlyError(error)]);
+    } finally {
+      setPdfBusy(false);
+    }
   };
-  const saveEdit = async (fields: WorkerFields, photo: File | null) => { setBusy(true); try { const saved = await saveWorker(worker.id, fields, worker.updated_at); let photoWarning = false; if (photo) { try { await replaceWorkerPhoto(saved, photo); } catch { photoWarning = true; } } await refresh(); setEditing(false); setNotice(photoWarning ? "Mulazim ki maloomat save ho gayi, lekin tasveer upload nahi hui. Edit se dobara try karein." : "Mulazim ki maloomat save ho gayi."); } catch (error) { setProblems([friendlyError(error)]); } finally { setBusy(false); } };
-  const retire = async () => { setBusy(true); try { await setWorkerRetired(worker, true, today); await refresh(); setRetiring(false); setNotice("Mulazim retire ho gaya. Purana hisaab mehfooz hai."); } catch (error) { setProblems([friendlyError(error)]); } finally { setBusy(false); } };
-  const deleteWorker = async () => { if (deleteName !== worker.name) return; setBusy(true); try { await deleteWorkerPermanently(worker.id, deleteName); router.push("/workers/"); } catch (error) { setProblems([friendlyError(error)]); } finally { setBusy(false); } };
-  const savePayment = async (payload: PaymentPayload) => { setBusy(true); try { if (payload.kind === "salary") await recordWorkerSalary({ id: crypto.randomUUID(), staff: worker, month, date: payload.date, accountId: payload.accountId!, amount: payload.amount, note: payload.note, options: options.data! }); else await recordWorkerMoney({ id: crypto.randomUUID(), staffId: worker.id, kind: payload.kind, amount: payload.amount, date: payload.date, accountId: payload.accountId, salaryMonth: payload.salaryMonth, note: payload.note }); await refresh(); setNotice("Worker ki entry save ho gayi."); } catch (error) { setProblems([friendlyError(error)]); } finally { setBusy(false); } };
-  return <>
-    <PageHeader back="/workers/" action={<div className="hidden gap-2 lg:flex"><Link href="/settings/#team" className="min-h-11 rounded-xl border border-line bg-paper px-3 py-2 font-semibold">{login?.is_active ? "⭐ App access" : "App access"}</Link><button onClick={() => setDetails(true)} className="min-h-11 rounded-xl border border-line bg-paper px-3 font-semibold">◉ Details dekhein</button><button onClick={() => setEditing(true)} disabled={!worker.active} className="min-h-11 rounded-xl border border-line bg-paper px-3 font-semibold disabled:opacity-50">✎ Edit Details</button><button onClick={() => setRetiring(true)} disabled={!worker.active} className="min-h-11 rounded-xl border border-red-200 bg-paper px-3 font-semibold text-udhaar disabled:opacity-50">▣ Retire Worker</button><button onClick={() => setDeleting(true)} className="min-h-11 rounded-xl border border-red-200 bg-paper px-3 font-semibold text-udhaar">Delete worker</button></div>} />
-    <Body className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_22rem]">
-      <section className="min-w-0">{notice && <p role="status" className="mb-3 rounded-xl bg-berseem-soft px-4 py-3 text-sm text-berseem-deep">{notice}</p>}<Panel className="mb-4"><div className="flex items-center gap-4"><div className="h-20 w-20 shrink-0 overflow-hidden rounded-2xl border border-line bg-berseem-soft"><WorkerPortrait worker={worker} /></div><div className="min-w-0"><h1 className="font-display text-2xl font-bold leading-tight">{worker.name}</h1><p className="mt-0.5 text-sm text-muted">{worker.role ?? "Mulazim"}{login?.is_active && <span className="ml-2 rounded-full bg-haldi-soft px-2 py-1 text-xs font-bold text-haldi-ink">⭐ Super worker</span>}{login && !login.is_active && <span className="ml-2 rounded-full bg-ground px-2 py-1 text-xs font-bold">Login band</span>}</p><div className="mt-3 flex flex-wrap gap-x-5 gap-y-2 text-sm text-muted"><span>☎ {worker.phone ?? "—"}</span>{worker.email && <span>✉ {worker.email}</span>}<span>▣ Joined {formatDay(worker.joined_on)}</span>{worker.address && <span>⌂ {worker.address}</span>}</div></div></div></Panel>
-        <div className="flex items-center justify-between border-b border-line"><div className="flex gap-4"><button onClick={() => setTab("salary")} className={`min-h-11 border-b-2 px-2 font-semibold ${tab === "salary" ? "border-berseem text-berseem-deep" : "border-transparent text-muted"}`}>▣ Salary</button><button onClick={() => setTab("transactions")} className={`min-h-11 border-b-2 px-2 font-semibold ${tab === "transactions" ? "border-berseem text-berseem-deep" : "border-transparent text-muted"}`}>☷ Transactions</button></div>{tab === "salary" && <button type="button" onClick={() => void printStatement()} disabled={!settings.data || pdfBusy} className="min-h-10 rounded-xl border border-line bg-paper px-3 text-sm font-semibold disabled:opacity-50">{pdfBusy ? "PDF tayyar ho rahi hai…" : "Print / Share receipt"}</button>}</div>
-        {tab === "salary" && <div className="my-4 grid gap-3 md:grid-cols-3"><Summary title="Monthly Salary" value={summary.monthly_salary} note={`Fixed · ${formatMonth(`${month}-01`)} se`} /><Summary title="Outstanding Loan" value={summary.outstanding_loan} note={`Liya ${money(summary.loan_taken)} · Wapis ${money(summary.loan_repaid)}`} tone="red" /><Summary title={`Salary Due · ${formatMonth(`${month}-01`)}`} value={summary.salary_remaining} note={`Salary ${money(summary.salary_due)} · Paid ${money(summary.salary_paid)} · Remaining ${money(summary.salary_remaining)}`} tone={summary.salary_status === "paid" ? "green" : "yellow"} /></div>}
-        <Panel><div className="mb-3 flex items-center justify-between gap-3"><select aria-label="Transaction filter" value={filter} onChange={(event) => setFilter(event.target.value as "all" | "month" | "year")} className="min-h-10 rounded-xl border border-line bg-paper px-3 text-sm font-semibold"><option value="all">Filter: All</option><option value="month">This month</option><option value="year">This year</option></select><span className="text-xs text-muted">{rows.length} entries · newest pehle</span></div><div className="overflow-x-auto"><table className="w-full min-w-[680px] text-sm"><thead><tr className="border-y border-line bg-ground text-left text-xs text-muted">{(tab === "salary" ? ["Date", "Type", "Description", "Fixed Salary", "Amount", "Account", "Status"] : ["Date", "Type", "Description", "Account", "Amount"]).map((heading) => <th key={heading} className="px-3 py-3">{heading}</th>)}</tr></thead><tbody>{rows.map((row) => <tr key={`${row.entry_type}:${row.ref_id}`} className="border-b border-line"><td className="px-3 py-3">{formatDay(row.entry_date)}</td><td className="px-3 py-3"><span className={`rounded-full px-2 py-1 text-xs font-semibold ${chips[row.entry_type] ?? "bg-ground"}`}>{labels[row.entry_type] ?? row.entry_type}</span></td><td className="px-3 py-3">{row.description}</td>{tab === "salary" && <td className="px-3 py-3">{row.fixed_salary == null ? "—" : money(row.fixed_salary)}</td>}<td className="px-3 py-3 font-semibold">{money(row.amount)}</td><td className="px-3 py-3">{row.account_name ?? "—"}</td>{tab === "salary" && <td className="px-3 py-3">{row.entry_type === "salary" && (summary.salary_status === "paid" ? "✓ Paid" : `Partial · ${money(summary.salary_remaining)} due`)}</td>}</tr>)}{!rows.length && <tr><td colSpan={tab === "salary" ? 7 : 5} className="p-5 text-center text-muted">Is muddat mein koi entry nahi</td></tr>}</tbody></table></div></Panel>
-      </section>
-      <PaymentPanel worker={worker} summary={summary} accounts={options.data?.accounts ?? []} busy={busy || options.isLoading} onSave={savePayment} />
-    </Body>
-    {details && <Details worker={worker} onClose={() => setDetails(false)} />}
-    {editing && <WorkerFormDrawer worker={worker} owner={false} today={today} busy={busy} onCancel={() => setEditing(false)} onSave={(fields, _privateFields, photo) => void saveEdit(fields, photo)} />}
-    {retiring && <ConfirmActionDialog title={`${worker.name} ko retire karein?`} message={`Outstanding loan ${money(summary.outstanding_loan)} aur iss mahine ka due ${money(summary.salary_remaining)} profile par mehfooz rahega. Koi purana record delete nahi hoga.`} confirmLabel="Retire Worker" busy={busy} onCancel={() => setRetiring(false)} onConfirm={() => void retire()} />}
-    {deleting && <div className="fixed inset-0 z-50 grid place-items-center bg-ink/50 p-4"><section role="dialog" aria-modal="true" aria-label="Worker permanently delete" className="w-full max-w-md rounded-2xl bg-paper p-5 shadow-xl"><h2 className="font-display text-xl font-bold text-udhaar">{worker.name} ko permanently delete karein?</h2><p className="mt-3 text-sm text-muted">Salary, loan, payment aur private record hamesha ke liye delete honge. Galla aur reports ke totals badal jayenge. Real worker ke liye Retire use karein.</p><label className="mt-4 block text-sm font-semibold">Tasdeeq ke liye naam likhein<input autoFocus value={deleteName} onChange={(event) => setDeleteName(event.target.value)} className={input} placeholder={worker.name} /></label><div className="mt-5 flex gap-3"><button type="button" onClick={() => { setDeleting(false); setDeleteName(""); }} className="min-h-11 flex-1 rounded-xl border border-line font-semibold">Cancel</button><button type="button" disabled={busy || deleteName !== worker.name} onClick={() => void deleteWorker()} className="min-h-11 flex-1 rounded-xl bg-udhaar px-3 font-bold text-white disabled:opacity-50">{busy ? "Delete ho raha hai…" : "Delete karein"}</button></div></section></div>}
-    {problems.length > 0 && <FormValidationDialog title="Worker entry save nahi hui" problems={problems} onClose={() => setProblems([])} />}
-  </>;
+  const saveEdit = async (fields: WorkerFields, photo: File | null) => {
+    setBusy(true);
+    try {
+      const saved = await saveWorker(worker.id, fields, worker.updated_at);
+      let photoWarning = false;
+      if (photo) {
+        try {
+          await replaceWorkerPhoto(saved, photo);
+        } catch {
+          photoWarning = true;
+        }
+      }
+      await refresh();
+      setEditing(false);
+      setNotice(
+        photoWarning
+          ? "Mulazim ki maloomat save ho gayi, lekin tasveer upload nahi hui. Edit se dobara try karein."
+          : "Mulazim ki maloomat save ho gayi.",
+      );
+    } catch (error) {
+      setProblems([friendlyError(error)]);
+    } finally {
+      setBusy(false);
+    }
+  };
+  const retire = async () => {
+    setBusy(true);
+    try {
+      await setWorkerRetired(worker, true, today);
+      await refresh();
+      setRetiring(false);
+      setNotice("Mulazim retire ho gaya. Purana hisaab mehfooz hai.");
+    } catch (error) {
+      setProblems([friendlyError(error)]);
+    } finally {
+      setBusy(false);
+    }
+  };
+  const deleteWorker = async () => {
+    if (deleteName !== worker.name) return;
+    setBusy(true);
+    try {
+      await deleteWorkerPermanently(worker.id, deleteName);
+      router.push("/workers/");
+    } catch (error) {
+      setProblems([friendlyError(error)]);
+    } finally {
+      setBusy(false);
+    }
+  };
+  const savePayment = async (payload: PaymentPayload) => {
+    setBusy(true);
+    try {
+      if (payload.kind === "salary")
+        await recordWorkerSalary({
+          id: crypto.randomUUID(),
+          staff: worker,
+          month,
+          date: payload.date,
+          accountId: payload.accountId!,
+          amount: payload.amount,
+          note: payload.note,
+          options: options.data!,
+        });
+      else
+        await recordWorkerMoney({
+          id: crypto.randomUUID(),
+          staffId: worker.id,
+          kind: payload.kind,
+          amount: payload.amount,
+          date: payload.date,
+          accountId: payload.accountId,
+          salaryMonth: payload.salaryMonth,
+          note: payload.note,
+        });
+      await refresh();
+      setNotice("Worker ki entry save ho gayi.");
+    } catch (error) {
+      setProblems([friendlyError(error)]);
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <>
+      <PageHeader
+        back="/workers/"
+        action={
+          <div className="hidden gap-2 lg:flex">
+            <Link
+              href="/settings/#team"
+              className="min-h-11 rounded-xl border border-line bg-paper px-3 py-2 font-semibold"
+            >
+              {login?.is_active ? "⭐ App access" : "App access"}
+            </Link>
+            <button
+              onClick={() => setDetails(true)}
+              className="min-h-11 rounded-xl border border-line bg-paper px-3 font-semibold"
+            >
+              ◉ Details dekhein
+            </button>
+            <button
+              onClick={() => setEditing(true)}
+              disabled={!worker.active}
+              className="min-h-11 rounded-xl border border-line bg-paper px-3 font-semibold disabled:opacity-50"
+            >
+              ✎ Edit Details
+            </button>
+            <button
+              onClick={() => setRetiring(true)}
+              className="min-h-11 rounded-xl border border-red-200 bg-paper px-3 font-semibold text-udhaar"
+            >
+              ▣ {worker.active ? "Retire Worker" : "Retirement"}
+            </button>
+          </div>
+        }
+      />
+      <Body className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_22rem]">
+        <section className="min-w-0">
+          {notice && (
+            <p
+              role="status"
+              className="mb-3 rounded-xl bg-berseem-soft px-4 py-3 text-sm text-berseem-deep"
+            >
+              {notice}
+            </p>
+          )}
+          <Panel className="mb-4">
+            <div className="flex items-center gap-4">
+              <div className="h-20 w-20 shrink-0 overflow-hidden rounded-2xl border border-line bg-berseem-soft">
+                <WorkerPortrait worker={worker} />
+              </div>
+              <div className="min-w-0">
+                <h1 className="font-display text-2xl font-bold leading-tight">
+                  {worker.name}
+                </h1>
+                <p className="mt-0.5 text-sm text-muted">
+                  {worker.role ?? "Mulazim"}
+                  {login?.is_active && (
+                    <span className="ml-2 rounded-full bg-haldi-soft px-2 py-1 text-xs font-bold text-haldi-ink">
+                      ⭐ Super worker
+                    </span>
+                  )}
+                  {login && !login.is_active && (
+                    <span className="ml-2 rounded-full bg-ground px-2 py-1 text-xs font-bold">
+                      Login band
+                    </span>
+                  )}
+                </p>
+                <div className="mt-3 flex flex-wrap gap-x-5 gap-y-2 text-sm text-muted">
+                  <span>☎ {worker.phone ?? "—"}</span>
+                  {worker.email && <span>✉ {worker.email}</span>}
+                  <span>▣ Joined {formatDay(worker.joined_on)}</span>
+                  {worker.address && <span>⌂ {worker.address}</span>}
+                </div>
+              </div>
+            </div>
+          </Panel>
+          <div className="flex items-center justify-between border-b border-line">
+            <div className="flex gap-4">
+              <button
+                onClick={() => setTab("salary")}
+                className={`min-h-11 border-b-2 px-2 font-semibold ${tab === "salary" ? "border-berseem text-berseem-deep" : "border-transparent text-muted"}`}
+              >
+                ▣ Salary
+              </button>
+              <button
+                onClick={() => setTab("transactions")}
+                className={`min-h-11 border-b-2 px-2 font-semibold ${tab === "transactions" ? "border-berseem text-berseem-deep" : "border-transparent text-muted"}`}
+              >
+                ☷ Transactions
+              </button>
+            </div>
+            {tab === "salary" && (
+              <button
+                type="button"
+                onClick={() => void printStatement()}
+                disabled={!settings.data || pdfBusy}
+                className="min-h-10 rounded-xl border border-line bg-paper px-3 text-sm font-semibold disabled:opacity-50"
+              >
+                {pdfBusy ? "PDF tayyar ho rahi hai…" : "Print / Share receipt"}
+              </button>
+            )}
+          </div>
+          {tab === "salary" && (
+            <div className="my-4 grid gap-3 md:grid-cols-3">
+              <Summary
+                title="Monthly Salary"
+                value={summary.monthly_salary}
+                note={`Fixed · ${formatMonth(`${month}-01`)} se`}
+              />
+              <Summary
+                title="Outstanding Loan"
+                value={summary.outstanding_loan}
+                note={`Liya ${money(summary.loan_taken)} · Wapis ${money(summary.loan_repaid)}`}
+                tone="red"
+              />
+              <Summary
+                title={`Salary Due · ${formatMonth(`${month}-01`)}`}
+                value={summary.salary_remaining}
+                note={`Salary ${money(summary.salary_due)} · Paid ${money(summary.salary_paid)} · Remaining ${money(summary.salary_remaining)}`}
+                tone={summary.salary_status === "paid" ? "green" : "yellow"}
+              />
+            </div>
+          )}
+          <Panel>
+            <div className="mb-3 flex items-center justify-between gap-3">
+              <select
+                aria-label="Transaction filter"
+                value={filter}
+                onChange={(event) =>
+                  setFilter(event.target.value as "all" | "month" | "year")
+                }
+                className="min-h-10 rounded-xl border border-line bg-paper px-3 text-sm font-semibold"
+              >
+                <option value="all">Filter: All</option>
+                <option value="month">This month</option>
+                <option value="year">This year</option>
+              </select>
+              <span className="text-xs text-muted">
+                {rows.length} entries · newest pehle
+              </span>
+            </div>
+            <div className="overflow-x-auto">
+              <table className="w-full min-w-[680px] text-sm">
+                <thead>
+                  <tr className="border-y border-line bg-ground text-left text-xs text-muted">
+                    {(tab === "salary"
+                      ? [
+                          "Date",
+                          "Type",
+                          "Description",
+                          "Fixed Salary",
+                          "Amount",
+                          "Account",
+                          "Status",
+                        ]
+                      : ["Date", "Type", "Description", "Account", "Amount"]
+                    ).map((heading) => (
+                      <th key={heading} className="px-3 py-3">
+                        {heading}
+                      </th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody>
+                  {rows.map((row) => (
+                    <tr
+                      key={`${row.entry_type}:${row.ref_id}`}
+                      className="border-b border-line"
+                    >
+                      <td className="px-3 py-3">{formatDay(row.entry_date)}</td>
+                      <td className="px-3 py-3">
+                        <span
+                          className={`rounded-full px-2 py-1 text-xs font-semibold ${chips[row.entry_type] ?? "bg-ground"}`}
+                        >
+                          {labels[row.entry_type] ?? row.entry_type}
+                        </span>
+                      </td>
+                      <td className="px-3 py-3">{row.description}</td>
+                      {tab === "salary" && (
+                        <td className="px-3 py-3">
+                          {row.fixed_salary == null
+                            ? "—"
+                            : money(row.fixed_salary)}
+                        </td>
+                      )}
+                      <td className="px-3 py-3 font-semibold">
+                        {money(row.amount)}
+                      </td>
+                      <td className="px-3 py-3">{row.account_name ?? "—"}</td>
+                      {tab === "salary" && (
+                        <td className="px-3 py-3">
+                          {row.entry_type === "salary" &&
+                            (summary.salary_status === "paid"
+                              ? "✓ Paid"
+                              : `Partial · ${money(summary.salary_remaining)} due`)}
+                        </td>
+                      )}
+                    </tr>
+                  ))}
+                  {!rows.length && (
+                    <tr>
+                      <td
+                        colSpan={tab === "salary" ? 7 : 5}
+                        className="p-5 text-center text-muted"
+                      >
+                        Is muddat mein koi entry nahi
+                      </td>
+                    </tr>
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </Panel>
+        </section>
+        <PaymentPanel
+          worker={worker}
+          summary={summary}
+          accounts={options.data?.accounts ?? []}
+          busy={busy || options.isLoading}
+          onSave={savePayment}
+        />
+      </Body>
+      {details && <Details worker={worker} onClose={() => setDetails(false)} />}
+      {editing && (
+        <WorkerFormDrawer
+          worker={worker}
+          owner={false}
+          today={today}
+          busy={busy}
+          onCancel={() => setEditing(false)}
+          onSave={(fields, _privateFields, photo) =>
+            void saveEdit(fields, photo)
+          }
+        />
+      )}
+      {retiring && (
+        <RetirementDialog
+          worker={worker}
+          summary={summary}
+          busy={busy}
+          onCancel={() => setRetiring(false)}
+          onRetire={() => void retire()}
+          onDelete={() => {
+            setRetiring(false);
+            setDeleting(true);
+          }}
+        />
+      )}
+      {deleting && (
+        <div className="fixed inset-0 z-50 grid place-items-center bg-ink/50 p-4">
+          <section
+            role="dialog"
+            aria-modal="true"
+            aria-label="Worker permanently delete"
+            className="w-full max-w-md rounded-2xl bg-paper p-5 shadow-xl"
+          >
+            <h2 className="font-display text-xl font-bold text-udhaar">
+              {worker.name} ko permanently delete karein?
+            </h2>
+            <p className="mt-3 text-sm text-muted">
+              Salary, loan, payment aur private record hamesha ke liye delete
+              honge. Galla aur reports ke totals badal jayenge. Real worker ke
+              liye Retire use karein.
+            </p>
+            <label className="mt-4 block text-sm font-semibold">
+              Tasdeeq ke liye naam likhein
+              <input
+                autoFocus
+                value={deleteName}
+                onChange={(event) => setDeleteName(event.target.value)}
+                className={input}
+                placeholder={worker.name}
+              />
+            </label>
+            <div className="mt-5 flex gap-3">
+              <button
+                type="button"
+                onClick={() => {
+                  setDeleting(false);
+                  setDeleteName("");
+                }}
+                className="min-h-11 flex-1 rounded-xl border border-line font-semibold"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={busy || deleteName !== worker.name}
+                onClick={() => void deleteWorker()}
+                className="min-h-11 flex-1 rounded-xl bg-udhaar px-3 font-bold text-white disabled:opacity-50"
+              >
+                {busy ? "Delete ho raha hai…" : "Delete karein"}
+              </button>
+            </div>
+          </section>
+        </div>
+      )}
+      {problems.length > 0 && (
+        <FormValidationDialog
+          title="Worker entry save nahi hui"
+          problems={problems}
+          onClose={() => setProblems([])}
+        />
+      )}
+    </>
+  );
 }
 
-type PaymentPayload = { kind: WorkerPaymentKind; amount: number; date: string; accountId: string | null; salaryMonth: string | null; note: string | null };
-function PaymentPanel({ worker, summary, accounts, busy, onSave }: { worker: Worker; summary: { outstanding_loan: number; salary_remaining: number }; accounts: { id: string; name: string }[]; busy: boolean; onSave: (payload: PaymentPayload) => Promise<void> }) {
-  const today = todayPK(), month = today.slice(0, 7); const [kind, setKind] = useState<WorkerPaymentKind>("salary"); const [amount, setAmount] = useState(""); const [date, setDate] = useState(today); const [account, setAccount] = useState(""); const [note, setNote] = useState(""); const [salaryCut, setSalaryCut] = useState(false); const [errors, setErrors] = useState<string[]>([]);
-  const effective = kind === "loan_cash_repayment" && salaryCut ? "loan_salary_deduction" : kind; const needsAccount = effective === "salary" || effective === "loan" || effective === "loan_cash_repayment" || effective === "bonus";
-  const submit = async (event: FormEvent) => { event.preventDefault(); const number = Number(amount), issues: string[] = []; if (!/^\d+$/.test(amount) || number <= 0) issues.push("Raqam poore Rs mein 0 se zyada likhein."); if (date > today) issues.push("Aaj se aage ki tareekh nahi ho sakti."); if (needsAccount && !account) issues.push("Account chunein."); if ((effective === "loan" || effective === "deduction") && !note.trim()) issues.push("Is entry ki wajah likhein."); if ((effective === "loan_cash_repayment" || effective === "loan_salary_deduction") && number > summary.outstanding_loan) issues.push("Outstanding loan se zyada repayment nahi ho sakti."); if ((effective === "deduction" || effective === "loan_salary_deduction" || effective === "salary") && number > summary.salary_remaining) issues.push("Baqi salary se zyada amount nahi ho sakta."); if (issues.length) return setErrors(issues); await onSave({ kind: effective, amount: number, date, accountId: needsAccount ? account : null, salaryMonth: effective === "deduction" || effective === "loan_salary_deduction" ? `${month}-01` : null, note: note.trim() || null }); setAmount(""); setNote(""); };
-  return <Panel title="Issue Payment" className="h-fit"><form noValidate onSubmit={(event) => void submit(event)}><label className="text-sm font-semibold">Transaction Type<select value={kind} onChange={(event) => { setKind(event.target.value as WorkerPaymentKind); setSalaryCut(false); }} className={input}><option value="salary">▣ Salary</option><option value="loan">◌ Advance / Loan</option><option value="loan_cash_repayment">↑ Loan Repayment</option><option value="deduction">⊖ Deduction</option><option value="bonus">♛ Bonus</option></select></label>{kind === "loan_cash_repayment" && <div className="mt-3 grid grid-cols-2 gap-2"><button type="button" onClick={() => setSalaryCut(false)} className={`rounded-xl border p-2 text-left text-xs ${!salaryCut ? "border-berseem bg-berseem-soft" : "border-line"}`}><b>Cash repayment</b><br />Worker paisa wapis de</button><button type="button" onClick={() => setSalaryCut(true)} className={`rounded-xl border p-2 text-left text-xs ${salaryCut ? "border-berseem bg-berseem-soft" : "border-line"}`}><b>Salary se deduct</b><br />Aglay salary se kaatein</button></div>}<div className="mt-3 rounded-xl bg-ground p-3 text-sm"><span>{effective.includes("repayment") ? "Outstanding loan" : "Salary due"}</span><b className="float-right">{money(effective.includes("repayment") ? summary.outstanding_loan : summary.salary_remaining)}</b></div><div className="mt-3 grid gap-3 sm:grid-cols-2"><label className="text-sm font-semibold">Amount<input value={amount} onChange={(event) => setAmount(event.target.value.replace(/\D/g, ""))} inputMode="numeric" placeholder="Rs 5,000" className={input} /></label><label className="text-sm font-semibold">Date<input value={date} onChange={(event) => setDate(event.target.value)} type="date" max={today} className={input} /></label></div>{needsAccount && <label className="mt-3 block text-sm font-semibold">Account<select value={account} onChange={(event) => setAccount(event.target.value)} className={input}><option value="">Account chunein</option>{accounts.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>}<label className="mt-3 block text-sm font-semibold">{effective === "loan" || effective === "deduction" ? "Wajah" : "Description"}<span className="float-right font-normal text-muted">{effective === "loan" || effective === "deduction" ? "zaroori" : "optional"}</span><input value={note} onChange={(event) => setNote(event.target.value)} maxLength={500} placeholder="Tafseel" className={input} /></label><button disabled={busy || !worker.active} className="mt-4 min-h-12 w-full rounded-xl bg-berseem px-4 font-bold text-white disabled:opacity-50">{busy ? "Save ho raha hai…" : "✓ Save entry"}</button></form>{errors.length > 0 && <FormValidationDialog title="Entry save nahi hui" problems={errors} onClose={() => setErrors([])} />}</Panel>;
+type PaymentPayload = {
+  kind: WorkerPaymentKind;
+  amount: number;
+  date: string;
+  accountId: string | null;
+  salaryMonth: string | null;
+  note: string | null;
+};
+function RetirementDialog({
+  worker,
+  summary,
+  busy,
+  onCancel,
+  onRetire,
+  onDelete,
+}: {
+  worker: Worker;
+  summary: WorkerSummary;
+  busy: boolean;
+  onCancel: () => void;
+  onRetire: () => void;
+  onDelete: () => void;
+}) {
+  return (
+    <div className="fixed inset-0 z-50 grid place-items-center bg-ink/50 p-4">
+      <section
+        role="dialog"
+        aria-modal="true"
+        aria-label="Worker retirement"
+        className="w-full max-w-md rounded-2xl bg-paper p-5 shadow-xl"
+      >
+        <h2 className="font-display text-xl font-bold">
+          {worker.name} ki retirement
+        </h2>
+        <p className="mt-3 text-sm text-muted">
+          {worker.active
+            ? `Retire karne se worker ki nayi salary aur app access band ho jayegi. Outstanding loan ${money(summary.outstanding_loan)} aur iss mahine ka due ${money(summary.salary_remaining)} profile par mehfooz rahega.`
+            : "Yeh worker pehle se retired hai. Purana hisaab sirf record ke liye mehfooz hai."}
+        </p>
+        {worker.active && (
+          <button
+            type="button"
+            disabled={busy}
+            onClick={onRetire}
+            className="mt-5 min-h-11 w-full rounded-xl bg-udhaar px-3 font-bold text-white disabled:opacity-50"
+          >
+            {busy ? "Retire ho raha hai…" : "Retire Worker"}
+          </button>
+        )}
+        <div className="mt-5 border-t border-line pt-4">
+          <p className="text-sm font-semibold text-udhaar">Permanent delete</p>
+          <p className="mt-1 text-xs text-muted">
+            Sirf ghalat test ya duplicate worker ke liye. Worker, salary, loan,
+            payments aur private CNIC record hamesha ke liye delete honge.
+          </p>
+          <button
+            type="button"
+            disabled={busy}
+            onClick={onDelete}
+            className="mt-3 min-h-11 w-full rounded-xl border border-udhaar bg-paper px-3 font-semibold text-udhaar disabled:opacity-50"
+          >
+            Delete all worker data…
+          </button>
+        </div>
+        <button
+          type="button"
+          disabled={busy}
+          onClick={onCancel}
+          className="mt-3 min-h-11 w-full rounded-xl border border-line font-semibold"
+        >
+          Cancel
+        </button>
+      </section>
+    </div>
+  );
 }
-function Details({ worker, onClose }: { worker: Worker; onClose: () => void }) { return <div className="fixed inset-0 z-50 grid place-items-center bg-ink/50 p-4" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}><section role="dialog" aria-modal="true" aria-label="Worker details" className="w-full max-w-md rounded-2xl bg-paper p-5 shadow-xl"><div className="flex items-center justify-between"><h2 className="font-display text-xl font-bold">Worker details</h2><button onClick={onClose} className="min-h-10 min-w-10 rounded-xl border border-line">×</button></div><dl className="mt-4 grid gap-3 text-sm"><Row label="Naam" value={worker.name} /><Row label="Kaam" value={worker.role ?? "Mulazim"} /><Row label="Phone" value={worker.phone ?? "—"} /><Row label="Email" value={worker.email ?? "—"} /><Row label="Joined" value={formatDay(worker.joined_on)} /><Row label="Pata" value={worker.address ?? "—"} /></dl></section></div>; }
-function Row({ label, value }: { label: string; value: string }) { return <div className="flex justify-between gap-4 border-b border-line pb-2"><dt className="text-muted">{label}</dt><dd className="text-right font-semibold">{value}</dd></div>; }
-function Summary({ title, value, note, tone = "green" }: { title: string; value: number; note: string; tone?: "green" | "red" | "yellow" }) { return <section className={`rounded-2xl border p-4 ${tone === "red" ? "border-red-200 bg-red-50 text-udhaar" : tone === "yellow" ? "border-amber-200 bg-amber-50" : "border-line bg-paper"}`}><p className="text-sm">{title}</p><strong className="mt-1 block text-2xl">{money(value)}</strong><p className="mt-1 text-xs text-muted">{note}</p></section>; }
+function PaymentPanel({
+  worker,
+  summary,
+  accounts,
+  busy,
+  onSave,
+}: {
+  worker: Worker;
+  summary: { outstanding_loan: number; salary_remaining: number };
+  accounts: { id: string; name: string }[];
+  busy: boolean;
+  onSave: (payload: PaymentPayload) => Promise<void>;
+}) {
+  const today = todayPK(),
+    month = today.slice(0, 7);
+  const [kind, setKind] = useState<WorkerPaymentKind>("salary");
+  const [amount, setAmount] = useState("");
+  const [date, setDate] = useState(today);
+  const [account, setAccount] = useState("");
+  const [note, setNote] = useState("");
+  const [salaryCut, setSalaryCut] = useState(false);
+  const [errors, setErrors] = useState<string[]>([]);
+  const effective =
+    kind === "loan_cash_repayment" && salaryCut
+      ? "loan_salary_deduction"
+      : kind;
+  const needsAccount =
+    effective === "salary" ||
+    effective === "loan" ||
+    effective === "loan_cash_repayment" ||
+    effective === "bonus";
+  const submit = async (event: FormEvent) => {
+    event.preventDefault();
+    const number = Number(amount),
+      issues: string[] = [];
+    if (!/^\d+$/.test(amount) || number <= 0)
+      issues.push("Raqam poore Rs mein 0 se zyada likhein.");
+    if (date > today) issues.push("Aaj se aage ki tareekh nahi ho sakti.");
+    if (needsAccount && !account) issues.push("Account chunein.");
+    if ((effective === "loan" || effective === "deduction") && !note.trim())
+      issues.push("Is entry ki wajah likhein.");
+    if (
+      (effective === "loan_cash_repayment" ||
+        effective === "loan_salary_deduction") &&
+      number > summary.outstanding_loan
+    )
+      issues.push("Outstanding loan se zyada repayment nahi ho sakti.");
+    if (
+      (effective === "deduction" ||
+        effective === "loan_salary_deduction" ||
+        effective === "salary") &&
+      number > summary.salary_remaining
+    )
+      issues.push("Baqi salary se zyada amount nahi ho sakta.");
+    if (issues.length) return setErrors(issues);
+    await onSave({
+      kind: effective,
+      amount: number,
+      date,
+      accountId: needsAccount ? account : null,
+      salaryMonth:
+        effective === "deduction" || effective === "loan_salary_deduction"
+          ? `${month}-01`
+          : null,
+      note: note.trim() || null,
+    });
+    setAmount("");
+    setNote("");
+  };
+  return (
+    <Panel title="Issue Payment" className="h-fit">
+      <form noValidate onSubmit={(event) => void submit(event)}>
+        <label className="text-sm font-semibold">
+          Transaction Type
+          <select
+            value={kind}
+            onChange={(event) => {
+              setKind(event.target.value as WorkerPaymentKind);
+              setSalaryCut(false);
+            }}
+            className={input}
+          >
+            <option value="salary">▣ Salary</option>
+            <option value="loan">◌ Advance / Loan</option>
+            <option value="loan_cash_repayment">↑ Loan Repayment</option>
+            <option value="deduction">⊖ Deduction</option>
+            <option value="bonus">♛ Bonus</option>
+          </select>
+        </label>
+        {kind === "loan_cash_repayment" && (
+          <div className="mt-3 grid grid-cols-2 gap-2">
+            <button
+              type="button"
+              onClick={() => setSalaryCut(false)}
+              className={`rounded-xl border p-2 text-left text-xs ${!salaryCut ? "border-berseem bg-berseem-soft" : "border-line"}`}
+            >
+              <b>Cash repayment</b>
+              <br />
+              Worker paisa wapis de
+            </button>
+            <button
+              type="button"
+              onClick={() => setSalaryCut(true)}
+              className={`rounded-xl border p-2 text-left text-xs ${salaryCut ? "border-berseem bg-berseem-soft" : "border-line"}`}
+            >
+              <b>Salary se deduct</b>
+              <br />
+              Aglay salary se kaatein
+            </button>
+          </div>
+        )}
+        <div className="mt-3 rounded-xl bg-ground p-3 text-sm">
+          <span>
+            {effective.includes("repayment")
+              ? "Outstanding loan"
+              : "Salary due"}
+          </span>
+          <b className="float-right">
+            {money(
+              effective.includes("repayment")
+                ? summary.outstanding_loan
+                : summary.salary_remaining,
+            )}
+          </b>
+        </div>
+        <div className="mt-3 grid gap-3 sm:grid-cols-2">
+          <label className="text-sm font-semibold">
+            Amount
+            <input
+              value={amount}
+              onChange={(event) =>
+                setAmount(event.target.value.replace(/\D/g, ""))
+              }
+              inputMode="numeric"
+              placeholder="Rs 5,000"
+              className={input}
+            />
+          </label>
+          <label className="text-sm font-semibold">
+            Date
+            <input
+              value={date}
+              onChange={(event) => setDate(event.target.value)}
+              type="date"
+              max={today}
+              className={input}
+            />
+          </label>
+        </div>
+        {needsAccount && (
+          <label className="mt-3 block text-sm font-semibold">
+            Account
+            <select
+              value={account}
+              onChange={(event) => setAccount(event.target.value)}
+              className={input}
+            >
+              <option value="">Account chunein</option>
+              {accounts.map((item) => (
+                <option key={item.id} value={item.id}>
+                  {item.name}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
+        <label className="mt-3 block text-sm font-semibold">
+          {effective === "loan" || effective === "deduction"
+            ? "Wajah"
+            : "Description"}
+          <span className="float-right font-normal text-muted">
+            {effective === "loan" || effective === "deduction"
+              ? "zaroori"
+              : "optional"}
+          </span>
+          <input
+            value={note}
+            onChange={(event) => setNote(event.target.value)}
+            maxLength={500}
+            placeholder="Tafseel"
+            className={input}
+          />
+        </label>
+        <button
+          disabled={busy || !worker.active}
+          className="mt-4 min-h-12 w-full rounded-xl bg-berseem px-4 font-bold text-white disabled:opacity-50"
+        >
+          {busy ? "Save ho raha hai…" : "✓ Save entry"}
+        </button>
+      </form>
+      {errors.length > 0 && (
+        <FormValidationDialog
+          title="Entry save nahi hui"
+          problems={errors}
+          onClose={() => setErrors([])}
+        />
+      )}
+    </Panel>
+  );
+}
+function Details({ worker, onClose }: { worker: Worker; onClose: () => void }) {
+  return (
+    <div
+      className="fixed inset-0 z-50 grid place-items-center bg-ink/50 p-4"
+      onMouseDown={(event) => {
+        if (event.target === event.currentTarget) onClose();
+      }}
+    >
+      <section
+        role="dialog"
+        aria-modal="true"
+        aria-label="Worker details"
+        className="w-full max-w-md rounded-2xl bg-paper p-5 shadow-xl"
+      >
+        <div className="flex items-center justify-between">
+          <h2 className="font-display text-xl font-bold">Worker details</h2>
+          <button
+            onClick={onClose}
+            className="min-h-10 min-w-10 rounded-xl border border-line"
+          >
+            ×
+          </button>
+        </div>
+        <dl className="mt-4 grid gap-3 text-sm">
+          <Row label="Naam" value={worker.name} />
+          <Row label="Kaam" value={worker.role ?? "Mulazim"} />
+          <Row label="Phone" value={worker.phone ?? "—"} />
+          <Row label="Email" value={worker.email ?? "—"} />
+          <Row label="Joined" value={formatDay(worker.joined_on)} />
+          <Row label="Pata" value={worker.address ?? "—"} />
+        </dl>
+      </section>
+    </div>
+  );
+}
+function Row({ label, value }: { label: string; value: string }) {
+  return (
+    <div className="flex justify-between gap-4 border-b border-line pb-2">
+      <dt className="text-muted">{label}</dt>
+      <dd className="text-right font-semibold">{value}</dd>
+    </div>
+  );
+}
+function Summary({
+  title,
+  value,
+  note,
+  tone = "green",
+}: {
+  title: string;
+  value: number;
+  note: string;
+  tone?: "green" | "red" | "yellow";
+}) {
+  return (
+    <section
+      className={`rounded-2xl border p-4 ${tone === "red" ? "border-red-200 bg-red-50 text-udhaar" : tone === "yellow" ? "border-amber-200 bg-amber-50" : "border-line bg-paper"}`}
+    >
+      <p className="text-sm">{title}</p>
+      <strong className="mt-1 block text-2xl">{money(value)}</strong>
+      <p className="mt-1 text-xs text-muted">{note}</p>
+    </section>
+  );
+}

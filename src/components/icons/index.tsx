@@ -1,6 +1,6 @@
 import type { ComponentProps, ComponentType } from "react";
 import {
-  Archive, Baby, Banknote, Beef, Bell, BookOpen, Boxes, Building2, CalendarDays,
+  Archive, Baby, Banknote, Bell, BookOpen, Boxes, Building2, CalendarDays,
   ChartNoAxesColumn, Check, ChevronDown, ChevronLeft, CirclePause, Clock3, CloudDownload, Coins,
   Download, EllipsisVertical, LayoutGrid, List, CircleCheck, CircleX, Languages,
   ArrowRight, ChevronRight, ImageUp, Trash2,
@@ -23,7 +23,15 @@ function wrap(Icon: LucideComponent) {
 }
 
 export const HomeIcon = wrap(House);
-export const CowIcon = wrap(Beef);
+export function CowIcon(props: IconProps) {
+  return <svg width={22} height={22} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" {...props}>
+    <path d="M7 7 4 5 2.5 7l2.8 3M17 7l3-2 1.5 2-2.8 3" />
+    <path d="M8 6 7.5 3.5 10 5M16 6l.5-2.5L14 5" />
+    <path d="M6 10c0-3 2.5-5 6-5s6 2 6 5v4c0 4.3-2.5 7-6 7s-6-2.7-6-7z" />
+    <path d="M8 15.5c0-1.5 1.7-2.3 4-2.3s4 .8 4 2.3v1c0 1.8-1.7 3-4 3s-4-1.2-4-3z" />
+    <path d="M9 10.5h.01M15 10.5h.01M10.5 16.2h.01M13.5 16.2h.01" strokeWidth={2.8} />
+  </svg>;
+}
 export const CanIcon = wrap(Milk);
 export const CalendarIcon = wrap(CalendarDays);
 export const BookIcon = wrap(BookOpen);

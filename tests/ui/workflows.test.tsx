@@ -37,7 +37,9 @@ it("shows the replacement milk workspace, all five allocation choices, summaries
   expect(screen.getByRole("heading", { name: "Milk Production Entry" })).toBeVisible();
   expect(screen.getByRole("heading", { name: "Milk Allocation / Usage" })).toBeVisible();
   expect(screen.getByRole("button", { name: /Save Production/ })).toBeDisabled();
-  expect(screen.queryByRole("textbox", { name: "Fat percent" })).not.toBeInTheDocument();
+  const qualityDetails = screen.getByText(/Doodh ki quality/).closest("details");
+  expect(qualityDetails).not.toBeNull();
+  expect(qualityDetails).not.toHaveAttribute("open");
   expect(screen.getByRole("alert")).toHaveTextContent("Kul doodh likhein");
   for (const label of ["Cash Sale", "Khata Sale", "Free / Khairat", "Farm / Home Use", "Wastage"]) {
     expect(screen.getByRole("button", { name: label })).toBeVisible();

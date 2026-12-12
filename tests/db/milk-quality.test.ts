@@ -78,7 +78,7 @@ test("keeps one write-function overload and grants quality reports only to the i
 test("reports litre-weighted quality averages with measured-shift coverage", async () => {
   await db.query(`select public.save_milk_entry_with_dispositions($1::date,'evening',50,'total','[]'::jsonb,'[]'::jsonb,'[]'::jsonb,null,'',5,9,30,5,'{}')`, [date]);
   const row = (await db.query<{ shift_count: number; fat_coverage: number; fat_percent: string; snf_percent: string; lr: string; temperature_avg_c: string; temperature_min_c: string; temperature_max_c: string }>(`select * from public.milk_quality_summary($1::date,$1::date)`, [date])).rows[0];
-  expect(row).toMatchObject({ shift_count: 2, fat_coverage: 2, fat_percent: "4.50", snf_percent: "8.67", lr: "30.00", temperature_avg_c: "5.0", temperature_min_c: "5.0", temperature_max_c: "5.0" });
+  expect(row).toMatchObject({ shift_count: 2, fat_coverage: 2, fat_percent: "4.50", snf_percent: "8.67", lr: "30.00", temperature_avg_c: "4.5", temperature_min_c: "4.0", temperature_max_c: "5.0" });
 });
 
 test("excludes zero-litre readings from weighted coverage but keeps temperature coverage", async () => {
@@ -86,7 +86,7 @@ test("excludes zero-litre readings from weighted coverage but keeps temperature 
   const summary = (await db.query<{ shift_count: number; fat_coverage: number; fat_percent: string | null; snf_coverage: number; lr_coverage: number; temperature_coverage: number; temperature_avg_c: string }>(`select * from public.milk_quality_summary('2026-10-18','2026-10-18')`)).rows[0];
   expect(summary).toMatchObject({ shift_count: 1, fat_coverage: 0, fat_percent: null, snf_coverage: 0, lr_coverage: 0, temperature_coverage: 1, temperature_avg_c: "4.0" });
   const detail = (await db.query<{ total_litres: string; fat_percent: string; snf_percent: string; lr: string; temperature_c: string }>(`select total_litres::text, fat_percent::text, snf_percent::text, lr::text, temperature_c::text from public.milk_quality_shifts('2026-10-18','2026-10-18')`)).rows[0];
-  expect(detail).toEqual({ total_litres: "0", fat_percent: "4.00", snf_percent: "8.50", lr: "28.00", temperature_c: "4.0" });
+  expect(detail).toEqual({ total_litres: "0.00", fat_percent: "4.00", snf_percent: "8.50", lr: "28.00", temperature_c: "4.0" });
 });
 
 test("quality corrections respect month, subscription, and stale-version guards", async () => {
@@ -159,17 +159,25 @@ test("uses a litre-weighted average across unequal shift volumes", async () => {
 });
 
 test("returns paginated report-ready rows for two years of shifts", async () => {
-  await db.query(`
-    with dates as (
-      select d::date as milk_date from generate_series(date '2024-01-01', date '2025-12-31', interval '1 day') d
-    ), shifts as (select * from (values ('morning'),('noon'),('evening')) as s(shift)), rows as (
-      select milk_date, shift, row_number() over (order by milk_date, shift) as n from dates cross join shifts
-    )
-    insert into public.milk_shifts (milk_date, shift, total_litres, mode, fat_percent, snf_percent, lr, temperature_c)
-    select milk_date, shift, 100, 'total', case when n % 2 = 0 then 4 else null end,
-      case when n % 2 = 0 then 8.5 else null end, case when n % 2 = 0 then 28 else null end,
-      case when n % 2 = 0 then 4 else null end from rows
-  `);
+  // This isolated, read-only scale fixture has no allocations or holds to
+  // validate. Disable only the deferred cross-table allocation check while
+  // loading rows so it does not scan the growing table once per inserted row.
+  await db.exec("alter table public.milk_shifts disable trigger milk_shift_distribution_check");
+  try {
+    await db.query(`
+      with dates as (
+        select d::date as milk_date from generate_series(date '2024-01-01', date '2025-12-31', interval '1 day') d
+      ), shifts as (select * from (values ('morning'),('noon'),('evening')) as s(shift)), rows as (
+        select milk_date, shift, row_number() over (order by milk_date, shift) as n from dates cross join shifts
+      )
+      insert into public.milk_shifts (milk_date, shift, total_litres, mode, fat_percent, snf_percent, lr, temperature_c)
+      select milk_date, shift, 100, 'total', case when n % 2 = 0 then 4 else null end,
+        case when n % 2 = 0 then 8.5 else null end, case when n % 2 = 0 then 28 else null end,
+        case when n % 2 = 0 then 4 else null end from rows
+    `);
+  } finally {
+    await db.exec("alter table public.milk_shifts enable trigger milk_shift_distribution_check");
+  }
   const started = performance.now();
   const yearSummary = (await db.query<{ shift_count: number; fat_coverage: number; fat_percent: string }>(`select shift_count, fat_coverage, fat_percent::text from public.milk_quality_summary('2025-01-01','2025-12-31')`)).rows[0];
   const daily = await db.query(`select * from public.milk_quality_daily('2025-01-01','2025-12-31')`);

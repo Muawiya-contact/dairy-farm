@@ -180,24 +180,26 @@ it("paginates long report tables but keeps every row in CSV and PDF exports", as
   expect(within(dailyPanel!).getByText(dates[60])).toBeInTheDocument();
   await user.click(screen.getByRole("button", { name: "Rozana pichla safha" }));
 
-  const qualityDailyPanel = screen.getByRole("heading", { name: "Rozana quality readings" }).closest("section");
-  expect(qualityDailyPanel).not.toBeNull();
-  expect(within(qualityDailyPanel!).getAllByRole("row")).toHaveLength(51);
+  const qualityDailyHeading = screen.getByRole("heading", { name: "Rozana quality readings" });
+  const qualityDailyTable = qualityDailyHeading.nextElementSibling?.querySelector("table");
+  expect(qualityDailyTable).not.toBeNull();
+  expect(within(qualityDailyTable as HTMLElement).getAllByRole("row")).toHaveLength(51);
   await user.click(screen.getByRole("button", { name: "Daily quality agla safha" }));
-  expect(within(qualityDailyPanel!).getAllByRole("row")).toHaveLength(12);
-  expect(within(qualityDailyPanel!).getByText(dates[60])).toBeInTheDocument();
+  expect(within(qualityDailyTable as HTMLElement).getAllByRole("row")).toHaveLength(12);
+  expect(within(qualityDailyTable as HTMLElement).getByText(dates[60])).toBeInTheDocument();
   await user.click(screen.getByRole("button", { name: "Daily quality pichla safha" }));
 
-  const qualityShiftPanel = screen.getByRole("heading", { name: "Shift-wise quality readings" }).closest("section");
-  expect(qualityShiftPanel).not.toBeNull();
-  expect(within(qualityShiftPanel!).getAllByRole("row")).toHaveLength(51);
+  const qualityShiftHeading = screen.getByRole("heading", { name: "Shift-wise quality readings" });
+  const qualityShiftTable = qualityShiftHeading.nextElementSibling?.querySelector("table");
+  expect(qualityShiftTable).not.toBeNull();
+  expect(within(qualityShiftTable as HTMLElement).getAllByRole("row")).toHaveLength(51);
   await user.click(screen.getByRole("button", { name: "Shift quality agla safha" }));
-  expect(within(qualityShiftPanel!).getAllByRole("row")).toHaveLength(51);
+  expect(within(qualityShiftTable as HTMLElement).getAllByRole("row")).toHaveLength(51);
   await user.click(screen.getByRole("button", { name: "Shift quality agla safha" }));
-  expect(within(qualityShiftPanel!).getAllByRole("row")).toHaveLength(51);
+  expect(within(qualityShiftTable as HTMLElement).getAllByRole("row")).toHaveLength(51);
   await user.click(screen.getByRole("button", { name: "Shift quality agla safha" }));
-  expect(within(qualityShiftPanel!).getAllByRole("row")).toHaveLength(34);
-  expect(within(qualityShiftPanel!).getByText(dates[60])).toBeInTheDocument();
+  expect(within(qualityShiftTable as HTMLElement).getAllByRole("row")).toHaveLength(34);
+  expect(within(qualityShiftTable as HTMLElement).getByText(dates[60])).toBeInTheDocument();
   await user.click(screen.getByRole("button", { name: "Shift quality pichla safha" }));
 
   const shiftPanel = screen.getByRole("heading", { name: "Shift-wise milk distribution" }).closest("section");

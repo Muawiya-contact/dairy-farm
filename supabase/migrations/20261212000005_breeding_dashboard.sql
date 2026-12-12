@@ -26,9 +26,9 @@ language sql stable security invoker set search_path = public, pg_temp as $$
       (select fresh_days from public.settings where id = 1) as fresh_days
   ), herd as materialized (
     select a.id, a.tag, a.name, a.species, a.breed, a.milking_status,
-      a.arrival_date, a.created_at,
+      a.created_at,
       current_cycle.id as breeding_id, current_cycle.service_date, current_cycle.semen_type,
-      current_cycle.semen_name, current_cycle.semen_batch, current_cycle.status as cycle_status,
+      current_cycle.semen_name, current_cycle.status as cycle_status,
       current_cycle.ultrasound_date, current_cycle.ultrasound_due,
       current_cycle.checkup_date, current_cycle.checkup_due,
       current_cycle.dry_off_date, current_cycle.dry_off_due, current_cycle.calving_due,
@@ -78,7 +78,7 @@ language sql stable security invoker set search_path = public, pg_temp as $$
       end as next_date,
       case
         when h.cycle_status in ('pending', 'pregnant') then h.service_date
-        else coalesce(h.calving_date, h.recent_service_date, h.arrival_date, h.created_at::date)
+        else coalesce(h.calving_date, h.recent_service_date, h.created_at::date)
       end as phase_started_on,
       case
         when h.cycle_status in ('pending', 'pregnant') then 'AI' || case when coalesce(h.semen_name, '') <> '' then ' · ' || h.semen_name else '' end

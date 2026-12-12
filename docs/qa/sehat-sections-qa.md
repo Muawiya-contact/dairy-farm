@@ -78,14 +78,13 @@ a placeholder only. This change adds no database tables or migrations.
 
 ## Level 7: Regression and release evidence
 
-- **Auto:** the rebased full unit suite passed (156 files, 649 tests). ESLint
-  passed with `.netlify/**` excluded and two existing warnings (font loading
-  in `layout.tsx` and an `<img>` in Settings); no lint errors. Next route type
-  generation and `tsc --noEmit` passed. The production build passed with a
-  local staging-shaped environment, placeholder public key, and the Sehat flag
-  enabled. On code head `16f42d9`, GitHub `check`, E2E and architecture checks
-  passed. The next Deploy Preview build is required for the final manual tab
-  pass.
+- **Auto — rebased app head `ea69179`:** GitHub `check` passed, including the
+  full unit suite, lint, TypeScript check, and production build. The E2E retry
+  passed 60 tests (15 skipped), including the Settings/sidebar restoration
+  case; an earlier attempt had failed that assertion once. The Netlify Deploy
+  Preview and architecture checks passed. Two existing lint warnings remain
+  (font loading in `layout.tsx` and an `<img>` in Settings); there were no lint
+  errors.
 - **Manual — staging Deploy Preview:** re-run the full
   [milk-withdrawal QA matrix](milk-withdrawal-qa.md), with special attention
   to treatment/vaccine/deworming holds, report totals and sale locks.
@@ -106,11 +105,21 @@ a placeholder only. This change adds no database tables or migrations.
 
 ## Preview evidence
 
-The existing live Deploy Preview still serves the older `e099055` build; its
-newest listed #152 deploy has not yet rebuilt the updated `main`-based head.
-The user is signed in to the browser and the staging project is accessible.
+On 12 Dec 2026, the PR preview served rebased head `ea69179`. Browser Use
+`--doctor` passed. On animal 104, Ilaj, Vaccination, and Mastitis tabs rendered;
+selecting the latter tabs updated the `sehat` URL value, and Back, Forward, and
+reload restored the corresponding selection. Animal 104 has no vaccine or
+mastitis entry, so those tabs correctly showed their empty/future-state copy;
+the populated vaccine-record list is covered by UI tests, not live data.
+
+At a 390 × 844 viewport, page and body widths both remained 390 px. The tab
+strip scrolls within its own 333 px viewport (its content is 404 px wide), so
+the page itself does not gain horizontal overflow. On desktop, entering
+Settings collapsed the sidebar; expanding it there and returning to Home
+restored the expanded state. Browser console checks showed no errors. All
+checks used the demo Deploy Preview; no shared business records were changed.
+
 On staging Netlify project `demo-dairy-app`,
 `NEXT_PUBLIC_SHOW_UPCOMING_SEHAT` is `true` for its main deploy and Deploy
 Previews, and `false` for branch deploys, Preview Server/Agent Runners, and
-local Netlify CLI. The separate production Netlify site was not changed. Final
-manual checks on the refreshed Deploy Preview remain pending.
+local Netlify CLI. The separate production Netlify site was not changed.

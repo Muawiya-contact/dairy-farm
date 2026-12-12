@@ -6,7 +6,7 @@ import { UI_TEXT } from "@/lib/text";
 
 export function PageHeader({ title, sub, back, action }: { title?: ReactNode; sub?: ReactNode; back?: string; action?: ReactNode }) {
   return (
-    <header className="flex items-start gap-2 px-4 pt-5 pb-3 sm:px-6 lg:px-8 lg:pt-8">
+    <header className="flex flex-wrap items-start gap-2 px-4 pt-5 pb-3 sm:px-6 lg:px-8 lg:pt-8">
       {back && (
         <Link href={back} aria-label="Wapas" className="-ml-2 flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-ink hover:bg-paper">
           <BackIcon />

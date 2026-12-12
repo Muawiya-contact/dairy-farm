@@ -13,12 +13,12 @@ import { addDays, todayPK } from "@/lib/dates";
 import { SHIFT_LABELS } from "@/lib/milk-shifts";
 import { getSettings } from "@/lib/settings";
 import { loadMilkWithdrawalReport, shortDate } from "@/lib/farm-data";
-import { isReportDateRange, loadMilkQualityReportDaily, loadMilkQualityReportSummary, loadMilkReportBounds, loadMilkReportCustomers, loadMilkReportDaily, loadMilkReportDistributionDaily, loadMilkReportDistributionShifts, loadMilkReportDistributionTotals, saveMilkDayWaste, type MilkReportDistributionDetail } from "@/lib/reporting";
+import { isReportDateRange, loadMilkQualityReportDaily, loadMilkQualityReportShifts, loadMilkQualityReportSummary, loadMilkReportBounds, loadMilkReportCustomers, loadMilkReportDaily, loadMilkReportDistributionDaily, loadMilkReportDistributionShifts, loadMilkReportDistributionTotals, saveMilkDayWaste, type MilkReportDistributionDetail } from "@/lib/reporting";
 import { sharePdfFile } from "@/lib/pdf-share";
 
 const field = "min-h-11 w-full rounded-xl border border-line bg-paper px-3";
 const reportPageSize = 50;
-type MilkReportPageKey = "daily" | "shifts" | "withdrawals" | "customers";
+type MilkReportPageKey = "daily" | "shifts" | "withdrawals" | "customers" | "qualityDaily" | "qualityShifts";
 type MilkReportPages = { revision: number } & Record<MilkReportPageKey, number>;
 const shiftLabel = (shift: string) => SHIFT_LABELS[shift as keyof typeof SHIFT_LABELS] ?? shift;
 
@@ -54,7 +54,7 @@ export default function MilkReport() {
   const [preset, setPreset] = useState<ReportPeriodPreset>("today");
   const [from, setFrom] = useState(today);
   const [to, setTo] = useState(today);
-  const [pagination, setPagination] = useState<MilkReportPages>({ revision: 0, daily: 0, shifts: 0, withdrawals: 0, customers: 0 });
+  const [pagination, setPagination] = useState<MilkReportPages>({ revision: 0, daily: 0, shifts: 0, withdrawals: 0, customers: 0, qualityDaily: 0, qualityShifts: 0 });
   const [wasteDate, setWasteDate] = useState(today);
   const [wasteForm, setWasteForm] = useState<{ date: string; litres: string; reason: string } | null>(null);
   const [wasteBusy, setWasteBusy] = useState(false);
@@ -70,26 +70,26 @@ export default function MilkReport() {
     queryKey: ["milk-report", from, to], enabled: valid,
     retry: false,
     queryFn: async () => {
-      const [daily, shifts, customers, totals, withdrawals, quality, qualityDaily] = await Promise.all([
+      const [daily, shifts, customers, totals, withdrawals, quality, qualityDaily, qualityShifts] = await Promise.all([
         loadMilkReportDistributionDaily(from, to), loadMilkReportDistributionShifts(from, to),
         loadMilkReportCustomers(from, to), loadMilkReportDistributionTotals(from, to), loadMilkWithdrawalReport(from, to),
-        loadMilkQualityReportSummary(from, to), loadMilkQualityReportDaily(from, to),
+        loadMilkQualityReportSummary(from, to), loadMilkQualityReportDaily(from, to), loadMilkQualityReportShifts(from, to),
       ]);
-      return { daily, shifts, customers, totals, withdrawals, quality, qualityDaily };
+      return { daily, shifts, customers, totals, withdrawals, quality, qualityDaily, qualityShifts };
     },
   });
   const currentPagination = pagination.revision === report.dataUpdatedAt
     ? pagination
-    : { revision: report.dataUpdatedAt, daily: 0, shifts: 0, withdrawals: 0, customers: 0 };
+    : { revision: report.dataUpdatedAt, daily: 0, shifts: 0, withdrawals: 0, customers: 0, qualityDaily: 0, qualityShifts: 0 };
   const setTablePage = (key: MilkReportPageKey, page: number) => {
     setPagination((current) => {
       const base = current.revision === report.dataUpdatedAt
         ? current
-        : { revision: report.dataUpdatedAt, daily: 0, shifts: 0, withdrawals: 0, customers: 0 };
+        : { revision: report.dataUpdatedAt, daily: 0, shifts: 0, withdrawals: 0, customers: 0, qualityDaily: 0, qualityShifts: 0 };
       return { ...base, [key]: page };
     });
   };
-  const resetPagination = () => setPagination({ revision: report.dataUpdatedAt, daily: 0, shifts: 0, withdrawals: 0, customers: 0 });
+  const resetPagination = () => setPagination({ revision: report.dataUpdatedAt, daily: 0, shifts: 0, withdrawals: 0, customers: 0, qualityDaily: 0, qualityShifts: 0 });
   const settings = useQuery({ queryKey: ["farm-settings"], queryFn: getSettings, retry: false });
   const validWasteDate = isReportDateRange(wasteDate, wasteDate, today);
   const wasteQuery = useQuery({
@@ -143,7 +143,7 @@ export default function MilkReport() {
     if (action === "print") { window.print(); setPdfStatus("Print dialog khul gaya."); return; }
     setPdfBusy(true);
     try {
-      const { daily, shifts, customers, totals, withdrawals, quality, qualityDaily } = report.data;
+      const { daily, shifts, customers, totals, withdrawals, quality, qualityDaily, qualityShifts } = report.data;
       const totalHeld = withdrawals.reduce((sum, row) => sum + row.withheld_litres, 0);
       const summaryRows = [
         ["Selected muddat", `${from} se ${to}`], ["PDF tayyar ki tareekh", today],
@@ -195,12 +195,17 @@ export default function MilkReport() {
         lr: qualityValue(row.lr), lr_coverage: qualityCoverage(row.lr_coverage, row.shift_count),
         temperature: row.temperature_avg_c == null ? "Record nahi" : `Avg ${qualityValue(row.temperature_avg_c, "°C")} · ${qualityValue(row.temperature_min_c, "°C")}–${qualityValue(row.temperature_max_c, "°C")}`,
       }));
+      const qualityShiftRows = qualityShifts.map((row) => ({ report_date: row.report_date, milk_shift: shiftLabel(row.milk_shift),
+        total_litres: litres(row.total_litres), fat: qualityValue(row.fat_percent, "%"), snf: qualityValue(row.snf_percent, "%"),
+        lr: qualityValue(row.lr), temperature: qualityValue(row.temperature_c, "°C"),
+      }));
       const sections: PdfSection[] = [
         { title: "Grand summary", columns: ["item", "value"], rows: summaryRows },
         { title: "Daily milk distribution and collections", columns: ["report_date", "opening_litres", "produced_litres", "available_litres", "khata_litres", "cash_litres", "free_litres", "farm_use_litres", "wasted_litres", "milk_hold_litres", "allocated_litres", "remaining_litres", "khata_delivery_amount", "company_bill_amount", "khata_amount", "cash_sale_amount", "total_sales_amount", "cash_received", "galla_cash_received", "free_details", "farm_use_details", "waste_details"], rows: dailyRows, repeatColumns: ["report_date"] },
         { title: "Shift distribution and collections", columns: ["report_date", "milk_shift", "opening_litres", "produced_litres", "available_litres", "khata_litres", "cash_litres", "free_litres", "farm_use_litres", "wasted_litres", "milk_hold_litres", "allocated_litres", "remaining_litres", "khata_delivery_amount", "cash_sale_amount", "cash_received", "galla_cash_received", "free_details", "farm_use_details", "waste_details"], rows: shiftRows, repeatColumns: ["report_date", "milk_shift"] },
         { title: "Milk hold (included in allocated; not sold or income)", columns: ["report_date", "shift", "animal_or_scope", "event_type", "held_litres", "hold_through"], rows: withdrawalRows },
         { title: "Milk quality", columns: ["report_date", "shifts", "fat", "fat_coverage", "snf", "snf_coverage", "lr", "lr_coverage", "temperature"], rows: qualityRows },
+        { title: "Milk quality by shift", columns: ["report_date", "milk_shift", "total_litres", "fat", "snf", "lr", "temperature"], rows: qualityShiftRows, repeatColumns: ["report_date", "milk_shift"] },
         { title: "Customer sales and outstanding", columns: ["name", "kind", "litres", "charged", "paid", "outstanding"], rows: customerRows },
       ];
       const bytes = await withTimeout(buildPdfReport(`Milk Report — ${from} se ${to}`, sections, settings.data!.farm_name), 30_000);
@@ -221,12 +226,16 @@ export default function MilkReport() {
   const shiftPage = currentPagination.shifts;
   const withdrawalPage = currentPagination.withdrawals;
   const customerPage = currentPagination.customers;
+  const qualityDailyPage = currentPagination.qualityDaily;
+  const qualityShiftsPage = currentPagination.qualityShifts;
   const visibleRows = <T,>(rows: T[], page: number) => rows.slice(page * reportPageSize, (page + 1) * reportPageSize);
   const visibleDaily = visibleRows(data?.daily ?? [], dailyPage);
   const visibleShifts = visibleRows(data?.shifts ?? [], shiftPage);
   const withdrawalRows = (data?.withdrawals ?? []).flatMap((row) => row.held_animals.map((animal, index) => ({ date: row.report_date, shift: row.milk_shift, animal, index })));
   const visibleWithdrawals = visibleRows(withdrawalRows, withdrawalPage);
   const visibleCustomers = visibleRows(data?.customers ?? [], customerPage);
+  const visibleQualityDaily = visibleRows(data?.qualityDaily ?? [], qualityDailyPage);
+  const visibleQualityShifts = visibleRows(data?.qualityShifts ?? [], qualityShiftsPage);
   const heldByDate = new Map<string, number>();
   const heldByShift = new Map<string, number>();
   for (const row of data?.withdrawals ?? []) {
@@ -254,6 +263,7 @@ export default function MilkReport() {
         ["Quality Fat (weighted avg)", `${qualityValue(data.quality.fat_percent, "%")} · ${qualityCoverage(data.quality.fat_coverage, data.quality.shift_count)}`],
         ["Quality SNF (weighted avg)", `${qualityValue(data.quality.snf_percent, "%")} · ${qualityCoverage(data.quality.snf_coverage, data.quality.shift_count)}`],
         ["Quality LR (weighted avg)", `${qualityValue(data.quality.lr)} · ${qualityCoverage(data.quality.lr_coverage, data.quality.shift_count)}`],
+        ["Temperature", data.quality.temperature_avg_c == null ? `Record nahi · ${qualityCoverage(data.quality.temperature_coverage, data.quality.shift_count)}` : `Avg ${qualityValue(data.quality.temperature_avg_c, "°C")} · Min ${qualityValue(data.quality.temperature_min_c, "°C")} · Max ${qualityValue(data.quality.temperature_max_c, "°C")}`],
       ];
       summary.forEach(([item, value]) => rows.push({ section: "Grand summary", item, value }));
       data.daily.forEach((row) => rows.push({
@@ -292,7 +302,11 @@ export default function MilkReport() {
         lr: qualityValue(row.lr), lr_coverage: qualityCoverage(row.lr_coverage, row.shift_count),
         temperature: row.temperature_avg_c == null ? "Record nahi" : `Avg ${qualityValue(row.temperature_avg_c, "°C")} · ${qualityValue(row.temperature_min_c, "°C")}–${qualityValue(row.temperature_max_c, "°C")}`,
       }));
-      const columns = ["section", "report_date", "milk_shift", "item", "value", "opening_litres", "produced_litres", "available_litres", "khata_litres", "cash_litres", "free_litres", "farm_use_litres", "wasted_litres", "milk_hold_litres", "allocated_litres", "remaining_litres", "khata_delivery_amount", "company_bill_amount", "khata_amount", "cash_sale_amount", "total_sales_amount", "cash_received", "galla_cash_received", "customer", "customer_kind", "litres", "charged", "paid", "outstanding", "animal_or_scope", "event_type", "hold_through", "details", "shifts", "fat", "fat_coverage", "snf", "snf_coverage", "lr", "lr_coverage", "temperature"];
+      data.qualityShifts.forEach((row) => rows.push({ section: "Milk quality by shift", report_date: row.report_date, milk_shift: shiftLabel(row.milk_shift),
+        total_litres: litres(row.total_litres), fat: qualityValue(row.fat_percent, "%"), snf: qualityValue(row.snf_percent, "%"),
+        lr: qualityValue(row.lr), temperature: qualityValue(row.temperature_c, "°C"),
+      }));
+      const columns = ["section", "report_date", "milk_shift", "item", "value", "opening_litres", "produced_litres", "available_litres", "khata_litres", "cash_litres", "free_litres", "farm_use_litres", "wasted_litres", "milk_hold_litres", "allocated_litres", "remaining_litres", "khata_delivery_amount", "company_bill_amount", "khata_amount", "cash_sale_amount", "total_sales_amount", "cash_received", "galla_cash_received", "customer", "customer_kind", "litres", "charged", "paid", "outstanding", "animal_or_scope", "event_type", "hold_through", "details", "shifts", "fat", "fat_coverage", "snf", "snf_coverage", "lr", "lr_coverage", "temperature", "total_litres"];
       downloadFile(`milk-report-${from}-to-${to}.csv`, toCsv(columns, rows, "Milk Report"), "text/csv;charset=utf-8");
       setCsvStatus("Milk Report CSV download ho gayi.");
     } catch (error) { setCsvStatus(`CSV nahi bani: ${friendlyError(error)}`); }
@@ -387,6 +401,28 @@ export default function MilkReport() {
               ["Temperature", data.quality.temperature_avg_c == null ? "Record nahi" : `Avg ${qualityValue(data.quality.temperature_avg_c, "°C")}`, data.quality.temperature_avg_c == null ? qualityCoverage(data.quality.temperature_coverage, data.quality.shift_count) : `Min ${qualityValue(data.quality.temperature_min_c, "°C")} · Max ${qualityValue(data.quality.temperature_max_c, "°C")}`],
             ].map(([label, value, detail]) => <div key={String(label)} className="rounded-xl bg-ground p-3"><dt className="text-sm text-muted">{label}</dt><dd className="font-bold">{value}</dd><dd className="mt-1 text-xs text-muted">{detail}</dd></div>)}
           </dl>
+          <h3 className="mb-2 mt-5 font-semibold">Rozana quality readings</h3>
+          {visibleQualityDaily.length ? <>
+            <div className="overflow-x-auto"><table className="w-full min-w-[980px] text-sm"><thead><tr>{["Tareekh", "Shifts", "Fat weighted avg", "Fat coverage", "SNF weighted avg", "SNF coverage", "LR weighted avg", "LR coverage", "Temperature avg / min / max"].map((label) => <th key={label} className="border-b border-line px-2 py-2 text-left">{label}</th>)}</tr></thead>
+              <tbody>{visibleQualityDaily.map((row) => <tr key={row.report_date}>
+                <td className="border-b border-line px-2 py-2">{row.report_date}</td><td className="border-b border-line px-2 py-2">{row.shift_count}</td>
+                <td className="border-b border-line px-2 py-2">{qualityValue(row.fat_percent, "%")}</td><td className="border-b border-line px-2 py-2">{qualityCoverage(row.fat_coverage, row.shift_count)}</td>
+                <td className="border-b border-line px-2 py-2">{qualityValue(row.snf_percent, "%")}</td><td className="border-b border-line px-2 py-2">{qualityCoverage(row.snf_coverage, row.shift_count)}</td>
+                <td className="border-b border-line px-2 py-2">{qualityValue(row.lr)}</td><td className="border-b border-line px-2 py-2">{qualityCoverage(row.lr_coverage, row.shift_count)}</td>
+                <td className="border-b border-line px-2 py-2">{row.temperature_avg_c == null ? "Record nahi" : `${qualityValue(row.temperature_avg_c, "°C")} · ${qualityValue(row.temperature_min_c, "°C")}–${qualityValue(row.temperature_max_c, "°C")}`}</td>
+              </tr>)}</tbody></table></div>
+            <TablePagination label="Daily quality" page={qualityDailyPage} totalRows={data.qualityDaily.length} onPage={(page) => setTablePage("qualityDaily", page)} />
+          </> : <p className="text-sm text-muted">Chuni hui muddat mein koi milk-shift reading nahi hai.</p>}
+          <h3 className="mb-2 mt-5 font-semibold">Shift-wise quality readings</h3>
+          {visibleQualityShifts.length ? <>
+            <div className="overflow-x-auto"><table className="w-full min-w-[680px] text-sm"><thead><tr>{["Tareekh", "Shift", "Production", "Fat", "SNF", "LR", "Temperature"].map((label) => <th key={label} className="border-b border-line px-2 py-2 text-left">{label}</th>)}</tr></thead>
+              <tbody>{visibleQualityShifts.map((row) => <tr key={`${row.report_date}-${row.milk_shift}`}>
+                <td className="border-b border-line px-2 py-2">{row.report_date}</td><td className="border-b border-line px-2 py-2">{shiftLabel(row.milk_shift)}</td>
+                <td className="border-b border-line px-2 py-2">{litres(row.total_litres)}</td><td className="border-b border-line px-2 py-2">{qualityValue(row.fat_percent, "%")}</td>
+                <td className="border-b border-line px-2 py-2">{qualityValue(row.snf_percent, "%")}</td><td className="border-b border-line px-2 py-2">{qualityValue(row.lr)}</td><td className="border-b border-line px-2 py-2">{qualityValue(row.temperature_c, "°C")}</td>
+              </tr>)}</tbody></table></div>
+            <TablePagination label="Shift quality" page={qualityShiftsPage} totalRows={data.qualityShifts.length} onPage={(page) => setTablePage("qualityShifts", page)} />
+          </> : <p className="text-sm text-muted">Chuni hui muddat mein koi milk-shift reading nahi hai.</p>}
         </Panel>
         <Panel title="Shift ke baghair waste record" className="no-print">
           <p className="mb-3 text-sm text-muted">Yahan sirf woh waste darj karein jo Doodh entry mein kisi shift ke saath record nahi hua. Shift ka waste report mein khud shamil hai. Yeh entry aglay dinon ka closing balance dobara calculate karti hai. Wajah 3 se 500 harf tak likhein.</p>

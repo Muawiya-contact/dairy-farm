@@ -66,6 +66,10 @@ export type MilkQualityReportRow = {
   lr_coverage: number; lr: number | null;
   temperature_coverage: number; temperature_avg_c: number | null; temperature_min_c: number | null; temperature_max_c: number | null;
 };
+export type MilkQualityShiftRow = {
+  report_date: string; milk_shift: string; total_litres: number;
+  fat_percent: number | null; snf_percent: number | null; lr: number | null; temperature_c: number | null;
+};
 export type MilkReportDailyRow = {
   report_date: string; opening_litres: number; produced_litres: number; available_litres: number;
   sold_litres: number; charity_litres: number; farm_use_litres: number; wasted_litres: number; waste_reason: string | null;
@@ -154,9 +158,17 @@ function normalizeMilkQuality(row: MilkQualityReportRow): MilkQualityReportRow {
 }
 
 export async function loadMilkQualityReportDaily(from: string, to: string): Promise<MilkQualityReportRow[]> {
-  const { data, error } = await milkRpc<MilkQualityReportRow>("milk_quality_daily", { p_from: from, p_to: to });
-  if (error) throw error;
-  return (data ?? []).map(normalizeMilkQuality);
+  const rows = await loadPagedMilkRows<MilkQualityReportRow>("milk_quality_daily", { p_from: from, p_to: to });
+  return rows.map(normalizeMilkQuality);
+}
+
+export async function loadMilkQualityReportShifts(from: string, to: string): Promise<MilkQualityShiftRow[]> {
+  const rows = await loadPagedMilkRows<MilkQualityShiftRow>("milk_quality_shifts", { p_from: from, p_to: to });
+  return rows.map((row) => ({
+    ...row, report_date: String(row.report_date), milk_shift: String(row.milk_shift), total_litres: Number(row.total_litres ?? 0),
+    fat_percent: row.fat_percent == null ? null : Number(row.fat_percent), snf_percent: row.snf_percent == null ? null : Number(row.snf_percent),
+    lr: row.lr == null ? null : Number(row.lr), temperature_c: row.temperature_c == null ? null : Number(row.temperature_c),
+  }));
 }
 
 export async function loadMilkQualityReportSummary(from: string, to: string): Promise<MilkQualityReportRow> {

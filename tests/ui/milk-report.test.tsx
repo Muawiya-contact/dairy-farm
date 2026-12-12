@@ -8,6 +8,7 @@ const reportMocks = vi.hoisted(() => ({
   loadMilkReportBounds: vi.fn(), loadMilkReportDaily: vi.fn(), loadMilkReportCustomers: vi.fn(),
   loadMilkReportTotals: vi.fn(), loadMilkReportDistributionDaily: vi.fn(), loadMilkReportDistributionShifts: vi.fn(),
   loadMilkReportDistributionTotals: vi.fn(), saveMilkDayWaste: vi.fn(), getSettings: vi.fn(),
+  loadMilkQualityReportDaily: vi.fn(), loadMilkQualityReportSummary: vi.fn(), loadMilkQualityReportShifts: vi.fn(),
   buildPdfReport: vi.fn(), downloadBlob: vi.fn(), downloadFile: vi.fn(), sharePdfFile: vi.fn(),
 }));
 const withdrawalRpc = vi.hoisted(() => vi.fn());
@@ -27,6 +28,9 @@ beforeEach(() => {
   });
   supabaseMocks.getSupabase.mockReturnValue({ rpc: withdrawalRpc });
   reportMocks.loadMilkReportBounds.mockResolvedValue({ first_date: "2026-09-01", last_date: "2026-10-16" });
+  reportMocks.loadMilkQualityReportDaily.mockResolvedValue([{ report_date: "2026-10-16", shift_count: 2, fat_coverage: 1, fat_percent: 4.25, snf_coverage: 1, snf_percent: 8.5, lr_coverage: 1, lr: 28, temperature_coverage: 1, temperature_avg_c: 4, temperature_min_c: 4, temperature_max_c: 4 }]);
+  reportMocks.loadMilkQualityReportSummary.mockResolvedValue({ shift_count: 2, fat_coverage: 1, fat_percent: 4.25, snf_coverage: 1, snf_percent: 8.5, lr_coverage: 1, lr: 28, temperature_coverage: 1, temperature_avg_c: 4, temperature_min_c: 4, temperature_max_c: 4 });
+  reportMocks.loadMilkQualityReportShifts.mockResolvedValue([{ report_date: "2026-10-16", milk_shift: "morning", total_litres: 10, fat_percent: 4.25, snf_percent: 8.5, lr: 28, temperature_c: 4 }]);
   reportMocks.loadMilkReportDaily.mockResolvedValue([{ report_date: "2026-10-16", opening_litres: 2, produced_litres: 10, available_litres: 12, sold_litres: 4, charity_litres: 2, farm_use_litres: 0, wasted_litres: 1, waste_reason: "Balti gir gayi", day_wasted_litres: 1, day_waste_reason: "Balti gir gayi", closing_litres: 5 }]);
   reportMocks.loadMilkReportDistributionDaily.mockResolvedValue([{
     report_date: "2026-10-16", opening_litres: 2, produced_litres: 10, available_litres: 12,
@@ -83,6 +87,10 @@ it("shows reconciled daily and customer results and exports the selected period"
   );
   expect(screen.getByText("Rozana doodh ki taqseem aur wasooli")).toBeInTheDocument();
   expect(screen.getByText("Shift-wise milk distribution")).toBeInTheDocument();
+  expect(screen.getByText("Rozana quality readings")).toBeInTheDocument();
+  expect(screen.getByText("Shift-wise quality readings")).toBeInTheDocument();
+  expect(screen.getAllByText("4.25%").length).toBeGreaterThan(1);
+  expect(screen.getAllByText("8.5%").length).toBeGreaterThan(1);
   expect(screen.getAllByText("Subah").length).toBeGreaterThan(0);
   expect(screen.queryByText("morning")).not.toBeInTheDocument();
   expect(screen.getAllByText("Rs 900").length).toBeGreaterThan(0);
@@ -90,6 +98,7 @@ it("shows reconciled daily and customer results and exports the selected period"
     expect.objectContaining({ title: "Grand summary", rows: expect.arrayContaining([expect.objectContaining({ item: "Khata billed", value: "Rs 600" })]) }),
     expect.objectContaining({ title: "Daily milk distribution and collections", rows: expect.arrayContaining([expect.objectContaining({ khata_litres: "4 L", cash_received: "Rs 300" })]) }),
     expect.objectContaining({ title: "Shift distribution and collections", rows: expect.arrayContaining([expect.objectContaining({ milk_shift: "Subah", khata_delivery_amount: "Rs 600" })]) }),
+      expect.objectContaining({ title: "Milk quality by shift", rows: expect.arrayContaining([expect.objectContaining({ milk_shift: "Subah", total_litres: "10 L", temperature: "4°C" })]) }),
       expect.objectContaining({ title: "Milk hold (included in allocated; not sold or income)", rows: [expect.objectContaining({ animal_or_scope: "101", event_type: "Vaccine", held_litres: "2 L", hold_through: "2026-10-19" })] }),
   ]));
   expect(reportMocks.downloadBlob).toHaveBeenCalledWith("milk-report-2026-10-16-to-2026-10-16.pdf", expect.any(Blob));
@@ -108,11 +117,14 @@ it("exports matching summary, daily, shift, hold, and customer values to CSV", a
   expect(mime).toBe("text/csv;charset=utf-8");
   expect(csv).toContain("Milk hold");
   expect(csv).toContain('"Grand summary",,,"Aakhir ka doodh balance","5 L"');
+  expect(csv).toContain('"Grand summary",,,"Temperature","Avg 4°C · Min 4°C · Max 4°C"');
   expect(csv).toContain('"Daily milk distribution","2026-10-16"');
   expect(csv).toContain('"Shift distribution","2026-10-16","Subah"');
   expect(csv).toContain('"Milk hold","2026-10-16","Subah"');
   expect(csv).toContain('"Deworming"');
   expect(csv).toContain('"Customer sales and outstanding"');
+  expect(csv).toContain('"Milk quality by shift","2026-10-16","Subah"');
+  expect(csv).toContain('"Milk quality","2026-10-16"');
   expect(screen.getByRole("status")).toHaveTextContent("CSV download ho gayi");
 });
 
@@ -136,6 +148,14 @@ it("paginates long report tables but keeps every row in CSV and PDF exports", as
     khata_delivery_amount: 0, cash_sale_amount: 0, cash_received: 0, galla_cash_received: 0,
     free_details: [], farm_use_details: [], waste_details: [],
   })));
+  reportMocks.loadMilkQualityReportDaily.mockResolvedValueOnce(dates.map((report_date, index) => ({
+    report_date, shift_count: 3, fat_coverage: 1, fat_percent: 4 + index / 100,
+    snf_coverage: 1, snf_percent: 8.5, lr_coverage: 1, lr: 28,
+    temperature_coverage: 1, temperature_avg_c: 4, temperature_min_c: 4, temperature_max_c: 4,
+  })));
+  reportMocks.loadMilkQualityReportShifts.mockResolvedValueOnce(dates.flatMap((report_date) => ["morning", "noon", "evening"].map((milk_shift) => ({
+    report_date, milk_shift, total_litres: 1, fat_percent: 4.25, snf_percent: 8.5, lr: 28, temperature_c: 4,
+  }))));
   reportMocks.loadMilkReportCustomers.mockResolvedValueOnce(Array.from({ length: 51 }, (_, index) => ({
     customer_id: `buyer-${index + 1}`, name: `Buyer ${index + 1}`, kind: "regular", sort_order: index,
     litres: 1, charged: 1, paid: 0, outstanding: 1,
@@ -159,6 +179,26 @@ it("paginates long report tables but keeps every row in CSV and PDF exports", as
   expect(within(dailyPanel!).getByText(dates[50])).toBeInTheDocument();
   expect(within(dailyPanel!).getByText(dates[60])).toBeInTheDocument();
   await user.click(screen.getByRole("button", { name: "Rozana pichla safha" }));
+
+  const qualityDailyPanel = screen.getByRole("heading", { name: "Rozana quality readings" }).closest("section");
+  expect(qualityDailyPanel).not.toBeNull();
+  expect(within(qualityDailyPanel!).getAllByRole("row")).toHaveLength(51);
+  await user.click(screen.getByRole("button", { name: "Daily quality agla safha" }));
+  expect(within(qualityDailyPanel!).getAllByRole("row")).toHaveLength(12);
+  expect(within(qualityDailyPanel!).getByText(dates[60])).toBeInTheDocument();
+  await user.click(screen.getByRole("button", { name: "Daily quality pichla safha" }));
+
+  const qualityShiftPanel = screen.getByRole("heading", { name: "Shift-wise quality readings" }).closest("section");
+  expect(qualityShiftPanel).not.toBeNull();
+  expect(within(qualityShiftPanel!).getAllByRole("row")).toHaveLength(51);
+  await user.click(screen.getByRole("button", { name: "Shift quality agla safha" }));
+  expect(within(qualityShiftPanel!).getAllByRole("row")).toHaveLength(51);
+  await user.click(screen.getByRole("button", { name: "Shift quality agla safha" }));
+  expect(within(qualityShiftPanel!).getAllByRole("row")).toHaveLength(51);
+  await user.click(screen.getByRole("button", { name: "Shift quality agla safha" }));
+  expect(within(qualityShiftPanel!).getAllByRole("row")).toHaveLength(34);
+  expect(within(qualityShiftPanel!).getByText(dates[60])).toBeInTheDocument();
+  await user.click(screen.getByRole("button", { name: "Shift quality pichla safha" }));
 
   const shiftPanel = screen.getByRole("heading", { name: "Shift-wise milk distribution" }).closest("section");
   expect(shiftPanel).not.toBeNull();
@@ -190,6 +230,8 @@ it("paginates long report tables but keeps every row in CSV and PDF exports", as
   expect(sections.find((section) => section.title === "Shift distribution and collections")?.rows).toHaveLength(51);
   expect(sections.find((section) => section.title === "Milk hold (included in allocated; not sold or income)")?.rows).toHaveLength(51);
   expect(sections.find((section) => section.title === "Customer sales and outstanding")?.rows).toHaveLength(51);
+  expect(sections.find((section) => section.title === "Milk quality")?.rows).toHaveLength(61);
+  expect(sections.find((section) => section.title === "Milk quality by shift")?.rows).toHaveLength(183);
 
   const queryKey = ["milk-report", dates[0], "2026-10-16"] as const;
   const currentReport = client.getQueryData<{ withdrawals: unknown[] } & Record<string, unknown>>(queryKey);

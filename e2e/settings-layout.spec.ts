@@ -63,7 +63,7 @@ test("desktop keeps the split menu and opens each available section", async ({ p
     { menu: /Nasl ke din/, content: /Ultrasound/ },
     { menu: /Accounts/, content: /Galla, bank aur logon ke khatay/ },
     { menu: /Maheena band/, content: /Wajah \(zaroori\)/ },
-    { menu: /Data · Backup · Import/, content: /Mukammal backup/ },
+    { menu: /Data · Backup · Import/, content: /Apne farm ki mukammal copy rakhein/ },
   ];
 
   for (const { menu: label, content } of checks) {
@@ -120,7 +120,7 @@ test("laptop Settings keeps every section control inside its panel", async ({ pa
     { tile: /Nasl ke din/, content: /Ultrasound ke din/ },
     { tile: /Accounts/, content: /Galla, bank aur logon ke khatay/ },
     { tile: /Maheena band/, content: /Wajah \(zaroori\)/ },
-    { tile: /Data · Backup · Import/, content: /Mukammal backup/ },
+    { tile: /Data · Backup · Import/, content: /Apne farm ki mukammal copy rakhein/ },
   ];
 
   for (const width of [1024, 1037, 1439]) {
@@ -168,6 +168,53 @@ test("laptop Settings keeps every section control inside its panel", async ({ pa
         }
       }
 
+      if (/Farm ki pehchaan/.test(tile.source)) {
+        const farmMetrics = await panel.locator(".settings-farm-layout").evaluate((layout) => {
+          const activeContent = layout.closest<HTMLElement>("[data-testid='settings-active-content']");
+          const logoCard = layout.querySelector<HTMLElement>(".settings-farm-logo-card");
+          const copy = layout.querySelector<HTMLElement>(".settings-farm-logo-copy");
+          const buttons = [...layout.querySelectorAll<HTMLElement>(".settings-farm-logo-action")];
+          if (!activeContent || !logoCard || !copy) throw new Error("Farm Settings layout is incomplete.");
+          const contentStyle = getComputedStyle(activeContent);
+          const cardRect = logoCard.getBoundingClientRect();
+          return {
+            panelWidth: activeContent.clientWidth - parseFloat(contentStyle.paddingLeft) - parseFloat(contentStyle.paddingRight),
+            columns: getComputedStyle(layout).gridTemplateColumns.split(" ").length,
+            copyWidth: copy.getBoundingClientRect().width,
+            copyWordBreak: getComputedStyle(copy).wordBreak,
+            actionsFit: buttons.every((button) => {
+              const rect = button.getBoundingClientRect();
+              return rect.left >= cardRect.left - 1 && rect.right <= cardRect.right + 1;
+            }),
+          };
+        });
+        expect(farmMetrics.columns, `${width}px Farm columns`).toBe(farmMetrics.panelWidth >= 900 ? 2 : 1);
+        expect(farmMetrics.copyWidth, `${width}px logo title width`).toBeGreaterThanOrEqual(192);
+        expect(farmMetrics.copyWordBreak).not.toBe("break-all");
+        expect(farmMetrics.actionsFit, `${width}px logo actions`).toBe(true);
+      }
+
+      if (/Accounts/.test(tile.source)) {
+        const accountLayout = await panel.locator('[data-testid="settings-active-content"]').evaluate((content) => {
+          const table = content.querySelector<HTMLElement>(".settings-account-table");
+          const head = table?.querySelector<HTMLElement>(".settings-account-table__head");
+          const summary = content.querySelector<HTMLElement>(".settings-account-summary");
+          if (!table || !head || !summary) return null;
+          const contentStyle = getComputedStyle(content);
+          return {
+            panelWidth: content.clientWidth - parseFloat(contentStyle.paddingLeft) - parseFloat(contentStyle.paddingRight),
+            headDisplay: getComputedStyle(head).display,
+            summaryColumns: getComputedStyle(summary).gridTemplateColumns.split(" ").length,
+            tableFits: table.scrollWidth <= table.clientWidth + 1,
+          };
+        });
+        if (accountLayout) {
+          expect(accountLayout.headDisplay === "none", `${width}px compact account rows`).toBe(accountLayout.panelWidth <= 760);
+          expect(accountLayout.summaryColumns, `${width}px account summary columns`).toBe(accountLayout.panelWidth >= 1000 ? 4 : accountLayout.panelWidth >= 480 ? 2 : 1);
+          expect(accountLayout.tableFits, `${width}px account table`).toBe(true);
+        }
+      }
+
       const layout = await panel.evaluate((root) => ({
         viewport: document.documentElement.clientWidth,
         document: document.documentElement.scrollWidth,
@@ -201,6 +248,8 @@ test("Settings mounts only the selected section and keeps tooltips inside the vi
     await expect(panel).toBeVisible();
     await expect(panel.locator("select")).toHaveCount(0);
     await expect(panel.getByRole("searchbox", { name: "Account dhoondein" })).toHaveCount(0);
+    await expect(panel.locator("#settings-import-file")).toHaveCount(1);
+    await expect(panel.locator(".settings-farm-logo-card")).toHaveCount(0);
     // The archive import is intentionally available inside its collapsed disclosure too.
     // Assert the primary import control by its accessible name instead of counting both flows.
     await expect(panel.getByLabel("CSV ya Excel file")).toHaveCount(1);
@@ -222,7 +271,8 @@ test("Settings mounts only the selected section and keeps tooltips inside the vi
 
   await page.goto("/settings/?section=farm");
   const farmPanel = page.locator('main section[aria-labelledby="active-settings-title"]');
-  await expect(farmPanel.locator('input[type="file"]')).toHaveCount(0);
+  await expect(farmPanel.locator('[data-testid="farm-logo-file"]')).toHaveCount(1);
+  await expect(farmPanel.locator("#settings-import-file")).toHaveCount(0);
   await expect(farmPanel.getByRole("searchbox", { name: "Account dhoondein" })).toHaveCount(0);
 });
 
@@ -236,6 +286,7 @@ test("Data dropzone previews a valid CSV and rejects unsupported files without s
     `QA-PREVIEW-${Date.now()},Preview only,cow,,female,cow,2026-12-01,,,purchased,No database save expected`,
   ].join("\n");
   const dropzone = page.getByTestId("settings-import-dropzone");
+  const importSection = dropzone.locator("xpath=ancestor::section[1]");
   const writes: string[] = [];
   page.on("request", (request) => {
     if (request.url().includes("/rest/v1/animals") && request.method() !== "GET") writes.push(request.method());
@@ -248,7 +299,7 @@ test("Data dropzone previews a valid CSV and rejects unsupported files without s
   await expect(page.getByRole("status").filter({ hasText: "1 entries dekhin · 0 maslay" })).toBeVisible();
   await expect(page.getByRole("status").filter({ hasText: "farm ke data mein kuch save nahi hua" })).toBeVisible();
   await expect(page.getByText(/QA-PREVIEW-/)).toBeVisible();
-  await expect(page.getByRole("alert")).toHaveCount(0);
+  await expect(importSection.getByRole("alert")).toHaveCount(0);
   expect(writes).toEqual([]);
 
   await page.getByLabel("CSV ya Excel file").setInputFiles({ name: "not-a-spreadsheet.pdf", mimeType: "application/pdf", buffer: Buffer.from("fictional QA file") });
@@ -324,7 +375,12 @@ test("account drawer creates an account and confirms opening-balance edits", asy
   await expect.poll(async () => Number((await totalValue.innerText()).replace(/[^\d.-]/g, ""))).toBe(beforeTotal + 125);
   const accountGrid = page.getByTestId("settings-account-grid");
   await expect(accountGrid).toHaveAttribute("data-view", "list");
-  await expect(accountGrid.getByRole("columnheader", { name: "Account" })).toBeVisible();
+  const panelWidth = await page.getByTestId("settings-active-content").evaluate((content) => {
+    const style = getComputedStyle(content);
+    return content.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+  });
+  if (panelWidth > 760) await expect(accountGrid.getByRole("columnheader", { name: "Account" })).toBeVisible();
+  else await expect(accountGrid.getByRole("columnheader", { name: "Account" })).toBeHidden();
   await expect(account.locator("h3")).toHaveCSS("text-overflow", "ellipsis");
   await expect(account.locator("h3")).toHaveCSS("white-space", "nowrap");
   await page.getByRole("button", { name: "Grid view" }).click();

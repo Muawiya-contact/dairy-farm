@@ -1283,6 +1283,7 @@ export type Database = {
       inseminations: {
         Row: {
           abortion_date: string | null
+          attempt_number: number | null
           animal_id: string
           calving_due: string
           calving_due_override: string | null
@@ -1295,11 +1296,16 @@ export type Database = {
           dry_off_due: string
           dry_off_due_override: string | null
           id: string
+          method: string
           notes: string | null
           semen_batch: string | null
           semen_name: string | null
           semen_type: string
           service_date: string
+          service_cost: number | null
+          service_shift: string | null
+          service_time: string | null
+          sire_animal_id: string | null
           status: string
           technician: string | null
           ultrasound_date: string | null
@@ -1310,6 +1316,7 @@ export type Database = {
         }
         Insert: {
           abortion_date?: string | null
+          attempt_number?: number | null
           animal_id: string
           calving_due: string
           calving_due_override?: string | null
@@ -1322,11 +1329,16 @@ export type Database = {
           dry_off_due: string
           dry_off_due_override?: string | null
           id?: string
+          method?: string
           notes?: string | null
           semen_batch?: string | null
           semen_name?: string | null
           semen_type?: string
           service_date: string
+          service_cost?: number | null
+          service_shift?: string | null
+          service_time?: string | null
+          sire_animal_id?: string | null
           status?: string
           technician?: string | null
           ultrasound_date?: string | null
@@ -1337,6 +1349,7 @@ export type Database = {
         }
         Update: {
           abortion_date?: string | null
+          attempt_number?: number | null
           animal_id?: string
           calving_due?: string
           calving_due_override?: string | null
@@ -1349,11 +1362,16 @@ export type Database = {
           dry_off_due?: string
           dry_off_due_override?: string | null
           id?: string
+          method?: string
           notes?: string | null
           semen_batch?: string | null
           semen_name?: string | null
           semen_type?: string
           service_date?: string
+          service_cost?: number | null
+          service_shift?: string | null
+          service_time?: string | null
+          sire_animal_id?: string | null
           status?: string
           technician?: string | null
           ultrasound_date?: string | null
@@ -1373,6 +1391,13 @@ export type Database = {
           {
             foreignKeyName: "inseminations_animal_id_fkey"
             columns: ["animal_id"]
+            isOneToOne: false
+            referencedRelation: "animals"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "inseminations_sire_animal_id_fkey"
+            columns: ["sire_animal_id"]
             isOneToOne: false
             referencedRelation: "animals"
             referencedColumns: ["id"]
@@ -1813,6 +1838,12 @@ export type Database = {
         }
         Relationships: []
       }
+      breeding_materials: {
+        Row: { active: boolean; created_at: string; id: string; name: string; species: string; updated_at: string }
+        Insert: { active?: boolean; created_at?: string; id?: string; name: string; species: string; updated_at?: string }
+        Update: { active?: boolean; created_at?: string; id?: string; name?: string; species?: string; updated_at?: string }
+        Relationships: []
+      }
       settings: {
         Row: {
           reminder_days: number
@@ -2107,6 +2138,26 @@ export type Database = {
       }
     }
     Functions: {
+      insert_breeding_record: {
+        Args: {
+          p_animal_id: string
+          p_calving_override: string | null
+          p_checkup_override: string | null
+          p_dry_off_override: string | null
+          p_method: string
+          p_notes: string | null
+          p_semen_name: string | null
+          p_semen_type: string
+          p_service_cost: number
+          p_service_date: string
+          p_service_shift: string
+          p_service_time: string | null
+          p_sire_animal_id: string | null
+          p_technician: string | null
+          p_ultrasound_override: string | null
+        }
+        Returns: string
+      }
       save_khata_milk_sale: {
         Args: {
           p_account: string

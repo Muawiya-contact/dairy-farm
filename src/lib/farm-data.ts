@@ -191,7 +191,7 @@ export async function loadFarmData(scope: FarmScope, id = "", date = farmToday()
     only(scope === "dashboard" || scope === "animals", () => allViewRows<AnimalStatus>("animal_status", "id")),
     only(detail || scope === "expenses", () => allRows<HealthEvent>("health_events", "id", detail ? eq("animal_id", id) : monthRows("event_date", month))),
     only(detail || scope === "breeding", () => allRows<Insemination>("inseminations", "id", detail ? eq("animal_id", id) : [])),
-    only(detail, () => allRows<Calving>("calvings", "id", eq("animal_id", id))),
+    only(detail || scope === "breeding", () => allRows<Calving>("calvings", "id", detail ? eq("animal_id", id) : [])),
     only(scope === "milk" || scope === "customers" || scope === "dashboard", () => allRows<Customer>("customers")),
     only(scope === "milk" || customerDetail, () => allRows<CustomerRate>("customer_rates", "id", customerDetail ? eq("customer_id", id) : [])),
     only(scope === "dashboard" || scope === "milk" || detail, () => allRows<MilkShift>("milk_shifts", "id",

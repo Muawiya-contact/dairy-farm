@@ -51,7 +51,12 @@ export function breedingDueTone(daysLeft: number): "late" | "soon" | "later" {
   return "later";
 }
 
-export function breedingDueLabel(daysLeft: number): string {
+export function breedingDueLabel(daysLeft: number, locale: "english" | "roman-urdu" = "roman-urdu"): string {
+  if (locale === "english") {
+    if (daysLeft < 0) return `${Math.abs(daysLeft)} days late`;
+    if (daysLeft === 0) return "Today";
+    return `${daysLeft} days left`;
+  }
   if (daysLeft < 0) return `${Math.abs(daysLeft)} din late`;
   if (daysLeft === 0) return "Aaj";
   return `${daysLeft} din baad`;

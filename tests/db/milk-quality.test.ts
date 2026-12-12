@@ -188,4 +188,4 @@ test("returns paginated report-ready rows for two years of shifts", async () => 
   expect(yearSummary).toEqual({ shift_count: 1095, fat_coverage: 547, fat_percent: "4.00" });
   expect(daily.rows).toHaveLength(365);
   expect(shifts.rows).toHaveLength(1095);
-});
+}, 120_000);

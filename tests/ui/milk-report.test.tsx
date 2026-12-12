@@ -1,22 +1,31 @@
-import { screen, waitFor } from "@testing-library/react";
+import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, expect, it, vi } from "vitest";
-import { renderWithQuery } from "./utils";
+import { renderWithQuery, supabaseMocks } from "./utils";
 import MilkReport from "@/components/MilkReport";
 
 const reportMocks = vi.hoisted(() => ({
   loadMilkReportBounds: vi.fn(), loadMilkReportDaily: vi.fn(), loadMilkReportCustomers: vi.fn(),
   loadMilkReportTotals: vi.fn(), loadMilkReportDistributionDaily: vi.fn(), loadMilkReportDistributionShifts: vi.fn(),
   loadMilkReportDistributionTotals: vi.fn(), saveMilkDayWaste: vi.fn(), getSettings: vi.fn(),
-  buildPdfReport: vi.fn(), downloadBlob: vi.fn(), sharePdfFile: vi.fn(),
+  buildPdfReport: vi.fn(), downloadBlob: vi.fn(), downloadFile: vi.fn(), sharePdfFile: vi.fn(),
 }));
+const withdrawalRpc = vi.hoisted(() => vi.fn());
+const abortableWithdrawalResponse = (data: unknown, error: unknown = null) => {
+  const response = Promise.resolve({ data, error });
+  return Object.assign(response, { abortSignal: () => response });
+};
 vi.mock("@/lib/reporting", async (original) => ({ ...(await original<typeof import("@/lib/reporting")>()), ...reportMocks }));
 vi.mock("@/lib/settings", async (original) => ({ ...(await original<typeof import("@/lib/settings")>()), getSettings: reportMocks.getSettings }));
-vi.mock("@/lib/export-data", async (original) => ({ ...(await original<typeof import("@/lib/export-data")>()), buildPdfReport: reportMocks.buildPdfReport, downloadBlob: reportMocks.downloadBlob }));
+vi.mock("@/lib/export-data", async (original) => ({ ...(await original<typeof import("@/lib/export-data")>()), buildPdfReport: reportMocks.buildPdfReport, downloadBlob: reportMocks.downloadBlob, downloadFile: reportMocks.downloadFile }));
 vi.mock("@/lib/pdf-share", async (original) => ({ ...(await original<typeof import("@/lib/pdf-share")>()), sharePdfFile: reportMocks.sharePdfFile }));
 vi.mock("@/lib/dates", async (original) => ({ ...(await original<typeof import("@/lib/dates")>()), todayPK: () => "2026-10-16" }));
 
 beforeEach(() => {
+  withdrawalRpc.mockImplementation(() => {
+    return abortableWithdrawalResponse([]);
+  });
+  supabaseMocks.getSupabase.mockReturnValue({ rpc: withdrawalRpc });
   reportMocks.loadMilkReportBounds.mockResolvedValue({ first_date: "2026-09-01", last_date: "2026-10-16" });
   reportMocks.loadMilkReportDaily.mockResolvedValue([{ report_date: "2026-10-16", opening_litres: 2, produced_litres: 10, available_litres: 12, sold_litres: 4, charity_litres: 2, farm_use_litres: 0, wasted_litres: 1, waste_reason: "Balti gir gayi", day_wasted_litres: 1, day_waste_reason: "Balti gir gayi", closing_litres: 5 }]);
   reportMocks.loadMilkReportDistributionDaily.mockResolvedValue([{
@@ -44,13 +53,20 @@ beforeEach(() => {
   reportMocks.getSettings.mockResolvedValue({ farm_name: "Saim Dairy Farm" });
   reportMocks.buildPdfReport.mockResolvedValue(new Uint8Array([1, 2, 3]));
   reportMocks.downloadBlob.mockReset();
+  reportMocks.downloadFile.mockReset();
   reportMocks.sharePdfFile.mockResolvedValue("shared");
 });
 
 it("shows reconciled daily and customer results and exports the selected period", async () => {
   const user = userEvent.setup();
+  withdrawalRpc.mockImplementation(() => abortableWithdrawalResponse([{ report_date: "2026-10-16", milk_shift: "morning", withheld_litres: 2,
+    held_animals: [{ tag: "101", litres: 2, until: "2026-10-19", event_types: ["vaccine"] }] }]));
   renderWithQuery(<MilkReport />);
   await screen.findByRole("heading", { name: "2026-10-16 se 2026-10-16 ka grand summary" });
+  expect(withdrawalRpc).toHaveBeenCalledWith("milk_withdrawal_report_distribution", { p_from: "2026-10-16", p_to: "2026-10-16" });
+  expect(screen.getByRole("heading", { name: "Milk hold" })).toBeInTheDocument();
+  expect(screen.getByText("101")).toBeInTheDocument();
+  expect(screen.getByText("Vaccine")).toBeInTheDocument();
   expect(screen.getAllByText("5 L").length).toBeGreaterThan(1);
   expect(screen.getByRole("link", { name: "Ali" })).toHaveAttribute("href", "/reports/customer?id=buyer-1&from=2026-10-16&to=2026-10-16");
   await user.click(screen.getByRole("button", { name: "PDF download" }));
@@ -67,15 +83,121 @@ it("shows reconciled daily and customer results and exports the selected period"
   );
   expect(screen.getByText("Rozana doodh ki taqseem aur wasooli")).toBeInTheDocument();
   expect(screen.getByText("Shift-wise milk distribution")).toBeInTheDocument();
-  expect(screen.getByText("Subah")).toBeInTheDocument();
+  expect(screen.getAllByText("Subah").length).toBeGreaterThan(0);
   expect(screen.queryByText("morning")).not.toBeInTheDocument();
   expect(screen.getAllByText("Rs 900").length).toBeGreaterThan(0);
   expect(reportMocks.buildPdfReport.mock.calls[0]?.[1]).toEqual(expect.arrayContaining([
     expect.objectContaining({ title: "Grand summary", rows: expect.arrayContaining([expect.objectContaining({ item: "Khata billed", value: "Rs 600" })]) }),
     expect.objectContaining({ title: "Daily milk distribution and collections", rows: expect.arrayContaining([expect.objectContaining({ khata_litres: "4 L", cash_received: "Rs 300" })]) }),
     expect.objectContaining({ title: "Shift distribution and collections", rows: expect.arrayContaining([expect.objectContaining({ milk_shift: "Subah", khata_delivery_amount: "Rs 600" })]) }),
+      expect.objectContaining({ title: "Milk hold (included in allocated; not sold or income)", rows: [expect.objectContaining({ animal_or_scope: "101", event_type: "Vaccine", held_litres: "2 L", hold_through: "2026-10-19" })] }),
   ]));
   expect(reportMocks.downloadBlob).toHaveBeenCalledWith("milk-report-2026-10-16-to-2026-10-16.pdf", expect.any(Blob));
+});
+
+it("exports matching summary, daily, shift, hold, and customer values to CSV", async () => {
+  const user = userEvent.setup();
+  withdrawalRpc.mockImplementation(() => abortableWithdrawalResponse([{ report_date: "2026-10-16", milk_shift: "morning", withheld_litres: 2,
+    held_animals: [{ tag: "101", litres: 2, until: "2026-10-19", event_types: ["deworming"] }] }]));
+  renderWithQuery(<MilkReport />);
+  await screen.findByRole("heading", { name: "2026-10-16 se 2026-10-16 ka grand summary" });
+  await user.click(screen.getByRole("button", { name: "CSV download" }));
+  await waitFor(() => expect(reportMocks.downloadFile).toHaveBeenCalledOnce());
+  const [filename, csv, mime] = reportMocks.downloadFile.mock.calls[0] as [string, string, string];
+  expect(filename).toBe("milk-report-2026-10-16-to-2026-10-16.csv");
+  expect(mime).toBe("text/csv;charset=utf-8");
+  expect(csv).toContain("Milk hold");
+  expect(csv).toContain('"Grand summary",,,"Aakhir ka doodh balance","5 L"');
+  expect(csv).toContain('"Daily milk distribution","2026-10-16"');
+  expect(csv).toContain('"Shift distribution","2026-10-16","Subah"');
+  expect(csv).toContain('"Milk hold","2026-10-16","Subah"');
+  expect(csv).toContain('"Deworming"');
+  expect(csv).toContain('"Customer sales and outstanding"');
+  expect(screen.getByRole("status")).toHaveTextContent("CSV download ho gayi");
+});
+
+it("paginates long report tables but keeps every row in CSV and PDF exports", async () => {
+  const user = userEvent.setup();
+  const dates = Array.from({ length: 61 }, (_, index) => new Date(Date.UTC(2026, 7, 17 + index)).toISOString().slice(0, 10));
+  reportMocks.loadMilkReportBounds.mockResolvedValueOnce({ first_date: dates[0], last_date: "2026-10-16" });
+
+  const { client } = renderWithQuery(<MilkReport />);
+  await screen.findByRole("heading", { name: "2026-10-16 se 2026-10-16 ka grand summary" });
+
+  reportMocks.loadMilkReportDistributionDaily.mockResolvedValueOnce(dates.map((report_date) => ({
+    report_date, opening_litres: 0, produced_litres: 1, available_litres: 1, khata_litres: 0, cash_litres: 0,
+    free_litres: 0, farm_use_litres: 0, wasted_litres: 0, allocated_litres: 0, remaining_litres: 1,
+    khata_delivery_amount: 0, company_bill_amount: 0, khata_amount: 0, cash_sale_amount: 0, total_sales_amount: 0,
+    cash_received: 0, galla_cash_received: 0, free_details: [], farm_use_details: [], waste_details: [],
+  })));
+  reportMocks.loadMilkReportDistributionShifts.mockResolvedValueOnce(dates.slice(0, 51).map((report_date) => ({
+    report_date, milk_shift: "morning", opening_litres: 0, produced_litres: 1, available_litres: 1, khata_litres: 0,
+    cash_litres: 0, free_litres: 0, farm_use_litres: 0, wasted_litres: 0, allocated_litres: 0, remaining_litres: 1,
+    khata_delivery_amount: 0, cash_sale_amount: 0, cash_received: 0, galla_cash_received: 0,
+    free_details: [], farm_use_details: [], waste_details: [],
+  })));
+  reportMocks.loadMilkReportCustomers.mockResolvedValueOnce(Array.from({ length: 51 }, (_, index) => ({
+    customer_id: `buyer-${index + 1}`, name: `Buyer ${index + 1}`, kind: "regular", sort_order: index,
+    litres: 1, charged: 1, paid: 0, outstanding: 1,
+  })));
+  withdrawalRpc.mockImplementationOnce(() => abortableWithdrawalResponse(dates.slice(0, 51).map((report_date, index) => ({
+    report_date, milk_shift: "morning", withheld_litres: 1,
+    held_animals: [{ tag: `A${index + 1}`, litres: 1, until: report_date, event_types: ["vaccine"] }],
+  }))));
+
+  await user.click(screen.getByRole("button", { name: "Sab record" }));
+  await screen.findByRole("heading", { name: "2026-08-17 se 2026-10-16 ka grand summary" });
+
+  const dailyPanel = screen.getByRole("heading", { name: "Rozana doodh ki taqseem aur wasooli" }).closest("section");
+  expect(dailyPanel).not.toBeNull();
+  expect(within(dailyPanel!).getAllByRole("row")).toHaveLength(51);
+  expect(within(dailyPanel!).getByText(dates[49])).toBeInTheDocument();
+  expect(within(dailyPanel!).queryByText(dates[50])).not.toBeInTheDocument();
+
+  await user.click(screen.getByRole("button", { name: "Rozana agla safha" }));
+  expect(within(dailyPanel!).getAllByRole("row")).toHaveLength(12);
+  expect(within(dailyPanel!).getByText(dates[50])).toBeInTheDocument();
+  expect(within(dailyPanel!).getByText(dates[60])).toBeInTheDocument();
+  await user.click(screen.getByRole("button", { name: "Rozana pichla safha" }));
+
+  const shiftPanel = screen.getByRole("heading", { name: "Shift-wise milk distribution" }).closest("section");
+  expect(shiftPanel).not.toBeNull();
+  expect(within(shiftPanel!).getAllByRole("row")).toHaveLength(51);
+  await user.click(screen.getByRole("button", { name: "Shift agla safha" }));
+  expect(within(shiftPanel!).getAllByRole("row")).toHaveLength(2);
+
+  const holdPanel = screen.getByRole("heading", { name: "Milk hold" }).closest("section");
+  expect(holdPanel).not.toBeNull();
+  expect(within(holdPanel!).getAllByRole("row")).toHaveLength(51);
+  await user.click(screen.getByRole("button", { name: "Milk hold agla safha" }));
+  expect(within(holdPanel!).getAllByRole("row")).toHaveLength(2);
+
+  const customerPanel = screen.getByRole("heading", { name: "Customer-wise sales aur baqaya" }).closest("section");
+  expect(customerPanel).not.toBeNull();
+  expect(within(customerPanel!).getAllByRole("row")).toHaveLength(51);
+  await user.click(screen.getByRole("button", { name: "Customer agla safha" }));
+  expect(within(customerPanel!).getAllByRole("row")).toHaveLength(2);
+
+  await user.click(screen.getByRole("button", { name: "CSV download" }));
+  await waitFor(() => expect(reportMocks.downloadFile).toHaveBeenCalledOnce());
+  expect(reportMocks.downloadFile.mock.calls[0]?.[1]).toContain(dates[60]);
+  expect(reportMocks.downloadFile.mock.calls[0]?.[1]).toContain("Buyer 51");
+
+  await user.click(screen.getByRole("button", { name: "PDF download" }));
+  await waitFor(() => expect(reportMocks.buildPdfReport).toHaveBeenCalledOnce());
+  const sections = reportMocks.buildPdfReport.mock.calls[0]?.[1] as Array<{ title: string; rows: unknown[] }>;
+  expect(sections.find((section) => section.title === "Daily milk distribution and collections")?.rows).toHaveLength(61);
+  expect(sections.find((section) => section.title === "Shift distribution and collections")?.rows).toHaveLength(51);
+  expect(sections.find((section) => section.title === "Milk hold (included in allocated; not sold or income)")?.rows).toHaveLength(51);
+  expect(sections.find((section) => section.title === "Customer sales and outstanding")?.rows).toHaveLength(51);
+
+  const queryKey = ["milk-report", dates[0], "2026-10-16"] as const;
+  const currentReport = client.getQueryData<{ withdrawals: unknown[] } & Record<string, unknown>>(queryKey);
+  expect(currentReport?.withdrawals).toHaveLength(51);
+  client.setQueryData(queryKey, { ...currentReport, withdrawals: currentReport!.withdrawals.slice(0, 10) });
+  await waitFor(() => expect(within(holdPanel!).getAllByRole("row")).toHaveLength(11));
+  expect(within(holdPanel!).getByText("A10")).toBeInTheDocument();
+  expect(within(holdPanel!).queryByText("A51")).not.toBeInTheDocument();
 });
 
 it("waits for the database date bounds before enabling all-records period", async () => {

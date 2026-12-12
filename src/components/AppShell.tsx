@@ -12,18 +12,20 @@ import { CalendarIcon } from "./InventoryIcons";
 import LogoMark from "./LogoMark";
 import SubscriptionNotice from "./SubscriptionNotice";
 import PdfPreviewHost from "./PdfPreviewHost";
+import { can, useFarmAccess } from "@/lib/farm-access";
+import { changeAssistantPin, validateNewPin, validatePin } from "@/lib/assistant-auth";
 import { useLanguage } from "./LanguageProvider";
 
 const NAV = [
-  { href: "/", key: "nav.home", Icon: HomeIcon },
-  { href: "/janwar/", key: "nav.animals", Icon: CowIcon },
-  { href: "/doodh/", key: "nav.milk", Icon: CanIcon },
-  { href: "/khata/", key: "nav.khata", Icon: BookIcon },
-  { href: "/galla/", key: "nav.galla", Icon: CoinsIcon },
-  { href: "/kharcha/", key: "nav.expenses", Icon: WalletIcon },
-  { href: "/inventory/", key: "nav.inventory", Icon: BoxesIcon },
-  { href: "/workers/", key: "nav.workers", Icon: PeopleIcon },
-  { href: "/reports/", key: "nav.reports", Icon: ReportIcon },
+  { href: "/", key: "nav.home", Icon: HomeIcon, permission: "dashboard.view" },
+  { href: "/janwar/", key: "nav.animals", Icon: CowIcon, permission: "animals.view" },
+  { href: "/doodh/", key: "nav.milk", Icon: CanIcon, permission: "milk.view" },
+  { href: "/khata/", key: "nav.khata", Icon: BookIcon, permission: "customers.view" },
+  { href: "/galla/", key: "nav.galla", Icon: CoinsIcon, permission: "galla.view" },
+  { href: "/kharcha/", key: "nav.expenses", Icon: WalletIcon, permission: "expenses.view" },
+  { href: "/inventory/", key: "nav.inventory", Icon: BoxesIcon, permission: "inventory.view" },
+  { href: "/workers/", key: "nav.workers", Icon: PeopleIcon, permission: "workers.view" },
+  { href: "/reports/", key: "nav.reports", Icon: ReportIcon, permission: "reports.view" },
 ];
 
 const isActive = (path: string, href: string) => (href === "/" ? path === "/" : path.startsWith(href.replace(/\/$/, "")));
@@ -47,12 +49,94 @@ const subscribeAnimalLanguage = (notify: () => void) => {
 };
 const animalLanguageIsUrdu = () => localStorage.getItem("animal-language") === "ur";
 
+function assistantRoutePermission(path: string) {
+  const clean = path.replace(/\/$/, "") || "/";
+  if (clean === "/") return "dashboard.view";
+  if (clean.startsWith("/janwar")) return "animals.view";
+  if (clean.startsWith("/doodh")) return "milk.view";
+  if (clean.startsWith("/inventory")) return "inventory.view";
+  if (clean.startsWith("/workers")) return "workers.view";
+  if (clean.startsWith("/khata")) return "customers.view";
+  if (clean.startsWith("/galla")) return "galla.view";
+  if (clean.startsWith("/kharcha")) return "expenses.view";
+  if (clean.startsWith("/reports")) return "reports.view";
+  if (clean.startsWith("/settings") || clean.startsWith("/history")) return "settings.view";
+  return "dashboard.view";
+}
+
+function AssistantPinButton() {
+  const [open, setOpen] = useState(false);
+  const [currentPin, setCurrentPin] = useState("");
+  const [newPin, setNewPin] = useState("");
+  const [confirmPin, setConfirmPin] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const save = async () => {
+    const issue = validatePin(currentPin) ?? validateNewPin(newPin);
+    if (issue) { setError(issue); return; }
+    if (newPin !== confirmPin) { setError("Naya PIN dono jagah aik jaisa likhein."); return; }
+    setBusy(true); setError("");
+    try { await changeAssistantPin(currentPin, newPin); setOpen(false); setCurrentPin(""); setNewPin(""); setConfirmPin(""); }
+    catch (saveError) { setError(saveError instanceof Error ? saveError.message : "PIN save nahi hua."); }
+    finally { setBusy(false); }
+  };
+  return (
+    <>
+      <button type="button" onClick={() => setOpen(true)} className="min-h-10 rounded-xl px-2 text-left text-sm font-semibold text-berseem hover:bg-berseem-soft">PIN badlein</button>
+      {open && (
+        <div role="dialog" aria-modal="true" aria-label="PIN badlein" className="fixed inset-0 z-[70] grid place-items-center bg-ink/40 p-4">
+          <form onSubmit={(event) => { event.preventDefault(); void save(); }} className="w-full max-w-sm rounded-2xl bg-paper p-5 shadow-xl">
+            <h2 className="font-display text-xl font-bold">Apna PIN badlein</h2>
+            <p className="mt-1 text-sm text-muted">4 digit ka naya PIN sirf aap ko maloom ho.</p>
+            <div className="mt-4 grid gap-3">
+              <label className="font-semibold">Maujooda PIN<input autoFocus required inputMode="numeric" maxLength={4} type="password" value={currentPin} onChange={(event) => setCurrentPin(event.target.value.replace(/\D/g, "").slice(0, 4))} className="mt-1 min-h-11 w-full rounded-xl border border-line px-3" /></label>
+              <label className="font-semibold">Naya PIN<input required inputMode="numeric" maxLength={4} type="password" value={newPin} onChange={(event) => setNewPin(event.target.value.replace(/\D/g, "").slice(0, 4))} className="mt-1 min-h-11 w-full rounded-xl border border-line px-3" /></label>
+              <label className="font-semibold">Naya PIN dobara<input required inputMode="numeric" maxLength={4} type="password" value={confirmPin} onChange={(event) => setConfirmPin(event.target.value.replace(/\D/g, "").slice(0, 4))} className="mt-1 min-h-11 w-full rounded-xl border border-line px-3" /></label>
+              {error && <p role="alert" className="text-sm text-udhaar">{error}</p>}
+              <div className="flex gap-2">
+                <button type="button" onClick={() => setOpen(false)} disabled={busy} className="min-h-11 flex-1 rounded-xl border border-line font-semibold">Cancel</button>
+                <button disabled={busy} className="min-h-11 flex-1 rounded-xl bg-berseem font-bold text-white disabled:opacity-50">{busy ? "Save ho raha hai…" : "PIN save karein"}</button>
+              </div>
+            </div>
+          </form>
+        </div>
+      )}
+    </>
+  );
+}
+
 export default function AppShell({ children }: { children: ReactNode }) {
   const { translate } = useLanguage();
+  const access = useFarmAccess();
   const path = usePathname() || "/";
   const hydrated = useSyncExternalStore(subscribeHydration, clientHydrated, serverHydrated);
+  const animalUrdu = useSyncExternalStore(subscribeAnimalLanguage, animalLanguageIsUrdu, serverHydrated);
+  const animalLabel = animalUrdu ? "جانور" : "Animal";
+  const animalRoute = isActive(path, "/janwar/");
+  const [animalMenuOverride, setAnimalMenuOverride] = useState<boolean>();
+  const animalDrawer = useRef<HTMLDialogElement>(null);
+  const animalExpanded = animalRoute && (animalMenuOverride ?? true);
+  const animalLinks = [
+    { href: "/janwar/weight/", label: animalUrdu ? "وزن کا ڈیش بورڈ" : "Weight Dashboard" },
+    { href: "/janwar/add-weight/", label: animalUrdu ? "وزن درج کریں" : "Add Weight" },
+  ];
+  const isSettingsPage = path === "/settings" || path.startsWith("/settings/");
   const settings = useQuery({ queryKey: ["settings"], queryFn: getSettings });
-  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(() => isSettingsPage);
+  const sidebarBeforeSettings = useRef<boolean | null>(null);
+  useEffect(() => {
+    if (isSettingsPage) {
+      if (sidebarBeforeSettings.current === null) {
+        sidebarBeforeSettings.current = sidebarCollapsed;
+        setSidebarCollapsed(true);
+      }
+    } else if (sidebarBeforeSettings.current !== null) {
+      setSidebarCollapsed(sidebarBeforeSettings.current);
+      sidebarBeforeSettings.current = null;
+    }
+    // Capture the user's current app-menu preference only when entering/leaving Settings.
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- Sidebar state is intentionally sampled at route transition.
+  }, [isSettingsPage]);
   // Start with the server-safe width, then restore the user's saved preference
   // after hydration. Reading storage during initial render makes Next retain the
   // server default on a full reload.
@@ -105,8 +189,8 @@ export default function AppShell({ children }: { children: ReactNode }) {
 
   const resizeWithKeyboard = (event: KeyboardEvent<HTMLDivElement>) => {
     const step = event.shiftKey ? 32 : 16;
-    if (event.key === "ArrowLeft") { event.preventDefault(); updateSidebarWidth(sidebarWidth - step); }
-    if (event.key === "ArrowRight") { event.preventDefault(); updateSidebarWidth(sidebarWidth + step); }
+    if (event.key === "ArrowLeft") { event.preventDefault(); updateSidebarWidth(sidebarWidth + (animalRoute && animalUrdu ? step : -step)); }
+    if (event.key === "ArrowRight") { event.preventDefault(); updateSidebarWidth(sidebarWidth + (animalRoute && animalUrdu ? -step : step)); }
     if (event.key === "Home") { event.preventDefault(); updateSidebarWidth(SIDEBAR_MIN_WIDTH); }
     if (event.key === "End") { event.preventDefault(); updateSidebarWidth(SIDEBAR_MAX_WIDTH); }
   };
@@ -117,6 +201,10 @@ export default function AppShell({ children }: { children: ReactNode }) {
     const currentPath = path.replace(/\/$/, "") || "/";
     const destinationPath = destination.pathname.replace(/\/$/, "") || "/";
     if (destination.origin !== window.location.origin || (destinationPath === currentPath && destination.search === window.location.search && destination.hash === window.location.hash)) return;
+    if (currentPath === "/settings" && destinationPath !== "/settings" && document.documentElement.dataset.settingsDirty === "true" && !window.confirm("Tabdeeli save nahi hui. Kya aap usay chhor kar aagay jana chahte hain?")) {
+      event.preventDefault();
+      return;
+    }
 
     setIsNavigating(true);
     if (navigationTimer.current) clearTimeout(navigationTimer.current);
@@ -126,33 +214,24 @@ export default function AppShell({ children }: { children: ReactNode }) {
     }, 10_000);
   };
 
-  const animalUrdu = useSyncExternalStore(subscribeAnimalLanguage, animalLanguageIsUrdu, serverHydrated);
-  const animalLabel = animalUrdu ? "جانور" : "Animal";
-  const animalRoute = isActive(path, "/janwar/");
-  const [animalMenuOverride, setAnimalMenuOverride] = useState<boolean>();
-  const animalDrawer = useRef<HTMLDialogElement>(null);
-  const animalExpanded = animalRoute && (animalMenuOverride ?? true);
-  const animalLinks = [
-    { href: "/janwar/weight/", label: animalUrdu ? "وزن کا ڈیش بورڈ" : "Weight Dashboard" },
-    { href: "/janwar/add-weight/", label: animalUrdu ? "وزن درج کریں" : "Add Weight" },
-  ];
-
   const inventory = path.replace(/\/$/, "") === "/inventory";
   const collapsed = sidebarCollapsed;
   const localizedNav = NAV.map((item) => ({ ...item, label: translate(item.key) }));
+  const visibleNav = localizedNav.filter((item) => can(access, item.permission));
+  const routeAllowed = can(access, assistantRoutePermission(path));
   const desktopNav = inventory ? [
-    ...localizedNav.filter(({ href }) => href !== "/galla/" && href !== "/kharcha/").map((item) =>
+    ...visibleNav.filter(({ href }) => href !== "/galla/" && href !== "/kharcha/").map((item) =>
       item.href === "/" ? { ...item, label: translate("nav.home") } :
       item.href === "/khata/" ? { ...item, Icon: WalletIcon } :
       item.href === "/reports/" ? { ...item, Icon: ChartIcon } : item),
-    { href: "/settings/", label: translate("nav.settings"), Icon: SettingsIcon },
-  ] : localizedNav;
+    ...(can(access, "settings.view") ? [{ href: "/settings/", label: "Settings", Icon: SettingsIcon, permission: "settings.view" }] : []),
+  ] : visibleNav;
   const contentWidth = inventory || sidebarCollapsed ? "max-w-none" : "max-w-[1536px]";
 
   return (
     <div dir={animalRoute && animalUrdu ? "rtl" : undefined} className="min-h-dvh lg:flex">
       {/* Laptop: side menu */}
-      <aside style={{ width: sidebarCollapsed ? 64 : sidebarWidth }} className={`hidden lg:sticky lg:top-0 lg:h-dvh lg:shrink-0 lg:flex-col lg:border-e lg:py-6 lg:border-line lg:bg-paper lg:flex ${sidebarCollapsed ? "lg:px-2" : "lg:px-4"}`}>
+      <aside style={{ width: sidebarCollapsed ? 64 : sidebarWidth }} className={`hidden transition-[width] duration-300 ease-out motion-reduce:transition-none lg:sticky lg:top-0 lg:h-dvh lg:shrink-0 lg:flex-col lg:border-e lg:py-6 lg:border-line lg:bg-paper lg:flex ${sidebarCollapsed ? "lg:px-2" : "lg:px-4"}`}>
         <div className={`flex items-start pb-6 ${inventory && !sidebarCollapsed ? "justify-start gap-2 border-b border-line px-2" : sidebarCollapsed ? "justify-center" : "justify-between gap-2 px-3"}`}>
           {!collapsed && <div className="flex min-w-0 items-center gap-2">
             <LogoMark size={36} />
@@ -168,7 +247,7 @@ export default function AppShell({ children }: { children: ReactNode }) {
             aria-controls="desktop-main-nav"
             title={sidebarCollapsed ? "Menu dikhayein" : "Menu chhupayein"}
             onClick={() => setSidebarCollapsed((value) => !value)}
-            className="flex min-h-10 min-w-10 shrink-0 items-center justify-center rounded-xl border border-line text-berseem hover:bg-berseem-soft"
+            className="flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-xl border border-line text-berseem hover:bg-berseem-soft"
           >
             <BackIcon width={18} height={18} className={sidebarCollapsed ? "rotate-180" : undefined} />
           </button>
@@ -176,29 +255,26 @@ export default function AppShell({ children }: { children: ReactNode }) {
         <nav id="desktop-main-nav" aria-label="Main" className={collapsed ? "hidden" : `flex flex-col gap-1 ${inventory ? "mt-3" : ""}`}>
           {desktopNav.map(({ href, label, Icon }) => {
             const on = isActive(path, href);
-            if (href === "/janwar/") return <div key={href} dir={animalUrdu ? "rtl" : "ltr"}>
-              <Link href={href} aria-expanded={animalExpanded} aria-controls="animal-nav" aria-current={path.replace(/\/$/, "") === "/janwar" ? "page" : undefined}
-                className={`flex min-h-11 items-center gap-3 rounded-xl px-3 py-2.5 text-[15px] font-semibold ${on ? "bg-berseem-soft text-berseem-deep" : "text-muted hover:bg-ground"}`}
-                onClick={(event) => {
-                  if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
-                  if (path.replace(/\/$/, "") === "/janwar" && !window.location.search) {
-                    event.preventDefault();
-                    setAnimalMenuOverride(!animalExpanded);
-                  } else {
-                    setAnimalMenuOverride(true);
-                    showNavigation(event, href);
-                  }
-                }}>
-                <Icon className="nav-icon" /> {animalLabel}<BackIcon width={15} height={15} className={`ms-auto ${animalExpanded ? "rotate-90" : "-rotate-90"}`} />
-              </Link>
-              <div id="animal-nav" hidden={!animalExpanded}>
-                {animalLinks.map((item) => <Link key={item.href} href={item.href} aria-current={isActive(path, item.href) ? "page" : undefined}
-                  onClick={(event) => showNavigation(event, item.href)}
-                  className={`flex min-h-11 items-center gap-3 rounded-lg px-5 text-sm ${isActive(path, item.href) ? "bg-berseem-soft font-semibold text-berseem-deep" : "text-muted"}`}>
-                  <span aria-hidden="true">–</span>{item.label}
-                </Link>)}
+            if (href === "/janwar/") return (
+              <div key={href}>
+                <Link href={href} aria-expanded={animalExpanded} aria-controls="animal-nav" aria-current={path.replace(/\/$/, "") === "/janwar" ? "page" : undefined}
+                  onClick={(event) => {
+                    const onAnimalList = (path.replace(/\/$/, "") || "/") === "/janwar";
+                    if (onAnimalList) setAnimalMenuOverride(!animalExpanded);
+                    else { setAnimalMenuOverride(true); showNavigation(event, href); }
+                  }}
+                  className={`flex min-h-11 items-center gap-3 rounded-xl px-3 py-2.5 text-[15px] font-semibold ${on ? "bg-berseem-soft text-berseem-deep" : "text-muted hover:bg-ground hover:text-ink"}`}>
+                  <Icon className="nav-icon" />{animalLabel}<BackIcon width={15} height={15} className={`ms-auto ${animalExpanded ? "rotate-90" : "-rotate-90"}`} />
+                </Link>
+                <div id="animal-nav" hidden={!animalExpanded} className="ms-4 mt-1 grid gap-1">
+                  {animalLinks.map((item) => <Link key={item.href} href={item.href} aria-current={isActive(path, item.href) ? "page" : undefined}
+                    onClick={(event) => showNavigation(event, item.href)}
+                    className={`flex min-h-11 items-center gap-3 rounded-lg px-5 text-sm ${isActive(path, item.href) ? "bg-berseem-soft font-semibold text-berseem-deep" : "text-muted hover:bg-ground"}`}>
+                    <span aria-hidden="true">–</span>{item.label}
+                  </Link>)}
+                </div>
               </div>
-            </div>;
+            );
             return (
               <Link
                 key={href}
@@ -213,16 +289,16 @@ export default function AppShell({ children }: { children: ReactNode }) {
             );
           })}
         </nav>
-        {!inventory && <div className={`mt-auto flex flex-col gap-2 ${sidebarCollapsed ? "items-center" : "px-3"}`}>
-          <Link href="/settings/" onClick={(event) => showNavigation(event, "/settings/")} aria-label={translate("nav.settings")} aria-current={isActive(path, "/settings/") ? "page" : undefined} title={translate("nav.settings")} className="flex min-h-10 w-10 items-center justify-center rounded-xl text-berseem hover:bg-berseem-soft">
-            <SettingsIcon width={19} height={19} />
-          </Link>
+        <div className={`mt-auto flex flex-col gap-2 ${sidebarCollapsed ? "items-center" : "px-3"}`}>
+          {access.role === "assistant" && !sidebarCollapsed && <><p className="truncate px-2 text-sm font-semibold text-berseem-deep" title={access.name ?? "Super worker"}>⭐ {access.name ?? "Super worker"}</p><AssistantPinButton /></>}
+          {!inventory && can(access, "settings.view") && <Link href="/settings/" onClick={(event) => showNavigation(event, "/settings/")} aria-label={translate("nav.settings")} aria-current={isActive(path, "/settings/") ? "page" : undefined} title={sidebarCollapsed ? "Settings · Farm ki tarteeb" : undefined} className={`flex min-h-12 items-center gap-3 rounded-xl px-3 py-2 font-semibold ${isActive(path, "/settings/") ? "bg-berseem-soft text-berseem-deep" : "text-berseem hover:bg-berseem-soft"}`}>
+            <SettingsIcon width={21} height={21} className="shrink-0" />
+            {!sidebarCollapsed && <span className="min-w-0"><span className="block leading-5">Settings</span><span className="block text-xs font-normal text-muted">Farm ki tarteeb</span></span>}
+          </Link>}
           {process.env.NEXT_PUBLIC_REQUIRE_AUTH === "true" && <button type="button" onClick={() => void getSupabase().auth.signOut()} aria-label={translate("nav.signOut")} title={sidebarCollapsed ? translate("nav.signOut") : undefined} className={`flex min-h-10 items-center gap-2 rounded-xl text-sm font-semibold text-berseem hover:bg-berseem-soft ${sidebarCollapsed ? "w-10 justify-center" : "px-2"}`}><SignOutIcon width={19} height={19} />{!sidebarCollapsed && translate("nav.signOut")}</button>}
-          {!sidebarCollapsed && <p className="text-xs text-muted">{translate("nav.farmAccounts")}</p>}
-        </div>}
-        {!sidebarCollapsed && <div role="separator" aria-label="Sidebar ki chaudai badlein" aria-orientation="vertical" aria-valuemin={SIDEBAR_MIN_WIDTH} aria-valuemax={SIDEBAR_MAX_WIDTH} aria-valuenow={sidebarWidth} tabIndex={0} onPointerDown={beginSidebarResize} onKeyDown={resizeWithKeyboard} className="absolute inset-y-0 -end-1 z-20 hidden w-2 cursor-col-resize touch-none outline-none after:absolute after:inset-y-0 after:left-1/2 after:w-px after:-translate-x-1/2 after:bg-transparent hover:after:bg-berseem focus-visible:after:bg-berseem lg:block" />}
+          {!sidebarCollapsed && <p className="text-xs text-muted">{inventory ? translate("shell.bookkeeping") : translate("nav.farmAccounts")}</p>}
+        </div>
         {!sidebarCollapsed && <div role="separator" aria-label="Sidebar ki chaudai badlein" aria-orientation="vertical" aria-valuemin={SIDEBAR_MIN_WIDTH} aria-valuemax={SIDEBAR_MAX_WIDTH} aria-valuenow={sidebarWidth} tabIndex={0} onPointerDown={beginSidebarResize} onKeyDown={resizeWithKeyboard} className="absolute inset-y-0 -right-1 z-20 hidden w-2 cursor-col-resize touch-none outline-none after:absolute after:inset-y-0 after:left-1/2 after:w-px after:-translate-x-1/2 after:bg-transparent hover:after:bg-berseem focus-visible:after:bg-berseem lg:block" />}
-        {inventory && !sidebarCollapsed && <div className="mt-auto border-t border-line px-2 pt-4 text-center text-sm text-muted">{translate("shell.bookkeeping")}</div>}
       </aside>
 
       <main className={`min-w-0 flex-1 pb-28 ${inventory ? "bg-ground lg:pb-0" : "lg:pb-12"}`}>
@@ -239,8 +315,8 @@ export default function AppShell({ children }: { children: ReactNode }) {
             </details>
           </div>
         </header>}
-        {process.env.NEXT_PUBLIC_APP_ENV === "staging" && stagingNoticeVisible && <div role="status" className="flex items-center justify-center gap-3 border-b border-amber-300 bg-amber-50 px-4 py-2 text-center text-sm font-semibold text-amber-950"><span>{translate("shell.demoWarning")}</span><button type="button" aria-label={translate("shell.closeDemoWarning")} onClick={() => setStagingNoticeVisible(false)} className="flex min-h-8 min-w-8 shrink-0 items-center justify-center rounded-full text-lg leading-none hover:bg-amber-100">×</button></div>}
-        <div className="flex items-center gap-3 px-4 pt-2 lg:hidden"><div className="flex min-w-0 flex-1 items-center gap-2"><LogoMark size={32} /><span className="truncate font-display text-sm font-bold">{settings.data?.farm_name || "Dairy Farm"}</span></div><Link href="/settings/" onClick={(event) => showNavigation(event, "/settings/")} aria-label={translate("settings.open")} className="flex min-h-11 min-w-11 items-center justify-center rounded-full border border-line bg-paper text-berseem"><SettingsIcon width={21} height={21} /></Link></div>
+        {process.env.NEXT_PUBLIC_APP_ENV === "staging" && stagingNoticeVisible && <div role="status" className="flex items-center justify-center gap-3 border-b border-amber-300 bg-amber-50 px-4 py-2 text-center text-sm font-semibold text-amber-950"><span>{translate("shell.demoWarning")}</span><button type="button" aria-label={translate("shell.closeDemoWarning")} onClick={() => setStagingNoticeVisible(false)} className="flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-full text-lg leading-none hover:bg-amber-100">×</button></div>}
+        {!isActive(path, "/settings/") && <div data-testid="mobile-farm-header" className="flex items-center gap-3 px-4 pt-2 lg:hidden"><div className="flex min-w-0 flex-1 items-center gap-2"><LogoMark size={32} /><span className="truncate font-display text-sm font-bold">{settings.data?.farm_name || "Dairy Farm"}</span></div>{can(access, "settings.view") && <Link data-testid="mobile-settings-shortcut" href="/settings/" onClick={(event) => showNavigation(event, "/settings/")} aria-label={translate("settings.open")} className="flex min-h-11 shrink-0 items-center gap-2 rounded-xl border border-line bg-paper px-3 text-berseem"><SettingsIcon width={20} height={20} /><span className="text-left"><span className="block text-sm font-bold leading-4">Settings</span><span className="block text-[10px] leading-3 text-muted">Farm ki tarteeb</span></span></Link>}</div>}
         {animalRoute && <div className="px-4 pt-2 lg:hidden">
           <button type="button" className="min-h-11 rounded-lg border border-line bg-paper px-3 font-semibold" aria-haspopup="dialog"
             aria-controls="animal-mobile-menu" onClick={() => animalDrawer.current?.showModal()}>{animalUrdu ? "جانوروں کا مینو" : "Animal menu"}</button>
@@ -248,22 +324,23 @@ export default function AppShell({ children }: { children: ReactNode }) {
             className="fixed inset-y-0 start-0 m-0 h-dvh max-h-none w-[min(280px,90vw)] overflow-y-auto bg-paper p-4 text-ink shadow-xl backdrop:bg-black/40">
             <nav aria-label={animalLabel}>
               <button type="button" className="min-h-11 px-2" onClick={() => animalDrawer.current?.close()}>{animalUrdu ? "بند کریں" : "Close"}</button>
-              {[{ href: "/janwar/", label: animalLabel }, ...animalLinks, ...localizedNav.filter(({ href }) => href !== "/janwar/")].map((item) => <Link key={item.href} href={item.href} aria-current={path.replace(/\/$/, "") === item.href.replace(/\/$/, "") ? "page" : undefined}
+              {[{ href: "/janwar/", label: animalLabel }, ...animalLinks, ...visibleNav.filter(({ href }) => href !== "/janwar/")].map((item) => <Link key={item.href} href={item.href} aria-current={path.replace(/\/$/, "") === item.href.replace(/\/$/, "") ? "page" : undefined}
                 className="flex min-h-11 items-center rounded-lg px-3 font-semibold aria-[current=page]:bg-berseem-soft"
                 onClick={(event) => { showNavigation(event, item.href); animalDrawer.current?.close(); }}>{animalLinks.some((link) => link.href === item.href) ? "– " : ""}{item.label}</Link>)}
             </nav>
           </dialog>
         </div>}
-        <div className={`mx-auto w-full ${path.startsWith("/doodh") ? "max-w-none" : contentWidth} transition-[max-width] duration-300 motion-reduce:transition-none`}><SubscriptionNotice>{children}</SubscriptionNotice></div>
+        <div className={`mx-auto w-full ${path.startsWith("/doodh") ? "max-w-none" : contentWidth} transition-[max-width] duration-300 motion-reduce:transition-none`}><SubscriptionNotice>{routeAllowed ? children : <section className="mx-auto max-w-lg p-8"><h1 className="font-display text-2xl font-bold">Is hissa ka access nahi hai</h1><p className="mt-2 text-muted">Farm admin se permission mangain. Aap ke Standard role mein yeh section shamil nahi hai.</p><Link href="/" className="mt-5 inline-flex min-h-11 items-center rounded-xl bg-berseem px-4 font-semibold text-white">Home par jayein</Link></section>}</SubscriptionNotice></div>
       </main>
 
       {/* Phone: bottom menu */}
       {!animalRoute && <nav
         aria-label="Main"
-        style={{ gridTemplateColumns: `repeat(${NAV.length}, minmax(44px, 1fr))` }}
-        className="fixed inset-x-0 bottom-0 z-20 grid overflow-x-auto border-t border-line bg-paper/95 px-0.5 pt-1 pb-[max(10px,env(safe-area-inset-bottom))] backdrop-blur lg:hidden"
+        style={{ gridTemplateColumns: `repeat(${visibleNav.length}, minmax(0, 1fr))` }}
+        className="fixed inset-x-0 bottom-0 z-20 grid border-t border-line bg-paper/95 px-0.5 pt-1 pb-[max(10px,env(safe-area-inset-bottom))] backdrop-blur lg:hidden"
       >
-        {localizedNav.map(({ href, label, Icon }) => {
+        {visibleNav.map(({ href, label: navLabel, Icon }) => {
+          const label = href === "/janwar/" ? animalLabel : navLabel;
           const on = isActive(path, href);
           return (
             <Link
@@ -278,7 +355,7 @@ export default function AppShell({ children }: { children: ReactNode }) {
               <span className={`flex h-7 w-9 items-center justify-center rounded-full ${on ? "bg-berseem-soft" : ""}`}>
                 <Icon className="nav-icon" width={21} height={21} />
               </span>
-              <span className="truncate">{label}</span>
+              <span className="min-w-0 max-w-full truncate tracking-tight">{label}</span>
             </Link>
           );
         })}

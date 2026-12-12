@@ -38,9 +38,13 @@ The [Final Farm Performance Report](steps/step-8-final-report.md) documents
 the consolidated report sources and their database calculations.
 The separate [historical workbook archive](HISTORICAL-IMPORT.md) keeps older
 source records view-only without changing live balances.
-Settings offers a manual farm-data download. It does not add a backup service
-or restore workflow. See [Step 9](steps/step-9-final-hardening.md) for the
-latest release and annual-access procedure.
+Settings offers a manual farm-data download and records when the browser
+successfully hands off a complete JSON download, so the owner can see when the
+last copy was requested. A reminder appears when no copy is recorded or the
+last handoff was more than seven days ago. This does not add a backup service
+or restore workflow; see [Step 8 launch work](steps/step-8-launch.md) and
+[Step 9](steps/step-9-final-hardening.md) for the limitations and release
+procedure.
 
 Staging is disposable; production is not. Do not copy real customer, animal,
 or financial records into staging. Never put a secret/service-role key in the

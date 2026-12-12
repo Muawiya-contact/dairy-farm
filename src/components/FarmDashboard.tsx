@@ -3,7 +3,7 @@
 import Link from "next/link";
 import Image from "next/image";
 import { useQuery } from "@tanstack/react-query";
-import { amount, loadMilkDayDistribution, longDate, money, useFarmData, type Animal } from "@/lib/farm-data";
+import { amount, loadMilkDayDistribution, loadMilkWithdrawalOverview, longDate, money, shortDate, useFarmData, type Animal } from "@/lib/farm-data";
 import { friendlyError } from "@/lib/errors";
 import { litres } from "@/lib/format";
 import { expectedShifts } from "@/lib/milk-shifts";
@@ -76,6 +76,7 @@ export default function FarmDashboard() {
   const d = query.data;
   const collections = useQuery({ queryKey: ["khata-collections", d?.today], queryFn: () => loadKhataCollections(d!.today), enabled: Boolean(d?.today) });
   const milkStock = useQuery({ queryKey: ["milk-day-distribution", d?.today], queryFn: () => loadMilkDayDistribution(d!.today), enabled: Boolean(d?.today), staleTime: 15_000 });
+  const milkHolds = useQuery({ queryKey: ["milk-withdrawal-overview", d?.today], queryFn: () => loadMilkWithdrawalOverview(d!.today), enabled: Boolean(d?.today), staleTime: 15_000, retry: false });
   const inventory = useQuery({ queryKey: ["dashboard-inventory-stock", d?.today], queryFn: () => getInventoryStock(d!.today), enabled: Boolean(d?.today), staleTime: 60_000 });
   const transactions = useQuery({
     queryKey: ["dashboard-transactions", d?.today],
@@ -113,6 +114,13 @@ export default function FarmDashboard() {
     <Body className="mt-1 grid gap-2 px-3 pb-4 sm:px-5 lg:grid-cols-12 lg:gap-2 lg:px-6">
       <FarmObservances today={d.today} settings={d.settings} className="lg:col-span-12" />
       <MonthCloseReminder today={d.today} goLiveDate={d.settings.go_live_date} />
+      {!!milkHolds.data?.length && <section aria-label="Aaj doodh hold par janwar" className="rounded-xl border border-rose-200 bg-rose-50 p-3 text-rose-950 lg:col-span-12">
+        <h2 className="font-semibold">Aaj {milkHolds.data.length} janwar doodh hold par</h2>
+        <ul className="mt-1 flex flex-wrap gap-x-4 gap-y-1 text-sm">{milkHolds.data.map((hold) => <li key={hold.animal_id}>
+          <Link href="/doodh/" className="font-semibold underline">{hold.tag} · {shortDate(hold.withdrawal_until)} tak</Link>
+          {hold.withdrawal_until === d.today && <span className="ml-2">{hold.tag}: kal se doodh bech sakte hain</span>}
+        </li>)}</ul>
+      </section>}
       <div className="dashboard-summary-grid grid gap-2 lg:col-span-12">
         {kpis.map(({ label, value, Icon, tone }) => <section key={label} className={`dashboard-summary-card relative min-w-0 overflow-hidden rounded-xl border bg-white p-2 shadow-sm ${tone === "green" ? "border-berseem" : tone === "blue" ? "border-sky-200" : tone === "amber" ? "border-amber-200" : "border-rose-200"}`}>
           <div className="flex items-center gap-1.5"><span className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg ${tone === "green" ? "bg-berseem-soft text-berseem-deep" : tone === "blue" ? "bg-sky-50 text-sky-700" : tone === "amber" ? "bg-amber-50 text-amber-700" : "bg-rose-50 text-rose-700"}`}><Icon width={18} height={18} /></span><div className="min-w-0"><p className="truncate text-[10px] font-semibold text-muted">{label}</p><p className="dashboard-summary-value font-display text-lg font-extrabold leading-tight sm:text-xl">{value}</p></div></div>

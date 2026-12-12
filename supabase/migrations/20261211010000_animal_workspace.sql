@@ -1,3 +1,6 @@
+-- Restored verbatim from staging's applied migration record 20261211010000_animal_workspace.
+-- This source was absent from the repository; keep it to reproduce the staging schema on fresh databases.
+
 alter table public.animals add column photo_thumb_path text
   check (photo_thumb_path is null or (
     photo_path is not null
@@ -20,6 +23,7 @@ do $$ begin
 end $$;
 
 alter table public.animals add column is_demo boolean not null default false;
+
 alter table public.animals add column herd_status text
   check (herd_status in ('breeder','pregnant','dry','milking','pre_milk','calf','other'));
 
@@ -109,8 +113,11 @@ begin
 end $$;
 
 revoke all on function public.animal_workspace(text,text,text,text,text,text[],int,int,int,boolean) from public, anon;
+
 revoke all on function public.create_herd_animal(text,text,text,text,date,numeric) from public, anon;
+
 grant execute on function public.animal_workspace(text,text,text,text,text,text[],int,int,int,boolean) to authenticated;
+
 grant execute on function public.create_herd_animal(text,text,text,text,date,numeric) to authenticated;
 
 do $$ begin

@@ -18,6 +18,17 @@ NEXT_PUBLIC_APP_ENV=staging
 
 The publishable key is safe for the browser; service-role keys, access tokens and database passwords are not. A build fails if a required value is missing, if its Supabase project does not match `NEXT_PUBLIC_APP_ENV`, or if production does not require sign-in. Staging displays a demo banner on every screen.
 
+### Upcoming Sehat sections
+
+`NEXT_PUBLIC_SHOW_UPCOMING_SEHAT` is read at build time. On the staging demo
+site, set it to `true` in the `production` context (the staging site's `main`
+deploy) and the `deploy-preview` context so reviewers can test the Vaccination
+and Mastitis placeholder sections. On the production site, set it to `false`
+in both `production` and `deploy-preview`; production-connected previews must
+not show unfinished screens. If the value is missing or anything other than
+`true`, only the complete Ilaj aur milk hold section is shown. Updating the
+value requires a new build/deploy.
+
 The separate production Netlify site is connected to the `production` branch. Keep its site-level **Builds** variables set to:
 
 ```text
@@ -43,6 +54,26 @@ values (true, '<owner-user-uid>'::uuid);
 After migration `20261015000043_farm_editors.sql` is applied to **production**, invite two more people in that project's **Authentication → Users → Add user → Send invitation**. Each person uses their own email and password; they do not need access to the Supabase dashboard. Never send passwords or secret keys to the development team. The invitation should open `https://dairy-app-prod.netlify.app/` and show **Naya password banayein**; the recipient saves a password there, then uses the regular sign-in form next time. If an earlier invitation went to localhost, changing Site URL does not repair that already-issued link. Send a fresh invitation if the user is still unconfirmed; if they are already confirmed, use **Password bhool gaye?** on the production site to create a password. A user who already has a password can just sign in.
 
 The production sign-in page also has **Password bhool gaye?**. It asks Supabase Auth to email a reset link and redirects back to the same production site's root, where the password form uses `updateUser`. Add that exact root URL to production Auth's allowed redirect URLs, and verify the reset email with one authorized farm account after release. Supabase's default email sender only delivers to addresses belonging to the Supabase organization team and is limited to two emails per hour; configure a custom SMTP provider before expecting invitations or resets to reach other farm users. The form gives the same success response whether an email belongs to a farm account or not.
+
+## Assistant phone/PIN access
+
+Assistant accounts are created by the farm owner in **Settings → Team & Assistants**. They use a phone number and a four-digit PIN; the PIN is bcrypt-hashed, and Supabase Auth receives only a server-derived password. The database limits each owner to five active assistants. The Standard preset is intentionally conservative: dashboard, animal records, new milk entries, stock visibility, and care tasks are available; financial sections, exports, settings, staff/payroll, deletion, and historical corrections remain restricted.
+
+### Forgotten Super-worker PIN
+
+An owner cannot view, edit, reset, or reassign a Super worker’s PIN after creation. This is intentional: the temporary PIN is shown once and the Super worker must change it at first sign-in. If it is forgotten, the worker should contact the farm owner, who must verify the worker’s identity and contact the approved Coding Moves support/developer channel. The support process verifies the owner and worker identity, records the request in the access audit, and issues a replacement credential through the controlled support procedure; it must never expose the previous PIN or its hash. Do not add a browser-side admin PIN-reset screen.
+
+This feature also needs these Supabase Edge Functions in each environment:
+
+```sh
+npx supabase functions deploy assistant-login --project-ref <project-ref>
+npx supabase functions deploy assistant-change-pin --project-ref <project-ref>
+npx supabase functions deploy assistant-admin --project-ref <project-ref>
+```
+
+Before deploying, set a distinct random `ASSISTANT_AUTH_PEPPER` secret in that same project. For production, also set `ALLOWED_ORIGIN=https://dairy-app-prod.netlify.app` (or the approved production domain) so browser calls are origin-restricted. Do not commit, share, or copy either secret between environments. The staging demo can retain its isolated preview origin policy. The `assistant-login` function intentionally does not require an existing JWT; its own phone/PIN rate limiter applies five failed attempts per phone or IP within fifteen minutes. The other two functions require a valid admin/assistant JWT.
+
+For the staging demo only, deploy `assistant-demo-admin` with `STAGING_DEMO_TEAM_ACCESS=true` and an internal `STAGING_DEMO_ADMIN_ID` for the dedicated demo owner. Keep its legacy service credential in the staging-only `DAIRY_SERVICE_ROLE_KEY` secret when the hosted runtime cannot query Auth users through its built-in service key. Never add either secret to Netlify, the repository, or production.
 
 ## Free-plan activity safeguard
 

@@ -4,6 +4,12 @@
 # working directory name when running `supabase init`.
 project_id = "dairy-farm-app"
 
+[functions.assistant-login]
+verify_jwt = false
+
+[functions.assistant-demo-admin]
+verify_jwt = false
+
 [api]
 enabled = true
 # Port to use for the API URL.

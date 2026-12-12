@@ -43,7 +43,7 @@ jobs:
       - name: Clear local Supabase containers from a prior run
         run: npx supabase stop --no-backup || true
       - run: npx supabase start
-      - run: npx playwright install --with-deps chromium
+      - run: npx playwright install --with-deps chromium firefox
       - run: npm run e2e
       - name: Upload failing Playwright traces
         if: failure()

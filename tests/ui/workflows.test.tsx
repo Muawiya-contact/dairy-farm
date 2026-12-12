@@ -10,16 +10,20 @@ import StaffSalary from "@/components/StaffSalary";
 import { todayPK } from "@/lib/dates";
 
 const salaryMocks = vi.hoisted(() => ({ loadSalaryData: vi.fn(), recordSalaryPayment: vi.fn() }));
+const animalRoute = vi.hoisted(() => ({ id: "" }));
+const rpcResponse = (data: unknown, error: unknown = null) => {
+  const response = Promise.resolve({ data, error });
+  return Object.assign(response, { abortSignal: () => response });
+};
 vi.mock("@/lib/salary", async (original) => ({ ...(await original<typeof import("@/lib/salary")>()), ...salaryMocks }));
-vi.mock("next/navigation", () => ({ useSearchParams: () => new URLSearchParams() }));
+vi.mock("next/navigation", () => ({ useSearchParams: () => new URLSearchParams(animalRoute.id ? `id=${animalRoute.id}` : "") }));
 vi.mock("@/components/FarmObservances", () => ({ FarmObservances: () => null }));
+vi.mock("@/components/AnimalFeeding", () => ({ AnimalFeeding: () => null }));
 
 beforeEach(() => {
+  animalRoute.id = "";
   supabaseMocks.getSupabase.mockReturnValue({
-    rpc: vi.fn(async (name: string) => ({
-      data: name === "khata_collection_summary" ? [{ received: 0, outstanding: 0, advance: 0 }] : true,
-      error: null,
-    })),
+    rpc: vi.fn((name: string) => rpcResponse(name === "khata_collection_summary" ? [{ received: 0, outstanding: 0, advance: 0 }] : true)),
   });
   farmMocks.useFarmData.mockReturnValue({ data: makeFarmData(), error: null });
   farmMocks.saveMilkEntry.mockResolvedValue("2026-10-16T12:00:00Z");
@@ -59,6 +63,87 @@ it("saves production through the existing audited milk entry flow", async () => 
   expect(farmMocks.saveMilkEntry).toHaveBeenCalledOnce();
   completeSave?.("2026-10-16T12:00:00Z");
   await waitFor(() => expect(screen.getByRole("spinbutton", { name: "Total Milk Produced (Litres)" })).toHaveValue(12.5));
+});
+
+it("offers a one-tap Per Animal switch when Total mode would hold the whole shift", async () => {
+  const user = userEvent.setup();
+  farmMocks.useFarmData.mockReturnValue({ data: makeFarmData({ milkWithdrawals: [{
+    id: "hold-1", animal_id: fixtures.cow.id, starts_on: fixtures.today, until_date: "2026-10-18", voided_at: null,
+  }] }), error: null });
+  renderWithQuery(<FarmMilk />);
+
+  expect(await screen.findByText(/Total mode mein is shift ki poori nayi production hold hogi/)).toBeInTheDocument();
+  await user.click(screen.getByRole("button", { name: "Per Animal par jayein" }));
+  expect(screen.getByRole("button", { name: "Per Animal" })).toHaveAttribute("aria-pressed", "true");
+  expect(screen.getByRole("spinbutton", { name: "101 litres" })).toBeInTheDocument();
+});
+
+it("keeps the Per Animal list usable with 12 held animals and shows the latest hold date", async () => {
+  const user = userEvent.setup();
+  const animals = Array.from({ length: 12 }, (_, index) => ({
+    ...fixtures.cow,
+    id: `animal-${index + 1}`,
+    tag: `A${index + 1}`,
+    name: `Gaye A${index + 1}`,
+  }));
+  const milkWithdrawals = animals.map((animal, index) => ({
+    id: `hold-${index + 1}`,
+    animal_id: animal.id,
+    starts_on: fixtures.today,
+    until_date: `2026-10-${String(20 + index).padStart(2, "0")}`,
+    voided_at: null,
+  }));
+  farmMocks.useFarmData.mockReturnValue({ data: makeFarmData({ animals, milkWithdrawals }), error: null });
+  renderWithQuery(<FarmMilk />);
+
+  expect(await screen.findByRole("status")).toHaveTextContent("Milk sale hold is active through 31 Oct");
+  await user.click(screen.getByRole("button", { name: "Per Animal" }));
+
+  expect(screen.getAllByRole("spinbutton", { name: /litres$/ })).toHaveLength(12);
+  expect(screen.getByRole("spinbutton", { name: "A12 litres" })).toBeInTheDocument();
+  expect(screen.getByText("Hold · 31 Oct tak")).toBeInTheDocument();
+});
+
+it("sends a treatment hold once when the owner submits twice and shows its pending state", async () => {
+  animalRoute.id = fixtures.cow.id;
+  const user = userEvent.setup();
+  farmMocks.useFarmData.mockReturnValue({ data: makeFarmData(), error: null });
+  let finishSave: (() => void) | undefined;
+  farmMocks.recordHealthEvent.mockImplementation(() => new Promise<void>((resolve) => { finishSave = resolve; }));
+  renderWithQuery(<FarmAnimals />);
+  await user.type(screen.getByLabelText("Entry ka naam"), "Vet treatment");
+  await user.selectOptions(screen.getByLabelText("Health record type"), "treatment");
+  await user.click(screen.getByRole("checkbox", { name: /Is janwar ka doodh kuch din/ }));
+  fireEvent.change(screen.getByLabelText("Milk sale hold aakhri din"), { target: { value: "2026-10-18" } });
+  const form = screen.getByRole("button", { name: "Health entry save" }).closest("form")!;
+  fireEvent.submit(form);
+  fireEvent.submit(form);
+  await waitFor(() => expect(farmMocks.recordHealthEvent).toHaveBeenCalledOnce());
+  expect(screen.getByRole("button", { name: "Health entry save" })).toBeDisabled();
+  finishSave?.();
+  expect(await screen.findByRole("status")).toHaveTextContent("Health entry aur milk hold save ho gaye.");
+  expect(farmMocks.recordHealthEvent).toHaveBeenCalledWith(expect.objectContaining({
+    kind: "treatment", title: "Vet treatment", withdrawalStartsOn: fixtures.today, withdrawalUntil: "2026-10-18",
+  }));
+});
+
+it("keeps treatment and hold fields after a save error and returns the button to ready", async () => {
+  animalRoute.id = fixtures.cow.id;
+  const user = userEvent.setup();
+  farmMocks.useFarmData.mockReturnValue({ data: makeFarmData(), error: null });
+  farmMocks.recordHealthEvent.mockRejectedValueOnce(new Error("Failed to fetch"));
+  renderWithQuery(<FarmAnimals />);
+  await user.type(screen.getByLabelText("Entry ka naam"), "Vet treatment to retry");
+  await user.selectOptions(screen.getByLabelText("Health record type"), "treatment");
+  await user.click(screen.getByRole("checkbox", { name: /Is janwar ka doodh kuch din/ }));
+  fireEvent.change(screen.getByLabelText("Milk sale hold aakhri din"), { target: { value: "2026-10-18" } });
+  fireEvent.submit(screen.getByRole("button", { name: "Health entry save" }).closest("form")!);
+  expect(await screen.findByRole("alertdialog")).toHaveTextContent("Internet nahi chal raha");
+  expect(screen.getByLabelText("Entry ka naam")).toHaveValue("Vet treatment to retry");
+  expect(screen.getByLabelText("Milk sale hold aakhri din")).toHaveValue("2026-10-18");
+  expect(screen.getByRole("checkbox", { name: /Is janwar ka doodh kuch din/ })).toBeChecked();
+  expect(screen.getByRole("button", { name: "Health entry save" })).toBeEnabled();
+  expect(farmMocks.recordHealthEvent).toHaveBeenCalledOnce();
 });
 
 it("keeps every category inline and saves a free allocation without changing the schema", async () => {

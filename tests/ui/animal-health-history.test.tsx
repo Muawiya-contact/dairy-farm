@@ -1,9 +1,14 @@
-import { fireEvent, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { beforeEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { farmMocks, renderWithQuery, supabaseMocks } from "./utils";
 import { AnimalHealthHistory } from "@/components/AnimalHealthHistory";
 import type { HealthEvent } from "@/lib/farm-data";
+
+const rpcResponse = (data: unknown, error: unknown = null) => {
+  const response = Promise.resolve({ data, error });
+  return Object.assign(response, { abortSignal: () => response });
+};
 
 const event = (overrides: Partial<HealthEvent> = {}): HealthEvent => ({
   id: "health-1", animal_id: "animal-1", event_date: "2026-10-20", kind: "treatment", title: "Vet visit",
@@ -15,8 +20,129 @@ const event = (overrides: Partial<HealthEvent> = {}): HealthEvent => ({
 
 beforeEach(() => {
   supabaseMocks.getSupabase.mockReturnValue({
-    rpc: vi.fn().mockResolvedValue({ data: true, error: null }),
+    rpc: vi.fn(() => rpcResponse(true)),
   } as never);
+});
+
+afterEach(() => {
+  vi.restoreAllMocks();
+  vi.unstubAllEnvs();
+  window.localStorage.clear();
+  window.history.replaceState(null, "", "/");
+});
+
+it("shows accessible Sehat tabs, supports keyboard navigation, and follows browser history", async () => {
+  vi.stubEnv("NEXT_PUBLIC_SHOW_UPCOMING_SEHAT", "true");
+  const user = userEvent.setup();
+  renderWithQuery(<AnimalHealthHistory animalId="animal-1" events={[]} attachments={[]} categories={[]} accounts={[]} today="2026-10-20" active={false} busy={false} run={async (task) => task()} />);
+
+  const tablist = await screen.findByRole("tablist", { name: "Sehat ke sections" });
+  const ilaj = screen.getByRole("tab", { name: "Ilaj aur milk hold" });
+  const vaccination = screen.getByRole("tab", { name: "Vaccination" });
+  const mastitis = screen.getByRole("tab", { name: "Mastitis" });
+  expect(tablist).toBeInTheDocument();
+  expect(ilaj).toHaveAttribute("aria-selected", "true");
+  expect(ilaj).toHaveAttribute("tabindex", "0");
+
+  ilaj.focus();
+  fireEvent.keyDown(ilaj, { key: "ArrowRight" });
+  expect(vaccination).toHaveFocus();
+  expect(vaccination).toHaveAttribute("aria-selected", "true");
+  expect(new URL(window.location.href).searchParams.get("sehat")).toBe("vaccination");
+
+  fireEvent.keyDown(vaccination, { key: "ArrowRight" });
+  expect(mastitis).toHaveFocus();
+  fireEvent.keyDown(mastitis, { key: "Home" });
+  expect(ilaj).toHaveFocus();
+  fireEvent.keyDown(ilaj, { key: "End" });
+  expect(mastitis).toHaveFocus();
+  fireEvent.keyDown(mastitis, { key: "ArrowLeft" });
+  expect(vaccination).toHaveFocus();
+
+  await user.click(mastitis);
+  expect(new URL(window.location.href).searchParams.get("sehat")).toBe("mastitis");
+  window.history.replaceState(null, "", "/janwar/?id=animal-1&sehat=vaccination");
+  fireEvent(window, new PopStateEvent("popstate"));
+  await waitFor(() => expect(vaccination).toHaveAttribute("aria-selected", "true"));
+});
+
+it("opens direct Sehat links, remembers the last tab, and falls back safely for unknown values", async () => {
+  vi.stubEnv("NEXT_PUBLIC_SHOW_UPCOMING_SEHAT", "true");
+  window.history.replaceState(null, "", "/janwar/?id=animal-1&sehat=mastitis");
+  const first = renderWithQuery(<AnimalHealthHistory animalId="animal-1" events={[]} attachments={[]} categories={[]} accounts={[]} today="2026-10-20" active={false} busy={false} run={async (task) => task()} />);
+  expect(await screen.findByRole("tab", { name: "Mastitis" })).toHaveAttribute("aria-selected", "true");
+  first.unmount();
+
+  window.history.replaceState(null, "", "/janwar/?id=animal-1");
+  renderWithQuery(<AnimalHealthHistory animalId="animal-1" events={[]} attachments={[]} categories={[]} accounts={[]} today="2026-10-20" active={false} busy={false} run={async (task) => task()} />);
+  expect(await screen.findByRole("tab", { name: "Mastitis" })).toHaveAttribute("aria-selected", "true");
+  expect(new URL(window.location.href).searchParams.get("sehat")).toBe("mastitis");
+
+  cleanup();
+  window.history.replaceState(null, "", "/janwar/?id=animal-1&sehat=unknown");
+  renderWithQuery(<AnimalHealthHistory animalId="animal-1" events={[]} attachments={[]} categories={[]} accounts={[]} today="2026-10-20" active={false} busy={false} run={async (task) => task()} />);
+  await waitFor(() => expect(screen.getByRole("tab", { name: "Ilaj aur milk hold" })).toHaveAttribute("aria-selected", "true"));
+  expect(new URL(window.location.href).searchParams.get("sehat")).toBe("ilaj");
+});
+
+it("keeps upcoming sections hidden when the feature flag is off", async () => {
+  vi.stubEnv("NEXT_PUBLIC_SHOW_UPCOMING_SEHAT", "false");
+  window.history.replaceState(null, "", "/janwar/?id=animal-1&sehat=vaccination");
+  renderWithQuery(<AnimalHealthHistory animalId="animal-1" events={[]} attachments={[]} categories={[]} accounts={[]} today="2026-10-20" active={false} busy={false} run={async (task) => task()} />);
+
+  await screen.findByText("Recorded medical total: Rs 0");
+  expect(screen.queryByRole("tablist")).not.toBeInTheDocument();
+  expect(screen.queryByText("Vaccination schedule")).not.toBeInTheDocument();
+  expect(new URL(window.location.href).searchParams.get("sehat")).toBe("ilaj");
+});
+
+it("keeps tab navigation usable when browser storage is blocked", async () => {
+  vi.stubEnv("NEXT_PUBLIC_SHOW_UPCOMING_SEHAT", "true");
+  vi.spyOn(Storage.prototype, "getItem").mockImplementation(() => { throw new Error("Storage is blocked"); });
+  vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => { throw new Error("Storage is blocked"); });
+  const user = userEvent.setup();
+  renderWithQuery(<AnimalHealthHistory animalId="animal-1" events={[]} attachments={[]} categories={[]} accounts={[]} today="2026-10-20" active={false} busy={false} run={async (task) => task()} />);
+
+  await user.click(await screen.findByRole("tab", { name: "Mastitis" }));
+  expect(screen.getByRole("tab", { name: "Mastitis" })).toHaveAttribute("aria-selected", "true");
+});
+
+it("shows existing vaccine history read-only and an empty shell without fake actions", async () => {
+  vi.stubEnv("NEXT_PUBLIC_SHOW_UPCOMING_SEHAT", "true");
+  const user = userEvent.setup();
+  renderWithQuery(<AnimalHealthHistory animalId="animal-1" events={[]} attachments={[]} categories={[]} accounts={[]} today="2026-10-20" active={false} busy={false} run={async (task) => task()} />);
+  await user.click(await screen.findByRole("tab", { name: "Vaccination" }));
+  const emptyPanel = screen.getByRole("tabpanel", { name: "Vaccination" });
+  expect(emptyPanel).toHaveTextContent("Vaccine aur booster plan jald.");
+  expect(emptyPanel.querySelectorAll("button, input, form, select, textarea, a")).toHaveLength(0);
+
+  cleanup();
+  renderWithQuery(<AnimalHealthHistory animalId="animal-1" events={[
+    event({ id: "vaccine-1", kind: "vaccine", title: "FMD vaccine", event_date: "2026-10-19", medicine: "Batch 4", next_due_date: "2027-04-19" }),
+    event({ id: "treatment-1", kind: "treatment", title: "Vet visit" }),
+  ]} attachments={[]} categories={[]} accounts={[]} today="2026-10-20" active={false} busy={false} run={async (task) => task()} />);
+  await user.click(await screen.findByRole("tab", { name: "Vaccination" }));
+  const vaccinePanel = screen.getByRole("tabpanel", { name: "Vaccination" });
+  expect(vaccinePanel).toHaveTextContent("FMD vaccine");
+  expect(vaccinePanel).toHaveTextContent("Batch 4");
+  expect(vaccinePanel).toHaveTextContent("Agli due tareekh");
+  expect(vaccinePanel).not.toHaveTextContent("Vet visit");
+  expect(vaccinePanel.querySelectorAll("button, input, form, select, textarea")).toHaveLength(0);
+  expect(within(vaccinePanel).getByRole("link", { name: "Nayi vaccine entry → Ilaj aur milk hold" })).toHaveAttribute("href", "/janwar/?id=animal-1&sehat=ilaj");
+});
+
+it("keeps an unsaved treatment draft while switching away and back", async () => {
+  vi.stubEnv("NEXT_PUBLIC_SHOW_UPCOMING_SEHAT", "true");
+  const user = userEvent.setup();
+  renderWithQuery(<AnimalHealthHistory animalId="animal-1" events={[]} attachments={[]} categories={[]} accounts={[]} today="2026-10-20" active busy={false} run={async (task) => task()} />);
+
+  const title = await screen.findByLabelText("Entry ka naam");
+  await user.type(title, "Recorded draft");
+  await user.click(screen.getByRole("tab", { name: "Mastitis" }));
+  const mastitisPanel = screen.getByRole("tabpanel", { name: "Mastitis" });
+  expect(mastitisPanel.querySelectorAll("button, input, form, select, textarea, a")).toHaveLength(0);
+  await user.click(screen.getByRole("tab", { name: "Ilaj aur milk hold" }));
+  expect(screen.getByLabelText("Entry ka naam")).toHaveValue("Recorded draft");
 });
 
 it("filters vaccine/deworming records and shows the full veterinary history and recorded cost total", async () => {
@@ -45,7 +171,7 @@ it("keeps private attachment open, refresh, and download controls at least 44px 
   const user = userEvent.setup();
   const createSignedUrl = vi.fn().mockResolvedValue({ data: { signedUrl: "https://example.test/private-file" }, error: null });
   supabaseMocks.getSupabase.mockReturnValue({
-    rpc: vi.fn().mockResolvedValue({ data: true, error: null }),
+    rpc: vi.fn(() => rpcResponse(true)),
     storage: { from: vi.fn(() => ({ createSignedUrl })) },
   } as never);
   const attachment = {
@@ -63,6 +189,28 @@ it("keeps private attachment open, refresh, and download controls at least 44px 
   expect(createSignedUrl).toHaveBeenCalledOnce();
   await user.click(refreshButton);
   await waitFor(() => expect(createSignedUrl).toHaveBeenCalledTimes(2));
+});
+
+it("keeps milk-hold controls for vaccine and deworming, clears them for checkups, and fills quick dates", async () => {
+  const user = userEvent.setup();
+  renderWithQuery(<AnimalHealthHistory animalId="animal-1" events={[]} attachments={[]} categories={[]} accounts={[]} today="2026-10-20" active busy={false} run={async (task) => task()} />);
+
+  const kind = screen.getByLabelText("Health record type");
+  const hold = await screen.findByRole("checkbox", { name: /Is janwar ka doodh kuch din/ });
+  expect(kind).toHaveValue("vaccine");
+  await user.click(hold);
+  const until = screen.getByLabelText("Milk sale hold aakhri din");
+  for (const [days, expected] of [[3, "2026-10-23"], [5, "2026-10-25"], [7, "2026-10-27"], [14, "2026-11-03"], [21, "2026-11-10"], [28, "2026-11-17"]] as const) {
+    await user.click(screen.getByRole("button", { name: `+${days} din` }));
+    expect(until).toHaveValue(expected);
+  }
+
+  await user.selectOptions(kind, "deworming");
+  expect(screen.getByRole("checkbox", { name: /Is janwar ka doodh kuch din/ })).toBeChecked();
+  await user.selectOptions(kind, "checkup");
+  expect(screen.queryByRole("checkbox", { name: /Is janwar ka doodh kuch din/ })).not.toBeInTheDocument();
+  await user.selectOptions(kind, "deworming");
+  expect(screen.getByRole("checkbox", { name: /Is janwar ka doodh kuch din/ })).not.toBeChecked();
 });
 
 it("records optional vet details and one linked health expense through the atomic RPC", async () => {
@@ -92,14 +240,14 @@ it("records optional vet details and one linked health expense through the atomi
     nextDueDate: null, categoryId: "vet-category", accountId: "cash", medicine: "FMD vaccine batch 4", veterinarian: "Dr. Farm",
     notes: "Owner-entered notes", symptoms: "No symptoms recorded", diagnosis: "No diagnosis recorded", severity: "mild",
     currentCondition: null, medicineType: null, dosage: "Recorded from vet note", route: null,
-    treatmentStartDate: null, treatmentEndDate: null,
+    treatmentStartDate: null, treatmentEndDate: null, withdrawalStartsOn: null, withdrawalUntil: null,
   }));
   expect(run).toHaveBeenCalledTimes(1);
 });
 
 it("lets an editor save the shared health event while hiding private clinical fields", async () => {
   const user = userEvent.setup();
-  const rpc = vi.fn().mockResolvedValue({ data: false, error: null });
+  const rpc = vi.fn(() => rpcResponse(false));
   supabaseMocks.getSupabase.mockReturnValue({ rpc } as never);
   farmMocks.recordHealthEvent.mockReset().mockResolvedValue(undefined);
   const run = vi.fn(async (task: () => Promise<void>) => task());
@@ -108,6 +256,9 @@ it("lets an editor save the shared health event while hiding private clinical fi
   expect(await screen.findByText(/sirf farm malik darj kar sakta hai/)).toBeInTheDocument();
   expect(screen.queryByLabelText("Symptoms / nishaniyan")).not.toBeInTheDocument();
   expect(screen.queryByRole("button", { name: "Private file upload" })).not.toBeInTheDocument();
+  await user.selectOptions(screen.getByLabelText("Health record type"), "treatment");
+  expect(screen.queryByRole("checkbox", { name: /Is janwar ka doodh kuch din/ })).not.toBeInTheDocument();
+  expect(screen.getByText("Milk withdrawal sirf farm malik darj ya durust kar sakta hai.")).toBeInTheDocument();
   await user.type(screen.getByLabelText("Entry ka naam"), "FMD vaccination");
   await user.type(screen.getByLabelText("Medicine / vaccine product"), "Vaccine batch 4");
   await user.type(screen.getByLabelText("Veterinarian"), "Dr. Farm");
@@ -118,9 +269,115 @@ it("lets an editor save the shared health event while hiding private clinical fi
     animalId: "animal-1", title: "FMD vaccination", medicine: "Vaccine batch 4", veterinarian: "Dr. Farm",
     notes: "Routine vaccination", symptoms: null, diagnosis: null, severity: null, currentCondition: null,
     medicineType: null, dosage: null, route: null, treatmentStartDate: null, treatmentEndDate: null,
+    withdrawalStartsOn: null, withdrawalUntil: null,
   })));
   expect(run).toHaveBeenCalledOnce();
   expect(rpc).toHaveBeenCalledWith("can_manage_veterinary_details");
+});
+
+it("saves veterinarian-entered milk withdrawal dates with a treatment", async () => {
+  const user = userEvent.setup();
+  farmMocks.recordHealthEvent.mockReset().mockResolvedValue(undefined);
+  const run = vi.fn(async (task: () => Promise<void>) => task());
+  renderWithQuery(<AnimalHealthHistory animalId="animal-1" events={[]} attachments={[]} categories={[]} accounts={[]} today="2026-10-20" active busy={false} run={run} />);
+
+  await user.type(screen.getByLabelText("Entry ka naam"), "Vet recorded treatment");
+  await user.selectOptions(screen.getByLabelText("Health record type"), "treatment");
+  await user.click(screen.getByRole("checkbox", { name: /Is janwar ka doodh kuch din/ }));
+  expect(screen.getByLabelText("Hold shuru")).toHaveAttribute("min", "2026-10-20");
+  expect(screen.getByLabelText("Hold shuru")).toHaveAttribute("max", "2026-10-20");
+  expect(screen.getByLabelText("Milk sale hold aakhri din")).toBeRequired();
+  expect(screen.getByLabelText("Milk sale hold aakhri din")).toHaveAttribute("max", "2036-10-17");
+  fireEvent.change(screen.getByLabelText("Milk sale hold aakhri din"), { target: { value: "2026-10-23" } });
+  fireEvent.submit(screen.getByRole("button", { name: "Health entry save" }).closest("form")!);
+
+  await waitFor(() => expect(farmMocks.recordHealthEvent).toHaveBeenCalledWith(expect.objectContaining({
+    animalId: "animal-1", kind: "treatment", title: "Vet recorded treatment",
+    withdrawalStartsOn: "2026-10-20", withdrawalUntil: "2026-10-23",
+  })));
+});
+
+it("requires an end date, rejects future or too-long holds, and removes the control for checkups", async () => {
+  const user = userEvent.setup();
+  farmMocks.recordHealthEvent.mockReset().mockResolvedValue(undefined);
+  const run = vi.fn(async (task: () => Promise<void>) => task());
+  renderWithQuery(<AnimalHealthHistory animalId="animal-1" events={[]} attachments={[]} categories={[]} accounts={[]} today="2026-10-20" active busy={false} run={run} />);
+  await user.type(screen.getByLabelText("Entry ka naam"), "Hold validation check");
+  await user.selectOptions(screen.getByLabelText("Health record type"), "treatment");
+  await user.click(screen.getByRole("checkbox", { name: /Is janwar ka doodh kuch din/ }));
+  const form = screen.getByRole("button", { name: "Health entry save" }).closest("form")!;
+
+  fireEvent.submit(form);
+  expect(await screen.findByRole("alert")).toHaveTextContent("aaj se aage");
+  expect(farmMocks.recordHealthEvent).not.toHaveBeenCalled();
+  fireEvent.change(screen.getByLabelText("Milk sale hold aakhri din"), { target: { value: "2036-10-18" } });
+  fireEvent.submit(form);
+  expect(screen.getByRole("alert")).toHaveTextContent("dates check karein");
+  expect(farmMocks.recordHealthEvent).not.toHaveBeenCalled();
+  fireEvent.change(screen.getByLabelText("Milk sale hold aakhri din"), { target: { value: "2026-10-23" } });
+  await user.selectOptions(screen.getByLabelText("Health record type"), "checkup");
+  expect(screen.queryByRole("checkbox", { name: /Is janwar ka doodh kuch din/ })).not.toBeInTheDocument();
+  fireEvent.submit(form);
+  await waitFor(() => expect(farmMocks.recordHealthEvent).toHaveBeenCalledWith(expect.objectContaining({
+    kind: "checkup", withdrawalStartsOn: null, withdrawalUntil: null,
+  })));
+});
+
+it("validates hold correction reasons, prevents repeat submissions, and reopens a cancelled hold", async () => {
+  const user = userEvent.setup();
+  const priorPeriod = {
+    id: "withdrawal-1", health_event_id: "health-1", animal_id: "animal-1",
+    starts_on: "2026-10-20", until_date: "2026-10-23", voided_at: "2026-10-21T10:00:00Z", void_reason: "Vet updated label",
+    created_by: null, created_at: "2026-10-20T10:00:00Z", updated_by: null,
+    updated_at: "2026-10-21T10:00:00Z", version: 2,
+  };
+  farmMocks.correctMilkWithdrawal.mockReset();
+  let finish: (() => void) | undefined;
+  farmMocks.correctMilkWithdrawal.mockImplementation(() => new Promise<void>((resolve) => { finish = resolve; }));
+  const run = vi.fn(async (task: () => Promise<void>) => task());
+  renderWithQuery(<AnimalHealthHistory animalId="animal-1" events={[event({ milk_withdrawal: priorPeriod })]} attachments={[]} categories={[]} accounts={[]} today="2026-10-20" active={false} busy={false} run={run} />);
+
+  await user.click(await screen.findByRole("button", { name: "Hold dobara kholein" }));
+  const form = screen.getByRole("button", { name: "Wapas" }).closest("form")!;
+  fireEvent.submit(form);
+  expect(await screen.findByRole("alert")).toHaveTextContent("kam az kam 3 harf");
+  expect(farmMocks.correctMilkWithdrawal).not.toHaveBeenCalled();
+  await user.type(screen.getByLabelText("Withdrawal correction reason"), "Vet confirmed treatment label");
+  fireEvent.submit(form);
+  fireEvent.submit(form);
+  await waitFor(() => expect(farmMocks.correctMilkWithdrawal).toHaveBeenCalledOnce());
+  expect(screen.getByRole("button", { name: "Save ho raha hai…" })).toBeDisabled();
+  expect(farmMocks.correctMilkWithdrawal).toHaveBeenCalledWith({ withdrawalId: "withdrawal-1", expectedVersion: 2,
+    startsOn: "2026-10-20", untilDate: "2026-10-23", void: false, reason: "Vet confirmed treatment label" });
+  finish?.();
+  expect(await screen.findByRole("status")).toHaveTextContent("Milk hold ki dates update ho gayin.");
+});
+
+it("does not let a withdrawal begin before its health event date when creating or correcting", async () => {
+  const user = userEvent.setup();
+  farmMocks.recordHealthEvent.mockReset().mockResolvedValue(undefined);
+  const run = vi.fn(async (task: () => Promise<void>) => task());
+  renderWithQuery(<AnimalHealthHistory animalId="animal-1" events={[]} attachments={[]} categories={[]} accounts={[]} today="2026-10-20" active busy={false} run={run} />);
+
+  await user.type(screen.getByLabelText("Entry ka naam"), "Vet recorded treatment");
+  await user.selectOptions(screen.getByLabelText("Health record type"), "treatment");
+  await user.click(screen.getByRole("checkbox", { name: /Is janwar ka doodh kuch din/ }));
+  fireEvent.change(screen.getByLabelText("Hold shuru"), { target: { value: "2026-10-19" } });
+  fireEvent.change(screen.getByLabelText("Milk sale hold aakhri din"), { target: { value: "2026-10-21" } });
+  fireEvent.submit(screen.getByRole("button", { name: "Health entry save" }).closest("form")!);
+  expect(await screen.findByRole("alert")).toHaveTextContent("health entry se pehle");
+  expect(farmMocks.recordHealthEvent).not.toHaveBeenCalled();
+
+  cleanup();
+  const priorPeriod = {
+    id: "withdrawal-1", health_event_id: "health-1", animal_id: "animal-1",
+    starts_on: "2026-10-20", until_date: "2026-10-23", voided_at: null, void_reason: null,
+    created_by: null, created_at: "2026-10-20T10:00:00Z", updated_by: null,
+    updated_at: "2026-10-20T10:00:00Z", version: 1,
+  };
+  renderWithQuery(<AnimalHealthHistory animalId="animal-1" events={[event({ milk_withdrawal: priorPeriod })]} attachments={[]} categories={[]} accounts={[]} today="2026-10-20" active={false} busy={false} run={run} />);
+  await user.click(await screen.findByRole("button", { name: "Hold ki tareekh durust karein / cancel karein" }));
+  expect(screen.getByLabelText("Withdrawal start date")).toHaveAttribute("min", "2026-10-20");
 });
 
 it("explains invalid treatment ranges and follow-up dates before saving", async () => {

@@ -2,6 +2,8 @@ import { act, fireEvent, screen } from "@testing-library/react";
 import type { AnchorHTMLAttributes, ReactNode } from "react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import AppShell from "@/components/AppShell";
+import { LanguageProvider } from "@/components/LanguageProvider";
+import { LOCALE_STORAGE_KEY } from "@/lib/i18n";
 import { renderWithQuery } from "./utils";
 
 const route = vi.hoisted(() => ({ pathname: "/" }));
@@ -17,6 +19,7 @@ beforeEach(() => {
   vi.useFakeTimers();
   route.pathname = "/";
   window.localStorage.removeItem("dairy-sidebar-width");
+  window.localStorage.removeItem("animal-language");
 });
 
 afterEach(() => vi.useRealTimers());
@@ -57,6 +60,7 @@ it("shares sidebar width, resizing, and collapse state across every section", ()
   view.rerender(<AppShell><h1>Janwar</h1></AppShell>);
   expect(content).toHaveClass("max-w-[1536px]");
   expect(sidebar).toHaveStyle({ width: "288px" });
+  expect(screen.getAllByRole("separator", { name: "Sidebar ki chaudai badlein" })).toHaveLength(1);
 
   const resize = screen.getByRole("separator", { name: "Sidebar ki chaudai badlein" });
   fireEvent.keyDown(resize, { key: "ArrowRight" });
@@ -120,6 +124,14 @@ it("keeps the existing light sidebar theme on dashboard and module pages", () =>
   expect(screen.getAllByRole("link", { name: "Inventory" })[0]).toHaveClass("bg-berseem-soft", "text-berseem-deep");
 });
 
+it("uses the selected language for shared navigation", () => {
+  window.localStorage.setItem(LOCALE_STORAGE_KEY, "english");
+  renderWithQuery(<LanguageProvider><AppShell><h1>Home</h1></AppShell></LanguageProvider>);
+
+  expect(screen.getAllByRole("link", { name: /^Milk$/ }).length).toBeGreaterThan(0);
+  expect(screen.getAllByRole("link", { name: /^Workers$/ }).length).toBeGreaterThan(0);
+});
+
 it("keeps notification controls off module pages while retaining mobile settings access", () => {
   const view = renderWithQuery(<AppShell><h1>Module</h1></AppShell>);
   expect(screen.getByRole("link", { name: "Settings kholein" })).toHaveAttribute("href", "/settings/");
@@ -129,6 +141,18 @@ it("keeps notification controls off module pages while retaining mobile settings
     expect(screen.queryByRole("button", { name: /notifications|yaad-dihaniyan/i })).not.toBeInTheDocument();
     expect(screen.queryByText(/Aaj ke kaam:/)).not.toBeInTheDocument();
   }
+});
+
+it("fits every mobile navigation destination without horizontal scrolling", () => {
+  renderWithQuery(<AppShell><h1>Home</h1></AppShell>);
+  const navigation = screen.getAllByRole("navigation", { name: "Main" }).at(-1);
+  expect(navigation).toBeInTheDocument();
+  expect(navigation).not.toHaveClass("overflow-x-auto");
+  expect(navigation?.style.gridTemplateColumns).toMatch(/repeat\(9, minmax\(0(?:px)?, 1fr\)\)/);
+  expect(navigation?.querySelectorAll("a")).toHaveLength(9);
+  expect(navigation?.querySelector("a span.truncate")).toHaveClass("min-w-0", "max-w-full", "tracking-tight");
+  expect(navigation?.querySelector('a[aria-label="Inventory"]')).not.toBeNull();
+  expect(navigation?.querySelector('a[href="/reports/"]')).not.toBeNull();
 });
 
 it("lets staging users dismiss the demo data notice", () => {

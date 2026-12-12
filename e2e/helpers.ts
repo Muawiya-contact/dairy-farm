@@ -23,8 +23,13 @@ export async function go(page: Page, name: string): Promise<void> {
     await page.goto("/janwar/?records=1");
     return;
   }
-  const animalMenu = page.getByRole("button", { name: "Animal menu", exact: true });
-  if (await animalMenu.isVisible()) await animalMenu.click();
+  const animalMenu = page.getByRole("button", { name: /^(Animal menu|جانوروں کا مینو)$/ });
+  if (await animalMenu.isVisible().catch(() => false)) await animalMenu.click();
+  const destination = page.getByRole("link", { name, exact: true }).first();
+  if (!(await destination.isVisible().catch(() => false))) {
+    const expandMenu = page.getByRole("button", { name: "Menu dikhayein" });
+    if (await expandMenu.isVisible().catch(() => false)) await expandMenu.click();
+  }
   await page.getByRole("link", { name, exact: true }).filter({ visible: true }).first().click();
 }
 

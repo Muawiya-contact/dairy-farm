@@ -14,10 +14,18 @@ describe("friendly database errors", () => {
 
   it("identifies offline, paused and expired sessions", () => {
     expect(friendlyError(new TypeError("Failed to fetch"))).toContain("Internet nahi");
+    expect(friendlyError({ code: "AUTH_SIGNOUT_TIMEOUT" })).toContain("Bahar nikalne mein dair");
     expect(friendlyError({ status: 503, message: "Service unavailable" })).toContain("data abhi dastiyab nahi");
     expect(friendlyError({ status: 401 })).toContain("Dobara login");
     expect(friendlyError({ code: "PGRST116", message: "The result contains 0 rows" })).toContain("Reload karein");
     expect(friendlyError(new Error("Supabase URL aur publishable key set nahi hain."))).toContain("data rabta set nahi");
+    expect(friendlyError(new Error("Is phone number ke saath assistant pehle se maujood hai."))).toContain("assistant pehle se maujood");
+  });
+
+  it("warns users to confirm a timed-out write before retrying", () => {
+    const timeout = Object.assign(new Error("The operation was aborted due to timeout"), { name: "TimeoutError" });
+    expect(friendlyError(timeout)).toContain("save hua ya nahi");
+    expect(friendlyError(timeout)).toContain("dobara koshish karein");
   });
 
   it("explains invitation and password setup failures", () => {

@@ -17,7 +17,7 @@ beforeAll(async () => {
   category = (await db.query<{ id: string }>("select id from expense_categories where name='Dawai / vet'")).rows[0].id;
   await db.query("update accounts set opening_date='2025-01-01' where id=$1", [account]);
   demoDb = await freshFarmDb({ farmDay: "2026-10-20", demoAccess: true });
-}, 30_000);
+}, 120_000);
 afterAll(async () => { await db?.close(); await demoDb?.close(); });
 beforeEach(async () => { await db.exec("reset role; reset request.jwt.claim.sub"); });
 

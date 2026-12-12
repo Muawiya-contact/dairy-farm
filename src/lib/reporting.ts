@@ -154,8 +154,9 @@ function normalizeMilkQuality(row: MilkQualityReportRow): MilkQualityReportRow {
 }
 
 export async function loadMilkQualityReportDaily(from: string, to: string): Promise<MilkQualityReportRow[]> {
-  const rows = await loadPagedMilkRows<MilkQualityReportRow>("milk_quality_daily", { p_from: from, p_to: to });
-  return rows.map(normalizeMilkQuality);
+  const { data, error } = await milkRpc<MilkQualityReportRow>("milk_quality_daily", { p_from: from, p_to: to });
+  if (error) throw error;
+  return (data ?? []).map(normalizeMilkQuality);
 }
 
 export async function loadMilkQualityReportSummary(from: string, to: string): Promise<MilkQualityReportRow> {

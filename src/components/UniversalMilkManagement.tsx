@@ -521,20 +521,19 @@ function ShiftManagement({ data, date, shift, summary, editTarget, onSaved }: {
   const dataDeliveries = data.deliveries.filter((row) => row.delivery_date === date && row.shift === shift);
   const dataDispositions = data.dispositions.filter((row) => row.shift_id === existing?.id && row.disposition_type !== "withheld");
   const [localSnapshot, setLocalSnapshot] = useState<{
-    versions: (string | null)[]; latestVersion: string; formKeyVersion: string;
+    versions: (string | null)[]; latestVersion: string;
     deliveries: SavedDelivery[]; dispositions: MilkDisposition[];
   } | null>(null);
   const activeLocalSnapshot = localSnapshot?.versions.includes(existingVersion) ? localSnapshot : null;
   const deliveries = activeLocalSnapshot ? activeLocalSnapshot.deliveries : dataDeliveries;
   const dispositions = activeLocalSnapshot ? activeLocalSnapshot.dispositions : dataDispositions;
   const version = activeLocalSnapshot ? activeLocalSnapshot.latestVersion : existingVersion;
-  const allocationFormVersion = activeLocalSnapshot ? activeLocalSnapshot.formKeyVersion : existingVersion ?? "new-shift";
   const rememberLocalVersion = (updatedAt: string, nextDeliveries = deliveries, nextDispositions = dispositions) => {
     setLocalSnapshot((current) => {
       const currentMatches = current?.versions.includes(existingVersion) ?? false;
       const base = currentMatches && current ? current : {
         versions: [existingVersion], latestVersion: existingVersion,
-        formKeyVersion: existingVersion ?? "new-shift", deliveries: dataDeliveries, dispositions: dataDispositions,
+        deliveries: dataDeliveries, dispositions: dataDispositions,
       };
       return {
         ...base,
@@ -548,7 +547,7 @@ function ShiftManagement({ data, date, shift, summary, editTarget, onSaved }: {
   const setLatestVersion = (value: string) => rememberLocalVersion(value);
   return <div className="grid min-w-0 gap-2">
     <ShiftProduction key={existing?.updated_at ?? "new-shift"} data={data} date={date} shift={shift} summary={summary} savedDeliveries={deliveries} savedDispositions={dispositions} version={version} onVersion={setLatestVersion} onSaved={onSaved} />
-    <AllocationForm key={`${editTarget?.id ?? "allocation"}-${allocationFormVersion}`} data={data} date={date} shift={shift} summary={summary} version={version} onVersion={setLatestVersion} savedDeliveries={deliveries} savedDispositions={dispositions}
+    <AllocationForm key={editTarget?.id ?? "allocation"} data={data} date={date} shift={shift} summary={summary} version={version} onVersion={setLatestVersion} savedDeliveries={deliveries} savedDispositions={dispositions}
       onSave={(nextDeliveries, nextDispositions, updatedAt) => rememberLocalVersion(updatedAt, nextDeliveries, nextDispositions)} editTarget={editTarget} />
   </div>;
 }

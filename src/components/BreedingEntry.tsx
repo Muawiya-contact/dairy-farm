@@ -172,7 +172,7 @@ export default function BreedingEntry({ initialAnimalId = "" }: { initialAnimalI
   return <>
     <PageHeader title="Nayi Nasl Kashi Entry" sub="Janwar ki AI ya Natural mating ka record darj karein" action={<div className="flex w-full flex-wrap justify-end gap-2 sm:w-auto"><Link href="/breeding/" className="inline-flex min-h-11 items-center justify-center rounded-xl border border-line px-4 font-semibold">Cancel</Link><button form="new-breeding-form" type="submit" disabled={saving || !eligibleAnimals.length} className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-berseem px-4 font-bold text-white disabled:opacity-50"><PlusIcon width={17} height={17} />{saving ? "Saving…" : "Save Breeding Record"}</button></div>} />
     <Body className="pb-8">
-      <form id="new-breeding-form" onSubmit={(event) => void save(event)} className="grid items-start gap-4 xl:grid-cols-[minmax(0,1.7fr)_minmax(19rem,.6fr)]">
+      <form id="new-breeding-form" onSubmit={(event) => void save(event)} className="grid items-start gap-4 xl:grid-cols-[minmax(0,2.8fr)_minmax(19rem,1fr)]">
         <div className="grid min-w-0 gap-4">
           <Panel title="Breeding Details">
             <div className="grid gap-x-4 gap-y-3 md:grid-cols-2">
@@ -214,21 +214,6 @@ export default function BreedingEntry({ initialAnimalId = "" }: { initialAnimalI
             </div>
           </Panel>
           {error && <p role="alert" className="rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-800">{error}</p>}
-          <Panel title="Auto-Calculated Schedule" >
-            <p className="text-sm text-muted">Settings ke mutabiq khud bane hain. Badalne ke liye pencil par click karein.</p>
-            <div className="mt-3 grid gap-3 sm:grid-cols-2 2xl:grid-cols-4">
-              {dueFields.map((field) => {
-                const base = baseDates?.[field.key] ?? "";
-                const effective = effectiveDates?.[field.key] ?? "";
-                const manual = Boolean(manualDates[field.key]);
-                return <article key={field.key} className="min-w-0 rounded-2xl border border-line bg-paper p-3">
-                  <div className="flex items-start justify-between gap-2"><h3 className="min-w-0 font-semibold">{field.label}</h3><span className="shrink-0 rounded-full bg-neel-soft px-2 py-1 text-xs font-bold text-neel">+{settings?.[field.setting]} din</span></div>
-                  {editingDates[field.key] ? <label className="mt-2 block text-xs font-semibold">{field.label} date<input autoFocus type="date" min={date} value={effective} onBlur={() => setEditingDates((current) => ({ ...current, [field.key]: false }))} onChange={(event) => updateManualDate(field.key, event.target.value)} className={inputClass} /></label> : <p className="mt-3 flex min-h-10 items-center justify-between gap-1 font-display text-lg font-bold">{effective ? formatDay(effective) : "—"}<button type="button" aria-label={`${field.label} date edit karein`} onClick={() => setEditingDates((current) => ({ ...current, [field.key]: true }))} className="grid size-9 shrink-0 place-items-center rounded-lg text-berseem hover:bg-berseem-soft"><PencilIcon width={17} height={17} /></button></p>}
-                  <p className="mt-1 text-xs text-muted">{manual ? `Manual date · default ${formatDay(base)}` : field.note}</p>
-                </article>;
-              })}
-            </div>
-          </Panel>
         </div>
         <aside className="grid min-w-0 gap-4 xl:sticky xl:top-4">
           <Panel title="Animal Summary">
@@ -245,6 +230,23 @@ export default function BreedingEntry({ initialAnimalId = "" }: { initialAnimalI
             <StatusCheck label="Date future mein nahi" okay={dateOkay} />
           </Panel>
         </aside>
+        <div className="min-w-0 xl:col-span-2">
+          <Panel title="Auto-Calculated Schedule">
+            <p className="text-sm text-muted">Settings ke mutabiq khud bane hain. Badalne ke liye pencil par click karein.</p>
+            <div className="mt-3 grid gap-3 sm:grid-cols-2 2xl:grid-cols-4">
+              {dueFields.map((field) => {
+                const base = baseDates?.[field.key] ?? "";
+                const effective = effectiveDates?.[field.key] ?? "";
+                const manual = Boolean(manualDates[field.key]);
+                return <article key={field.key} className="min-w-0 rounded-2xl border border-line bg-paper p-3">
+                  <div className="flex items-start justify-between gap-2"><h3 className="min-w-0 font-semibold">{field.label}</h3><span className="shrink-0 rounded-full bg-neel-soft px-2 py-1 text-xs font-bold text-neel">+{settings?.[field.setting]} din</span></div>
+                  {editingDates[field.key] ? <label className="mt-2 block text-xs font-semibold">{field.label} date<input autoFocus type="date" min={date} value={effective} onBlur={() => setEditingDates((current) => ({ ...current, [field.key]: false }))} onChange={(event) => updateManualDate(field.key, event.target.value)} className={inputClass} /></label> : <p className="mt-3 flex min-h-10 items-center justify-between gap-1 font-display text-lg font-bold">{effective ? formatDay(effective) : "—"}<button type="button" aria-label={`${field.label} date edit karein`} onClick={() => setEditingDates((current) => ({ ...current, [field.key]: true }))} className="grid size-9 shrink-0 place-items-center rounded-lg text-berseem hover:bg-berseem-soft"><PencilIcon width={17} height={17} /></button></p>}
+                  <p className="mt-1 text-xs text-muted">{manual ? `Manual date · default ${formatDay(base)}` : field.note}</p>
+                </article>;
+              })}
+            </div>
+          </Panel>
+        </div>
       </form>
     </Body>
   </>;

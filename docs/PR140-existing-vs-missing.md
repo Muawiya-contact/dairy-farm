@@ -45,9 +45,10 @@ The local PGlite fixture contains 5,000 items, 300,000 movements and 60,000 lots
 
 ## Browser and local check results
 
-- `npm test`: 172 files and 726 tests passed.
+- `npm test`: 172 files and 727 tests passed on the branch after merging the latest `main`.
 - `npm run lint`: no errors; four existing warnings remain in the app layout, settings page and reporting test.
-- TypeScript check passed as part of `npm run check` before it reached the build step.
-- Production build passed with isolated test-only environment values.
+- `npx tsc --noEmit`: passed after the build completed.
+- Production build passed with isolated test-only environment values; all 32 static routes generated.
 - Browser Use inspected the localhost build at 1440px, 390px and 360px. The document stayed within the viewport at both phone widths; the laptop table uses a single-column workspace and a horizontally scrollable table instead of splitting column labels. No shared data was written.
-- Batch data on the staging-backed local build could not load because the preview's staging schema does not yet have this PR's migration. The current Netlify Deploy Preview is also still an older build, so it is not evidence for the current branch.
+- The local Supabase reset applied this PR migration successfully to the disposable database. Playwright E2E then failed before tests because the local Kong proxy reset Auth API requests; its logs show permission denied opening `/usr/local/kong/logs/error.log`. No E2E assertions ran.
+- Batch data on the staging-backed local build could not load because staging lacks this PR's schema. The current Netlify Deploy Preview is still an older build, so it is not evidence for the current branch.

@@ -37,6 +37,9 @@ it("shows the replacement milk workspace, all five allocation choices, summaries
   expect(screen.getByRole("heading", { name: "Milk Production Entry" })).toBeVisible();
   expect(screen.getByRole("heading", { name: "Milk Allocation / Usage" })).toBeVisible();
   expect(screen.getByRole("button", { name: /Save Production/ })).toBeDisabled();
+  const qualityDetails = screen.getByText(/Doodh ki quality/).closest("details");
+  expect(qualityDetails).not.toBeNull();
+  expect(qualityDetails).not.toHaveAttribute("open");
   expect(screen.getByRole("alert")).toHaveTextContent("Kul doodh likhein");
   for (const label of ["Cash Sale", "Khata Sale", "Free / Khairat", "Farm / Home Use", "Wastage"]) {
     expect(screen.getByRole("button", { name: label })).toBeVisible();
@@ -63,6 +66,142 @@ it("saves production through the existing audited milk entry flow", async () => 
   expect(farmMocks.saveMilkEntry).toHaveBeenCalledOnce();
   completeSave?.("2026-10-16T12:00:00Z");
   await waitFor(() => expect(screen.getByRole("spinbutton", { name: "Total Milk Produced (Litres)" })).toHaveValue(12.5));
+});
+
+it("keeps the Khata receipt and selected sale form visible after the saved shift refreshes", async () => {
+  const user = userEvent.setup();
+  const previousVersion = "2026-10-16T12:00:00Z";
+  const updatedVersion = "2026-10-16T12:00:02Z";
+  const data = makeFarmData({
+    customers: [{ ...fixtures.customer, name: "QA credit buyer", kind: "regular", active: true, opening_date: fixtures.today }],
+    rates: [{ id: "rate-1", customer_id: fixtures.customer.id, rate: 100, effective_from: fixtures.today }],
+    shifts: [{ id: "shift-1", milk_date: fixtures.today, shift: "morning", total_litres: 100, mode: "total", notes: null, updated_at: previousVersion }],
+  });
+  const shifts = data.shifts as Array<Record<string, unknown>>;
+  farmMocks.useFarmData.mockImplementation(() => ({ data, error: null }));
+  farmMocks.loadMilkDayDistribution.mockResolvedValue({ report_date: fixtures.today, opening_litres: 0, produced_litres: 100, available_litres: 100, khata_litres: 0, cash_litres: 0, free_litres: 0, farm_use_litres: 0, wasted_litres: 0, allocated_litres: 0, remaining_litres: 100, khata_amount: 0, cash_sale_amount: 0, cash_received: 0, shifts: [] });
+  const receipt = { id: "receipt-1", customer_id: fixtures.customer.id, delivery_id: "delivery-1", sale_date: fixtures.today,
+    payment_date: fixtures.today, method: "cash", litres: 1, rate: 100, bill: 100, received: 125,
+    previous_outstanding: 0, previous_advance: 0, advance_adjusted: 0, outstanding: 0, advance_balance: 25,
+    status: "advance", updated_at: updatedVersion };
+  const balanceQuery = { select: () => balanceQuery, eq: () => balanceQuery, single: () => Promise.resolve({ data: { balance: 0 }, error: null }) };
+  const rpc = vi.fn((name: string) => {
+    if (name === "save_khata_milk_sale") {
+      shifts[0] = { ...shifts[0], updated_at: updatedVersion };
+      return rpcResponse(receipt);
+    }
+    return rpcResponse(name === "khata_collection_summary" ? [{ received: 0, outstanding: 0, advance: 0 }] : true);
+  });
+  supabaseMocks.getSupabase.mockReturnValue({
+    from: () => balanceQuery,
+    rpc,
+  });
+
+  const rendered = renderWithQuery(<FarmMilk />);
+  const allocation = screen.getByRole("heading", { name: "Milk Allocation / Usage" }).closest("section")!;
+  await user.click(within(allocation).getByRole("button", { name: /Khata Sale/ }));
+  await user.type(within(allocation).getByRole("searchbox", { name: "Khata customer search" }), "QA credit buyer");
+  await user.click(within(allocation).getByRole("option", { name: /QA credit buyer/ }));
+  await user.type(within(allocation).getByRole("spinbutton", { name: "Khata quantity" }), "1");
+  await user.type(within(allocation).getByRole("spinbutton", { name: "Amount received" }), "125");
+  const save = within(allocation).getByRole("button", { name: /Save Allocation/ });
+  await waitFor(() => expect(save).toBeEnabled());
+  // happy-dom can mark decimal inputs with min=step=0.01 invalid even for whole numbers.
+  save.closest("form")!.noValidate = true;
+  await user.click(save);
+  expect(rpc).toHaveBeenCalledWith("save_khata_milk_sale", expect.anything());
+
+  const savedReceipt = await screen.findByRole("article", { name: "Khata sale receipt" });
+  expect(savedReceipt).toHaveTextContent("Bill ada, advance baqi");
+  expect(savedReceipt).toHaveTextContent("Rs 25");
+  expect(within(allocation).getByRole("button", { name: /Khata Sale/ })).toHaveAttribute("aria-pressed", "true");
+  expect(within(allocation).getByRole("status")).toHaveTextContent("Allocation save ho gayi");
+
+  shifts[0] = { ...shifts[0], updated_at: "2026-10-16T12:00:04Z" };
+  rendered.rerender(<FarmMilk />);
+  expect(await screen.findByRole("article", { name: "Khata sale receipt" })).toBeVisible();
+  const refreshedAllocation = screen.getByRole("heading", { name: "Milk Allocation / Usage" }).closest("section")!;
+  expect(within(refreshedAllocation).getByRole("button", { name: /Khata Sale/ })).toHaveAttribute("aria-pressed", "true");
+});
+
+it("shows quality errors on the first bad field and keeps unusual readings when corrected", async () => {
+  const user = userEvent.setup();
+  renderWithQuery(<FarmMilk />);
+  await user.type(screen.getByRole("spinbutton", { name: "Total Milk Produced (Litres)" }), "100");
+  await user.click(screen.getByText(/Doodh ki quality/));
+  const fat = screen.getByRole("textbox", { name: "Fat percent" });
+  await user.type(fat, "abc");
+  const form = fat.closest("form")!;
+  fireEvent.submit(form);
+  expect(await screen.findByRole("alert")).toHaveTextContent("Fat ka number theek likhein");
+  expect(document.activeElement).toBe(fat);
+
+  await user.clear(fat);
+  await user.type(fat, "11");
+  fireEvent.submit(form);
+  const dialog = await screen.findByRole("dialog");
+  expect(within(dialog).getByRole("button", { name: "Durust karein" })).toBeInTheDocument();
+  await user.click(within(dialog).getByRole("button", { name: "Durust karein" }));
+  await waitFor(() => expect(document.activeElement).toBe(fat));
+  expect(fat).toHaveValue("11");
+  expect(farmMocks.saveMilkEntry).not.toHaveBeenCalled();
+  expect(screen.getAllByRole("button", { name: /Save Production/ })).toHaveLength(2);
+});
+
+it("shows saved quality chips, clears one reading, and resyncs when the saved version changes", async () => {
+  const user = userEvent.setup();
+  const shift = { id: "quality-shift", milk_date: fixtures.today, shift: "morning" as const, total_litres: 100, mode: "total" as const,
+    notes: null, updated_at: "2026-10-16T12:00:00Z", fat_percent: 4.2, snf_percent: 8.5, lr: 28, temperature_c: 4 };
+  let data: Record<string, unknown> = makeFarmData({ shifts: [shift] });
+  farmMocks.useFarmData.mockImplementation(() => ({ data, error: null }));
+  farmMocks.correctMilkEntry.mockImplementation(async () => {
+    data = makeFarmData({ shifts: [{ ...shift, fat_percent: null, updated_at: "2026-10-16T12:00:02Z" }] });
+    return "2026-10-16T12:00:02Z";
+  });
+  const { rerender } = renderWithQuery(<FarmMilk />);
+  expect(screen.getByRole("navigation", { name: "Saved shift quality readings" })).toHaveTextContent("Fat 4.2% · SNF 8.5% · LR 28 · Temperature 4°C");
+  const fat = screen.getByRole("textbox", { name: "Fat percent" });
+  expect(fat).toHaveValue("4.2");
+  await user.clear(fat);
+  const form = fat.closest("form")!;
+  fireEvent.submit(form);
+  await user.type(await screen.findByRole("textbox", { name: "Tabdeeli ki wajah" }), "Dobara naap kar durust kiya");
+  fireEvent.submit(form);
+  await waitFor(() => expect(farmMocks.correctMilkEntry).toHaveBeenCalledWith(expect.objectContaining({
+    quality: { fat_percent: null, snf_percent: 8.5, lr: 28, temperature_c: 4 }, clearQuality: ["fat_percent"],
+  })));
+  rerender(<FarmMilk />);
+  expect(await screen.findByRole("textbox", { name: "Fat percent" })).toHaveValue("");
+  expect(screen.getByRole("textbox", { name: "SNF percent" })).toHaveValue("8.5");
+});
+
+it("refreshes the correction version and quality fields after another device edits a shift", async () => {
+  const user = userEvent.setup();
+  const first = { id: "quality-shift", milk_date: fixtures.today, shift: "morning" as const, total_litres: 100, mode: "total" as const,
+    notes: null, updated_at: "2026-10-16T12:00:00Z", fat_percent: 4.2, snf_percent: 8.5, lr: 28, temperature_c: 4 };
+  let data: Record<string, unknown> = makeFarmData({ shifts: [first] });
+  farmMocks.useFarmData.mockImplementation(() => ({ data, error: null }));
+  const { rerender } = renderWithQuery(<FarmMilk />);
+  const cashQuantity = screen.getByRole("spinbutton", { name: "Cash sale quantity" });
+  await user.type(cashQuantity, "2");
+  data = makeFarmData({ shifts: [{ ...first, total_litres: 105, updated_at: "2026-10-16T12:05:00Z", fat_percent: 4.6, snf_percent: 8.7 }] });
+  rerender(<FarmMilk />);
+
+  expect(screen.getByRole("spinbutton", { name: "Total Milk Produced (Litres)" })).toHaveValue(105);
+  expect(screen.getByRole("textbox", { name: "Fat percent" })).toHaveValue("4.6");
+  expect(screen.getByRole("textbox", { name: "SNF percent" })).toHaveValue("8.7");
+  expect(screen.getByRole("spinbutton", { name: "Cash sale quantity" })).toHaveValue(2);
+
+  const total = screen.getByRole("spinbutton", { name: "Total Milk Produced (Litres)" });
+  await user.clear(total);
+  await user.type(total, "110");
+  const form = total.closest("form")!;
+  fireEvent.submit(form);
+  await user.type(await screen.findByRole("textbox", { name: "Tabdeeli ki wajah" }), "Dobara naap liya");
+  fireEvent.submit(form);
+  await waitFor(() => expect(farmMocks.correctMilkEntry).toHaveBeenCalledWith(expect.objectContaining({
+    total: 110, expectedUpdatedAt: "2026-10-16T12:05:00Z", quality: { fat_percent: 4.6, snf_percent: 8.7, lr: 28, temperature_c: 4 },
+  })));
 });
 
 it("offers a one-tap Per Animal switch when Total mode would hold the whole shift", async () => {

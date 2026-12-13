@@ -1,5 +1,9 @@
 const messages: [RegExp, string][] = [
   [
+    /TimeoutError|AbortError|timed out|user aborted|operation was aborted/i,
+    "Jawab mein dair hui. Pehle history ya stock refresh karke dekhein ke save hua ya nahi; phir zarurat par dobara koshish karein.",
+  ],
+  [
     /WORKER_DELETE_MONTH_LOCKED/i,
     "Is mulazim ka locked mahina hai; permanently delete nahi ho sakta.",
   ],
@@ -48,6 +52,10 @@ const messages: [RegExp, string][] = [
     "Zyada se zyada 5 active Super workers rakh sakte hain.",
   ],
   [
+    /SETTINGS_REQUEST_TIMEOUT/i,
+    "Data aane mein dair ho rahi hai. Internet check karke dobara koshish karein.",
+  ],
+  [
     /REQUEST_TIMEOUT/i,
     "Request mein zyada waqt lag raha hai. Internet check karke dobara koshish karein.",
   ],
@@ -58,10 +66,6 @@ const messages: [RegExp, string][] = [
   [
     /PHOTO.*(INVALID|TOO_LARGE)|image.*(too large|invalid)/i,
     "Photo JPEG, PNG ya WebP aur 2 MB ya us se chhoti honi chahiye.",
-  ],
-  [
-    /TimeoutError|AbortError|timed out|user aborted|operation was aborted/i,
-    "Jawab mein dair hui. Pehle history ya stock refresh karke dekhein ke save hua ya nahi; phir zarurat par dobara koshish karein.",
   ],
   [
     /ANIMAL_FEED_NOT_ALLOWED/i,
@@ -303,11 +307,15 @@ const messages: [RegExp, string][] = [
   [/MONTH_INVALID/i, "Sirf guzra hua poora maheena band karein."],
   [
     /MONTH_REASON_REQUIRED/i,
-    "Dobara kholne ki wajah 5 se 500 harf tak likhein.",
+    "Band karne ya dobara kholne ki wajah 5 se 500 harf tak likhein.",
   ],
   [
     /MILK_STALE/i,
     "Doodh ki is shift ka record badal chuka hai. Page reload karke nayi entry dekhein.",
+  ],
+  [
+    /MILK_QUALITY_INVALID/i,
+    "Fat, SNF, LR aur temperature ki reading dobara check karein.",
   ],
   [
     /MILK_WITHDRAWAL_ALLOCATION_BLOCKED|MILK_WITHDRAWAL_ALLOCATION_CONFLICT/i,
@@ -648,7 +656,7 @@ const messages: [RegExp, string][] = [
     "Server ka jawab der se aaya. Fehrist refresh karke pehle check karein ke save hua ya nahi.",
   ],
   [
-    /SETTINGS_REQUEST_TIMEOUT|timed? ?out|timeout/i,
+    /timed? ?out|timeout/i,
     "Data aane mein dair ho rahi hai. Internet check karke dobara koshish karein.",
   ],
   [/jwt expired|invalid jwt|401|session.*expired/i, "Dobara login karein."],

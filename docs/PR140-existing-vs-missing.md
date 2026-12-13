@@ -41,7 +41,31 @@ Staging is `dairy-staging` (`dlirssfoazlxzyamsltv`). A read-only CLI dry run rep
 
 ## Scale check status
 
-The local PGlite fixture contains 5,000 items, 300,000 movements and 60,000 lots. The latest timings varied with test-runner load: a prior run measured 2,392 ms for stock, 138 ms for one item's lot balances, 2,168 ms for alerts and 3,084 ms for the lot report; after merging current `main`, the same queries measured 4,253 ms, 206 ms, 4,150 ms and 6,768 ms. The scale test uses a 15-second runaway-query guard and logs exact timings; PGlite runtime is not proof of the guide's approximate 1-second production target. The target is not yet demonstrated. This machine has no local PostgreSQL service or Docker, and staging cannot be safely migrated until its history and CLI database authentication are reconciled, so production-like latency remains unverified.
+The local PGlite fixture contains 5,000 items, 300,000 movements and 60,000 lots. A fresh isolated run measured stock at 745 ms, one item's lot balances at 43 ms, alerts at 819 ms, and the 50-row batch report at 1,191 ms. The report's function scan used 1,826 temporary blocks for reads and writes. Earlier runs on this same fixture ranged from 2.4–4.3 seconds for stock, 2.2–4.2 seconds for alerts, and 3.1–6.8 seconds for the report, so the PGlite target of about one second is not consistently met. PGlite is also not proof of production PostgreSQL latency. The machine has no local PostgreSQL service or Docker, and staging cannot be safely migrated until its history and CLI database authentication are reconciled; production-like latency remains unverified.
+
+Captured plan for the batch report query (`EXPLAIN ANALYZE`):
+
+```text
+Function Scan on inventory_report_lots
+  (cost=0.25..10.25 rows=1000 width=481)
+  (actual time=1200.576..1201.284 rows=50.00 loops=1)
+Buffers: shared hit=2527, temp read=1826 written=1826
+Planning Time: 0.197 ms
+Execution Time: 1201.638 ms
+```
+
+## QA checklist result
+
+| Checklist area | Result | Evidence / limitation |
+|---|---|---|
+| 0. Database parity and migration | **BLOCKED** | Staging has remote-only migration history and CLI database password authentication failed; no migration or history repair was applied. |
+| 0B. Existing Inventory/report regression | **PARTIAL** | Full local automated suite passes; reference layout, tabs, responsive widths and row menu were manually checked. The full old-flow checklist was not manually repeated end-to-end. |
+| 1–5. Purchase, FEFO, expiry, Purana stock and animal-feed correction | **AUTOMATED PASS / LIVE BLOCKED** | Local database/unit tests pass. Live staging validation cannot reach the new RPCs. |
+| 6–7. Dashboard, alerts, warning bar, Home pill, report and exports | **AUTOMATED PASS / LIVE BLOCKED** | Component/unit tests pass. Preview returns the expected missing-RPC error, so data-backed totals and cross-surface parity were not verified against staging. |
+| 8. Retry, concurrency, permissions and month/subscription locks | **AUTOMATED PASS / LIVE BLOCKED** | Covered by local database tests; staging permission/lock behavior remains unverified. |
+| 9. Reference UI and responsive behavior | **PARTIAL PASS** | Desktop 1440px and phone 390px preview QA, localhost 360px/390px layout checks, and row-menu interactions are recorded below; every dialog/form state was not manually exercised. |
+| 10. Scale target (~1 second) | **NOT CONSISTENTLY MET** | Fresh PGlite run: 745/43/819/1,191 ms (stock/lot balances/alerts/report). Prior runs were slower; report is slightly over target in this run. |
+| Production unchanged | **PASS** | Production was not contacted or modified. |
 
 ## Browser and local check results
 

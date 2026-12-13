@@ -48,6 +48,13 @@ describe("CSV exports", () => {
       .toBe('\uFEFF"Maheena","Faisla","Wajah","Waqt"\r\n');
   });
 
+  it("labels every milk-quality report column for CSV and PDF tables", () => {
+    const columns = ["shifts", "fat", "fat_coverage", "snf", "snf_coverage", "lr", "lr_coverage", "temperature"];
+    expect(toCsv(columns, [], "Milk Report")).toBe(
+      '\uFEFF"Shifts ki tadaad","Fat (%)","Fat coverage (shifts)","SNF (%)","SNF coverage (shifts)","LR","LR coverage (shifts)","Temperature (°C)"\r\n',
+    );
+  });
+
   it("escapes quotes, line breaks and spreadsheet formulas", () => {
     expect(toCsv(["name", "notes", "amount"], [{ name: '=SUM(1,2)', notes: 'Line 1\n"Line 2"', amount: 0 }]))
       .toBe('\uFEFF"Naam","Notes","Raqam (Rs)"\r\n"\'=SUM(1,2)","Line 1\n""Line 2""","0"\r\n');

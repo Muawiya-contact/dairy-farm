@@ -53,6 +53,7 @@ The preview error originally collapsed this setup failure into a generic message
 - Calf gender options now use the screenshot’s exact wording: `Female (Bachri/Katri)` and `Male (Bachra/Katra)`.
 - Add Past Record drawer uses a responsive desktop width capped at 920px (36vw between its minimum and maximum), matching the reference proportions.
 - The static-export build initially failed on the New Entry route’s query parameters; the route now uses a Suspense boundary and client-side query handling. The production static build lists all five module routes.
+- Rapid dashboard search originally updated the URL on every keystroke; browser QA showed that route updates could drop later characters. URL synchronization is now debounced, and `e2e/breeding-dashboard.spec.ts` checks that a full tag search is retained and filters to one animal.
 - Old Settings layout E2E checks expected breeding controls and a Gantt on the generic Settings page. That page now has a link to the dedicated module screen per the guide; the tests were updated to cover that shortcut and the actual responsive Cow/Buffalo settings page.
 - Preview exposed a vague message for a missing PostgREST table/function. PGRST202/PGRST205 now give setup-specific guidance with retry instead of “Kuch ghalat ho gaya.”
 
@@ -72,8 +73,8 @@ The preview error originally collapsed this setup failure into a generic message
 | `npx tsc --noEmit` | PASS. |
 | `npm run lint` | PASS — zero errors; two existing warnings in `src/app/layout.tsx` and `src/app/settings/page.tsx`. Changed E2E file lint also passes. |
 | Production static build | PASS — 38 routes generated, including all five breeding routes. |
-| Playwright spec discovery | PASS — 24 settings-layout tests discovered. |
-| GitHub E2E run on commit `b8a6ca7` | FAIL — 57 passed, 3 failed. All three were stale assertions expecting breeding fields/Gantt on generic Settings. Updated in `5625b10b`; rerun is pending. |
+| Playwright spec discovery | PASS — 24 settings-layout tests and the new dashboard search test discovered (both mobile and desktop projects). |
+| GitHub E2E run on commit `b8a6ca7` | FAIL — 57 passed, 3 failed. All three were stale assertions expecting breeding fields/Gantt on generic Settings. Updated in `5625b10b`; a tag-search regression test was added in `bfe35e5d`; latest CI rerun is pending. |
 | Browser Use preview | FAIL for full module acceptance — dashboard works; new breeding schema is missing from preview DB. No writes performed. |
 
 ## Remaining before merge

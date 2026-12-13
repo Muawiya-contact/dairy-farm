@@ -23,11 +23,18 @@ The publishable key is safe for the browser; service-role keys, access tokens an
 `NEXT_PUBLIC_SHOW_UPCOMING_SEHAT` is read at build time. On the staging demo
 site, set it to `true` in the `production` context (the staging site's `main`
 deploy) and the `deploy-preview` context so reviewers can test the Vaccination
-and Mastitis placeholder sections. On the production site, set it to `false`
-in both `production` and `deploy-preview`; production-connected previews must
-not show unfinished screens. If the value is missing or anything other than
-`true`, only the complete Ilaj aur milk hold section is shown. Updating the
-value requires a new build/deploy.
+placeholder. On the production site, set it to `false` in both `production` and
+`deploy-preview`; production-connected previews must not show unfinished
+Vaccination screens. The complete Ilaj aur milk hold section and the owner-only
+Mastitis register are available regardless of this flag. Mastitis case data,
+repeat alerts and veterinary details remain protected by owner/demo database
+permissions. Updating the value requires a new build/deploy.
+
+Migration `20261213150000_mastitis_quarter_history.sql` adds owner-only
+quarter-level Mastitis cases, audited corrections/voids, repeat-window
+settings, and the paginated Sehat report RPC. Apply it to staging before
+testing this version. The shared health event stays generic; private diagnosis
+and treatment details are returned only by owner-authorized functions.
 
 The separate production Netlify site is connected to the `production` branch. Keep its site-level **Builds** variables set to:
 

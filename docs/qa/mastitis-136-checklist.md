@@ -6,6 +6,22 @@
 
 Tick each box. If something fails, write the step number and attach a screenshot.
 
+## Latest verification — 2026-12-13
+
+This is the verified evidence from the current implementation. The manual checklist below is still open wherever staging data or a refreshed preview is required; those steps are not marked as passed based on automated tests.
+
+- Automated test run: 171 test files and 738 tests passed. After the follow-up lint fixes, the four affected UI suites passed again (35 tests).
+- TypeScript passed in the final local test-mode production build.
+- Lint passes with no errors. It still reports four warnings in existing code: the app layout font, the settings logo image, and two unused mock parameters in the reporting test.
+- `git diff --check` passes.
+- Scale coverage is in `tests/db/mastitis-scale.test.ts`: 5,000 animals, 50,000 health events and 10,000 Mastitis cases. Latest timings: repeat alerts 764 ms, quarter summary 7 ms, report page 759 ms. `EXPLAIN ANALYZE`: repeat-alert function 381 ms / 5,000 rows; report function 659 ms; quarter history uses `mastitis_case_animal_date_idx` plus the quarter primary-key index (0.169 ms).
+- `browser-use --doctor` passes. The existing PR Deploy Preview opens with the synthetic DEMO banner, but it is on the old remote PR commit; refresh it after the new branch push before visual smoke testing.
+- Local live-flow/E2E is blocked: there is no `.env.local`, Docker is unavailable, and the local Supabase container is stopped. Do not point the feature tests at the divergent staging database.
+- Staging migration audit is blocked. Read-only `migration list` showed staging-only versions `20261212000005`, `20261212000006`, `20261213000000`, `20261213100000`, `20261213110000`, `20261213120000`, `20261213130000`, `20261213135000`, and `20261213140000`. Local-only versions are `20261213000001`–`20261213000004` and this PR's `20261213150000`. `db push --dry-run` failed with `DbPushMissingLocalError`; no migration was applied.
+- No production migration or production data change was made.
+
+The migration must be reviewed and staging history reconciled before the manual staging flows in this checklist can be completed. Keep the PR in draft until those checks can run.
+
 ---
 
 ## Level 0: Database

@@ -124,10 +124,8 @@ test("farm stock adds unit-aware items, records stock movements, and filters his
   expect(await purpose.evaluate((input: HTMLInputElement) => input.validationMessage)).toContain("Khali jagah");
   await purpose.fill("E2E stock guard");
   await usageQuantity.fill("3");
-  await usageForm.getByRole("button", { name: "Stock jari karein" }).click();
-  const stockError = page.getByRole("alertdialog");
-  await expect(stockError).toContainText("stock zero se kam ho jayega");
-  await stockError.getByRole("button", { name: "Theek hai" }).click();
+  await expect(usageForm.getByText("FEFO se itna stock kam hai: 1 thaila", { exact: true })).toBeVisible();
+  await expect(usageForm.getByRole("button", { name: "Stock jari karein" })).toBeDisabled();
   await expect(itemRow.getByText("2 thaila", { exact: true })).toBeVisible();
 
   await usageForm.getByLabel("Miqdar").fill("1");

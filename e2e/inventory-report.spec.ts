@@ -50,15 +50,15 @@ test("Inventory Report shows ledger balances, usage attribution, filters, and ex
   await expect(itemRow.locator("td").nth(11)).toContainText("2 thaila");
 
   await page.getByLabel("Kis ko diya").selectOption("general");
+  await page.getByRole("button", { name: "Mulazim istemal", exact: true }).click();
   const usage = page.locator("section").filter({ has: page.getByRole("heading", { name: "Mulazim ke mutabiq istemal" }) });
   const usageRow = usage.getByRole("row").filter({ hasText: itemName });
   await expect(usageRow).toContainText("Farm ka aam istemal (mulazim ke baghair)");
   await expect(usageRow).toContainText("1 thaila");
   await expect(page.getByText("Istemaal ki qeemat dastiyab nahin: stock dete waqt bharosemand qeemat record nahin hoti.", { exact: true })).toBeVisible();
 
+  await page.getByRole("button", { name: "Harkat", exact: true }).click();
   await page.getByRole("textbox", { name: "Stock ki harkat ki tafseel talash karein" }).fill("E2E report general farm use");
-  await expect(itemRow).toHaveCount(1);
-  await expect(usageRow).toContainText("1 thaila");
   const movementSection = page.locator("section").filter({ has: page.getByRole("heading", { name: "Stock ki harkat" }) });
   await expect(movementSection.getByRole("row").filter({ hasText: itemName })).toContainText("E2E report general farm use");
 

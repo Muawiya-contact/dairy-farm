@@ -1,7 +1,13 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { afterAll, beforeAll, expect, it, vi } from "vitest";
-import { buildWorkerStatementPdf, workerStatementRows } from "@/lib/worker-documents";
+import {
+  buildWorkerCardPdf,
+  buildWorkerEmploymentPdf,
+  buildWorkerStatementPdf,
+  workerFarmTenure,
+  workerStatementRows,
+} from "@/lib/worker-documents";
 import type { FarmSettings } from "@/lib/settings";
 import type { Worker } from "@/lib/workers";
 import type { WorkerTransaction } from "@/lib/worker-profile";
@@ -27,4 +33,16 @@ it("builds a one-page worker statement capped at the latest ten rows", async () 
   const text = new TextDecoder().decode(bytes);
   expect(text).toContain("Worker salary statement");
   expect(text).toContain("/Count 1");
+});
+
+it("creates a shareable employment profile and a two-page printable worker card", async () => {
+  expect(workerFarmTenure("2024-10-13", "2026-12-13")).toBe("2 years 2 months");
+  expect(workerFarmTenure("2026-12-13", "2026-12-13")).toBe("Less than 1 month");
+  const profile = await buildWorkerEmploymentPdf({ farm, worker: { ...worker, joined_on: "2024-10-13", active: true, phone: "03001234567", email: "ismail@example.com", address: "Punjab" }, today: "2026-12-13" });
+  const card = await buildWorkerCardPdf({ farm, worker: { ...worker, joined_on: "2024-10-13", active: true, phone: "03001234567", address: "Punjab" }, today: "2026-12-13" });
+  expect(new TextDecoder().decode(profile.slice(0, 8))).toBe("%PDF-1.3");
+  expect(new TextDecoder().decode(card.slice(0, 8))).toBe("%PDF-1.3");
+  expect(new TextDecoder().decode(profile)).toContain("/Title (Ismail employment profile)");
+  expect(new TextDecoder().decode(card)).toContain("/Title (Ismail worker card)");
+  expect(new TextDecoder().decode(card)).toContain("/Count 2");
 });

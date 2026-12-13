@@ -52,6 +52,7 @@ export async function loadWorkerProfile(
     WorkerPrivate,
     "cnic" | "cnic_front_path" | "cnic_back_path"
   > | null;
+  isOwner: boolean;
 }> {
   const db = getSupabase();
   const rpc = db.rpc.bind(db) as unknown as Rpc;
@@ -76,6 +77,7 @@ export async function loadWorkerProfile(
     WorkerPrivate,
     "cnic" | "cnic_front_path" | "cnic_back_path"
   > | null = null;
+  let isOwner = false;
   if (user.data.user) {
     const owner = await (
       db as unknown as {
@@ -83,7 +85,8 @@ export async function loadWorkerProfile(
       }
     ).rpc("can_manage_staff_private");
     if (owner.error) throw owner.error;
-    if (owner.data === true) {
+    isOwner = owner.data === true;
+    if (isOwner) {
       const { data, error } = await db
         .from("staff_private")
         .select("cnic, cnic_front_path, cnic_back_path")
@@ -98,6 +101,7 @@ export async function loadWorkerProfile(
     summary: summary.data?.[0] as WorkerSummary,
     transactions: transactions.data ?? [],
     privateRecord,
+    isOwner,
   };
 }
 

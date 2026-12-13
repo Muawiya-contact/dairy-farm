@@ -233,6 +233,9 @@ export function WorkerFormDrawer({
                 </div>
               )}
             </div>
+            <p className="rounded-lg bg-berseem-soft px-3 py-2 text-sm font-semibold text-berseem-deep">
+              Worker ID: {worker ? `W-${String(worker.staff_no).padStart(4, "0")} · permanent` : "milega save ke baad"}
+            </p>
             <div className="grid gap-4 sm:grid-cols-2">
               <label className="text-sm font-semibold">
                 2 · Naam <span className="text-udhaar">zaroori</span>

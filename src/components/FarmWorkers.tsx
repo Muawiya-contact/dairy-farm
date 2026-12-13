@@ -84,7 +84,7 @@ export default function FarmWorkers() {
             ? linked.get(worker.id)?.is_active
             : !linked.get(worker.id)?.is_active)) &&
         (!normalizedSearch ||
-          `${worker.name} ${worker.phone ?? ""} ${worker.role ?? ""}`
+          `${worker.name} ${worker.phone ?? ""} ${worker.role ?? ""} W${worker.staff_no} W-${String(worker.staff_no).padStart(4, "0")}`
             .toLocaleLowerCase()
             .includes(normalizedSearch)),
     )

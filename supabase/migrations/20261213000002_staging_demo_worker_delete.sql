@@ -14,10 +14,10 @@ end $$;
 
 create or replace function public.delete_worker_permanently(p_staff_id uuid, p_confirm_name text)
 returns table(auth_user_id uuid, photo_path text, cnic_front_path text, cnic_back_path text)
-language plpgsql security invoker set search_path = public, private, pg_temp as $$
+language plpgsql security definer set search_path = public, private, pg_temp as $$
 declare v_name text; v_auth uuid; v_photo text; v_front text; v_back text; v_salary_count integer; v_tx_count integer; v_total numeric;
 begin
-  if not (private.is_true_owner() or auth.role() = 'service_role') then raise exception 'WORKER_DELETE_NOT_ALLOWED' using errcode = '42501'; end if;
+  if not (private.is_true_owner() or auth.role() = 'service_role' or current_user = 'service_role') then raise exception 'WORKER_DELETE_NOT_ALLOWED' using errcode = '42501'; end if;
   select s.name, s.photo_path into v_name, v_photo from public.staff s where s.id=p_staff_id for update;
   if not found then raise exception 'WORKER_NOT_FOUND' using errcode='P0001'; end if;
   if btrim(coalesce(p_confirm_name,'')) <> v_name then raise exception 'WORKER_DELETE_CONFIRM_NAME' using errcode='P0001'; end if;

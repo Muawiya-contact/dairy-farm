@@ -243,17 +243,19 @@ function FarmInventoryContent({ routeQuery }: { routeQuery: string }) {
       if (target instanceof Element && target.closest("[data-inventory-action-menu]")?.getAttribute("data-inventory-action-menu") === actionItem) return;
       closeMenu();
     };
-    const handleScroll = (event: Event) => {
+    const handleScrollIntent = (event: Event) => {
       const target = event.target;
       if (target instanceof Element && target.closest("[data-inventory-action-menu]")) return;
       closeMenu();
     };
-    document.addEventListener("scroll", handleScroll, true);
+    document.addEventListener("wheel", handleScrollIntent, { passive: true });
+    document.addEventListener("touchmove", handleScrollIntent, { passive: true });
     window.addEventListener("resize", closeMenu);
     document.addEventListener("keydown", handleKeyDown);
     document.addEventListener("pointerdown", handlePointerDown);
     return () => {
-      document.removeEventListener("scroll", handleScroll, true);
+      document.removeEventListener("wheel", handleScrollIntent);
+      document.removeEventListener("touchmove", handleScrollIntent);
       window.removeEventListener("resize", closeMenu);
       document.removeEventListener("keydown", handleKeyDown);
       document.removeEventListener("pointerdown", handlePointerDown);

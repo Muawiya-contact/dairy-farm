@@ -167,7 +167,7 @@ test("farm stock adds unit-aware items, records stock movements, and filters his
   await expect(itemRow.getByText("1 thaila", { exact: true })).toBeVisible();
 
   await itemRow.getByRole("button", { name: `${itemName} ke kaam` }).click();
-  await itemRow.getByRole("button", { name: "Stock durust karein", exact: true }).click();
+  await page.locator("[data-inventory-action-menu]").getByRole("button", { name: "Stock durust karein", exact: true }).click();
   const adjustmentForm = page.locator("form").filter({ has: page.getByRole("heading", { name: "Stock ki durustgi / zaya" }) });
   await adjustmentForm.locator('select[name="item"]').selectOption(itemId!);
   await expect(adjustmentForm.locator('select[name="unit"]')).toHaveValue("bag");
@@ -190,7 +190,7 @@ test("farm stock adds unit-aware items, records stock movements, and filters his
   await expect(batchDrawer.getByRole("heading", { name: itemName, exact: true })).toBeVisible();
   await batchDrawer.getByRole("button", { name: "Band karein", exact: true }).click();
   await itemRow.getByRole("button", { name: `${itemName} ke kaam` }).click();
-  await itemRow.getByRole("button", { name: "Stock History", exact: true }).click();
+  await page.locator("[data-inventory-action-menu]").getByRole("button", { name: "Stock History", exact: true }).click();
   const history = page.locator("section").filter({ has: page.getByRole("heading", { name: "Stock ka tareekh-war record" }) });
   await expect(history).toBeVisible();
   await expect(history.getByText("Khareed", { exact: true })).toBeVisible();
@@ -216,7 +216,7 @@ test("farm stock adds unit-aware items, records stock movements, and filters his
   await page.getByRole("button", { name: "Band karein", exact: true }).click();
 
   await itemRow.getByRole("button", { name: `${itemName} ke kaam` }).click();
-  await itemRow.getByRole("button", { name: `${itemName} badlein` }).click();
+  await page.locator("[data-inventory-action-menu]").getByRole("button", { name: `${itemName} badlein` }).click();
   const editForm = page.getByRole("dialog").locator("form");
   const editName = editForm.getByLabel("Samaan ka naam");
   await editName.fill("   ");

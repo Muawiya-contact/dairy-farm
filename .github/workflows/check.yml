@@ -43,6 +43,8 @@ jobs:
       - name: Clear local Supabase containers from a prior run
         run: npx supabase stop --no-backup || true
       - run: npx supabase start
+      - name: Disable the optional Microsoft apt feed on the E2E runner
+        run: sudo find /etc/apt/sources.list.d -type f -exec grep -l 'packages.microsoft.com' {} + | sudo xargs -r rm -f
       - run: npx playwright install --with-deps chromium firefox
       - run: npm run e2e
       - name: Upload failing Playwright traces

@@ -2,7 +2,7 @@
 
 import Image from "next/image";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import {
   BabyIcon,
@@ -383,6 +383,7 @@ export default function BreedingDashboard() {
   const [page, setPage] = useState(() =>
     Math.max(1, Number(read("page")) || 1),
   );
+  const searchSyncedToUrl = useRef(search);
   const [sheetOpen, setSheetOpen] = useState(false);
   const [existingStatusOpen, setExistingStatusOpen] = useState(false);
   const [actionDrawer, setActionDrawer] = useState<{ row: BreedingDashboardRow; action: "ultrasound" | "checkup" | "dry_off" | "calving" } | null>(null);
@@ -424,6 +425,22 @@ export default function BreedingDashboard() {
     if (replace) router.replace(href, { scroll: false });
     else router.push(href, { scroll: false });
   };
+  useEffect(() => {
+    if (searchSyncedToUrl.current === search) return;
+    searchSyncedToUrl.current = search;
+    const timeout = window.setTimeout(() => {
+      const params = new URLSearchParams(window.location.search);
+      const value = search.trim();
+      const current = params.get("q") ?? "";
+      if (current === value && !params.has("page")) return;
+      if (value) params.set("q", value);
+      else params.delete("q");
+      params.delete("page");
+      const href = `${pathname}${params.size ? `?${params.toString()}` : ""}`;
+      router.replace(href, { scroll: false });
+    }, 250);
+    return () => window.clearTimeout(timeout);
+  }, [pathname, router, search]);
   const query = useQuery({
     queryKey: [
       "breeding-dashboard",
@@ -604,7 +621,7 @@ export default function BreedingDashboard() {
                     value={search}
                     onChange={(event) => {
                       setSearch(event.target.value);
-                      setUrl({ q: event.target.value, page: 1 }, true);
+                      setPage(1);
                     }}
                     placeholder={text.search}
                     maxLength={80}

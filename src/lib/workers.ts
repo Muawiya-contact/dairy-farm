@@ -7,6 +7,26 @@ export const WORKER_ROLES = ["Munshi", "Gwala", "Chara", "Safai", "Driver", "Mul
 
 export type WorkerFields = Pick<Worker, "name" | "phone" | "email" | "role" | "joined_on" | "monthly_salary" | "address">;
 export type WorkerAccess = { staff_id: string; id: string; is_active: boolean };
+type SuperWorkerAccess = {
+  staff_id: string;
+  member_id: string;
+  is_super_worker: boolean;
+};
+
+/**
+ * The owner RPC deliberately calls the membership state `is_super_worker`.
+ * Components use the normalized `is_active` name for both live and staging
+ * memberships, so keep that translation at the API boundary.
+ */
+export function workerAccessFromSuperWorker(
+  member: SuperWorkerAccess,
+): WorkerAccess {
+  return {
+    staff_id: member.staff_id,
+    id: member.member_id,
+    is_active: member.is_super_worker,
+  };
+}
 
 export function normalizeWorkerPhone(value: string): string {
   const compact = value.replace(/[\s-]/g, "");
@@ -72,9 +92,9 @@ export async function loadWorkerAccess(): Promise<WorkerAccess[]> {
     if (data?.error) throw new Error(data.error);
     return (data?.members ?? []).map((member: WorkerAccess) => ({ staff_id: member.staff_id, id: member.id, is_active: member.is_active }));
   }
-  const { data, error } = await (db.rpc as unknown as (name: string) => Promise<{ data: Array<{ staff_id: string; member_id: string; is_active: boolean }> | null; error: Error | null }>)("super_workers_for_admin");
+  const { data, error } = await (db.rpc as unknown as (name: string) => Promise<{ data: SuperWorkerAccess[] | null; error: Error | null }>)("super_workers_for_admin");
   if (error) throw error;
-  return (data ?? []).map((member) => ({ staff_id: member.staff_id, id: member.member_id, is_active: member.is_active }));
+  return (data ?? []).map(workerAccessFromSuperWorker);
 }
 
 export async function saveWorker(id: string, fields: WorkerFields, version?: string): Promise<Worker> {

@@ -150,7 +150,14 @@ test("farm stock adds unit-aware items, records stock movements, and filters his
   await expect(page.getByText("Stock ki durustgi wajah aur audit record ke sath mehfooz ho gayi.", { exact: true })).toBeVisible();
   await expect(itemRow.getByText("2 thaila", { exact: true })).toBeVisible();
 
+  // Item names now open the batch drawer. History stays available from the row action menu.
   await itemRow.getByRole("button", { name: itemName, exact: true }).click();
+  const batchDrawer = page.getByRole("dialog", { name: itemName });
+  await expect(batchDrawer).toBeVisible();
+  await expect(batchDrawer.getByRole("heading", { name: itemName, exact: true })).toBeVisible();
+  await batchDrawer.getByRole("button", { name: "Band karein", exact: true }).click();
+  await itemRow.getByRole("button", { name: `${itemName} ke kaam` }).click();
+  await itemRow.getByRole("button", { name: "Stock History", exact: true }).click();
   const history = page.locator("section").filter({ has: page.getByRole("heading", { name: "Stock ka tareekh-war record" }) });
   await expect(history).toBeVisible();
   await expect(history.getByText("Khareed", { exact: true })).toBeVisible();

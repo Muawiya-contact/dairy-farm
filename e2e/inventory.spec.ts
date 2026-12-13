@@ -22,7 +22,7 @@ test("farm stock adds unit-aware items, records stock movements, and filters his
     await new Promise((resolve) => setTimeout(resolve, 400));
     await route.continue();
   });
-  await inventoryTabs.getByRole("button", { name: "Batch & Miyaad", exact: true }).click();
+  await page.getByRole("navigation", { name: "Inventory ke hisse" }).getByRole("button", { name: "Batch & Miyaad", exact: true }).click();
   const batchPanel = page.getByRole("region", { name: "Batch aur miyaad" });
   await expect(batchPanel.getByRole("status")).toContainText("Batch records load ho rahe hain…");
   await expect(batchPanel.getByText("Is filter mein koi batch nahi mila.", { exact: true })).toHaveCount(0);

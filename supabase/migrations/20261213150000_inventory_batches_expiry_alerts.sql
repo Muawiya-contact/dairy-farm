@@ -345,6 +345,110 @@ end $$;
 create trigger inventory_movements_allocate_lots after insert on public.inventory_movements
   for each row execute function private.inventory_lot_movement_after_insert();
 
+-- Private rebuildable projections keep current-day screens fast without
+-- replacing the immutable movement/allocation ledger as the source of truth.
+create table private.inventory_current_stock_projection (
+  item_id uuid primary key references public.inventory_items(id) on delete cascade,
+  total_stock numeric not null default 0,
+  last_movement_date date,
+  has_positive_movement boolean not null default false,
+  purana_received numeric not null default 0,
+  purana_used numeric not null default 0,
+  purana_wasted numeric not null default 0
+);
+create table private.inventory_current_lot_projection (
+  lot_id uuid primary key references public.inventory_lots(id) on delete cascade,
+  item_id uuid not null references public.inventory_items(id) on delete cascade,
+  remaining_quantity numeric not null default 0,
+  last_allocation_date date,
+  received_quantity numeric not null default 0,
+  used_quantity numeric not null default 0,
+  wasted_quantity numeric not null default 0
+);
+alter table private.inventory_current_stock_projection enable row level security;
+alter table private.inventory_current_lot_projection enable row level security;
+revoke all on private.inventory_current_stock_projection,private.inventory_current_lot_projection from public,anon,authenticated;
+
+with movement_allocations as (
+  select a.movement_id,
+    coalesce(sum(a.quantity_delta) filter(where a.kind='movement' and a.quantity_delta>0),0)::numeric allocated_in,
+    coalesce(sum(-a.quantity_delta) filter(where a.kind='movement' and a.quantity_delta<0),0)::numeric allocated_out
+  from public.inventory_lot_allocations a where a.movement_id is not null group by a.movement_id
+), movement_splits as (
+  select m.item_id,m.quantity_delta,m.movement_date,m.movement_type,
+    coalesce(a.allocated_in,0)::numeric allocated_in,coalesce(a.allocated_out,0)::numeric allocated_out
+  from public.inventory_movements m left join movement_allocations a on a.movement_id=m.id
+), movement_totals as (
+  select i.id item_id,coalesce(sum(m.quantity_delta),0)::numeric total_stock,max(m.movement_date) last_movement_date,
+    coalesce(bool_or(m.quantity_delta>0),false) has_positive_movement,
+    coalesce(sum(greatest(m.quantity_delta-m.allocated_in,0)) filter(where m.quantity_delta>0),0)::numeric purana_received,
+    coalesce(sum(greatest(-m.quantity_delta-m.allocated_out,0)) filter(where m.quantity_delta<0 and m.movement_type='usage'),0)::numeric purana_used,
+    coalesce(sum(greatest(-m.quantity_delta-m.allocated_out,0)) filter(where m.quantity_delta<0 and m.movement_type='wastage'),0)::numeric purana_wasted
+  from public.inventory_items i left join movement_splits m on m.item_id=i.id group by i.id
+)
+insert into private.inventory_current_stock_projection(item_id,total_stock,last_movement_date,has_positive_movement,purana_received,purana_used,purana_wasted)
+select item_id,total_stock,last_movement_date,has_positive_movement,purana_received,purana_used,purana_wasted from movement_totals;
+insert into private.inventory_current_lot_projection(lot_id,item_id,remaining_quantity,last_allocation_date,received_quantity,used_quantity,wasted_quantity)
+select l.id,l.item_id,coalesce(sum(a.quantity_delta),0)::numeric,max(a.allocation_date),
+  coalesce(sum(a.quantity_delta) filter(where a.kind='movement' and a.quantity_delta>0 and m.movement_type in('opening','purchase','adjustment')),0)::numeric,
+  coalesce(sum(-a.quantity_delta) filter(where a.kind='movement' and a.quantity_delta<0 and m.movement_type='usage'),0)::numeric,
+  coalesce(sum(-a.quantity_delta) filter(where a.kind='movement' and a.quantity_delta<0 and m.movement_type='wastage'),0)::numeric
+from public.inventory_lots l left join public.inventory_lot_allocations a on a.lot_id=l.id
+left join public.inventory_movements m on m.id=a.movement_id group by l.id,l.item_id;
+create index inventory_current_lot_projection_latest_idx
+  on private.inventory_current_lot_projection(last_allocation_date) where last_allocation_date is not null;
+
+create function private.update_inventory_current_stock_projection() returns trigger
+language plpgsql security definer set search_path = '' as $$
+declare v_allocated_in numeric:=0; v_allocated_out numeric:=0;
+begin
+  select coalesce(sum(a.quantity_delta) filter(where a.kind='movement' and a.quantity_delta>0),0),
+    coalesce(sum(-a.quantity_delta) filter(where a.kind='movement' and a.quantity_delta<0),0)
+  into v_allocated_in,v_allocated_out
+  from public.inventory_lot_allocations a where a.movement_id=new.id;
+  insert into private.inventory_current_stock_projection(item_id,total_stock,last_movement_date,has_positive_movement,purana_received,purana_used,purana_wasted)
+  values(new.item_id,new.quantity_delta,new.movement_date,new.quantity_delta>0,
+    greatest(new.quantity_delta-v_allocated_in,0),
+    case when new.movement_type='usage' then greatest(-new.quantity_delta-v_allocated_out,0) else 0 end,
+    case when new.movement_type='wastage' then greatest(-new.quantity_delta-v_allocated_out,0) else 0 end)
+  on conflict(item_id) do update set
+    total_stock=private.inventory_current_stock_projection.total_stock+excluded.total_stock,
+    last_movement_date=greatest(private.inventory_current_stock_projection.last_movement_date,excluded.last_movement_date),
+    has_positive_movement=private.inventory_current_stock_projection.has_positive_movement or excluded.has_positive_movement,
+    purana_received=private.inventory_current_stock_projection.purana_received+excluded.purana_received,
+    purana_used=private.inventory_current_stock_projection.purana_used+excluded.purana_used,
+    purana_wasted=private.inventory_current_stock_projection.purana_wasted+excluded.purana_wasted;
+  return null;
+end $$;
+revoke all on function private.update_inventory_current_stock_projection() from public,anon,authenticated;
+create trigger inventory_movements_update_current_stock_projection after insert on public.inventory_movements
+  for each row execute function private.update_inventory_current_stock_projection();
+
+create function private.update_inventory_current_lot_projection() returns trigger
+language plpgsql security definer set search_path = '' as $$
+declare v_item_id uuid; v_movement_type text; v_received numeric:=0; v_used numeric:=0; v_wasted numeric:=0;
+begin
+  select l.item_id into v_item_id from public.inventory_lots l where l.id=new.lot_id;
+  if new.kind='movement' then
+    select m.movement_type into v_movement_type from public.inventory_movements m where m.id=new.movement_id;
+    if new.quantity_delta>0 and v_movement_type in('opening','purchase','adjustment') then v_received:=new.quantity_delta; end if;
+    if new.quantity_delta<0 and v_movement_type='usage' then v_used:=-new.quantity_delta; end if;
+    if new.quantity_delta<0 and v_movement_type='wastage' then v_wasted:=-new.quantity_delta; end if;
+  end if;
+  insert into private.inventory_current_lot_projection(lot_id,item_id,remaining_quantity,last_allocation_date,received_quantity,used_quantity,wasted_quantity)
+  values(new.lot_id,v_item_id,new.quantity_delta,new.allocation_date,v_received,v_used,v_wasted)
+  on conflict(lot_id) do update set
+    remaining_quantity=private.inventory_current_lot_projection.remaining_quantity+excluded.remaining_quantity,
+    last_allocation_date=greatest(private.inventory_current_lot_projection.last_allocation_date,excluded.last_allocation_date),
+    received_quantity=private.inventory_current_lot_projection.received_quantity+excluded.received_quantity,
+    used_quantity=private.inventory_current_lot_projection.used_quantity+excluded.used_quantity,
+    wasted_quantity=private.inventory_current_lot_projection.wasted_quantity+excluded.wasted_quantity;
+  return null;
+end $$;
+revoke all on function private.update_inventory_current_lot_projection() from public,anon,authenticated;
+create trigger inventory_lot_allocations_update_current_projection after insert on public.inventory_lot_allocations
+  for each row execute function private.update_inventory_current_lot_projection();
+
 create function public.inventory_lot_balances(p_as_of date, p_item_id uuid default null)
 returns table (
   lot_id uuid, item_id uuid, item_name text, category_id uuid, category_name text, base_unit text,
@@ -685,14 +789,37 @@ begin
     if not private.demo_access_enabled() then raise exception 'INVENTORY_NOT_ALLOWED' using errcode='42501'; end if;
   elsif not private.has_farm_permission('inventory.view') then raise exception 'INVENTORY_NOT_ALLOWED' using errcode='42501'; end if;
   if v_day is null or v_day<>public.farm_today() then raise exception 'INVENTORY_DATE_INVALID' using errcode='P0001'; end if;
-  perform private.sync_inventory_alert_episodes(v_day,null);
   return query
-  with stocks as (select s.* from public.inventory_stock_on(v_day,null) s),
+  with stocks as materialized (select s.* from public.inventory_stock_on(v_day,null) s),
   active_states as (
-    select s.item_id,'low_stock'::text alert_kind,s.low_stock is true active from stocks s
-    union all select s.item_id,'out_of_stock',s.out_of_stock is true from stocks s
-    union all select s.item_id,'expiry_soon',s.expiring_lots>0 from stocks s
-    union all select s.item_id,'expired_stock',s.expired_lots>0 from stocks s
+    select s.item_id,'low_stock'::text alert_kind,s.active and s.low_stock is true active from stocks s
+    union all select s.item_id,'out_of_stock',s.active and s.out_of_stock is true and coalesce((
+      select p.has_positive_movement from private.inventory_current_stock_projection p where p.item_id=s.item_id),false) from stocks s
+    union all select s.item_id,'expiry_soon',s.active and s.expiring_lots>0 from stocks s
+    union all select s.item_id,'expired_stock',s.active and s.expired_lots>0 from stocks s
+  ), saved_episodes as (
+    insert into private.inventory_alert_episodes as episode_row (item_id,alert_kind,episode_number,active,started_at,closed_at)
+      select a.item_id,a.alert_kind,case when a.active then 1 else 0 end,a.active,
+        case when a.active then clock_timestamp() else null end,
+        case when a.active then null else clock_timestamp() end
+      from active_states a
+      where a.active or exists(select 1 from private.inventory_alert_episodes prior where prior.item_id=a.item_id and prior.alert_kind=a.alert_kind)
+    on conflict on constraint inventory_alert_episodes_pkey do update set
+      episode_number=episode_row.episode_number+
+        case when not episode_row.active and excluded.active then 1 else 0 end,
+      started_at=case when not episode_row.active and excluded.active
+        then clock_timestamp() else episode_row.started_at end,
+      closed_at=case when episode_row.active and not excluded.active
+        then clock_timestamp() when excluded.active then null else episode_row.closed_at end,
+      active=excluded.active
+    where episode_row.active is distinct from excluded.active
+    returning episode_row.item_id,episode_row.alert_kind,episode_row.episode_number,episode_row.active,episode_row.started_at
+  ), episodes as (
+    select e.item_id,e.alert_kind,e.episode_number,e.active,e.started_at from saved_episodes e
+    union all
+    select e.item_id,e.alert_kind,e.episode_number,e.active,e.started_at
+    from private.inventory_alert_episodes e where e.active
+      and not exists(select 1 from saved_episodes changed where changed.item_id=e.item_id and changed.alert_kind=e.alert_kind)
   )
   select (case e.alert_kind when 'low_stock' then 'stock:low:' when 'out_of_stock' then 'stock:empty:' when 'expiry_soon' then 'stock:expiry:' else 'stock:expired:' end)
       ||e.item_id::text||':'||e.episode_number::text,
@@ -702,7 +829,7 @@ begin
     coalesce(s.expiring_soon_stock,0),s.expired_lots,s.expiring_lots,
     exists(select 1 from private.user_alert_seen seen where seen.user_id=v_user and seen.alert_id=
       (case e.alert_kind when 'low_stock' then 'stock:low:' when 'out_of_stock' then 'stock:empty:' when 'expiry_soon' then 'stock:expiry:' else 'stock:expired:' end)||e.item_id::text||':'||e.episode_number::text),e.started_at
-  from active_states a join private.inventory_alert_episodes e on e.item_id=a.item_id and e.alert_kind=a.alert_kind
+  from active_states a join episodes e on e.item_id=a.item_id and e.alert_kind=a.alert_kind
   join public.inventory_items i on i.id=e.item_id join stocks s on s.item_id=e.item_id
   where a.active and e.episode_number>0 and i.active
   order by case e.alert_kind when 'expired_stock' then 0 when 'out_of_stock' then 1 when 'low_stock' then 2 else 3 end,i.name
@@ -732,6 +859,61 @@ revoke all on function public.mark_alerts_seen(text[]) from public,anon,authenti
 grant execute on function public.mark_alerts_seen(text[]) to authenticated;
 
 -- Preserve the original stock columns and append lot-aware balances.
+create function private.inventory_stock_on_current(p_as_of date,p_item_id uuid default null)
+returns table (
+  item_id uuid,item_name text,category_id uuid,category_name text,base_unit text,item_type text,
+  minimum_stock numeric,active boolean,current_stock numeric,low_stock boolean,out_of_stock boolean,
+  last_movement_date date,revision integer,usable_stock numeric,expired_stock numeric,
+  nearest_expiry date,nearest_expiry_lot text,nearest_state text,
+  expiring_soon_stock numeric,expired_lots integer,expiring_lots integer,usable_out_of_stock boolean
+)
+language sql stable security definer set search_path = '' as $$
+  with warning as (
+    select coalesce(s.inventory_expiry_warning_days,30)::integer days from public.settings s where s.id=1
+  ), movements as (
+    select p.item_id,p.total_stock,p.last_movement_date
+    from private.inventory_current_stock_projection p
+    where p_item_id is null or p.item_id=p_item_id
+  ), current_lots as materialized (
+    select l.id lot_id,l.item_id,l.expiry_date,l.received_date,l.batch_code,
+      coalesce(p.remaining_quantity,0)::numeric remaining
+    from public.inventory_lots l
+    left join private.inventory_current_lot_projection p on p.lot_id=l.id
+    where l.received_date<=p_as_of and (p_item_id is null or l.item_id=p_item_id)
+  ), lot_totals as (
+    select l.item_id,coalesce(sum(l.remaining),0)::numeric allocated_lots,
+      coalesce(sum(l.remaining) filter(where l.remaining>0 and (l.expiry_date is null or l.expiry_date>=p_as_of)),0)::numeric usable_lots,
+      coalesce(sum(l.remaining) filter(where l.remaining>0 and l.expiry_date is not null and l.expiry_date<p_as_of),0)::numeric expired,
+      coalesce(sum(l.remaining) filter(where l.remaining>0 and l.expiry_date is not null and l.expiry_date>=p_as_of and l.expiry_date<=p_as_of+(select days from warning)),0)::numeric expiring,
+      count(*) filter(where l.remaining>0 and l.expiry_date is not null and l.expiry_date<p_as_of)::integer expired_lots,
+      count(*) filter(where l.remaining>0 and l.expiry_date is not null and l.expiry_date>=p_as_of and l.expiry_date<=p_as_of+(select days from warning))::integer expiring_lots
+    from current_lots l group by l.item_id
+  ), nearest_lots as (
+    select distinct on (l.item_id) l.item_id,l.expiry_date,
+      coalesce(nullif(l.batch_code,''),'Purana stock') nearest_lot,
+      case when l.expiry_date<p_as_of then 'expired'
+        when l.expiry_date<=p_as_of+(select days from warning) then 'expiring' else 'ok' end nearest_state
+    from current_lots l where l.remaining>0 and l.expiry_date is not null
+    order by l.item_id,l.expiry_date,l.received_date,l.lot_id
+  )
+  select i.id,i.name,i.category_id,c.name,i.base_unit,i.item_type,i.minimum_stock,i.active,
+    coalesce(m.total_stock,0)::numeric,
+    i.minimum_stock>0 and
+      (coalesce(t.usable_lots,0)+greatest(coalesce(m.total_stock,0)-coalesce(t.allocated_lots,0),0))>0 and
+      (coalesce(t.usable_lots,0)+greatest(coalesce(m.total_stock,0)-coalesce(t.allocated_lots,0),0))<=i.minimum_stock,
+    coalesce(m.total_stock,0)=0,m.last_movement_date,i.revision,
+    (coalesce(t.usable_lots,0)+greatest(coalesce(m.total_stock,0)-coalesce(t.allocated_lots,0),0))::numeric,
+    coalesce(t.expired,0)::numeric,n.expiry_date,n.nearest_lot,n.nearest_state,coalesce(t.expiring,0)::numeric,
+    coalesce(t.expired_lots,0),coalesce(t.expiring_lots,0),
+    coalesce(m.total_stock,0)>0 and coalesce(t.usable_lots,0)+greatest(coalesce(m.total_stock,0)-coalesce(t.allocated_lots,0),0)<=0
+  from public.inventory_items i join public.inventory_categories c on c.id=i.category_id
+  left join movements m on m.item_id=i.id left join lot_totals t on t.item_id=i.id
+  left join nearest_lots n on n.item_id=i.id
+  where p_item_id is null or i.id=p_item_id
+  order by i.active desc,i.name,i.id
+$$;
+revoke all on function private.inventory_stock_on_current(date,uuid) from public,anon,authenticated;
+
 drop function public.inventory_stock_on(date);
 create function public.inventory_stock_on(p_as_of date,p_item_id uuid default null)
 returns table (
@@ -741,38 +923,60 @@ returns table (
   nearest_expiry date,nearest_expiry_lot text,nearest_state text,
   expiring_soon_stock numeric,expired_lots integer,expiring_lots integer,usable_out_of_stock boolean
 )
-language plpgsql stable security invoker set search_path = '' as $$
-declare v_warning integer;
+language plpgsql stable security definer set search_path = '' as $$
+declare v_warning integer; v_use_current_projection boolean;
 begin
   if auth.uid() is null then
     if not private.demo_access_enabled() then raise exception 'INVENTORY_NOT_ALLOWED' using errcode='42501'; end if;
   elsif not private.has_farm_permission('inventory.view') then raise exception 'INVENTORY_NOT_ALLOWED' using errcode='42501'; end if;
   if p_as_of is null or p_as_of>public.farm_today() or p_as_of<public.farm_today()-3660 then raise exception 'INVENTORY_DATE_INVALID' using errcode='P0001'; end if;
+  v_use_current_projection:=p_as_of=public.farm_today()
+    and not exists(select 1 from private.inventory_current_stock_projection p where p.last_movement_date>p_as_of)
+    and not exists(select 1 from private.inventory_current_lot_projection p where p.last_allocation_date>p_as_of);
+  if v_use_current_projection then
+    return query select * from private.inventory_stock_on_current(p_as_of,p_item_id);
+    return;
+  end if;
   select inventory_expiry_warning_days into v_warning from public.settings where id=1;
   return query
-  with movement_totals as (
+  with movement_totals as materialized (
     select m.item_id, sum(m.quantity_delta)::numeric total_stock, max(m.movement_date) last_movement_date
     from public.inventory_movements m where m.movement_date<=p_as_of and (p_item_id is null or m.item_id=p_item_id) group by m.item_id
+  ), lot_balances as materialized (
+    select l.id lot_id,l.item_id,l.expiry_date,
+      coalesce(sum(a.quantity_delta) filter(where a.allocation_date<=p_as_of),0)::numeric remaining
+    from public.inventory_lots l
+    left join public.inventory_lot_allocations a on a.lot_id=l.id and a.allocation_date<=p_as_of
+    where l.received_date<=p_as_of and (p_item_id is null or l.item_id=p_item_id)
+    group by l.id,l.item_id,l.expiry_date
   ), lot_totals as (
-    select b.item_id, sum(b.usable_quantity)::numeric usable, sum(b.expired_quantity)::numeric expired,
-      min(b.expiry_date) filter(where b.remaining_quantity>0 and b.expiry_date is not null) nearest_expiry,
-      (array_agg(coalesce(nullif(b.batch_code,''),'Purana stock') order by b.expiry_date,b.received_date,b.lot_id)
-        filter(where b.remaining_quantity>0 and b.expiry_date is not null))[1] nearest_lot,
-      (array_agg(b.alert_status order by b.expiry_date,b.received_date,b.lot_id)
-        filter(where b.remaining_quantity>0 and b.expiry_date is not null))[1] nearest_state,
-      coalesce(sum(b.usable_quantity) filter(where b.expiry_date is not null and b.expiry_date>=p_as_of and b.expiry_date<=p_as_of+v_warning),0)::numeric expiring,
-      count(*) filter(where b.expired_quantity>0)::integer expired_lots,
-      count(*) filter(where b.usable_quantity>0 and b.alert_status='expiring')::integer expiring_lots
-    from public.inventory_lot_balances(p_as_of,p_item_id) b group by b.item_id
+    select b.item_id,
+      coalesce(sum(b.remaining),0)::numeric allocated_lots,
+      coalesce(sum(b.remaining) filter(where b.remaining>0 and (b.expiry_date is null or b.expiry_date>=p_as_of)),0)::numeric usable_lots,
+      coalesce(sum(b.remaining) filter(where b.remaining>0 and b.expiry_date is not null and b.expiry_date<p_as_of),0)::numeric expired,
+      min(b.expiry_date) filter(where b.remaining>0 and b.expiry_date is not null) nearest_expiry,
+      (array_agg(coalesce(nullif(l.batch_code,''),'Purana stock') order by b.expiry_date,l.received_date,b.lot_id)
+        filter(where b.remaining>0 and b.expiry_date is not null))[1] nearest_lot,
+      (array_agg(public.inventory_expiry_state(b.expiry_date,p_as_of,v_warning)
+        order by b.expiry_date,l.received_date,b.lot_id)
+        filter(where b.remaining>0 and b.expiry_date is not null))[1] nearest_state,
+      coalesce(sum(b.remaining) filter(where b.remaining>0 and b.expiry_date is not null and b.expiry_date>=p_as_of and b.expiry_date<=p_as_of+v_warning),0)::numeric expiring,
+      count(*) filter(where b.remaining>0 and b.expiry_date is not null and b.expiry_date<p_as_of)::integer expired_lots,
+      count(*) filter(where b.remaining>0 and b.expiry_date is not null and b.expiry_date>=p_as_of and b.expiry_date<=p_as_of+v_warning)::integer expiring_lots
+    from lot_balances b join public.inventory_lots l on l.id=b.lot_id
+    group by b.item_id
   )
   select i.id,i.name,i.category_id,c.name,i.base_unit,i.item_type,i.minimum_stock,i.active,
     coalesce(m.total_stock,0)::numeric,
-    i.minimum_stock>0 and coalesce(lot.usable,0)>0 and coalesce(lot.usable,0)<=i.minimum_stock,
+    i.minimum_stock>0 and (coalesce(lot.usable_lots,0)+greatest(coalesce(m.total_stock,0)-coalesce(lot.allocated_lots,0),0))>0
+      and (coalesce(lot.usable_lots,0)+greatest(coalesce(m.total_stock,0)-coalesce(lot.allocated_lots,0),0))<=i.minimum_stock,
     coalesce(m.total_stock,0)=0,
-    m.last_movement_date,i.revision,coalesce(lot.usable,0)::numeric,coalesce(lot.expired,0)::numeric,
+    m.last_movement_date,i.revision,
+    (coalesce(lot.usable_lots,0)+greatest(coalesce(m.total_stock,0)-coalesce(lot.allocated_lots,0),0))::numeric,
+    coalesce(lot.expired,0)::numeric,
     lot.nearest_expiry,lot.nearest_lot,lot.nearest_state,coalesce(lot.expiring,0)::numeric,
     coalesce(lot.expired_lots,0),coalesce(lot.expiring_lots,0),
-    coalesce(m.total_stock,0)>0 and coalesce(lot.usable,0)<=0
+    coalesce(m.total_stock,0)>0 and coalesce(lot.usable_lots,0)+greatest(coalesce(m.total_stock,0)-coalesce(lot.allocated_lots,0),0)<=0
   from public.inventory_items i join public.inventory_categories c on c.id=i.category_id
   left join movement_totals m on m.item_id=i.id left join lot_totals lot on lot.item_id=i.id
   where p_item_id is null or i.id=p_item_id
@@ -791,8 +995,8 @@ create function public.inventory_report_lots(
   received_date date,batch_code text,expiry_date date,is_legacy boolean,received_quantity numeric,
   used_quantity numeric,wasted_quantity numeric,remaining_quantity numeric,usable_quantity numeric,
   expired_quantity numeric,minimum_stock numeric,alert_status text,matched_count bigint,remaining_by_unit jsonb)
-language plpgsql stable security invoker set search_path = '' as $$
-declare v_search text:=nullif(btrim(p_search),''); v_batch text:=nullif(btrim(p_batch),''); v_warning integer;
+language plpgsql stable security definer set search_path = '' as $$
+declare v_search text:=nullif(btrim(p_search),''); v_batch text:=nullif(btrim(p_batch),''); v_warning integer; v_use_current_projection boolean;
 begin
   if auth.uid() is null then
     if not private.demo_access_enabled() then raise exception 'INVENTORY_NOT_ALLOWED' using errcode='42501'; end if;
@@ -804,41 +1008,105 @@ begin
     raise exception 'INVENTORY_REPORT_PERIOD_INVALID' using errcode='P0001'; end if;
   select s.inventory_expiry_warning_days into v_warning from public.settings s where s.id=1;
   v_warning:=coalesce(v_warning,30);
+  v_use_current_projection:=p_to=public.farm_today()
+    and not exists(select 1 from private.inventory_current_stock_projection p where p.last_movement_date>p_to)
+    and not exists(select 1 from private.inventory_current_lot_projection p where p.last_allocation_date>p_to);
+  if v_use_current_projection then
+    return query
+    with current_lots as materialized (
+      select l.id lot_id,l.item_id,l.received_date,l.batch_code,l.expiry_date,
+        coalesce(p.received_quantity,0)::numeric received_quantity,
+        coalesce(p.used_quantity,0)::numeric used_quantity,
+        coalesce(p.wasted_quantity,0)::numeric wasted_quantity,
+        coalesce(p.remaining_quantity,0)::numeric remaining_quantity
+      from public.inventory_lots l left join private.inventory_current_lot_projection p on p.lot_id=l.id
+      where l.received_date<=p_to and (p_item_id is null or l.item_id=p_item_id)
+    ), allocated_stocks as (
+      select l.item_id,coalesce(sum(l.remaining_quantity),0)::numeric total
+      from current_lots l group by l.item_id
+    ), real_rows as (
+      select l.lot_id,i.id item_id,i.name item_name,i.category_id,c.name category_name,i.base_unit,
+        l.received_date,l.batch_code,l.expiry_date,false is_legacy,
+        l.received_quantity,l.used_quantity,l.wasted_quantity,l.remaining_quantity,
+        case when l.expiry_date is null or l.expiry_date>=p_to then l.remaining_quantity else 0 end::numeric usable_quantity,
+        case when l.expiry_date is not null and l.expiry_date<p_to then l.remaining_quantity else 0 end::numeric expired_quantity,
+        i.minimum_stock,public.inventory_expiry_state(l.expiry_date,p_to,v_warning) alert_status
+      from current_lots l join public.inventory_items i on i.id=l.item_id
+      join public.inventory_categories c on c.id=i.category_id
+    ), purana_rows as (
+      select null::uuid lot_id,i.id item_id,i.name item_name,i.category_id,c.name category_name,i.base_unit,
+        null::date received_date,null::text batch_code,null::date expiry_date,true is_legacy,
+        coalesce(s.purana_received,0)::numeric received_quantity,coalesce(s.purana_used,0)::numeric used_quantity,
+        coalesce(s.purana_wasted,0)::numeric wasted_quantity,
+        greatest(coalesce(s.total_stock,0)-coalesce(a.total,0),0)::numeric remaining_quantity,
+        greatest(coalesce(s.total_stock,0)-coalesce(a.total,0),0)::numeric usable_quantity,0::numeric expired_quantity,
+        i.minimum_stock,'purana'::text alert_status
+      from public.inventory_items i join public.inventory_categories c on c.id=i.category_id
+      left join private.inventory_current_stock_projection s on s.item_id=i.id
+      left join allocated_stocks a on a.item_id=i.id
+      where (p_item_id is null or i.id=p_item_id) and (p_category_id is null or i.category_id=p_category_id)
+        and (coalesce(s.total_stock,0)-coalesce(a.total,0)>0 or coalesce(s.purana_received,0)>0
+          or coalesce(s.purana_used,0)>0 or coalesce(s.purana_wasted,0)>0)
+    ), all_rows as (select * from real_rows union all select * from purana_rows), filtered as (
+      select r.* from all_rows r
+      where (p_category_id is null or r.category_id=p_category_id)
+        and (v_search is null or position(lower(v_search) in lower(concat_ws(' ',r.item_name,r.category_name,r.batch_code)))>0)
+        and (v_batch is null or position(lower(v_batch) in lower(coalesce(r.batch_code,case when r.is_legacy then 'Purana stock' else '' end)))>0)
+        and (p_expiry_states is null or cardinality(p_expiry_states)=0 or r.alert_status=any(p_expiry_states))
+    ), unit_totals as (
+      select f.base_unit,count(*)::bigint row_count,coalesce(sum(f.remaining_quantity),0)::numeric total
+      from filtered f group by f.base_unit
+    ), totals as (
+      select coalesce(sum(u.row_count),0)::bigint matched_count,
+        coalesce(jsonb_object_agg(u.base_unit,u.total),'{}'::jsonb) remaining_by_unit from unit_totals u
+    ), page as materialized (
+      select f.* from filtered f
+      order by f.item_name,(f.is_legacy),(f.expiry_date is null),f.expiry_date,f.received_date,f.lot_id
+      limit p_limit offset p_offset
+    )
+    select f.lot_id,f.item_id,f.item_name,f.category_id,f.category_name,f.base_unit,f.received_date,f.batch_code,f.expiry_date,f.is_legacy,
+      f.received_quantity,f.used_quantity,f.wasted_quantity,f.remaining_quantity,f.usable_quantity,f.expired_quantity,f.minimum_stock,f.alert_status,
+      t.matched_count,t.remaining_by_unit
+    from page f cross join totals t
+    order by f.item_name,(f.is_legacy),(f.expiry_date is null),f.expiry_date,f.received_date,f.lot_id;
+    return;
+  end if;
   return query
-  with movement_splits as (
-    select m.id,m.item_id,m.movement_type,m.movement_date,m.quantity_delta,
-      coalesce(sum(a.quantity_delta) filter(where a.quantity_delta>0 and a.kind='movement'),0)::numeric allocated_in,
-      coalesce(sum(-a.quantity_delta) filter(where a.quantity_delta<0 and a.kind='movement'),0)::numeric allocated_out
-    from public.inventory_movements m left join public.inventory_lot_allocations a on a.movement_id=m.id
-    where m.movement_date<=p_to and (p_item_id is null or m.item_id=p_item_id)
-    group by m.id,m.item_id,m.movement_type,m.movement_date,m.quantity_delta
-  ), period_lot_movements as (
-    select a.lot_id,
-      coalesce(sum(a.quantity_delta) filter(where a.quantity_delta>0 and m.movement_type in('opening','purchase','adjustment')),0)::numeric received,
-      coalesce(sum(-a.quantity_delta) filter(where a.quantity_delta<0 and m.movement_type='usage'),0)::numeric used,
-      coalesce(sum(-a.quantity_delta) filter(where a.quantity_delta<0 and m.movement_type='wastage'),0)::numeric wasted
-    from public.inventory_lot_allocations a join public.inventory_movements m on m.id=a.movement_id
-    where a.kind='movement' and m.movement_date<=p_to
-      and (p_item_id is null or m.item_id=p_item_id)
-    group by a.lot_id
-  ), item_purana_movements as (
-    select m.item_id,
-      coalesce(sum(greatest(m.quantity_delta-m.allocated_in,0)) filter(where m.quantity_delta>0),0)::numeric received,
-      coalesce(sum(greatest(-m.quantity_delta-m.allocated_out,0)) filter(where m.quantity_delta<0 and m.movement_type='usage'),0)::numeric used,
-      coalesce(sum(greatest(-m.quantity_delta-m.allocated_out,0)) filter(where m.quantity_delta<0 and m.movement_type='wastage'),0)::numeric wasted
-    from movement_splits m group by m.item_id
-  ), balances as (
-    select a.lot_id,sum(a.quantity_delta) filter(where a.allocation_date<=p_to)::numeric remaining,
-      coalesce(sum(a.quantity_delta) filter(where a.allocation_date<=p_to and a.quantity_delta>0),0)::numeric all_received,
-      min(a.allocation_date) filter(where a.quantity_delta>0) first_receipt
-    from public.inventory_lot_allocations a group by a.lot_id
-  ), item_stocks as (
-    select m.item_id,coalesce(sum(m.quantity_delta),0)::numeric total
-    from public.inventory_movements m where m.movement_date<=p_to and (p_item_id is null or m.item_id=p_item_id) group by m.item_id
-  ), allocated_stocks as (
-    select l.item_id,coalesce(sum(a.quantity_delta),0)::numeric total
+  with allocation_history as materialized (
+    select a.lot_id,a.movement_id,a.allocation_date,a.quantity_delta,a.kind,l.item_id,
+      m.movement_type,m.movement_date
     from public.inventory_lot_allocations a join public.inventory_lots l on l.id=a.lot_id
-    where a.allocation_date<=p_to and (p_item_id is null or l.item_id=p_item_id) group by l.item_id
+    left join public.inventory_movements m on m.id=a.movement_id
+    where p_item_id is null or l.item_id=p_item_id
+  ), movement_allocations as (
+    select h.movement_id,
+      coalesce(sum(h.quantity_delta) filter(where h.quantity_delta>0 and h.kind='movement'),0)::numeric allocated_in,
+      coalesce(sum(-h.quantity_delta) filter(where h.quantity_delta<0 and h.kind='movement'),0)::numeric allocated_out
+    from allocation_history h where h.movement_id is not null and h.movement_date<=p_to
+    group by h.movement_id
+  ), movement_item_totals as (
+    select m.item_id,coalesce(sum(m.quantity_delta),0)::numeric total,
+      coalesce(sum(greatest(m.quantity_delta-coalesce(a.allocated_in,0),0)) filter(where m.quantity_delta>0),0)::numeric received,
+      coalesce(sum(greatest(-m.quantity_delta-coalesce(a.allocated_out,0),0)) filter(where m.quantity_delta<0 and m.movement_type='usage'),0)::numeric used,
+      coalesce(sum(greatest(-m.quantity_delta-coalesce(a.allocated_out,0),0)) filter(where m.quantity_delta<0 and m.movement_type='wastage'),0)::numeric wasted
+    from public.inventory_movements m left join movement_allocations a on a.movement_id=m.id
+    where m.movement_date<=p_to and (p_item_id is null or m.item_id=p_item_id)
+    group by m.item_id
+  ), period_lot_movements as (
+    select h.lot_id,
+      coalesce(sum(h.quantity_delta) filter(where h.quantity_delta>0 and h.movement_type in('opening','purchase','adjustment')),0)::numeric received,
+      coalesce(sum(-h.quantity_delta) filter(where h.quantity_delta<0 and h.movement_type='usage'),0)::numeric used,
+      coalesce(sum(-h.quantity_delta) filter(where h.quantity_delta<0 and h.movement_type='wastage'),0)::numeric wasted
+    from allocation_history h
+    where h.kind='movement' and h.movement_date<=p_to
+    group by h.lot_id
+  ), balances as (
+    select h.lot_id,sum(h.quantity_delta) filter(where h.allocation_date<=p_to)::numeric remaining,
+      min(h.allocation_date) filter(where h.quantity_delta>0 and h.allocation_date<=p_to) first_receipt
+    from allocation_history h group by h.lot_id
+  ), allocated_stocks as (
+    select h.item_id,coalesce(sum(h.quantity_delta) filter(where h.allocation_date<=p_to),0)::numeric total
+    from allocation_history h group by h.item_id
   ), real_rows as (
     select l.id lot_id,i.id item_id,i.name item_name,i.category_id,c.name category_name,i.base_unit,
       l.received_date,l.batch_code,l.expiry_date,false is_legacy,
@@ -854,32 +1122,36 @@ begin
   ), purana_rows as (
     select null::uuid lot_id,i.id item_id,i.name item_name,i.category_id,c.name category_name,i.base_unit,
       null::date received_date,null::text batch_code,null::date expiry_date,true is_legacy,
-      coalesce(pp.received,0)::numeric received_quantity,coalesce(pp.used,0)::numeric used_quantity,
-      coalesce(pp.wasted,0)::numeric wasted_quantity,
+      coalesce(s.received,0)::numeric received_quantity,coalesce(s.used,0)::numeric used_quantity,
+      coalesce(s.wasted,0)::numeric wasted_quantity,
       greatest(coalesce(s.total,0)-coalesce(a.total,0),0)::numeric remaining_quantity,
       greatest(coalesce(s.total,0)-coalesce(a.total,0),0)::numeric usable_quantity,0::numeric expired_quantity,
       i.minimum_stock,'purana'::text alert_status
     from public.inventory_items i join public.inventory_categories c on c.id=i.category_id
-    left join item_stocks s on s.item_id=i.id left join allocated_stocks a on a.item_id=i.id
-    left join item_purana_movements pp on pp.item_id=i.id
+    left join movement_item_totals s on s.item_id=i.id left join allocated_stocks a on a.item_id=i.id
     where (p_item_id is null or i.id=p_item_id) and (p_category_id is null or i.category_id=p_category_id)
-      and (coalesce(s.total,0)-coalesce(a.total,0)>0 or coalesce(pp.received,0)>0 or coalesce(pp.used,0)>0 or coalesce(pp.wasted,0)>0)
+      and (coalesce(s.total,0)-coalesce(a.total,0)>0 or coalesce(s.received,0)>0 or coalesce(s.used,0)>0 or coalesce(s.wasted,0)>0)
   ), all_rows as (select * from real_rows union all select * from purana_rows), filtered as (
     select r.* from all_rows r
     where (v_search is null or position(lower(v_search) in lower(concat_ws(' ',r.item_name,r.category_name,r.batch_code)))>0)
       and (v_batch is null or position(lower(v_batch) in lower(coalesce(r.batch_code,case when r.is_legacy then 'Purana stock' else '' end)))>0)
       and (p_expiry_states is null or cardinality(p_expiry_states)=0 or r.alert_status=any(p_expiry_states))
   ), unit_totals as (
-    select f.base_unit,coalesce(sum(f.remaining_quantity),0)::numeric total
+    select f.base_unit,count(*)::bigint row_count,coalesce(sum(f.remaining_quantity),0)::numeric total
     from filtered f group by f.base_unit
   ), totals as (
-    select coalesce(jsonb_object_agg(u.base_unit,u.total),'{}'::jsonb) remaining_by_unit from unit_totals u
+    select coalesce(sum(u.row_count),0)::bigint matched_count,
+      coalesce(jsonb_object_agg(u.base_unit,u.total),'{}'::jsonb) remaining_by_unit from unit_totals u
+  ), page as materialized (
+    select f.* from filtered f
+    order by f.item_name,(f.is_legacy),(f.expiry_date is null),f.expiry_date,f.received_date,f.lot_id
+    limit p_limit offset p_offset
   )
   select f.lot_id,f.item_id,f.item_name,f.category_id,f.category_name,f.base_unit,f.received_date,f.batch_code,f.expiry_date,f.is_legacy,
     f.received_quantity,f.used_quantity,f.wasted_quantity,f.remaining_quantity,f.usable_quantity,f.expired_quantity,f.minimum_stock,f.alert_status,
-    count(*) over(),(select t.remaining_by_unit from totals t)
-  from filtered f order by f.item_name,(f.is_legacy), (f.expiry_date is null),f.expiry_date,f.received_date,f.lot_id
-  limit p_limit offset p_offset;
+    t.matched_count,t.remaining_by_unit
+  from page f cross join totals t
+  order by f.item_name,(f.is_legacy),(f.expiry_date is null),f.expiry_date,f.received_date,f.lot_id;
 end $$;
 revoke all on function public.inventory_report_lots(date,date,uuid,uuid,text,text,text[],integer,integer) from public,anon,authenticated;
 grant execute on function public.inventory_report_lots(date,date,uuid,uuid,text,text,text[],integer,integer) to authenticated;

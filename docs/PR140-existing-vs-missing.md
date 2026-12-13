@@ -16,7 +16,7 @@ This is the baseline audit required before changing the Inventory module. The ex
 
 ## Design decisions
 
-- Keep the movement ledger authoritative and immutable; derive lot balances from immutable receipts, allocations and audited reclassification records rather than storing a mutable stock total.
+- Keep the movement ledger authoritative and immutable. Private current-day projections are rebuildable summaries derived from movement and allocation rows, updated in the same transaction, and unavailable to direct client writes. Historical-date reads still derive from the ledger.
 - Allocate one usage across multiple lots in FEFO order: earliest unexpired date, then undated lots, then oldest receipt; legacy stock is last. Explicit lot selection is supported only when the selected lots cover the amount and are eligible on the movement date.
 - Treat expiry dates as usable through the end of the entered date in Asia/Karachi. After that date, a lot is unavailable for use and can leave stock only through a reasoned wastage action.
 - Convert existing receipts into traceable lots during migration; any quantity without reliable batch metadata stays visibly marked as Purana until an owner assigns batch details through an audited, once-only operation. No stock or financial total changes during relabeling.
@@ -25,4 +25,29 @@ This is the baseline audit required before changing the Inventory module. The ex
 
 ## Staging and production boundary
 
-The staging migration history is currently ahead of and divergent from the checked-out repository migration files. Per the repository's migration safety rules, this PR will not push or repair migration history until the remote-only versions are reconciled. No production project or data will be touched. This is an environment blocker for staging end-to-end migration QA, not a reason to silently apply other migrations.
+Staging is `dairy-staging` (`dlirssfoazlxzyamsltv`). A read-only CLI dry run reported remote-only versions `20261212000005`, `20261212000006`, `20261213000000`, `20261213100000`, `20261213110000`, `20261213120000`, `20261213130000`, `20261213135000`, and `20261213140000`. The local checkout also has local-only versions `20261213000001` through `20261213000004`, plus this PR's `20261213150000`. The dry run stopped with `DbPushMissingLocalError`; a later `migration list` attempt failed PostgreSQL password authentication. No migration was pushed and no migration history was repaired. The remote-only files must be recovered/reconciled and credentials restored before staging migration QA can proceed. Production was not contacted or changed.
+
+### Staging migration audit
+
+- Migration versions applied: None
+- Staging project: dairy-staging (`dlirssfoazlxzyamsltv`)
+- Authorized by: N/A; no migration apply was attempted
+- Executed by: N/A; no migration apply was attempted
+- Supabase account used: N/A for apply; CLI identity was not exposed by the failed migration-list connection
+- Parity checked by: Codex via read-only Supabase CLI checks
+- Applied at (UTC): N/A
+- Verification: the dry run refused because nine remote-only versions are missing locally; local-only versions are `20261213000001`–`20261213000004` and `20261213150000`. A separate migration-list attempt failed with PostgreSQL password authentication. Staging is not synchronized with this PR.
+- Production changed: No
+
+## Scale check status
+
+The local PGlite fixture contains 5,000 items, 300,000 movements and 60,000 lots. The latest measured times were 2,392 ms for stock, 138 ms for one item's lot balances, 2,168 ms for alerts and 3,084 ms for the lot report. The test guards against a query exceeding 5 seconds and records exact timings; that is a PGlite regression guard, not proof of the guide's approximate 1-second production target. The target is not yet demonstrated. This machine has no local PostgreSQL service or Docker, and staging cannot be safely migrated until its history and CLI database authentication are reconciled, so production-like latency remains unverified.
+
+## Browser and local check results
+
+- `npm test`: 172 files and 726 tests passed.
+- `npm run lint`: no errors; four existing warnings remain in the app layout, settings page and reporting test.
+- TypeScript check passed as part of `npm run check` before it reached the build step.
+- Production build passed with isolated test-only environment values.
+- Browser Use inspected the localhost build at 1440px, 390px and 360px. The document stayed within the viewport at both phone widths; the laptop table uses a single-column workspace and a horizontally scrollable table instead of splitting column labels. No shared data was written.
+- Batch data on the staging-backed local build could not load because the preview's staging schema does not yet have this PR's migration. The current Netlify Deploy Preview is also still an older build, so it is not evidence for the current branch.

@@ -88,6 +88,7 @@ const COLUMN_LABELS: Record<string, string> = {
   dry_off_due: "Khushk hone ki mutawaqqa tareekh", dry_off_date: "Asal khushk hone ki tareekh", calving_due: "Bachay ki mutawaqqa tareekh",
   dry_off_due_type: "Doodh band tareekh ka zariya", calving_due_type: "Paidaish tareekh ka zariya",
   calving_date: "Bachay ki paidaish ki tareekh", ultrasound_date: "Ultrasound ki tareekh",
+  cycle: "Cycle", breeding: "AI / Breeding", dry_off: "Dry-off", calving: "Calving", calves: "Calves",
   ultrasound_due: "Ultrasound ki mutawaqqa tareekh", ultrasound_due_type: "Ultrasound tareekh ka zariya", ultrasound_result: "Ultrasound ka nateeja",
   ultrasound_due_override: "Ultrasound ki manually set tareekh", checkup_due_override: "Checkup ki manually set tareekh",
   dry_off_due_override: "Khushk hone ki manually set tareekh", calving_due_override: "Paidaish ki manually set tareekh",

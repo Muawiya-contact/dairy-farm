@@ -80,6 +80,11 @@ describe("CSV exports", () => {
     expect(columnLabel("dry_off_due_type")).toBe("Doodh band tareekh ka zariya");
     expect(columnLabel("calving_due_type")).toBe("Paidaish tareekh ka zariya");
   });
+
+  it("uses readable headings in breeding-history PDFs", () => {
+    expect(["cycle", "breeding", "dry_off", "calving", "calves", "notes"].map((column) => columnLabel(column)))
+      .toEqual(["Cycle", "AI / Breeding", "Dry-off", "Calving", "Calves", "Notes"]);
+  });
 });
 
 describe("PDF table formatting", () => {

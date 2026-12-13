@@ -83,6 +83,27 @@ export function isOwnerLockedSuperWorkerPermission(
 ) {
   return action === "delete" && ["galla", "expenses"].includes(module);
 }
+
+/**
+ * A module that a worker cannot open must not retain a hidden write grant.
+ * Keeping this normalization beside the owner-facing editor makes the visible
+ * rule match the RLS rule enforced by Postgres.
+ */
+export function normalizeSuperWorkerPermissions(
+  permissions: Record<string, boolean>,
+): Record<string, boolean> {
+  const normalized = { ...permissions };
+  for (const [module] of MODULES) {
+    if (normalized[`${module}.view`] !== true) {
+      normalized[`${module}.create`] = false;
+      normalized[`${module}.edit`] = false;
+      normalized[`${module}.delete`] = false;
+    }
+  }
+  if (normalized["reports.view"] !== true) normalized["reports.export"] = false;
+  if (normalized["settings.view"] !== true) normalized["settings.edit"] = false;
+  return normalized;
+}
 const stagingDemoTeam =
   process.env.NEXT_PUBLIC_APP_ENV === "staging" &&
   process.env.NEXT_PUBLIC_REQUIRE_AUTH === "false";
@@ -249,12 +270,17 @@ function AccessCard({
                       <input
                         type="checkbox"
                         checked={draft[key] === true}
-                        disabled={busy}
+                        disabled={
+                          busy ||
+                          (action !== "view" && draft[`${module}.view`] !== true)
+                        }
                         onChange={(event) =>
-                          setDraft((old) => ({
-                            ...old,
-                            [key]: event.target.checked,
-                          }))
+                          setDraft((old) =>
+                            normalizeSuperWorkerPermissions({
+                              ...old,
+                              [key]: event.target.checked,
+                            }),
+                          )
                         }
                       />
                       {action === "view"
@@ -268,6 +294,11 @@ function AccessCard({
                   );
                 })}
             </div>
+            {draft[`${module}.view`] !== true && (
+              <p className="mt-2 text-xs text-muted">
+                Pehle Dekhein chalu karein; phir Add, Edit aur Delete ki ijazat di ja sakti hai.
+              </p>
+            )}
           </section>
         ))}
       </div>

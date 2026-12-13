@@ -171,6 +171,15 @@
 .dialog::backdrop { background: #14282180; }
 .dialog header { justify-content: space-between; gap: 8px; margin-bottom: 10px; }
 .dialog header h2 { margin: 0; }
+@media (min-width: 701px) and (max-width: 1600px) {
+  /* The expanded app sidebar leaves much less room than the viewport width
+     suggests. Give the batch-aware table the full content width before it
+     starts breaking short column labels into individual letters. */
+  .columns { grid-template-columns: minmax(0, 1fr); }
+  .tableWrap { overflow-x: auto; }
+  .tableWrap table { min-width: 840px; }
+  .tableWrap th, .tableWrap td { overflow-wrap: normal; }
+}
 @media (min-width: 1500px) {
   .workspace { font-size: 16px; }
   .stat { min-height: 88px; }

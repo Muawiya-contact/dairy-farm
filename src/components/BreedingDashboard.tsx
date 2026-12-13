@@ -3,7 +3,7 @@
 import Image from "next/image";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import {
   BabyIcon,
   ChevronDownIcon,
@@ -444,6 +444,7 @@ export default function BreedingDashboard() {
         page,
         pageSize: PAGE_SIZE,
       }),
+    placeholderData: keepPreviousData,
     staleTime: 15_000,
   });
   const data = query.data;

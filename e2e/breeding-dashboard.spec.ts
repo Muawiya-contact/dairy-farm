@@ -7,7 +7,7 @@ test("dashboard keeps the complete tag while syncing search to the URL", async (
 
   const search = page.getByRole("textbox", { name: "Tag ya nasl dhoondein" });
   await expect(search).toBeVisible();
-  await search.fill("103");
+  await search.pressSequentially("103", { delay: 350 });
   await expect(search).toHaveValue("103");
   await expect(page).toHaveURL(/\?q=103$/);
   await expect(page.locator("article.grid")).toHaveCount(1);

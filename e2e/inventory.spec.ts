@@ -28,7 +28,7 @@ test("farm stock adds unit-aware items, records stock movements, and filters his
   await expect(batchPanel.getByText("Is filter mein koi batch nahi mila.", { exact: true })).toHaveCount(0);
   await expect(batchPanel.getByText("Batch records load ho rahe hain…", { exact: true })).toBeHidden();
   await page.unroute("**/rpc/inventory_report_lots");
-  await inventoryTabs.getByRole("button", { name: "Overview", exact: true }).click();
+  await page.getByRole("navigation", { name: "Inventory ke hisse" }).getByRole("button", { name: "Overview", exact: true }).click();
 
   const today = todayPK();
   const itemName = testId(info, "inventory-feed");
@@ -64,6 +64,17 @@ test("farm stock adds unit-aware items, records stock movements, and filters his
   await expect(page.getByText("Samaan add ho gaya.", { exact: true })).toBeVisible();
   await page.getByRole("searchbox", { name: "Item ka naam" }).fill(itemName);
   const itemRow = page.getByRole("row").filter({ hasText: itemName });
+
+  await itemRow.getByRole("button", { name: `${itemName} ke kaam` }).click();
+  const rowActionMenu = page.locator("[data-inventory-action-menu]");
+  await expect(rowActionMenu).toBeVisible();
+  for (const action of ["Badlein", "Kharidari", "Istemaal", "Stock durust karein", "Stock History", "Batch dekhein"]) {
+    const accessibleName = action === "Badlein" ? `${itemName} badlein` : action;
+    await expect(rowActionMenu.getByRole("button", { name: accessibleName, exact: true })).toBeInViewport();
+  }
+  expect(await rowActionMenu.evaluate((menu) => menu.parentElement === document.body)).toBe(true);
+  await page.keyboard.press("Escape");
+  await expect(rowActionMenu).toHaveCount(0);
 
   await page.getByRole("button", { name: "Kharidari Darj Karein", exact: true }).click();
   const purchaseForm = page.getByRole("form", { name: "Kharidari ki entry" });

@@ -1,7 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { useMemo, useRef, useState, type ChangeEvent, type FormEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type ChangeEvent, type FormEvent } from "react";
+import { createPortal } from "react-dom";
 import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useSearchParams } from "next/navigation";
 import { amount, farmToday, money, shortDate } from "@/lib/farm-data";
@@ -118,6 +119,7 @@ function FarmInventoryContent({ routeQuery }: { routeQuery: string }) {
   const [total, setTotal] = useState("");
   const [page, setPage] = useState(0);
   const [actionItem, setActionItem] = useState("");
+  const [actionMenuPosition, setActionMenuPosition] = useState<{ top: number; left: number; width: number; maxHeight: number } | null>(null);
   const [drawerItemId, setDrawerItemId] = useState(initialItem);
   const [batchPage, setBatchPage] = useState(0);
   const [batchStatus, setBatchStatus] = useState<"all" | "expired" | "expiring" | "ok" | "no_expiry" | "purana">("all");
@@ -226,6 +228,37 @@ function FarmInventoryContent({ routeQuery }: { routeQuery: string }) {
   const todayTotal = dailyPurchases.data?.reduce((cents, row) => cents + Math.round(Number(row.purchase_amount) * 100), 0);
   const canPurchase = activeAccounts.length > 0 && farmExpenseCategories.length > 0;
   const entryUnavailable = !activeItems.length ? "Pehle naya item add karein." : entryMode === "purchase" && !canPurchase ? "Kharidari ke liye chalu Galla khata aur farm kharcha ki qism chahiye." : "";
+
+  useEffect(() => {
+    if (!actionItem) return;
+    const closeMenu = () => {
+      setActionItem("");
+      setActionMenuPosition(null);
+    };
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") closeMenu();
+    };
+    const handlePointerDown = (event: PointerEvent) => {
+      const target = event.target;
+      if (target instanceof Element && target.closest("[data-inventory-action-menu]")?.getAttribute("data-inventory-action-menu") === actionItem) return;
+      closeMenu();
+    };
+    const handleScroll = (event: Event) => {
+      const target = event.target;
+      if (target instanceof Element && target.closest("[data-inventory-action-menu]")) return;
+      closeMenu();
+    };
+    document.addEventListener("scroll", handleScroll, true);
+    window.addEventListener("resize", closeMenu);
+    document.addEventListener("keydown", handleKeyDown);
+    document.addEventListener("pointerdown", handlePointerDown);
+    return () => {
+      document.removeEventListener("scroll", handleScroll, true);
+      window.removeEventListener("resize", closeMenu);
+      document.removeEventListener("keydown", handleKeyDown);
+      document.removeEventListener("pointerdown", handlePointerDown);
+    };
+  }, [actionItem]);
   const baseUnitFor = (id: string): InventoryUnit => (items.data ?? []).find((item) => item.id === id)?.base_unit as InventoryUnit
     ?? activeItems[0]?.base_unit as InventoryUnit ?? "kg";
   const visibleStock = tab === "overview" ? filteredStock.slice(page * 4, page * 4 + 4) : filteredStock;
@@ -479,6 +512,7 @@ function FarmInventoryContent({ routeQuery }: { routeQuery: string }) {
     setPage(0);
     setSelectedItemId("");
     setActionItem("");
+    setActionMenuPosition(null);
     if (next !== "overview") setStockRiskFilter("all");
   };
   const showStockRisk = (filter: "low" | "usable_out") => {
@@ -603,19 +637,36 @@ function FarmInventoryContent({ routeQuery }: { routeQuery: string }) {
               <td data-label="Kam stock ki had">{quantity(item.minimum_stock)} {unitLabel(item.base_unit)}</td>
               <td data-label="Haalat"><StockStatus item={item} /></td>
               <td className={styles.rowActions}>
-                <button className={styles.more} type="button" disabled={busy} aria-label={`${item.item_name} ke kaam`} aria-expanded={actionItem === item.item_id} onClick={() => setActionItem(actionItem === item.item_id ? "" : item.item_id)}><MoreIcon /></button>
-                {actionItem === item.item_id && <div className={styles.actionMenu}>
+                <button className={styles.more} type="button" disabled={busy} aria-label={`${item.item_name} ke kaam`} aria-expanded={actionItem === item.item_id} onClick={(event) => {
+                  if (actionItem === item.item_id) {
+                    setActionItem("");
+                    setActionMenuPosition(null);
+                    return;
+                  }
+                  const rect = event.currentTarget.getBoundingClientRect();
+                  const menuWidth = Math.min(180, window.innerWidth - 16);
+                  const menuHeight = Math.min(window.innerHeight - 16, 44 * (Number(item.expired_stock) > 0 ? 7 : 6) + 2);
+                  const placeAbove = rect.bottom + menuHeight > window.innerHeight - 8 && rect.top > menuHeight + 8;
+                  setActionMenuPosition({
+                    top: placeAbove ? Math.max(8, rect.top - menuHeight + 3) : Math.min(window.innerHeight - menuHeight - 8, rect.bottom - 3),
+                    left: Math.min(window.innerWidth - menuWidth - 8, Math.max(8, rect.right - menuWidth)),
+                    width: menuWidth,
+                    maxHeight: menuHeight,
+                  });
+                  setActionItem(item.item_id);
+                }}><MoreIcon /></button>
+                {actionItem === item.item_id && actionMenuPosition && createPortal(<div className={styles.actionMenu} data-inventory-action-menu={item.item_id} style={{ position: "fixed", top: actionMenuPosition.top, left: actionMenuPosition.left, width: actionMenuPosition.width, maxHeight: actionMenuPosition.maxHeight, overflowY: "auto", zIndex: 1000 }}>
                   <button type="button" aria-label={`${item.item_name} badlein`} onClick={() => {
                     const record = items.data?.find((entry) => entry.id === item.item_id);
-                    if (record) { setEditingItem(record); setOperation("item"); setActionItem(""); }
+                    if (record) { setEditingItem(record); setOperation("item"); setActionItem(""); setActionMenuPosition(null); }
                   }}>Badlein</button>
-                  <button type="button" onClick={() => quickEntry("purchase", item.item_id)}>Kharidari</button>
-                  <button type="button" onClick={() => quickEntry("usage", item.item_id)}>Istemaal</button>
-                  <button type="button" onClick={() => { setSelectedItemId(item.item_id); setAdjustmentType("adjustment"); setOperation("adjustment"); setActionItem(""); }}>Stock durust karein</button>
-                  <button type="button" onClick={() => { resetItemSelection(item.item_id); setActionItem(""); }}>Stock History</button>
-                  <button className={styles.batchAction} type="button" onClick={() => { setDrawerItemId(item.item_id); setActionItem(""); }}><LayersIcon /> Batch dekhein</button>
-                  {Number(item.expired_stock) > 0 && <button type="button" onClick={() => { setSelectedItemId(item.item_id); setAdjustmentType("wastage"); setAdjustmentLotMode("fefo"); setOperation("adjustment"); setActionItem(""); }}>Miyaad guzra zaya karein</button>}
-                </div>}
+                  <button type="button" onClick={() => { setActionItem(""); setActionMenuPosition(null); quickEntry("purchase", item.item_id); }}>Kharidari</button>
+                  <button type="button" onClick={() => { setActionItem(""); setActionMenuPosition(null); quickEntry("usage", item.item_id); }}>Istemaal</button>
+                  <button type="button" onClick={() => { setSelectedItemId(item.item_id); setAdjustmentType("adjustment"); setOperation("adjustment"); setActionItem(""); setActionMenuPosition(null); }}>Stock durust karein</button>
+                  <button type="button" onClick={() => { resetItemSelection(item.item_id); setActionItem(""); setActionMenuPosition(null); }}>Stock History</button>
+                  <button className={styles.batchAction} type="button" onClick={() => { setDrawerItemId(item.item_id); setActionItem(""); setActionMenuPosition(null); }}><LayersIcon /> Batch dekhein</button>
+                  {Number(item.expired_stock) > 0 && <button type="button" onClick={() => { setSelectedItemId(item.item_id); setAdjustmentType("wastage"); setAdjustmentLotMode("fefo"); setOperation("adjustment"); setActionItem(""); setActionMenuPosition(null); }}>Miyaad guzra zaya karein</button>}
+                </div>, document.body)}
               </td>
             </tr>)}</tbody>
           </table>

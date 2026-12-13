@@ -104,7 +104,7 @@ export default function SetExistingBreedingStatusDrawer({ open, onClose }: { ope
   };
 
   return <div className="fixed inset-0 z-[70] flex justify-end bg-ink/40" onMouseDown={(event) => { if (event.target === event.currentTarget && !saving) onClose(); }}>
-    <section role="dialog" aria-modal="true" aria-labelledby="existing-status-heading" className="flex h-full w-full max-w-2xl flex-col bg-paper shadow-2xl">
+    <section role="dialog" aria-modal="true" aria-labelledby="existing-status-heading" className="flex h-full w-full max-w-none flex-col bg-paper shadow-2xl md:max-w-[min(920px,52vw)] xl:max-w-[min(920px,36vw)]">
       <header className="border-b border-line px-5 py-5 sm:px-8"><h2 id="existing-status-heading" className="font-display text-2xl font-bold">Set Existing / Purana Status</h2><p className="mt-2 text-muted">Software shuru karte waqt maujooda janwar ki halat darj karein. Koi purana alert nahi banega.</p></header>
       {loading ? <div className="min-h-0 flex-1 overflow-y-auto p-5 sm:p-8"><FarmLoading error={failure} retry={() => { void farm.refetch(); void settingsQuery.refetch(); }} /></div> : <form id="existing-status-form" onSubmit={(event) => void save(event)} className="min-h-0 flex-1 overflow-y-auto px-5 py-5 sm:px-8">
         <label className="block font-semibold">Animal *<select required value={animalId} onChange={(event) => { setAnimalId(event.target.value); setError(""); }} className={input}><option value="">Animal chunein</option>{animals.map((row) => <option key={row.id} value={row.id}>Tag #{row.tag} - {row.species === "cow" ? "Cow" : "Buffalo"}{row.breed ? ` ${row.breed}` : ""}</option>)}</select></label>

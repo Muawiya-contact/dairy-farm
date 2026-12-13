@@ -111,7 +111,7 @@ export default function BreedingActionDrawer({ row, action, onClose }: { row: Br
   ];
 
   return <div className="fixed inset-0 z-[70] flex justify-end bg-ink/40" onMouseDown={(event) => { if (event.target === event.currentTarget && !saving) onClose(); }}>
-    <section role="dialog" aria-modal="true" aria-labelledby="breeding-action-heading" className="flex h-full w-full max-w-2xl flex-col bg-paper shadow-2xl">
+    <section role="dialog" aria-modal="true" aria-labelledby="breeding-action-heading" className="flex h-full w-full max-w-none flex-col bg-paper shadow-2xl md:max-w-[min(920px,52vw)] xl:max-w-[min(920px,36vw)]">
       <header className="border-b border-line px-5 py-5 sm:px-8">
         <p className="text-sm text-muted">Dashboard se record karein</p>
         <h2 id="breeding-action-heading" className="mt-1 font-display text-2xl font-bold">{title} · Tag #{tag}</h2>

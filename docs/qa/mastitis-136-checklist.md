@@ -1,33 +1,24 @@
 # #136 QA checklist: Mastitis quarter history and repeat alert
 
-**Where:** localhost against **staging** (`npm run dev`, and `npm run build` + `npx serve out`). Never use production.
+**Where:** run browser checks on localhost against **staging** (`npm run dev`, and `npm run build` + `npx serve out`). Never use production. This checklist distinguishes automated assertions from hosted browser checks; an automated test does not complete a manual browser step.
 
 **Use:** a milking cow (e.g. 104) and a buffalo. The repeat window is 30 days unless a step says otherwise.
 
-Tick each box. If something fails, write the step number and attach a screenshot.
+Tick a box only when the stated evidence exists. For a failed or blocked browser step, write the step number and attach a screenshot when available.
 
-## Latest verification — 2026-12-13 (feature code `59d12485`; QA rerun after that commit)
+## Latest verification — 2026-12-13 (PR head `3902f73b`)
 
-This evidence is limited to the current branch and the existing PR preview. The manual checklist below stays open wherever a working staging schema or saved case is required; automated test coverage is not counted as hosted-flow QA.
+The main branch commit `2125457a` is an ancestor of this PR head. The current PR checks are green, but the manual register, correction/void, alert, report/PDF and phone journeys are not verified because the staging migration is not applied and the local browser stack cannot start.
 
-- GitHub CI for feature code commit `59d12485`: `check`, `e2e`, architecture rules, and Netlify Deploy Preview status are green. `check` includes the regular suite, serial scale test, lint, TypeScript, and build. The E2E rerun covers the Ilaj tab locator regression. Later changes in this checklist only record the fresh QA run and staging blocker.
-- Final local regular Vitest run: 170 files / 737 tests passed. The serial scale test and the full CI `check` also pass. The four affected UI suites passed separately (35 tests).
-- TypeScript passed in the test-mode production build. Lint passes with no errors and four pre-existing warnings: the app layout font, the settings logo image, and two unused mock parameters in the reporting test. `git diff --check` passes.
-- Scale coverage is in `tests/db/mastitis-scale.test.ts`: 5,000 animals, 50,000 health events and 10,000 Mastitis cases. Fresh serial run: repeat alerts 702 ms, quarter summary 11 ms, report page 786 ms. `EXPLAIN ANALYZE`: repeat-alert function 342 ms / 5,000 rows; report function 572 ms; quarter history uses `mastitis_case_animal_date_idx` plus the quarter primary-key index (0.117 ms). All three measured query paths were below the roughly one-second budget. The benchmark runs serially to avoid PGlite contention.
-- `browser-use --doctor` passes (1.0.9). On the current PR preview, the synthetic DEMO banner is visible. At 360px and 390px the page shell has no horizontal overflow. The preview reports `Mastitis alert load nahi hua` and the Janwar route remains at `Data khul raha hai…`; the Mastitis form, reports, and PDF therefore could not be reached or verified at either phone width.
-- Staging-backed manual flows are blocked. The signed-in SQL Editor's existing read-only comparison shows migration divergence. The last successful migration inventory showed nine staging-only versions (`20261212000005`, `20261212000006`, `20261213000000`, `20261213100000`, `20261213110000`, `20261213120000`, `20261213130000`, `20261213135000`, `20261213140000`) and four versions on `main` missing from staging (`20261213000001`–`20261213000004`). This branch adds a fifth local-only version, `20261213150000`. The latest CLI migration-list and dry-run attempts timed out with `DbConnectError`; no migration was applied.
-- No production migration or production data change was made.
+- GitHub checks on head `3902f73b`: `check`, `e2e`, architecture rules and Deploy Preview status pass. The PR is still a draft.
+- Local targeted tests: 5 files / 44 tests pass (`mastitis-cases`, `mastitis-register`, repeat warning, health history and animal report suites). The scale test passes with 5,000 animals, 50,000 health events and 10,000 cases: alerts 919 ms, quarter summary 8 ms, report page 777 ms; `EXPLAIN ANALYZE` reports alerts 339 ms, report 680 ms, indexed quarter history 0.185 ms.
+- Local lint: 0 errors and 4 warnings (app layout font, settings logo image, and two unused reporting-test parameters). TypeScript, test-mode production build, and `git diff --check` pass. A separate full `npm run check` attempt was terminated before producing a result; the current GitHub `check` is green.
+- `browser-use --doctor` passes (1.0.9). Local Supabase is unavailable: `supabase status` fails while setting up the rootless container namespace (`newuidmap: Operation not permitted`). No localhost Playwright/browser journeys ran in this pass. The existing Deploy Preview previously showed the DEMO banner and no page-shell overflow at 360px/390px, but the Mastitis route stayed in loading/error state because its RPC was unavailable; that is not a successful feature-flow check.
+- Fresh staging migration inventory via Supabase CLI: 135 local versions and 140 remote versions. Local-only versions are `20261213000001`–`20261213000004` and this PR's `20261213150000`; remote-only versions are `20261212000005`, `20261212000006`, `20261213000000`, `20261213000005`, `20261213100000`, `20261213110000`, `20261213120000`, `20261213130000`, `20261213135000`, and `20261213140000`.
+- A read-only staging schema check confirms `20261213150000` is not recorded, the new Mastitis tables/columns are absent, and its referenced baseline tables/functions are present. `db push --dry-run` then failed to connect to the staging Postgres pooler (`DbConnectError: Connection timed out`). The CLI confirmed access to the `dairy-staging` project but did not expose the signed-in Supabase account identity. No migration was applied.
+- Production was not changed.
 
-### Local recheck — 2026-12-13
-
-- `browser-use --doctor` passed. A local-only Supabase reset completed all branch migrations, including `20261213150000_mastitis_quarter_history.sql`; only synthetic seed data was used.
-- The local Playwright harness then stopped before building/serving the app: Kong repeatedly failed to open `/usr/local/kong/logs/error.log` (`Permission denied`), so localhost API requests reset and the harness could not create its synthetic Auth user. No browser E2E journeys ran.
-- Post-merge local validation: 170 Vitest files / 738 tests passed. The isolated scale test passed with repeat alerts 612 ms, quarter summary 8 ms, report page 788 ms; `EXPLAIN ANALYZE` measured alerts at 323 ms, report at 887 ms, and indexed quarter history at 0.135 ms. Lint had 0 errors and 4 warnings; TypeScript passed. `npm run check` first stopped at build-env validation because this shell had no `NEXT_PUBLIC_APP_ENV`; the test-mode production build passed after setting localhost test URL, publishable key, and required auth.
-- Earlier, the scale test failed its timing gate while another Vitest worker in the main checkout was consuming more than one CPU core (alerts 2,252 ms; report 2,662 ms). The later isolated rerun and the full post-merge check both passed.
-- No product-code defect was confirmed from this local attempt, and no product-code change was made. The manual form, correction/void, repeat-alert, report/PDF, privacy, and phone flows remain unverified in a browser.
-- Staging migration parity is still unresolved. Keep PR #164 in draft; local migration success does not satisfy the staging requirement.
-
-Do not reconcile the divergent history by guessing, and keep the PR in draft until staging migration parity is verified and the blocked hosted flows can run.
+Keep PR #164 in draft until staging migration application and parity are safely verified and the blocked hosted flows can run. Do not mark the manual cases complete based on unit, database-fixture, or CI coverage alone.
 
 ---
 
@@ -36,11 +27,11 @@ Do not reconcile the divergent history by guessing, and keep the PR in draft unt
 - [ ] 0.1 The new migration's timestamp is after the latest one on `main`. `migration list` shows it applied on staging, and the dry run shows nothing pending.
 - [ ] 0.2 The tables `mastitis_cases` and `mastitis_case_quarters` and the revisions table exist, with RLS on.
 - [ ] 0.3 Old health events and milk holds are unchanged after the migration.
-- [ ] 0.4 Production is unchanged.
+- [x] 0.4 Production is unchanged (no production access/write was used in this QA pass).
 
 ## Level 0B: Existing Sehat features still work (nothing lost)
 
-- [ ] 0B.1 The PR has an **"Existing vs Missing" table**.
+- [x] 0B.1 The PR has an **"Existing vs Missing" table**.
 - [ ] 0B.2 **Ilaj aur milk hold** tab: every old form field saves (including the private vet fields), and the expense is created once.
 - [ ] 0B.3 The milk sale hold + quick-day buttons work. Hold correction and void still work.
 - [ ] 0B.4 Attachments: upload, open and download a PDF/JPG.
@@ -140,14 +131,14 @@ Window = 30 days.
 
 ## Level 10: Speed and scale (local PGlite only)
 
-- [ ] 10.1 5,000 animals, 50,000 health events and 10,000 mastitis cases were generated locally.
-- [ ] 10.2 The alerts, quarter summary and report page each take less than about 1 second.
+- [x] 10.1 5,000 animals, 50,000 health events and 10,000 mastitis cases were generated locally in the scale test.
+- [x] 10.2 The alerts, quarter summary and report page each take less than about 1 second in the current isolated scale run.
 - [ ] 10.3 The PDF with a large filter doesn't freeze the phone, or shows a clear limit message.
 
 ## Level 11: PR ready
 
-- [ ] 11.1 `origin/main` merged last, with no conflicts. Check, unit, DB and e2e are all green.
+- [x] 11.1 Current `origin/main` is an ancestor of the branch; there are no conflicts. Current GitHub `check` and `e2e` are green; focused local DB/UI tests pass.
 - [ ] 11.2 `database.types.ts` is regenerated. `docs/DEPLOY.md` and `docs/steps` are updated.
 - [ ] 11.3 The staging migration audit block is complete.
 - [ ] 11.4 `Closes #136` · `Part of #128`, plus the decisions, the size note and screenshots.
-- [ ] 11.5 "Production unchanged" is stated. **Not merged.**
+- [x] 11.5 "Production unchanged" is stated. **Not merged.**

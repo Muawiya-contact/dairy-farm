@@ -53,7 +53,7 @@ create table private.mastitis_case_revisions (
   unique (case_id, version)
 );
 create index mastitis_case_animal_date_idx
-  on public.mastitis_cases(animal_id, case_date desc) where voided_at is null;
+  on public.mastitis_cases(animal_id, case_date desc, created_at desc, id desc) where voided_at is null;
 create index mastitis_case_date_idx on public.mastitis_cases(case_date desc);
 create index mastitis_quarter_idx on public.mastitis_case_quarters(quarter, case_id);
 create index mastitis_revision_case_idx on private.mastitis_case_revisions(case_id, version desc);
@@ -62,7 +62,7 @@ create function private.valid_mastitis_details(p_details jsonb) returns boolean
 language plpgsql immutable set search_path = '' as $$
 declare v_date text; v_key text;
 begin
-  if jsonb_typeof(p_details) <> 'object'
+  if p_details is null or jsonb_typeof(p_details) is distinct from 'object'
      or octet_length(p_details::text) > 12000
      or length(coalesce(p_details->>'symptoms','')) > 1000
      or length(coalesce(p_details->>'diagnosis','')) > 300
@@ -73,12 +73,15 @@ begin
      or length(coalesce(p_details->>'medicine','')) > 180
      or length(coalesce(p_details->>'vet','')) > 180
      or length(coalesce(p_details->>'notes','')) > 1000
-     or (p_details ? 'severity' and p_details->>'severity' not in ('mild','moderate','severe')) then
+     or (p_details ? 'severity' and p_details->>'severity' is not null
+       and p_details->>'severity' not in ('mild','moderate','severe')) then
     return false;
   end if;
-  for v_key in select jsonb_object_keys(p_details) loop
-    if v_key not in ('symptoms','diagnosis','severity','current_condition','medicine_type','dosage','route',
-      'treatment_start_date','treatment_end_date','medicine','vet','notes') then return false; end if;
+  for v_key in select key from jsonb_each(p_details) as fields(key,value)
+    where key not in ('symptoms','diagnosis','severity','current_condition','medicine_type','dosage','route',
+      'treatment_start_date','treatment_end_date','medicine','vet','notes')
+      or (value <> 'null'::jsonb and jsonb_typeof(value) is distinct from 'string') loop
+    return false;
   end loop;
   foreach v_date in array array[p_details->>'treatment_start_date', p_details->>'treatment_end_date'] loop
     if v_date is not null then
@@ -101,15 +104,21 @@ create function private.valid_mastitis_quarters(p_scope text, p_quarters jsonb) 
 language plpgsql immutable set search_path = '' as $$
 declare v_count integer; v_distinct integer;
 begin
-  if jsonb_typeof(p_quarters) <> 'array' or p_scope not in ('quarters','whole_udder','unknown') then return false; end if;
+  if p_quarters is null or jsonb_typeof(p_quarters) is distinct from 'array'
+     or p_scope is null or p_scope not in ('quarters','whole_udder','unknown') then return false; end if;
   v_count := jsonb_array_length(p_quarters);
   if v_count > 4 or (p_scope='quarters' and v_count=0)
      or (p_scope in ('whole_udder','unknown') and v_count<>0) then return false; end if;
   if exists (select 1 from jsonb_array_elements(p_quarters) q
     where jsonb_typeof(q) <> 'object'
+      or jsonb_typeof(q->'quarter') is distinct from 'string'
       or coalesce(q->>'quarter','') not in ('AB','AD','PB','PD')
+      or (q ? 'cmt' and jsonb_typeof(q->'cmt') not in ('string','null'))
       or (q ? 'cmt' and q->'cmt' <> 'null'::jsonb and coalesce(q->>'cmt','') not in ('N','T','1','2','3'))
-      or coalesce(q->>'condition','') not in ('clinical','subclinical')) then return false; end if;
+      or jsonb_typeof(q->'condition') is distinct from 'string'
+      or coalesce(q->>'condition','') not in ('clinical','subclinical')
+      or exists (select 1 from jsonb_object_keys(q) as keys(key)
+        where keys.key not in ('quarter','cmt','condition'))) then return false; end if;
   select count(distinct q->>'quarter') into v_distinct from jsonb_array_elements(p_quarters) q;
   return v_count=v_distinct;
 exception when others then
@@ -142,11 +151,11 @@ create trigger mastitis_case_month_guard before insert or update or delete on pu
   for each row execute function private.guard_mastitis_month();
 create trigger mastitis_quarter_month_guard before insert or update or delete on public.mastitis_case_quarters
   for each row execute function private.guard_mastitis_month();
-create trigger mastitis_case_subscription_guard before insert or update or delete on public.mastitis_cases
+create trigger subscription_write_guard before insert or update or delete on public.mastitis_cases
   for each row execute function private.guard_subscription_write();
-create trigger mastitis_quarter_subscription_guard before insert or update or delete on public.mastitis_case_quarters
+create trigger subscription_write_guard before insert or update or delete on public.mastitis_case_quarters
   for each row execute function private.guard_subscription_write();
-create trigger mastitis_revision_subscription_guard before insert or update or delete on private.mastitis_case_revisions
+create trigger subscription_write_guard before insert or update or delete on private.mastitis_case_revisions
   for each row execute function private.guard_subscription_write();
 
 alter table public.mastitis_cases enable row level security;
@@ -159,8 +168,8 @@ create policy owner_read on public.mastitis_cases for select to authenticated
 create policy owner_read on public.mastitis_case_quarters for select to authenticated
   using ((select private.can_access_veterinary_details()));
 do $$ begin
-  if (select enabled from private.demo_access where id = 1) then
-    grant select on public.mastitis_cases, public.mastitis_case_quarters to anon;
+  if (select enabled from private.demo_access where id=1) then
+    grant select on public.mastitis_cases,public.mastitis_case_quarters to anon;
     create policy demo_read on public.mastitis_cases for select to anon
       using ((select private.can_access_veterinary_details()));
     create policy demo_read on public.mastitis_case_quarters for select to anon
@@ -187,8 +196,9 @@ begin
   if p_request_id is null or p_animal_id is null or p_case_date is null
      or not private.valid_mastitis_quarters(p_scope,coalesce(p_quarters,'[]'::jsonb))
      or not private.valid_mastitis_details(coalesce(p_details,'{}'::jsonb))
-     or p_cost is null or p_cost < 0 or (p_cost > 0 and (p_category_id is null or p_account_id is null))
-     or (p_withdrawal_until is null and p_withdrawal_starts_on is not null) then
+     or p_cost is null or p_cost::text in ('NaN','Infinity','-Infinity') or p_cost < 0
+     or (p_cost > 0 and (p_category_id is null or p_account_id is null))
+     or (p_withdrawal_until is null) <> (p_withdrawal_starts_on is null) then
     raise exception 'MASTITIS_INVALID' using errcode = 'P0001';
   end if;
   v_payload := jsonb_build_object(
@@ -207,7 +217,8 @@ begin
   end if;
   select * into v_animal from public.animals where id=p_animal_id for update;
   if v_animal.id is null or p_case_date > public.farm_today()
-     or p_case_date < coalesce(v_animal.arrival_date,v_animal.purchase_date,v_animal.birth_date,v_animal.created_at::date)
+     or (coalesce(v_animal.arrival_date,v_animal.purchase_date,v_animal.birth_date) is not null
+       and p_case_date < coalesce(v_animal.arrival_date,v_animal.purchase_date,v_animal.birth_date))
      or (v_animal.exit_date is not null and p_case_date > v_animal.exit_date) then
     raise exception 'MASTITIS_DATE_INVALID' using errcode = 'P0001';
   end if;
@@ -284,6 +295,7 @@ begin
   if p_expected_version is null or p_reason is null or length(trim(p_reason)) not between 3 and 500 then
     raise exception 'MASTITIS_CORRECTION_REASON' using errcode='P0001';
   end if;
+  if p_void_hold is null then raise exception 'MASTITIS_INVALID' using errcode='P0001'; end if;
   select * into v_case from public.mastitis_cases where id=p_case_id for update;
   if v_case.id is null then raise exception 'MASTITIS_CASE_NOT_FOUND' using errcode='P0001'; end if;
   if v_case.version <> p_expected_version then raise exception 'MASTITIS_STALE' using errcode='P0001'; end if;
@@ -333,7 +345,7 @@ begin
     join public.mastitis_case_quarters cq on cq.case_id=c.id
     where c.animal_id=p_animal_id and c.voided_at is null and cq.quarter=q.q
       and c.case_date<=p_as_of
-    order by c.case_date desc,c.created_at desc limit 1
+    order by c.case_date desc,c.created_at desc,c.id desc limit 1
   ) last_row on true
   order by q.q;
 end $$;
@@ -346,30 +358,41 @@ begin
   if not private.can_access_veterinary_details() then raise exception 'MASTITIS_NOT_ALLOWED' using errcode='42501'; end if;
   if p_as_of is null or p_as_of > public.farm_today() then raise exception 'MASTITIS_DATE_INVALID'; end if;
   return query
-  with ranked as (
-    select c.id,c.animal_id,c.case_date,c.created_at,
-      row_number() over(partition by c.animal_id order by c.case_date desc,c.created_at desc) rn
+  with setting as materialized (
+    select mastitis_repeat_window_days days from public.settings where id=1
+  ), latest as materialized (
+    select distinct on (c.animal_id) c.id,c.animal_id,c.case_date,c.created_at
     from public.mastitis_cases c join public.animals a on a.id=c.animal_id
     where c.voided_at is null and a.life_status='active' and c.case_date<=p_as_of
-  ), latest as (
-    select r.* from ranked r where r.rn=1
-      and r.case_date>=p_as_of-(select mastitis_repeat_window_days from public.settings where id=1)
-  ), previous as (
-    select l.animal_id,l.id latest_id,l.case_date latest_date,r.id previous_id,r.case_date previous_date
-    from latest l join ranked r on r.animal_id=l.animal_id and r.rn=2
-      and r.case_date>=l.case_date-(select mastitis_repeat_window_days from public.settings where id=1)
-  ), overlaps as (
-    select p.animal_id,array_agg(distinct newest.quarter order by newest.quarter) qs
-    from previous p
-    join public.mastitis_case_quarters newest on newest.case_id=p.latest_id
-    join ranked older_case on older_case.animal_id=p.animal_id and older_case.rn>1
-      and older_case.case_date>=p.latest_date-(select mastitis_repeat_window_days from public.settings where id=1)
-    join public.mastitis_case_quarters older on older.case_id=older_case.id and older.quarter=newest.quarter
-    group by p.animal_id
+    order by c.animal_id,c.case_date desc,c.created_at desc,c.id desc
+  ), latest_in_window as materialized (
+    select l.* from latest l where l.case_date>=p_as_of-(select days from setting)
+  ), previous as materialized (
+    select l.animal_id,l.id latest_id,l.case_date latest_date,p.id previous_id,p.case_date previous_date
+    from latest_in_window l
+    join lateral (
+      select c.id,c.case_date,c.created_at
+      from public.mastitis_cases c
+      where c.animal_id=l.animal_id and c.voided_at is null
+        and (c.case_date,c.created_at,c.id)<(l.case_date,l.created_at,l.id)
+      order by c.case_date desc,c.created_at desc,c.id desc
+      limit 1
+    ) p on p.case_date>=l.case_date-(select days from setting)
   )
   select 'mastitis:repeat:'||a.id::text||':'||p.latest_id::text,a.id,a.tag,a.name,p.latest_id,p.previous_id,
-    p.latest_date,p.previous_date,coalesce(cardinality(o.qs)>0,false),coalesce(o.qs,'{}'::text[]),p.latest_date-p.previous_date
-  from previous p join public.animals a on a.id=p.animal_id left join overlaps o on o.animal_id=p.animal_id
+    p.latest_date,p.previous_date,coalesce(cardinality(overlap.qs)>0,false),coalesce(overlap.qs,'{}'::text[]),p.latest_date-p.previous_date
+  from previous p join public.animals a on a.id=p.animal_id
+  left join lateral (
+    select array_agg(distinct newest.quarter order by newest.quarter) qs
+    from public.mastitis_case_quarters newest
+    where newest.case_id=p.latest_id and exists (
+      select 1 from public.mastitis_cases older_case
+      join public.mastitis_case_quarters older on older.case_id=older_case.id and older.quarter=newest.quarter
+      where older_case.animal_id=p.animal_id and older_case.id<>p.latest_id
+        and older_case.voided_at is null
+        and older_case.case_date between p.latest_date-(select days from setting) and p.latest_date
+    )
+  ) overlap on true
   order by p.latest_date desc,a.tag;
 end $$;
 
@@ -410,73 +433,88 @@ begin
   on conflict do nothing;
 end $$;
 
-create function public.mastitis_case_history(p_animal_id uuid)
-returns jsonb language plpgsql stable security definer set search_path = '' as $$
-declare v_history jsonb;
+create function public.mastitis_case_history(
+  p_animal_id uuid,p_page integer,p_page_size integer,p_newest_first boolean,p_include_voided boolean
+) returns table(page_rows jsonb,total_rows bigint,window_case_count bigint)
+language plpgsql stable security definer set search_path = '' as $$
 begin
   if not private.can_access_veterinary_details() then raise exception 'MASTITIS_NOT_ALLOWED' using errcode='42501'; end if;
   if p_animal_id is null then raise exception 'MASTITIS_ANIMAL_REQUIRED' using errcode='22023'; end if;
-  select coalesce(jsonb_agg((to_jsonb(c)-'request_payload') || jsonb_build_object(
-    'quarters',(select coalesce(jsonb_agg(to_jsonb(q) order by q.quarter),'[]'::jsonb)
-      from public.mastitis_case_quarters q where q.case_id=c.id),
-    'withdrawal',(select to_jsonb(w) from public.milk_withdrawal_periods w where w.health_event_id=c.health_event_id),
-    'health_event',(select jsonb_build_object('id',h.id,'cost',h.cost,'expense_id',h.expense_id,'title',h.title)
-      from public.health_events h where h.id=c.health_event_id),
-    'revisions',(select coalesce(jsonb_agg(to_jsonb(r) order by r.version desc),'[]'::jsonb)
-      from private.mastitis_case_revisions r where r.case_id=c.id)
-  ) order by c.case_date desc,c.created_at desc),'[]'::jsonb) into v_history
-  from public.mastitis_cases c where c.animal_id=p_animal_id;
-  return v_history;
+  if p_page is null or p_page<0 or p_page>200000 or p_page_size is null or p_page_size<1 or p_page_size>100
+     or p_newest_first is null or p_include_voided is null then raise exception 'MASTITIS_INVALID' using errcode='22023'; end if;
+  return query
+  with case_rows as (
+    select (to_jsonb(c)-'request_payload') || jsonb_build_object(
+      'quarters',(select coalesce(jsonb_agg(to_jsonb(q) order by q.quarter),'[]'::jsonb)
+        from public.mastitis_case_quarters q where q.case_id=c.id),
+      'withdrawal',(select to_jsonb(w) from public.milk_withdrawal_periods w where w.health_event_id=c.health_event_id),
+      'health_event',(select jsonb_build_object('id',h.id,'cost',h.cost,'expense_id',h.expense_id,'title',h.title)
+        from public.health_events h where h.id=c.health_event_id),
+      'revisions',(select coalesce(jsonb_agg(to_jsonb(r) order by r.version desc),'[]'::jsonb)
+        from private.mastitis_case_revisions r where r.case_id=c.id)
+    ) row_data,c.case_date,c.created_at,c.id case_id
+    from public.mastitis_cases c where c.animal_id=p_animal_id and (p_include_voided or c.voided_at is null)
+  ), totals as (
+    select count(*) total_rows,
+      (select count(*) from public.mastitis_cases recent
+        where recent.animal_id=p_animal_id and recent.voided_at is null
+          and recent.case_date between public.farm_today()-(select mastitis_repeat_window_days from public.settings where id=1)
+            and public.farm_today()) window_case_count
+    from case_rows
+  ), page_data as (
+    select coalesce(jsonb_agg(row_data order by
+      case when p_newest_first then case_date end desc,
+      case when not p_newest_first then case_date end asc,
+      case when p_newest_first then created_at end desc,
+      case when not p_newest_first then created_at end asc,
+      case when p_newest_first then case_id end desc,
+      case when not p_newest_first then case_id end asc),'[]'::jsonb) rows
+    from (select * from case_rows order by
+      case when p_newest_first then case_date end desc,
+      case when not p_newest_first then case_date end asc,
+      case when p_newest_first then created_at end desc,
+      case when not p_newest_first then created_at end asc,
+      case when p_newest_first then case_id end desc,
+      case when not p_newest_first then case_id end asc
+      offset p_page*p_page_size limit p_page_size) page
+  ) select page_data.rows,totals.total_rows,totals.window_case_count from page_data cross join totals;
 end $$;
 
 create function public.animal_health_report(
   p_from date,p_to date,p_animal_id uuid,p_species text,p_search text,
   p_mastitis_only boolean,p_quarter text,p_include_voided boolean,p_page integer,p_page_size integer
-) returns table(page_rows jsonb,total_rows bigint,total_cases bigint,total_quarter_rows bigint,animals_with_repeat bigint)
+) returns table(page_rows jsonb,total_rows bigint,total_cases bigint,total_quarter_rows bigint,animals_with_repeat bigint,total_cost numeric)
 language plpgsql stable security definer set search_path = '' as $$
+declare v_can_view_private boolean := private.can_access_veterinary_details();
 begin
-  if not private.can_access_veterinary_details() then raise exception 'REPORT_NOT_ALLOWED' using errcode='42501'; end if;
+  if not v_can_view_private then raise exception 'REPORT_NOT_ALLOWED' using errcode='42501'; end if;
   if p_from is null or p_to is null or p_from>p_to or p_to>public.farm_today()
      or p_to-p_from>3660 or p_page is null or p_page<0 or p_page>100000
      or p_page_size is null or p_page_size<1 or p_page_size>500
-     or p_species not in ('all','cow','buffalo')
+     or p_species is null or p_species not in ('all','cow','buffalo')
+     or length(coalesce(p_search,''))>200
+     or p_mastitis_only is null or p_include_voided is null
      or (p_quarter is not null and p_quarter not in ('AB','AD','PB','PD')) then
     raise exception 'REPORT_PERIOD_INVALID' using errcode='22023';
   end if;
   return query
   with normal_rows as (
-    select jsonb_build_object(
-      'row_id',h.id,'animal_id',a.id,'case_id',null,'report_date',h.event_date,'tag',a.tag,'animal_name',coalesce(a.name,''),
-      'species',a.species,'event_type',h.kind,'title',h.title,'quarter',null,'cmt',null,'condition',null,'scope',null,
-      'cost',h.cost,'expense_id',h.expense_id,'medicine',h.medicine,'vet',h.vet,'next_due_date',h.next_due_date,
-      'symptoms',d.symptoms,'diagnosis',d.diagnosis,'severity',d.severity,'current_condition',d.current_condition,
-      'medicine_type',d.medicine_type,'dosage',d.dosage,'route',d.route,
-      'treatment_start_date',d.treatment_start_date,'treatment_end_date',d.treatment_end_date,
-      'notes',h.notes,'voided',false,'version',null
-    ) row_data,h.event_date report_date,a.tag,a.id animal_id,null::uuid case_id,null::text quarter,false is_quarter_row
+    select h.id source_id,h.id::text row_id,h.event_date report_date,a.tag,a.id animal_id,
+      null::uuid case_id,null::text quarter,false is_quarter_row,h.id::text cost_key,h.cost::numeric cost_value
     from public.health_events h join public.animals a on a.id=h.animal_id
-    left join public.health_event_details d on d.health_event_id=h.id
     where not p_mastitis_only and not h.is_mastitis_case and h.event_date between p_from and p_to
       and (p_animal_id is null or a.id=p_animal_id) and (p_species='all' or a.species=p_species)
       and p_quarter is null
-      and (coalesce(p_search,'')='' or position(lower(p_search) in lower(concat_ws(' ',a.tag,a.name,h.title,h.kind,h.medicine,h.vet,h.notes,d.symptoms,d.diagnosis,d.current_condition)))>0)
+      and (coalesce(p_search,'')='' or position(lower(p_search) in lower(concat_ws(' ',a.tag,a.name,h.title,h.kind,h.medicine,h.vet,h.notes,
+        case when v_can_view_private then (select concat_ws(' ',d.symptoms,d.diagnosis,d.current_condition)
+          from public.health_event_details d where d.health_event_id=h.id) end)))>0)
   ), mastitis_rows as (
-    select jsonb_build_object(
-      'row_id',c.id::text||':'||coalesce(q.quarter,'—'),'animal_id',a.id,'case_id',c.id,'report_date',c.case_date,
-      'tag',a.tag,'animal_name',coalesce(a.name,''),'species',a.species,'event_type','mastitis',
-      'title','Mastitis case — detail Mastitis tab mein','quarter',q.quarter,'cmt',q.cmt,'condition',q.condition,'scope',c.scope,
-      'cost',h.cost,'expense_id',h.expense_id,'medicine',c.private_details->>'medicine','vet',c.private_details->>'vet',
-      'next_due_date',h.next_due_date,'symptoms',c.private_details->>'symptoms','diagnosis',c.private_details->>'diagnosis',
-      'severity',c.private_details->>'severity','current_condition',c.private_details->>'current_condition',
-      'medicine_type',c.private_details->>'medicine_type','dosage',c.private_details->>'dosage','route',c.private_details->>'route',
-      'treatment_start_date',c.private_details->>'treatment_start_date','treatment_end_date',c.private_details->>'treatment_end_date',
-      'notes',c.owner_notes,'voided',c.voided_at is not null,'version',c.version
-    ) row_data,c.case_date report_date,a.tag,a.id animal_id,c.id case_id,q.quarter,
-      q.quarter is not null is_quarter_row
+    select c.id source_id,(c.id::text||':'||coalesce(q.quarter,'—')) row_id,c.case_date report_date,a.tag,a.id animal_id,
+      c.id case_id,q.quarter,q.quarter is not null is_quarter_row,c.id::text cost_key,h.cost::numeric cost_value
     from public.mastitis_cases c join public.animals a on a.id=c.animal_id
     join public.health_events h on h.id=c.health_event_id
     left join public.mastitis_case_quarters q on q.case_id=c.id
-    where c.case_date between p_from and p_to and (p_include_voided or c.voided_at is null)
+    where v_can_view_private and c.case_date between p_from and p_to and (p_include_voided or c.voided_at is null)
       and (p_animal_id is null or a.id=p_animal_id) and (p_species='all' or a.species=p_species)
       and (p_quarter is null or q.quarter=p_quarter)
       and (coalesce(p_search,'')='' or position(lower(p_search) in lower(concat_ws(' ',a.tag,a.name,c.id::text,c.owner_notes,c.private_details->>'diagnosis',q.quarter,q.cmt)))>0)
@@ -486,18 +524,57 @@ begin
     select count(*) total_rows,count(distinct case_id) total_cases,
       count(*) filter (where is_quarter_row) total_quarter_rows from all_rows
   ), page_data as (
-    select coalesce(jsonb_agg(row_data order by report_date desc,tag,case_id nulls last,quarter nulls first), '[]'::jsonb) rows
-    from (select row_data,report_date,tag,case_id,quarter from all_rows
-      order by report_date desc,tag,case_id nulls last,quarter nulls first
+    select coalesce(jsonb_agg(
+      case when page.case_id is null then jsonb_build_object(
+        'row_id',h.id,'animal_id',a.id,'case_id',null,'report_date',h.event_date,'tag',a.tag,'animal_name',coalesce(a.name,''),
+        'species',a.species,'event_type',h.kind,'title',h.title,'quarter',null,'cmt',null,'condition',null,'scope',null,
+        'cost',h.cost,'expense_id',h.expense_id,'medicine',h.medicine,'vet',h.vet,'next_due_date',h.next_due_date,
+        'symptoms',d.symptoms,'diagnosis',d.diagnosis,'severity',d.severity,'current_condition',d.current_condition,
+        'medicine_type',d.medicine_type,'dosage',d.dosage,'route',d.route,'treatment_start_date',d.treatment_start_date,
+        'treatment_end_date',d.treatment_end_date,'notes',h.notes,'voided',false,'version',null
+      ) else jsonb_build_object(
+        'row_id',c.id::text||':'||coalesce(q.quarter,'—'),'animal_id',a.id,'case_id',c.id,'report_date',c.case_date,
+        'tag',a.tag,'animal_name',coalesce(a.name,''),'species',a.species,'event_type','mastitis',
+        'title','Mastitis case — detail Mastitis tab mein','quarter',q.quarter,'cmt',q.cmt,'condition',q.condition,'scope',c.scope,
+        'cost',mh.cost,'expense_id',mh.expense_id,'medicine',c.private_details->>'medicine','vet',c.private_details->>'vet',
+        'next_due_date',mh.next_due_date,'symptoms',c.private_details->>'symptoms','diagnosis',c.private_details->>'diagnosis',
+        'severity',c.private_details->>'severity','current_condition',c.private_details->>'current_condition',
+        'medicine_type',c.private_details->>'medicine_type','dosage',c.private_details->>'dosage','route',c.private_details->>'route',
+        'treatment_start_date',c.private_details->>'treatment_start_date','treatment_end_date',c.private_details->>'treatment_end_date',
+        'notes',c.owner_notes,'voided',c.voided_at is not null,'version',c.version
+      ) end order by page.report_date desc,page.tag,page.case_id nulls last,page.quarter nulls first,page.row_id), '[]'::jsonb) rows
+    from (select * from all_rows
+      order by report_date desc,tag,case_id nulls last,quarter nulls first,row_id
       offset p_page*p_page_size limit p_page_size) page
+    join public.animals a on a.id=page.animal_id
+    left join public.health_events h on page.case_id is null and h.id=page.source_id
+    left join public.health_event_details d on d.health_event_id=h.id
+    left join public.mastitis_cases c on c.id=page.case_id
+    left join public.health_events mh on mh.id=c.health_event_id
+    left join public.mastitis_case_quarters q on q.case_id=c.id and q.quarter=page.quarter
+  ), eligible_repeat_cases as (
+    select distinct animal_id,case_id
+    from all_rows where case_id is not null
+  ), repeat_alerts as materialized (
+    select r.animal_id,r.latest_case_id,r.previous_case_id
+    from public.mastitis_repeat_alerts(p_to) r
+    join public.animals a on a.id=r.animal_id
+    where r.latest_date between p_from and p_to
+      and (p_animal_id is null or r.animal_id=p_animal_id)
+      and (p_species='all' or a.species=p_species)
+  ), repeat_totals as (
+    select count(*) total from (
+      select r.animal_id from repeat_alerts r
+      join eligible_repeat_cases eligible on eligible.animal_id=r.animal_id and eligible.case_id=r.latest_case_id
+      union
+      select r.animal_id from repeat_alerts r
+      join eligible_repeat_cases eligible on eligible.animal_id=r.animal_id and eligible.case_id=r.previous_case_id
+    ) matching_animals
   )
   select page_data.rows,totals.total_rows,totals.total_cases,totals.total_quarter_rows,
-    (select count(*) from public.mastitis_repeat_alerts(p_to) r join public.animals a on a.id=r.animal_id
-      where r.latest_date between p_from and p_to
-        and (p_animal_id is null or r.animal_id=p_animal_id)
-        and (p_species='all' or a.species=p_species)
-        and (coalesce(p_search,'')='' or position(lower(p_search) in lower(concat_ws(' ',r.tag,r.name)))>0))
-  from page_data cross join totals;
+    repeat_totals.total,
+    (select coalesce(sum(cost_value),0) from (select distinct on(cost_key) cost_key,cost_value from all_rows order by cost_key) unique_costs)
+  from page_data cross join totals cross join repeat_totals;
 end $$;
 
 revoke all on function public.record_mastitis_case(uuid,uuid,date,text,jsonb,jsonb,numeric,uuid,uuid,date,date) from public,anon,authenticated;
@@ -507,7 +584,7 @@ revoke all on function public.mastitis_quarter_summary(uuid,date) from public,an
 revoke all on function public.mastitis_repeat_alerts(date) from public,anon,authenticated;
 revoke all on function public.mastitis_repeat_top_alerts(date,uuid) from public,anon,authenticated;
 revoke all on function public.mark_mastitis_repeat_alert_seen(text,uuid) from public,anon,authenticated;
-revoke all on function public.mastitis_case_history(uuid) from public,anon,authenticated;
+revoke all on function public.mastitis_case_history(uuid,integer,integer,boolean,boolean) from public,anon,authenticated;
 revoke all on function public.animal_health_report(date,date,uuid,text,text,boolean,text,boolean,integer,integer) from public,anon,authenticated;
 grant execute on function public.record_mastitis_case(uuid,uuid,date,text,jsonb,jsonb,numeric,uuid,uuid,date,date) to authenticated;
 grant execute on function public.correct_mastitis_case(uuid,integer,text,text,jsonb,jsonb) to authenticated;
@@ -516,7 +593,7 @@ grant execute on function public.mastitis_quarter_summary(uuid,date) to authenti
 grant execute on function public.mastitis_repeat_alerts(date) to authenticated;
 grant execute on function public.mastitis_repeat_top_alerts(date,uuid) to authenticated;
 grant execute on function public.mark_mastitis_repeat_alert_seen(text,uuid) to authenticated;
-grant execute on function public.mastitis_case_history(uuid) to authenticated;
+grant execute on function public.mastitis_case_history(uuid,integer,integer,boolean,boolean) to authenticated;
 grant execute on function public.animal_health_report(date,date,uuid,text,text,boolean,text,boolean,integer,integer) to authenticated;
 do $$ begin
   if (select enabled from private.demo_access where id=1) then
@@ -527,7 +604,7 @@ do $$ begin
     grant execute on function public.mastitis_repeat_alerts(date) to anon;
     grant execute on function public.mastitis_repeat_top_alerts(date,uuid) to anon;
     grant execute on function public.mark_mastitis_repeat_alert_seen(text,uuid) to anon;
-    grant execute on function public.mastitis_case_history(uuid) to anon;
+    grant execute on function public.mastitis_case_history(uuid,integer,integer,boolean,boolean) to anon;
     grant execute on function public.animal_health_report(date,date,uuid,text,text,boolean,text,boolean,integer,integer) to anon;
   end if;
 end $$;

@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
   isOwnerLockedSuperWorkerPermission,
+  normalizeSuperWorkerPermissions,
+  STANDARD_SUPER_WORKER_PERMISSIONS,
   normalizedSuperWorkerPhone,
   superWorkerWhatsAppUrl,
 } from "@/components/TeamAssistantsSection";
@@ -22,5 +24,20 @@ describe("Super worker WhatsApp draft", () => {
     expect(isOwnerLockedSuperWorkerPermission("galla", "delete")).toBe(true);
     expect(isOwnerLockedSuperWorkerPermission("expenses", "delete")).toBe(true);
     expect(isOwnerLockedSuperWorkerPermission("animals", "delete")).toBe(false);
+  });
+
+  it("removes write access when an owner hides a module", () => {
+    const permissions = normalizeSuperWorkerPermissions({
+      ...STANDARD_SUPER_WORKER_PERMISSIONS,
+      "animals.view": false,
+      "animals.create": true,
+      "animals.edit": true,
+      "animals.delete": true,
+    });
+
+    expect(permissions["animals.view"]).toBe(false);
+    expect(permissions["animals.create"]).toBe(false);
+    expect(permissions["animals.edit"]).toBe(false);
+    expect(permissions["animals.delete"]).toBe(false);
   });
 });

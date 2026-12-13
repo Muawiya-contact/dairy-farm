@@ -48,7 +48,11 @@ export function animalWeightHistory(records: AnimalWeightRecord[], birth?: Birth
 
 export function animalWeightChange(history: AnimalWeightHistoryItem[]) {
   const latest = history.at(-1) ?? null;
-  const previous = history.at(-2) ?? null;
+  // A same-day correction or repeat entry is still part of the history table,
+  // but it is not the prior dated weight for the profile summary.
+  const previous = latest
+    ? [...history].reverse().find((item) => item.weight_date < latest.weight_date) ?? null
+    : null;
   return { latest, previous, change_kg: latest && previous ? Number((latest.weight_kg - previous.weight_kg).toFixed(2)) : null };
 }
 

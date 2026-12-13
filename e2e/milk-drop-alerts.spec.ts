@@ -39,7 +39,7 @@ test("shows a shift-specific production drop in the reminder bell and dismisses 
   await notifications.getByRole("listitem").filter({ hasText: "ausat 10.00 L, aaj 8.00 L; 2.00 L (20.0%) kam" }).getByRole("button", { name: "Parh liya", exact: true }).click();
   await expect(page.getByRole("button", { name: "Notifications", exact: true })).toBeVisible();
   expect(writes).toEqual([]);
-  await trigger.click();
+  await page.getByRole("button", { name: "Notifications", exact: true }).click();
   await expect(notifications).toBeHidden();
 
   const tag = testId(info, "MILK-DROP-PROFILE");

@@ -6,22 +6,19 @@
 
 Tick each box. If something fails, write the step number and attach a screenshot.
 
-## Latest verification — 2026-12-13
+## Latest verification — 2026-12-13 (head `59d12485`)
 
-This is the verified evidence from the current implementation. The manual checklist below is still open wherever staging data or a refreshed preview is required; those steps are not marked as passed based on automated tests.
+This evidence is limited to the current branch and the existing PR preview. The manual checklist below stays open wherever a working staging schema or saved case is required; automated test coverage is not counted as hosted-flow QA.
 
-- Automated test run: 171 test files and 738 tests passed. After the follow-up lint fixes, the four affected UI suites passed again (35 tests).
-- TypeScript passed in the final local test-mode production build.
-- Lint passes with no errors. It still reports four warnings in existing code: the app layout font, the settings logo image, and two unused mock parameters in the reporting test.
-- `git diff --check` passes.
-- Scale coverage is in `tests/db/mastitis-scale.test.ts`: 5,000 animals, 50,000 health events and 10,000 Mastitis cases. Latest isolated timings: repeat alerts 894 ms, quarter summary 17 ms, report page 1,140 ms. `EXPLAIN ANALYZE`: repeat-alert function 461 ms / 5,000 rows; report function 882 ms; quarter history uses `mastitis_case_animal_date_idx` plus the quarter primary-key index (0.157 ms).
-- The scale benchmark now runs as a dedicated step after the regular test suite in `npm run check` and CI. Running multiple PGlite scale databases in parallel produced noisy timings; sequential execution keeps the performance check representative.
-- `browser-use --doctor` passes. The existing PR Deploy Preview opens with the synthetic DEMO banner, but it is on the old remote PR commit; refresh it after the new branch push before visual smoke testing.
-- Local live-flow/E2E is blocked: there is no `.env.local`, Docker is unavailable, and the local Supabase container is stopped. Do not point the feature tests at the divergent staging database.
-- Staging migration audit is blocked. Read-only `migration list` showed staging-only versions `20261212000005`, `20261212000006`, `20261213000000`, `20261213100000`, `20261213110000`, `20261213120000`, `20261213130000`, `20261213135000`, and `20261213140000`. Local-only versions are `20261213000001`–`20261213000004` and this PR's `20261213150000`. `db push --dry-run` failed with `DbPushMissingLocalError`; no migration was applied.
+- GitHub CI for `59d12485`: `check`, `e2e`, architecture rules, and Netlify Deploy Preview status are green. `check` includes the regular suite, serial scale test, lint, TypeScript, and build. The E2E rerun covers the Ilaj tab locator regression.
+- Final local regular Vitest run: 170 files / 737 tests passed. The serial scale test and the full CI `check` also pass. The four affected UI suites passed separately (35 tests).
+- TypeScript passed in the test-mode production build. Lint passes with no errors and four pre-existing warnings: the app layout font, the settings logo image, and two unused mock parameters in the reporting test. `git diff --check` passes.
+- Scale coverage is in `tests/db/mastitis-scale.test.ts`: 5,000 animals, 50,000 health events and 10,000 Mastitis cases. Latest isolated timings: repeat alerts 894 ms, quarter summary 17 ms, report page 1,140 ms. `EXPLAIN ANALYZE`: repeat-alert function 461 ms / 5,000 rows; report function 882 ms; quarter history uses `mastitis_case_animal_date_idx` plus the quarter primary-key index (0.157 ms). The benchmark runs serially to avoid PGlite contention.
+- `browser-use --doctor` passes (1.0.9). On the current PR preview, the synthetic DEMO banner is visible. At 360px and 390px the page shell has no horizontal overflow. The preview reports `Mastitis alert load nahi hua` and the Janwar route remains at `Data khul raha hai…`; the Mastitis form, reports, and PDF therefore could not be reached or verified at either phone width.
+- Staging-backed manual flows are blocked. The signed-in SQL Editor's existing read-only comparison shows migration divergence. The last successful migration inventory showed nine staging-only versions (`20261212000005`, `20261212000006`, `20261213000000`, `20261213100000`, `20261213110000`, `20261213120000`, `20261213130000`, `20261213135000`, `20261213140000`) and four versions on `main` missing from staging (`20261213000001`–`20261213000004`). This branch adds a fifth local-only version, `20261213150000`. The latest CLI migration-list and dry-run attempts timed out with `DbConnectError`; no migration was applied.
 - No production migration or production data change was made.
 
-The migration must be reviewed and staging history reconciled before the manual staging flows in this checklist can be completed. Keep the PR in draft until those checks can run.
+Do not reconcile the divergent history by guessing, and keep the PR in draft until staging migration parity is verified and the blocked hosted flows can run.
 
 ---
 

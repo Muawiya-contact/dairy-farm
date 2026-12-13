@@ -20,7 +20,11 @@ alter table public.breeding_existing_status
 alter table public.calving_offspring
   add column farm_status text not null default 'on_farm'
     check (farm_status in ('on_farm', 'sold', 'dead'));
+-- This schema backfill initializes metadata on old rows. Keep the application
+-- immutability guard enabled for normal writes, but bypass it for this migration.
+alter table public.calving_offspring disable trigger guard_calving_offspring_write;
 update public.calving_offspring set farm_status = case when outcome = 'alive' then 'on_farm' else 'dead' end;
+alter table public.calving_offspring enable trigger guard_calving_offspring_write;
 alter table public.calving_offspring
   drop constraint calving_offspring_outcome_check,
   add constraint calving_offspring_outcome_check check (outcome in ('alive', 'stillborn', 'died')),

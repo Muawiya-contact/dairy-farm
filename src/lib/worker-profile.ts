@@ -189,7 +189,19 @@ export async function deleteWorkerPermanently(
     const { data, error } = await db.functions.invoke("assistant-demo-admin", {
       body: { action: "delete-worker", staffId, confirmedName },
     });
-    if (error || data?.error) throw error ?? new Error(data.error);
+    if (error) {
+      const response = (error as { context?: Response }).context;
+      const detail = response
+        ? await response
+            .clone()
+            .json()
+            .catch(() => null)
+        : null;
+      throw new Error(
+        typeof detail?.error === "string" ? detail.error : error.message,
+      );
+    }
+    if (data?.error) throw new Error(data.error);
     return;
   }
   const { data, error } = await (

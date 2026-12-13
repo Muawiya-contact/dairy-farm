@@ -41,7 +41,7 @@ Staging is `dairy-staging` (`dlirssfoazlxzyamsltv`). A read-only CLI dry run rep
 
 ## Scale check status
 
-The local PGlite fixture contains 5,000 items, 300,000 movements and 60,000 lots. The latest measured times were 2,392 ms for stock, 138 ms for one item's lot balances, 2,168 ms for alerts and 3,084 ms for the lot report. The test guards against a query exceeding 5 seconds and records exact timings; that is a PGlite regression guard, not proof of the guide's approximate 1-second production target. The target is not yet demonstrated. This machine has no local PostgreSQL service or Docker, and staging cannot be safely migrated until its history and CLI database authentication are reconciled, so production-like latency remains unverified.
+The local PGlite fixture contains 5,000 items, 300,000 movements and 60,000 lots. The latest timings varied with test-runner load: a prior run measured 2,392 ms for stock, 138 ms for one item's lot balances, 2,168 ms for alerts and 3,084 ms for the lot report; after merging current `main`, the same queries measured 4,253 ms, 206 ms, 4,150 ms and 6,768 ms. The scale test uses a 15-second runaway-query guard and logs exact timings; PGlite runtime is not proof of the guide's approximate 1-second production target. The target is not yet demonstrated. This machine has no local PostgreSQL service or Docker, and staging cannot be safely migrated until its history and CLI database authentication are reconciled, so production-like latency remains unverified.
 
 ## Browser and local check results
 

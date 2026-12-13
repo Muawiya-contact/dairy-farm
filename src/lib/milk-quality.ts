@@ -40,8 +40,8 @@ export function parseMilkQualityValue(field: MilkQualityField, raw: string): num
   const parsed = Number(value.replace(",", "."));
   const minimum = field === "temperature_c" ? -5 : rule.allowZero ? 0 : Number.EPSILON;
   if (!Number.isFinite(parsed) || parsed < minimum || parsed > rule.max) {
-    const range = field === "temperature_c" ? "-5 se 60" : `0 se ${rule.max}`;
-    throw new RangeError(`${rule.label} ${range} ke darmiyan likhein.`);
+    const range = field === "temperature_c" ? "-5 se 60 tak" : `0 se zyada aur ${rule.max} tak`;
+    throw new RangeError(`${rule.label} ${range} likhein.`);
   }
   return parsed;
 }

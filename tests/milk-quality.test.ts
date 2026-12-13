@@ -25,6 +25,15 @@ describe("milk quality input", () => {
     expect(() => parseMilkQualityValue("fat_percent", raw)).toThrow(RangeError);
   });
 
+  it.each([
+    ["fat_percent", "0", "Fat 0 se zyada aur 15 tak likhein."],
+    ["snf_percent", "0", "SNF 0 se zyada aur 20 tak likhein."],
+    ["lr", "0", "LR 0 se zyada aur 50 tak likhein."],
+    ["temperature_c", "-5.1", "Temperature -5 se 60 tak likhein."],
+  ] as const)("explains the accepted bounds for %s", (field, raw, message) => {
+    expect(() => parseMilkQualityValue(field, raw)).toThrow(message);
+  });
+
   it.each(["-5", "60", "-5.1", "60.1", "1.11"]) ("applies temperature bounds and precision %s", (raw) => {
     const valid = raw === "-5" || raw === "60";
     if (valid) expect(parseMilkQualityValue("temperature_c", raw)).toBe(Number(raw));

@@ -18,17 +18,19 @@ The supplied guide controls behavior and the nine `breeding-screens/` images con
 
 ## Schema and data
 
-The seven breeding migrations are present in staging project `dairy-staging` (`dlirssfoazlxzyamsltv`):
+All nine breeding migrations in this PR are present in staging project `dairy-staging` (`dlirssfoazlxzyamsltv`):
 
-1. `20261213000000_breeding_species_settings.sql`
-2. `20261213100000_breeding_entry_workflow.sql`
-3. `20261213110000_breeding_existing_status.sql`
-4. `20261213120000_breeding_actions.sql`
-5. `20261213130000_breeding_calendar.sql`
-6. `20261213135000_breeding_legacy_calf_status.sql`
-7. `20261213140000_breeding_history.sql`
+1. `20261212000005_breeding_dashboard.sql`
+2. `20261212000006_breeding_dashboard_compact_ui.sql`
+3. `20261213000000_breeding_species_settings.sql`
+4. `20261213100000_breeding_entry_workflow.sql`
+5. `20261213110000_breeding_existing_status.sql`
+6. `20261213120000_breeding_actions.sql`
+7. `20261213130000_breeding_calendar.sql`
+8. `20261213135000_breeding_legacy_calf_status.sql`
+9. `20261213140000_breeding_history.sql`
 
-The preview now loads its breeding tables and seeded demo data. Staging contains a migration from another open PR as well; it is not part of this PR’s branch or migration list. This work used seeded/demo data and did not submit live record mutations. Production schema/data were not touched. Schema behavior is tested with local PGlite fixtures and the preview is used for read-only/manual form checks.
+Read-only `supabase migration list --linked` confirmed all nine breeding versions match between this branch and staging. Staging also has two remote-only versions owned by open PR #155 (`20261212000004` and `20261212130000`); they are not in this branch. The preview loads breeding tables and seeded demo data. QA used only that demo data and did not submit live record mutations. Production schema/data were not touched. Schema behavior is also tested with local PGlite fixtures.
 
 ## Decisions and assumptions
 
@@ -51,4 +53,4 @@ The preview now loads its breeding tables and seeded demo data. Staging contains
 
 The latest visual pass also confirmed 390px page width without horizontal page overflow; the history table itself remains horizontally scrollable in its own container. Full automated check results and per-screen evidence are in `breeding-verification.md`.
 
-Final GitHub checks on `cc974ec1` passed: 173 test files / 703 tests, E2E 62 passed / 15 skipped, lint, TypeScript, static build, architecture checks and Netlify preview deployment.
+Final GitHub checks on `cc974ec1` passed: 173 test files / 703 tests, E2E 62 passed / 15 skipped, lint, TypeScript, static build, architecture checks and Netlify preview deployment. Commit `8fff36cb` removes the unrelated optional milk-quality migration from this branch; its validation is running.

@@ -68,12 +68,16 @@ export default function AuthGate({ children }: { children: ReactNode }) {
     queryFn: loadFarmAccess,
     enabled: requireAuth && !missingConfig && Boolean(userId) && !needsPassword,
     retry: false,
+    // Permission changes are enforced by Postgres immediately. Refresh this
+    // client snapshot too, so navigation follows an owner's shared-rule edit
+    // without requiring the worker to change page or refocus the tab.
+    refetchInterval: 15_000,
   });
   const refetchAccess = access.refetch;
 
   // Shared Super-worker permissions can be changed by the owner in another
-  // browser. Recheck them on navigation and when this tab regains focus so a
-  // revoked page is not left visible until the next full reload.
+  // browser. Recheck them on navigation, at a short interval, and when this
+  // tab regains focus so a revoked page is not left visible until reload.
   useEffect(() => {
     if (!requireAuth || missingConfig || !userId || needsPassword) return;
     void refetchAccess();

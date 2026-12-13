@@ -6,14 +6,14 @@
 
 Tick each box. If something fails, write the step number and attach a screenshot.
 
-## Latest verification — 2026-12-13 (head `59d12485`)
+## Latest verification — 2026-12-13 (feature code `59d12485`; QA rerun after that commit)
 
 This evidence is limited to the current branch and the existing PR preview. The manual checklist below stays open wherever a working staging schema or saved case is required; automated test coverage is not counted as hosted-flow QA.
 
-- GitHub CI for `59d12485`: `check`, `e2e`, architecture rules, and Netlify Deploy Preview status are green. `check` includes the regular suite, serial scale test, lint, TypeScript, and build. The E2E rerun covers the Ilaj tab locator regression.
+- GitHub CI for feature code commit `59d12485`: `check`, `e2e`, architecture rules, and Netlify Deploy Preview status are green. `check` includes the regular suite, serial scale test, lint, TypeScript, and build. The E2E rerun covers the Ilaj tab locator regression. Later changes in this checklist only record the fresh QA run and staging blocker.
 - Final local regular Vitest run: 170 files / 737 tests passed. The serial scale test and the full CI `check` also pass. The four affected UI suites passed separately (35 tests).
 - TypeScript passed in the test-mode production build. Lint passes with no errors and four pre-existing warnings: the app layout font, the settings logo image, and two unused mock parameters in the reporting test. `git diff --check` passes.
-- Scale coverage is in `tests/db/mastitis-scale.test.ts`: 5,000 animals, 50,000 health events and 10,000 Mastitis cases. Latest isolated timings: repeat alerts 894 ms, quarter summary 17 ms, report page 1,140 ms. `EXPLAIN ANALYZE`: repeat-alert function 461 ms / 5,000 rows; report function 882 ms; quarter history uses `mastitis_case_animal_date_idx` plus the quarter primary-key index (0.157 ms). The benchmark runs serially to avoid PGlite contention.
+- Scale coverage is in `tests/db/mastitis-scale.test.ts`: 5,000 animals, 50,000 health events and 10,000 Mastitis cases. Fresh serial run: repeat alerts 702 ms, quarter summary 11 ms, report page 786 ms. `EXPLAIN ANALYZE`: repeat-alert function 342 ms / 5,000 rows; report function 572 ms; quarter history uses `mastitis_case_animal_date_idx` plus the quarter primary-key index (0.117 ms). All three measured query paths were below the roughly one-second budget. The benchmark runs serially to avoid PGlite contention.
 - `browser-use --doctor` passes (1.0.9). On the current PR preview, the synthetic DEMO banner is visible. At 360px and 390px the page shell has no horizontal overflow. The preview reports `Mastitis alert load nahi hua` and the Janwar route remains at `Data khul raha hai…`; the Mastitis form, reports, and PDF therefore could not be reached or verified at either phone width.
 - Staging-backed manual flows are blocked. The signed-in SQL Editor's existing read-only comparison shows migration divergence. The last successful migration inventory showed nine staging-only versions (`20261212000005`, `20261212000006`, `20261213000000`, `20261213100000`, `20261213110000`, `20261213120000`, `20261213130000`, `20261213135000`, `20261213140000`) and four versions on `main` missing from staging (`20261213000001`–`20261213000004`). This branch adds a fifth local-only version, `20261213150000`. The latest CLI migration-list and dry-run attempts timed out with `DbConnectError`; no migration was applied.
 - No production migration or production data change was made.

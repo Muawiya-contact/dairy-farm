@@ -8,7 +8,7 @@ PR: [#156](https://github.com/Muawiya-contact/dairy-farm/pull/156)
 
 ## Result
 
-The breeding module and its migrations are implemented. Local database tests and the full application test suite pass. The preview is deployed, but its configured Supabase database does not contain the new breeding schema: requests to `breeding_species_settings` return HTTP 404 (`PGRST205`). This blocks live data checks for several screens. No writes or migrations were applied to shared staging or production; automated database tests use local PGlite/dev seed data. The PR is not ready for merge until the preview uses a synchronized development/seed database and the remaining browser checks pass.
+The breeding module and its migrations are implemented. The full CI suite passes, and Browser Use verified the dashboard at desktop and phone widths, including slow search and clear. The preview is deployed, but its configured Supabase database does not contain the new breeding schema: requests to `breeding_species_settings` return HTTP 404 (`PGRST205`). This blocks live data checks for several screens. No writes or migrations were applied to shared staging or production; automated database tests use local PGlite/dev seed data. The PR is not ready for merge until the preview uses a synchronized development/seed database and the remaining browser checks pass.
 
 The preview error originally collapsed this setup failure into a generic message. `src/lib/errors.ts` now explains that the database setup is incomplete and advises contacting the farm admin; a retry control remains available. The two PGRST schema-cache codes have unit coverage.
 
@@ -22,21 +22,21 @@ The preview error originally collapsed this setup failure into a generic message
 | 4. Cow/buffalo defaults | PASS locally | Defaults, date previews, bounds and inconsistent dry-off/gestation validation are covered in `tests/breeding-settings.test.ts` and `tests/db/breeding-species-settings.test.ts`. Settings are stored by species; changing them does not rewrite old schedules. |
 | 5. Status model and events | PASS locally | Transactional RPC and PGlite tests cover eligible animals, female-only rules, status changes, event ordering, calving offspring and idempotency. |
 | 6. Navigation and screen map | PASS | App sidebar links open the dashboard and four module pages; `npm run build` generated `/breeding/`, `/breeding/new/`, `/breeding/calendar/`, `/breeding/history/` and `/breeding/settings/`. |
-| 7. Design system | FAIL for full visual acceptance | Dashboard checked at 1280×900 and 390×844. The mobile dashboard has no page-level horizontal overflow; its filters and table scroll inside their own containers. The other data-backed pages could not render their normal populated state in preview. |
+| 7. Design system | FAIL for full visual acceptance | Dashboard checked at 1280×900 and 390×844. The mobile dashboard has no page-level horizontal overflow; its filters and table scroll inside their own containers. Slow search retains focus and filters correctly. The other data-backed pages could not render their normal populated state in preview. |
 | 8. Screen guide and fields | FAIL in live preview | Dashboard and the calving drawer were inspected. Set Existing showed a safe load error; New Entry, Calendar, History, Add Past Record and Breeding Settings were blocked by backend errors. Full History could not be reached without a history result. See screen-by-screen results below. |
 | 9. Calculations and business rules | PASS locally | PGlite tests cover schedule snapshots, due dates, phase/day counters, alert ordering, edits and historical-date rules (`tests/db/breeding-dashboard.test.ts`, `breeding-due-dates.test.ts`, `breeding-calendar.test.ts`, `breeding-history.test.ts`). |
 | 10. Data model | PASS locally; FAIL in preview | Migrations reuse existing animals, inseminations, calvings and offspring tables, add species rules and past history, and apply RLS/grants. Migration tests pass in PGlite. Preview evidence: `breeding_species_settings` returned 404. |
 | 11. Service/API layer | PASS locally; FAIL against preview | RPC behavior is covered by PGlite tests. Preview RPC/data paths depending on the new schema cannot be exercised until its migration set is applied. |
-| 12. Phases and acceptance | FAIL overall | Phases A–6 are implemented. Full live acceptance cannot pass while the preview lacks the schema; the latest E2E retry after fixing stale settings tests is still pending. |
-| 13. Quality requirements | PASS locally; FAIL for full live QA | Full unit/database suite passed 173 files / 702 tests; TypeScript, production static build and changed-file lint passed. Mobile dashboard viewport check passed. Live multi-screen and interaction checks remain blocked. |
-| 14. Mistakes to avoid | PASS locally; preview retest pending | Loading/error states avoid presenting backend errors as empty counts. Missing-table/function codes now get a clear setup message and retry guidance. The new message awaits the rebuilt preview check. |
+| 12. Phases and acceptance | FAIL overall | Phases A–6 are implemented and CI passes. Full live acceptance cannot pass while the preview lacks the schema. |
+| 13. Quality requirements | PASS automated and dashboard subset; FAIL for full live QA | Full unit/database suite passed 173 files / 702 tests; TypeScript, production static build, lint and seeded E2E passed. Mobile dashboard viewport and search checks passed. Live multi-screen and interaction checks remain blocked. |
+| 14. Mistakes to avoid | PASS | Loading/error states avoid presenting backend errors as empty counts. Missing-table/function codes show setup guidance and retry; Browser Use confirmed that state on the preview. |
 | 15. Veterinary assumptions | PASS | Defaults and dry-off consistency warning are editable; the guide’s vet-confirmation caveats remain recorded in progress notes. No unsupported medical advice or extra workflow was added. |
 
 ## Screen-by-screen preview QA
 
 | Screen/reference | Result | Observed details and evidence |
 |---|---|---|
-| Dashboard — `1-Breeding-Dashboard.png` | PASS for visible layout | Browser Use at 1280×900 rendered the sidebar group, heading, actions, four count cards, status chips, filters and six-column animal table. Seeded preview showed 15 animals, 6 breeding, 5 late and 8 due this week. No page-level horizontal overflow. |
+| Dashboard — `1-Breeding-Dashboard.png` | PASS for visible layout and search | Browser Use at 1280×900 rendered the sidebar group, heading, actions, four count cards, status chips, filters and six-column animal table. Seeded preview showed 15 animals, 6 breeding, 5 late and 8 due this week. Slow-typed `103` retained focus and all characters, set `?q=103`, and returned one matching animal; Clear restored the eight-row page. No page-level horizontal overflow. |
 | Dashboard — phone width | PASS for viewport fit | Browser Use at 390×844: `innerWidth = documentElement.scrollWidth = body.scrollWidth = 390`. Header, actions, stacked count cards and fixed bottom navigation were visible. Status chips and animal rows are contained in horizontal scrollers. |
 | Set Existing Status — `1b-Set-Existing-Status.png` | FAIL in preview | Drawer opened with guide title, explanation, Cancel and Save Status. Its animal/rules request returned an error because `breeding_species_settings` was missing; the form was not submitted. |
 | Action drawers — `1c-Action-Drawers.png` | PARTIAL | Calving drawer opened with date, calf count (1/2), calf tag, gender (`Female (Bachri/Katri)`, `Male (Bachra/Katra)`), calf status, remarks and Cancel/Save Calving. No write was submitted. Other action drawers were not fully exercised against preview data. |
@@ -53,7 +53,7 @@ The preview error originally collapsed this setup failure into a generic message
 - Calf gender options now use the screenshot’s exact wording: `Female (Bachri/Katri)` and `Male (Bachra/Katra)`.
 - Add Past Record drawer uses a responsive desktop width capped at 920px (36vw between its minimum and maximum), matching the reference proportions.
 - The static-export build initially failed on the New Entry route’s query parameters; the route now uses a Suspense boundary and client-side query handling. The production static build lists all five module routes.
-- Rapid dashboard search originally updated the URL on every keystroke; browser QA showed that route updates could drop later characters. URL synchronization is now debounced, and `e2e/breeding-dashboard.spec.ts` checks that a full tag search is retained and filters to one animal.
+- Browser QA found that each search query temporarily unmounted the filter area while loading, dropping focus after the first character. `keepPreviousData` now keeps the prior results and filter controls mounted during refetches. Browser Use typed `103` with 400 ms between characters: focus and the full value remained, the URL became `?q=103`, one matching animal appeared, and Clear restored the unfiltered eight-row page. `e2e/breeding-dashboard.spec.ts` repeats the slow-typing case with 350 ms between characters.
 - Old Settings layout E2E checks expected breeding controls and a Gantt on the generic Settings page. That page now has a link to the dedicated module screen per the guide; the tests were updated to cover that shortcut and the actual responsive Cow/Buffalo settings page.
 - Preview exposed a vague message for a missing PostgREST table/function. PGRST202/PGRST205 now give setup-specific guidance with retry instead of “Kuch ghalat ho gaya.”
 
@@ -68,18 +68,17 @@ The preview error originally collapsed this setup failure into a generic message
 
 | Check | Result |
 |---|---|
-| `npm test` | PASS — 173 test files, 702 tests (before final targeted follow-ups). |
+| `npm test` | PASS — 173 test files, 702 tests on commit `f8a2eae7`. |
 | `npx vitest run tests/unit/errors.test.ts` | PASS — 6 tests, including PGRST202/PGRST205. |
 | `npx tsc --noEmit` | PASS. |
 | `npm run lint` | PASS — zero errors; two existing warnings in `src/app/layout.tsx` and `src/app/settings/page.tsx`. Changed E2E file lint also passes. |
 | Production static build | PASS — 38 routes generated, including all five breeding routes. |
-| Playwright spec discovery | PASS — 24 settings-layout tests and the new dashboard search test discovered (both mobile and desktop projects). |
-| GitHub E2E run on commit `b8a6ca7` | FAIL — 57 passed, 3 failed. All three were stale assertions expecting breeding fields/Gantt on generic Settings. Updated in `5625b10b`; a tag-search regression test was added in `bfe35e5d`; latest CI rerun is pending. |
-| Browser Use preview | FAIL for full module acceptance — dashboard works; new breeding schema is missing from preview DB. No writes performed. |
+| Playwright spec discovery | PASS — settings-layout and dashboard-search specs discovered for mobile and desktop projects. |
+| GitHub CI on commit `f8a2eae7` | PASS — unit suite 173 files / 702 tests; E2E 62 passed / 15 skipped, including slow-typing dashboard search on mobile and desktop; lint, TypeScript and production build passed. The earlier 57-pass / 3-fail run was caused by stale generic Settings assertions; those were updated. |
+| Browser Use preview | PARTIAL — desktop/mobile dashboard layout, slow search, URL sync and clear passed; other data-backed screens remain blocked by missing preview schema. No writes performed. |
 
 ## Remaining before merge
 
-1. Point the deploy preview at a development/seed database with this PR’s breeding migrations applied, not production.
-2. Wait for the latest GitHub E2E run and fix any remaining failures.
-3. Repeat Browser Use on the updated preview for every blocked screen, including fields, filters, date validators, drawer close/focus, PDF and WhatsApp actions; do not create persistent records except synthetic QA records on an approved dev/seed DB.
-4. Replace the FAIL/PARTIAL entries above with PASS only after collecting that evidence. The PR remains a draft until then.
+1. Point the deploy preview at a development/seed database with this PR’s breeding migrations applied, not production; the current preview still returns `PGRST205` for `breeding_species_settings`.
+2. Repeat Browser Use on the updated preview for every blocked screen, including fields, filters, date validators, drawer close/focus, PDF and WhatsApp actions; do not create persistent records except synthetic QA records on an approved dev/seed DB.
+3. Replace the FAIL/PARTIAL entries above with PASS only after collecting that evidence. The PR remains a draft until then.

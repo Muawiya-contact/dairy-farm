@@ -1,14 +1,15 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { beforeEach, expect, it, vi } from "vitest";
-import { renderWithQuery, supabaseMocks } from "./utils";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { farmMocks, renderWithQuery, supabaseMocks } from "./utils";
 
 const mocks = vi.hoisted(() => ({
-  loadAnimalReport: vi.fn(), getSettings: vi.fn(),
+  loadAnimalReport: vi.fn(), loadAnimalHealthReportPage: vi.fn(), getSettings: vi.fn(),
   buildPdfReport: vi.fn(), downloadBlob: vi.fn(), sharePdfFile: vi.fn(),
 }));
 
 vi.mock("@/lib/animal-reports", async (original) => ({ ...(await original<typeof import("@/lib/animal-reports")>()), loadAnimalReport: mocks.loadAnimalReport }));
+vi.mock("@/lib/mastitis", async (original) => ({ ...(await original<typeof import("@/lib/mastitis")>()), loadAnimalHealthReportPage: mocks.loadAnimalHealthReportPage }));
 vi.mock("@/lib/settings", async (original) => ({ ...(await original<typeof import("@/lib/settings")>()), getSettings: mocks.getSettings }));
 vi.mock("@/lib/export-data", async (original) => ({
   ...(await original<typeof import("@/lib/export-data")>()), buildPdfReport: mocks.buildPdfReport, downloadBlob: mocks.downloadBlob,
@@ -22,14 +23,22 @@ const animal = { id: "animal-1", tag: "101", name: "Gauri", species: "cow", life
 const reportData = { summary: [{ label: "Janwar", value: "1" }], sections: [{
   title: "Janwaron ki fehrist", columns: ["tag", "name"], rows: [{ tag: "101", name: "Gauri" }],
 }] };
+const rpcResponse = (data: unknown, error: unknown = null) => {
+  const response = Promise.resolve({ data, error });
+  return Object.assign(response, { abortSignal: () => response });
+};
+
+afterEach(() => vi.unstubAllGlobals());
 
 beforeEach(() => {
+  farmMocks.canManageVeterinaryDetails.mockResolvedValue(true);
   const query = { select: vi.fn(), order: vi.fn(), range: vi.fn() };
   query.select.mockReturnValue(query);
   query.order.mockReturnValue(query);
   query.range.mockResolvedValue({ data: [animal], error: null });
-  supabaseMocks.getSupabase.mockReturnValue({ from: vi.fn(() => query) });
+  supabaseMocks.getSupabase.mockReturnValue({ from: vi.fn(() => query), rpc: vi.fn(() => rpcResponse(true)) });
   mocks.loadAnimalReport.mockResolvedValue(reportData);
+  mocks.loadAnimalHealthReportPage.mockResolvedValue({ rows: [], totalRows: 0, totalCases: 0, totalQuarterRows: 0, animalsWithRepeat: 0, totalCost: 0 });
   mocks.getSettings.mockResolvedValue({ farm_name: "Saim Dairy Farm" });
   mocks.buildPdfReport.mockResolvedValue(new Uint8Array([1, 2, 3]));
   mocks.downloadBlob.mockReset();
@@ -106,4 +115,81 @@ it("allows an empty report PDF and explains report query failures", async () => 
   mocks.loadAnimalReport.mockRejectedValueOnce(new Error("failed to fetch"));
   await user.click(screen.getByRole("button", { name: /Gaabhan janwar/ }));
   expect(await screen.findByRole("alert")).toHaveTextContent("Animal Report nahi khuli");
+});
+
+it("exports every filtered health-report page with the same filters, order, and totals", async () => {
+  const user = userEvent.setup();
+  const rows = Array.from({ length: 251 }, (_, index) => ({
+    row_id: `case-${index}`, report_date: "2026-10-15", tag: `QA-${index}`, animal_name: "Synthetic",
+    species: "cow", event_type: "mastitis", title: "Mastitis case", quarter: "AB", cmt: "2",
+    condition: "clinical", scope: "quarters", cost: 100, voided: false, version: 1,
+  }));
+  mocks.loadAnimalHealthReportPage.mockImplementation(async ({ page, pageSize: requestedPageSize }: { page: number; pageSize: number }) => ({
+    rows: rows.slice(page * requestedPageSize, (page + 1) * requestedPageSize),
+    totalRows: rows.length, totalCases: rows.length, totalQuarterRows: rows.length,
+    animalsWithRepeat: 4, totalCost: 25_100,
+  }));
+
+  renderWithQuery(<AnimalReportPage />);
+  await screen.findByRole("heading", { name: "Janwaron ki fehrist" });
+  await user.click(screen.getByRole("button", { name: /Sehat, teekay aur ilaj/ }));
+  const mastitisOnly = await screen.findByRole("checkbox", { name: "Sirf mastitis" });
+  await user.click(mastitisOnly);
+  await user.selectOptions(screen.getByRole("combobox", { name: "Health report quarter" }), "AB");
+  await user.click(screen.getByRole("checkbox", { name: "Void bhi dikhayein" }));
+  expect(await screen.findByText("251 rows · Safha 1 / 6")).toBeInTheDocument();
+
+  await user.click(screen.getByRole("button", { name: "PDF download" }));
+  await waitFor(() => expect(mocks.buildPdfReport).toHaveBeenCalled());
+  expect(mocks.loadAnimalHealthReportPage).toHaveBeenCalledWith(expect.objectContaining({
+    mastitisOnly: true, quarter: "AB", includeVoided: true, page: 1, pageSize: 250,
+  }));
+  const sections = mocks.buildPdfReport.mock.calls.at(-1)?.[1] as Array<{ title: string; rows: unknown[] }>;
+  expect(sections.find((section) => section.title === "Sehat aur mastitis case")?.rows).toHaveLength(251);
+  expect(sections.find((section) => section.title === "Vet aur treatment tafseel")?.rows).toHaveLength(251);
+  expect(sections[0].rows).toEqual(expect.arrayContaining([
+    { detail: "Sirf Mastitis", value: "Haan" },
+    { detail: "Quarter", value: "AB" },
+    { detail: "Void cases", value: "Shamil" },
+  ]));
+});
+
+it("prints all health-report pages rather than only the visible screen page", async () => {
+  const user = userEvent.setup();
+  const rows = Array.from({ length: 51 }, (_, index) => ({ row_id: `health-${index}`, tag: `QA-${index}`, event_type: "treatment" }));
+  mocks.loadAnimalHealthReportPage.mockImplementation(async ({ page, pageSize: requestedPageSize }: { page: number; pageSize: number }) => ({
+    rows: rows.slice(page * requestedPageSize, (page + 1) * requestedPageSize),
+    totalRows: rows.length, totalCases: 0, totalQuarterRows: 0, animalsWithRepeat: 0, totalCost: 0,
+  }));
+  const print = vi.fn();
+  vi.stubGlobal("print", print);
+  renderWithQuery(<AnimalReportPage />);
+  await screen.findByRole("heading", { name: "Janwaron ki fehrist" });
+  await user.click(screen.getByRole("button", { name: /Sehat, teekay aur ilaj/ }));
+  await screen.findByText("51 rows · Safha 1 / 2");
+  await user.click(screen.getByRole("button", { name: "Print" }));
+  await waitFor(() => expect(print).toHaveBeenCalledOnce());
+  expect(mocks.loadAnimalHealthReportPage).toHaveBeenLastCalledWith(expect.objectContaining({ page: 0, pageSize: 250 }));
+  expect(within(screen.getByRole("table", { name: "Sehat, teekay aur mastitis cases (print)" })).getAllByRole("row")).toHaveLength(52);
+});
+
+it("shows a clear phone-safe limit before loading an oversized health report for print or PDF", async () => {
+  const user = userEvent.setup();
+  mocks.loadAnimalHealthReportPage.mockResolvedValue({
+    rows: Array.from({ length: 50 }, (_, index) => ({ row_id: `health-${index}`, tag: `QA-${index}` })),
+    totalRows: 2001, totalCases: 0, totalQuarterRows: 0, animalsWithRepeat: 0, totalCost: 0,
+  });
+  const print = vi.fn();
+  vi.stubGlobal("print", print);
+  renderWithQuery(<AnimalReportPage />);
+  await screen.findByRole("heading", { name: "Janwaron ki fehrist" });
+  await user.click(screen.getByRole("button", { name: /Sehat, teekay aur ilaj/ }));
+  await screen.findByText("2,001 rows · Safha 1 / 41");
+  await user.click(screen.getByRole("button", { name: "Print" }));
+  expect(await screen.findByRole("status")).toHaveTextContent("2,000 tak rows chhantein");
+  expect(print).not.toHaveBeenCalled();
+  expect(mocks.loadAnimalHealthReportPage).toHaveBeenCalledOnce();
+  await user.click(screen.getByRole("button", { name: "PDF download" }));
+  expect(await screen.findByRole("status")).toHaveTextContent("2,000 tak rows chhantein");
+  expect(mocks.buildPdfReport).not.toHaveBeenCalled();
 });

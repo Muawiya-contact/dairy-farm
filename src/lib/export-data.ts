@@ -79,6 +79,8 @@ const COLUMN_LABELS: Record<string, string> = {
   life_status: "Farm ki haalat", milking_status: "Doodh ki haalat", transaction_date: "Len-den ki tareekh", transaction_kind: "Len-den ki qism",
   counterparty: "Doosri taraf", transaction_reason: "Wajah", event_date: "Waqia ki tareekh", title: "Waqia", vet: "Vet",
   next_due_date: "Agli due tareekh", calving_due_source: "Paidaish tareekh ka zariya", month: "Maheena", rank: "Darja",
+  event_type: "Entry ki qism", quarter: "Udder quarter", cmt: "CMT", condition: "Quarter ki haalat", scope: "Mastitis ka hissa",
+  voided: "Case ki haalat", version: "Version",
   mother_tag: "Maa ka tag", mother_name: "Maa ka naam", calf_tag: "Bachay ka tag", calf_sex: "Bachay ki jins",
   calf_outcome: "Bachay ka nateeja", calving_outcome: "Paidaish ka nateeja",
   service_date: "Tukhm rezi ki tareekh", semen_type: "Semen qism", semen_name: "Semen naam", semen_batch: "Semen batch / bull ID",

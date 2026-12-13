@@ -9,12 +9,12 @@ alter table public.staff_private
   add constraint staff_private_front_path_check check (
     cnic_front_path is null or (
       split_part(cnic_front_path, '/', 1) = staff_id::text
-      and split_part(cnic_front_path, '/', 2) ~* '^front-[0-9a-f-]+[.](jpg|png)$'
+      and split_part(cnic_front_path, '/', 2) ~* '^front-[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}[.](jpg|png)$'
     )
   ),
   add constraint staff_private_back_path_check check (
     cnic_back_path is null or (
       split_part(cnic_back_path, '/', 1) = staff_id::text
-      and split_part(cnic_back_path, '/', 2) ~* '^back-[0-9a-f-]+[.](jpg|png)$'
+      and split_part(cnic_back_path, '/', 2) ~* '^back-[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}[.](jpg|png)$'
     )
   );

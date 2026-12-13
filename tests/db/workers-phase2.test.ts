@@ -44,6 +44,15 @@ describe("worker profile financial ledger", () => {
     ).toEqual({ cnic_front_path: front, cnic_back_path: back });
   });
 
+  it("rejects a CNIC image path outside the uploader format", async () => {
+    await expect(
+      db.query(
+        "insert into staff_private(staff_id, cnic_front_path) values ($1, $2)",
+        [staffId, `${staffId}/front-not-a-uuid.jpg`],
+      ),
+    ).rejects.toThrow(/staff_private_front_path_check/);
+  });
+
   it("keeps loans out of profit/loss and records bonuses once as farm expense", async () => {
     const balanceBefore = Number((await db.query<{ balance: string }>("select account_balance_on($1, farm_today()) balance", [accountId])).rows[0].balance);
     const pnlBefore = Number((await db.query<{ farm_expenses: string }>("select farm_expenses from pnl_month(farm_today())")).rows[0].farm_expenses);

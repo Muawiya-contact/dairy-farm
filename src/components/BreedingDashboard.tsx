@@ -36,7 +36,7 @@ import {
   type BreedingSpecies,
 } from "@/lib/breeding-dashboard";
 
-const PAGE_SIZE = 8;
+const PAGE_SIZE = 10;
 const TABLE_GRID =
   "grid grid-cols-[minmax(10rem,1.25fr)_minmax(7.5rem,.8fr)_minmax(8rem,.82fr)_minmax(9.5rem,1fr)_minmax(7.5rem,.7fr)_minmax(8.75rem,auto)] items-center gap-3";
 const phaseStyle: Record<Exclude<BreedingPhase, "all">, string> = {
@@ -101,6 +101,7 @@ function copy(locale: "english" | "roman-urdu") {
     last: key("last"),
     next: key("next"),
     days: key("days"),
+    actions: key("actions"),
     totalHerd: key("totalHerd"),
     active: key("active"),
     late: key("late"),
@@ -216,14 +217,14 @@ function StatusTab({
       type="button"
       onClick={onClick}
       aria-pressed={active}
-      className={`inline-flex h-9 shrink-0 items-center gap-2 rounded-xl px-3 text-sm font-bold transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-berseem ${active ? "bg-paper text-ink shadow-sm" : "text-muted hover:bg-paper/70"}`}
+      className={`inline-flex min-h-11 shrink-0 items-center gap-2 rounded-full border px-4 text-sm font-bold transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-berseem ${active ? "border-berseem bg-berseem text-white" : "border-line bg-paper text-ink hover:bg-berseem-soft/50"}`}
     >
       <span
         aria-hidden="true"
         className={`size-2.5 rounded-full ${dotStyle[phase]}`}
       />
-      {label}
-      <span className="tabular-nums text-muted">{count ?? "—"}</span>
+      <span>{label}</span>
+      <span className={`tabular-nums ${active ? "text-white/80" : "text-muted"}`}>{count ?? "—"}</span>
     </button>
   );
 }
@@ -255,8 +256,8 @@ function CompactMenu<T extends string>({
         onClick={() => setOpen((shown) => !shown)}
         className={`inline-flex min-h-11 items-center gap-2 rounded-xl border bg-paper px-3 text-sm font-bold ${active ? "border-berseem text-berseem" : "border-line text-ink"}`}
       >
-        <span className="max-w-40 truncate">
-          {active ? `${label}: ${current.label}` : label}
+        <span className="max-w-48 truncate">
+          {label}: {current.label}
         </span>
         {active ? (
           <span
@@ -303,45 +304,12 @@ function CompactMenu<T extends string>({
   );
 }
 
-function Kpi({
-  label,
-  value,
-  tone = "neutral",
-  onClick,
-}: {
-  label: string;
-  value: number | null;
-  tone?: "neutral" | "late" | "due" | "active";
-  onClick?: () => void;
-}) {
-  const styles = {
-    neutral: "border-line",
-    active: "border-line",
-    late: "border-red-200 bg-red-50/50 text-red-800",
-    due: "border-amber-200 bg-amber-50/50 text-amber-800",
-  };
-  return (
-    <button
-      type="button"
-      disabled={!onClick}
-      onClick={onClick}
-      className={`min-h-[102px] rounded-2xl border bg-paper p-4 text-left shadow-sm disabled:cursor-default ${styles[tone]}`}
-    >
-      <p className="text-sm font-semibold text-muted">{label}</p>
-      <p className="mt-1 font-display text-3xl font-bold tabular-nums">
-        {value ?? "—"}
-      </p>
-      {onClick && <span className="mt-1 block text-sm font-bold">→</span>}
-    </button>
-  );
-}
-
 function DashboardSkeleton() {
   return (
     <div className="animate-pulse space-y-3">
-      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-        {Array.from({ length: 4 }, (_, index) => (
-          <div key={index} className="h-[102px] rounded-2xl bg-line/50" />
+      <div className="flex gap-2 overflow-hidden py-1">
+        {Array.from({ length: 6 }, (_, index) => (
+          <div key={index} className="h-11 w-36 shrink-0 rounded-full bg-line/50" />
         ))}
       </div>
       <div className="h-12 rounded-2xl bg-line/50" />
@@ -536,30 +504,8 @@ export default function BreedingDashboard() {
         ) : (
           <>
             <section
-              aria-label="Breeding summary"
-              className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4"
-            >
-              <Kpi label={text.totalHerd} value={data?.total_herd ?? null} />
-              <Kpi
-                label={text.active}
-                value={data?.breeding_active ?? null}
-                tone="active"
-              />
-              <Kpi
-                label={text.late}
-                value={data?.late_count ?? null}
-                tone="late"
-                onClick={() => setUrl({ sort: "urgent", page: 1 })}
-              />
-              <Kpi
-                label={text.due}
-                value={data?.due_this_week ?? null}
-                tone="due"
-              />
-            </section>
-            <section
               aria-label="Breeding status filters"
-              className="flex max-w-full gap-1 overflow-x-auto rounded-2xl bg-ground p-1.5 [scrollbar-width:thin]"
+              className="flex max-w-full gap-2 overflow-x-auto py-1 [scrollbar-width:thin]"
             >
               {BREEDING_PHASES.map((value) => (
                 <StatusTab
@@ -649,14 +595,6 @@ export default function BreedingDashboard() {
                     clear={() => setUrl({ method: "", page: 1 })}
                     onChange={(value) => setUrl({ method: value, page: 1 })}
                   />
-                  <CompactMenu
-                    label={text.sort}
-                    value={sort}
-                    options={sortOptions}
-                    active={sort !== "urgent"}
-                    clear={() => setUrl({ sort: "urgent", page: 1 })}
-                    onChange={(value) => setUrl({ sort: value, page: 1 })}
-                  />
                 </div>
                 <button
                   type="button"
@@ -667,11 +605,10 @@ export default function BreedingDashboard() {
                   {text.filters}
                   {filtersActive ? " (1)" : ""}
                 </button>
-                <div className="ml-auto flex items-center gap-3 whitespace-nowrap text-sm">
-                  <strong className="tabular-nums text-ink">
-                    {data?.total ?? 0}
-                  </strong>
-                  <span className="text-muted">{text.count}</span>
+                <div className="ml-auto flex flex-wrap items-center justify-end gap-x-2 whitespace-nowrap text-sm">
+                  <span>{text.totalHerd}: <strong className="tabular-nums text-ink">{data?.total_herd ?? "—"}</strong></span>
+                  <span aria-hidden="true" className="text-muted">·</span>
+                  <span>{text.active}: <strong className="tabular-nums text-ink">{data?.breeding_active ?? "—"}</strong></span>
                   {filtersActive && (
                     <button
                       type="button"
@@ -694,7 +631,7 @@ export default function BreedingDashboard() {
                   <span>{text.last}</span>
                   <span>{text.next}</span>
                   <span>{text.days}</span>
-                  <span className="sr-only">{text.menu}</span>
+                  <span>{text.actions}</span>
                 </div>
                 {rows.map((row) => {
                   const tone = breedingDueTone(row.days_left);

@@ -5,6 +5,8 @@ import { t } from "@/lib/i18n";
 test("breeding dashboard labels phase duration and deadlines consistently", () => {
   expect(breedingDaysLabel({ phase: "ai_done", days_in_phase: 40 })).toBe("40 days post-AI");
   expect(breedingDaysLabel({ phase: "pregnant", days_in_phase: 68 })).toBe("68 days pregnant");
+  expect(breedingDaysLabel({ phase: "pregnant", days_in_phase: 88 })).toBe("88 days pregnant");
+  expect(breedingDaysLabel({ phase: "open", days_in_phase: 70 }, "roman-urdu")).toBe("70 din se khali");
   expect(breedingDueTone(-5)).toBe("late");
   expect(breedingDueTone(-1)).toBe("late");
   expect(breedingDueTone(0)).toBe("soon");

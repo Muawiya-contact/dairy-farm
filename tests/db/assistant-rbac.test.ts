@@ -44,6 +44,8 @@ test("an active standard assistant gets only its allowed animal permissions and 
     `);
     expect((await db.query<{ allowed: boolean }>("select private.has_farm_permission('milk.create') as allowed")).rows)
       .toEqual([{ allowed: false }]);
+    expect((await db.query<{ allowed: boolean }>("select (my_farm_access()->'permissions'->>'milk.create')::boolean as allowed")).rows)
+      .toEqual([{ allowed: false }]);
     await db.exec("reset role");
     expect((await db.query<{ count: number }>("select count(*)::int as count from private.super_worker_access_audit")).rows)
       .toEqual([{ count: 1 }]);
@@ -52,6 +54,9 @@ test("an active standard assistant gets only its allowed animal permissions and 
     await expect(db.exec(`select public.set_super_worker_access(jsonb_build_object(), 2)`))
       .rejects.toThrow(/SUPER_WORKER_NOT_ALLOWED/);
     await db.exec(`set request.jwt.claim.sub = '${owner}'`);
+    await expect(db.exec(`select public.set_super_worker_access(
+      jsonb_set((select permissions from public.super_worker_access_for_admin()), array['animals.view'], 'false'::jsonb), 2
+    )`)).rejects.toThrow(/SUPER_WORKER_ACCESS_INVALID/);
     await expect(db.exec(`select public.set_super_worker_access((select permissions from public.super_worker_access_for_admin()), 1)`))
       .rejects.toThrow(/SUPER_WORKER_ACCESS_STALE/);
     await expect(db.exec(`select public.set_super_worker_access(jsonb_build_object('all', true), 2)`))

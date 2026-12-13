@@ -24,6 +24,16 @@ test("an active standard assistant gets only its allowed animal permissions and 
     expect((await db.query<{ allowed: boolean }>("select private.has_farm_permission('galla.view') as allowed")).rows).toEqual([{ allowed: false }]);
     expect((await db.query<{ allowed: boolean }>("select private.has_farm_permission('inventory.create') as allowed")).rows).toEqual([{ allowed: false }]);
 
+    // Owner-facing Super-worker RPCs call is_team_admin() without an explicit
+    // argument. Keep that default intact so production can list its members
+    // and read the shared rule.
+    await db.exec(`set request.jwt.claim.sub = '${owner}'`);
+    expect((await db.query<{ count: number }>("select count(*)::int as count from public.team_members_for_admin()")).rows)
+      .toEqual([{ count: 1 }]);
+    expect((await db.query<{ allowed: boolean }>("select (permissions->>'milk.view')::boolean as allowed from public.super_worker_access_for_admin()")).rows)
+      .toEqual([{ allowed: true }]);
+    await db.exec(`set request.jwt.claim.sub = '${assistant}'`);
+
     // Staging has a synthetic demo owner. Its service-only helper changes the
     // selected login state without weakening production's owner RPC.
     await db.exec(`reset role; select public.staging_set_super_worker_login_access('${owner}', (select id from private.team_members where auth_user_id = '${assistant}'), false)`);

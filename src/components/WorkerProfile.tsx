@@ -291,6 +291,36 @@ export default function WorkerProfile({ id }: { id: string }) {
       />
       <Body className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_22rem]">
         <section className="min-w-0">
+          <div className="mb-3 grid grid-cols-2 gap-2 lg:hidden">
+            <button
+              type="button"
+              onClick={() => setDetails(true)}
+              className="min-h-11 rounded-xl border border-line bg-paper px-3 text-sm font-semibold"
+            >
+              ◉ Details
+            </button>
+            <button
+              type="button"
+              onClick={() => setEditing(true)}
+              disabled={!worker.active}
+              className="min-h-11 rounded-xl border border-line bg-paper px-3 text-sm font-semibold disabled:opacity-50"
+            >
+              ✎ Edit
+            </button>
+            <Link
+              href="/settings/#team"
+              className="min-h-11 rounded-xl border border-line bg-paper px-3 py-3 text-center text-sm font-semibold"
+            >
+              {login?.is_active ? "⭐ App access" : "App access"}
+            </Link>
+            <button
+              type="button"
+              onClick={() => setRetiring(true)}
+              className="min-h-11 rounded-xl border border-red-200 bg-paper px-3 text-sm font-semibold text-udhaar"
+            >
+              ▣ {worker.active ? "Retire" : "Retirement"}
+            </button>
+          </div>
           {notice && (
             <p
               role="status"

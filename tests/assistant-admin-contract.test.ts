@@ -32,3 +32,11 @@ test("the admin team screen has no per-member PIN or permission action", () => {
   expect(screen).toContain("Sab Super workers ki ijazat");
   expect(screen).not.toMatch(/PIN reset|Permissions badlein|Mulazim banayein/);
 });
+
+test("a verified worker PIN can repair an internal Auth-password drift", () => {
+  const login = source("supabase/functions/assistant-login/index.ts");
+  expect(login).toContain("bcrypt.compareSync");
+  expect(login).toContain("updateUserById");
+  expect(login).toContain("member.auth_user_id");
+  expect(login).toContain("session = await passwordSession(member.internal_email, password)");
+});

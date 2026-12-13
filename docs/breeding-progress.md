@@ -1,27 +1,52 @@
 # Breeding module progress
 
-Codex updates this file after each phase. The supplied guide controls behavior; the supplied screen references control visual order and styling. Existing sample values are represented by database records, not hard-coded into the product.
+Branch: `feat/breeding-dashboard-137`
+PR: [#156](https://github.com/Muawiya-contact/dairy-farm/pull/156)
+Last updated: 13 Dec 2026 (Asia/Karachi)
 
-| Phase | Scope | Status | Notes / known issues |
+The supplied guide controls behavior and the nine `breeding-screens/` images control visual order and styling. The archive was merged into the repository root `docs/` without replacing existing files. Work stays on PR #156; production was not changed.
+
+| Phase | Scope | Status | Implemented and checked |
 |---|---|---|---|
-| A | Dashboard-first foundation | Implemented; dashboard live check passed | Audited the existing dashboard against the guide and `1-Breeding-Dashboard.png`. The branch has database-backed status counts, search/species/method filters, sorting, pagination, loading/error/empty states, and responsive animal rows. Browser Use confirmed slow search retains focus, syncs the URL, returns the matching animal and clears correctly on desktop; mobile dashboard layout and Playwright search also pass. Phase 3 replaces the initial dashboard action placeholders. The supplied docs archive was merged into the repository root without replacing existing files. |
-| 1 | Foundation and Settings | Implemented; preview schema blocked | Added per-species cow/buffalo settings, owner/demo RLS, the settings screen and navigation, validation, default previews, and a date trigger for new cycles. Existing schedules remain unchanged when settings are edited. The generic Settings page now links to the module instead of exposing a second set of global breeding controls. Pure and PGlite tests, ESLint and TypeScript pass. |
-| 2 | New Breeding Entry | Implemented; preview schema blocked | Added AI and natural service, eligible animal/species filtering, service date/time, technician, cost, attempt, remarks, editable schedule cards, animal checks, transactional save, audit, and optional tracked semen-stock use. Focused PGlite migration suite: 14 tests pass; full test suite passes. Preview data requests cannot load until the PR schema is applied to a development/seed database. |
-| 3 | Dashboard actions + Set Existing Status | Implemented; preview schema blocked | Added the Set Existing / Purana Status drawer and transactional onboarding RPC with female/active eligibility, date/fresh-period checks, species-based schedule previews, editable expected dates, audit snapshots, and no synthetic insemination/calving rows. Dashboard now carries onboarding statuses and opens a selected animal in New Breeding Entry. Onboarding events with past dates are omitted from alerts. Focused breeding, reminder, subscription, and translation tests pass (15 tests); ESLint and TypeScript pass. |
-| 4 | Action drawers (Ultrasound, Calving) | Implemented; preview partial | Dashboard now opens results, checkup, dry-off, and calving drawers. Pregnancy checks are audited and validated, doubtful results require a later follow-up date, dry-off follows checkup, calving is idempotent, and only on-farm calves create animal records. PGlite tests cover positive/negative/doubtful results, invalid ordering, twins and mixed outcomes, retries, onboarding calving, and lactation changes. Focused breeding suite: 18 tests pass. Calving drawer visual/field check passed; its save and other data-backed actions are blocked by the preview schema. |
-| 5 | Calendar & Alerts | Implemented; preview schema blocked | Added month navigation, Monday-first calendar, event-kind counts and filters, overdue/next-window alerts, custom reminder create/edit/complete, and date rescheduling. Past onboarding dates do not become alerts. Reminder changes are audited and server-validated. Focused PGlite calendar/dashboard tests: 7 pass; calendar ESLint and TypeScript checks pass. Visual structure follows `3-Calendar-Alerts.png`; the preview query fails because its database lacks the PR schema. |
-| 6 | Past History | Implemented; preview blocked | Added stable lactation snapshots, audited manual history, combined live/manual records, search/year/species/sort/pagination, full-history cards, PDF and WhatsApp actions. The add drawer follows Screen 4b’s field order, ordinal cycle display, and 36%-width desktop layout; empty/loading/error states are explicit. PGlite covers date/animal/cycle validation, status/reminder non-effects, real and manual history, filtering and pagination. Full suite: 173 files / 702 tests pass; production static build passes and generates every breeding route. Live preview calls for `breeding_species_settings` return HTTP 404, so its settings, entry, calendar and history data flows cannot be completed without the PR schema migration. No shared database migration was applied under the dev/seed-only scope. |
+| A | Dashboard foundation | Complete | Database-backed status summary, search, species/method/status filters, sorting, pagination (10 per page), loading/error/empty states, animal rows and guide navigation. Desktop and 390px preview layouts checked; search retains focus, synchronizes the URL, filters and clears. |
+| 1 | Foundation and Settings | Complete | Cow and buffalo settings, defaults, bounded inputs, schedule preview, validation and save service. Settings are per species; changing them affects new cycles and does not rewrite saved cycle snapshots. Dedicated settings route and navigation match Screen 5. |
+| 2 | New Breeding Entry | Complete | AI and natural service, eligible female/species filtering, semen/bull selection, service date/time, technician, cost, attempt, notes, schedule cards and editable expected dates. Save is transactional and audit logged; tracked semen stock is decremented only when configured. Live form, options, date limits, empty bull choice and mobile layout were inspected; database validation/rollback is covered by PGlite tests. |
+| 3 | Dashboard actions and Set Existing Status | Complete | Existing status onboarding, eligible-animal and fresh-period checks, required dates, editable expected dates, audit snapshots, and status filters. The live drawer was checked with seeded animals across Pregnant, Fresh and Dry states; no save was submitted. |
+| 4 | Action drawers | Complete | Ultrasound, checkup, dry-off and calving transitions; doubtful results require a follow-up date; ordering and date rules are server validated; calving is idempotent and only on-farm calves create animal records. Ultrasound, dry-off and calving drawers were inspected live; one/two calf fields, gender and calf disposition options were checked. PGlite covers the full transitions, retries, twins/mixed outcomes, onboarding calving and lactation updates. A live checkup-due animal was not available in the seeded preview. |
+| 5 | Calendar and Alerts | Complete | Monday-first month calendar, event filters/counts, overdue and next-window alerts, custom reminder create/edit/complete and date rescheduling. Live month navigation and reminder/reschedule drawers were inspected without saving; underlying date validation and audited transitions are covered by PGlite. |
+| 6 | Past History | Complete | History list and full record, search/year/species/sort/pagination, manually entered history, stable lactation snapshots, PDF preview/download and WhatsApp share link. Live history, filters, add-record fields and blank validation, full-history summary and PDF preview were checked. PDF export column headings were made explicit (`Cycle`, `AI / Breeding`, `Dry-off`, `Calving`, `Calves`) with a regression test. No manual history record was saved. |
+
+## Schema and data
+
+The seven breeding migrations are present in staging project `dairy-staging` (`dlirssfoazlxzyamsltv`):
+
+1. `20261213000000_breeding_species_settings.sql`
+2. `20261213100000_breeding_entry_workflow.sql`
+3. `20261213110000_breeding_existing_status.sql`
+4. `20261213120000_breeding_actions.sql`
+5. `20261213130000_breeding_calendar.sql`
+6. `20261213135000_breeding_legacy_calf_status.sql`
+7. `20261213140000_breeding_history.sql`
+
+The preview now loads its breeding tables and seeded demo data. Staging contains a migration from another open PR as well; it is not part of this PR’s branch or migration list. This work used seeded/demo data and did not submit live record mutations. Production schema/data were not touched. Schema behavior is tested with local PGlite fixtures and the preview is used for read-only/manual form checks.
 
 ## Decisions and assumptions
 
-- The guide and supplied screenshot show the checkup due date as AI/service date +75 days. The older application calculation used ultrasound date +75 days. New cycles will follow the supplied guide (service date + configured checkup offset); existing cycles keep their stored due dates and overrides so historical schedules do not move.
-- The guide's general rules say an incomplete fresh period should warn and allow a vet override, while the concrete New Breeding Entry rule limits the selector to Open animals whose fresh period is finished. The specific screen rule wins for this form; the database blocks the same ineligible save. This conflict is recorded for final verification.
-- Editable expected dates are stored separately from calculated schedule snapshots. The dashboard/calendar/reminders use the expected date; clearing a manual override restores the frozen calculated date. An old reminder regression test exposed that the first implementation overwrote the calculated date; the migration now preserves it and tests both editing and clearing.
-- AI semen choices are seeded from historical semen names and filtered by the female animal's species. There is no semen-catalog screen in the supplied references, so this work does not invent one. Existing inventory is decremented only when a matching consumable item is configured; a tracked empty stock rejects the save atomically.
-- This deployment has one farm per database and already enforces owner/demo access through its established RLS policies. Breeding tables will follow that model rather than adding an unused `farm_id` column.
-- Breeding records will continue to use the existing `animals`, `inseminations`, `calvings`, and `calving_offspring` tables and the existing transactional calving RPC. The implementation will extend these records only where the guide requires data that the schema does not yet preserve.
-- Work is limited to this repository, the existing PR #156 branch, and synthetic/local seed data. Production data and settings are out of scope.
-- Onboarding status is stored as an audited status snapshot rather than a fabricated past AI/calving record. Real AI, ultrasound and calving events remain in their existing event tables. This means onboarding dates do not appear as completed historical cycles; the guide explicitly says Set Existing Status is not a full history import.
-- The guide’s field table calls this “Cycle / lactation number”; screenshot 4b labels it “Lactation / Cycle No.” The screenshot wording and ordinal value display (for example, “3rd”) are used; both refer to the same required lactation number.
-- The preview is deployed but its configured Supabase database is missing at least `breeding_species_settings` (`PGRST205` / HTTP 404). The app now gives a setup-specific explanation and retry action. The schema must be applied to a development/seed database before data-backed preview QA can pass; production was not changed.
-- Latest CI on `f8a2eae7`: 173 test files / 702 tests passed, all lint/TypeScript/build checks passed, and E2E passed 62 tests with 15 skipped. Slow search passed in mobile and desktop projects. Browser Use confirmed the dashboard search retains focus and filters correctly. Other data-backed screens remain blocked because the preview database is missing `breeding_species_settings` (`PGRST205`); no shared migration was applied.
+- The guide says the checkup date is the breeding/service date plus the configured checkup offset; an older application calculation used the ultrasound date. New cycles follow the guide and existing stored dates remain unchanged.
+- The guide’s general rule allows a vet override for an incomplete fresh period, but its concrete new-entry selector only allows Open animals whose fresh period is over. The concrete selector rule is applied in the UI and database.
+- Expected dates are stored separately from calculated schedule snapshots. Editing an expected date does not rewrite the original calculation; clearing the override restores the snapshot.
+- Semen choices come from existing animal/insemination records and are filtered by species. No catalog UI is invented because the references do not specify one. A configured tracked stock item is checked and decremented atomically; absent tracking does not fabricate inventory.
+- This repository’s database is one farm per database and uses its established owner/demo RLS rules; breeding follows that convention rather than adding an unused `farm_id`.
+- Set Existing Status is an audited status snapshot, not a synthetic AI/calving or full-history import. Real events stay in their existing event tables.
+- “Cycle / lactation number” in the guide’s field table and “Lactation / Cycle No.” in Screen 4b mean the same required number; the screenshot wording and ordinal display are used.
+- This is veterinary recordkeeping. The interface preserves the guide’s vet-confirmation caveats and does not infer a diagnosis.
+
+## Latest code and review notes
+
+- `2fc13b18` aligns the dashboard with Screen 1.
+- `3963a80c` aligns New Breeding Entry with Screen 2.
+- `699a2e4e` matches responsive action-drawer sizing.
+- `201d6c87` keeps mobile dashboard search full width.
+- `4e78212d` gives breeding-history PDF columns readable labels.
+
+The latest visual pass also confirmed 390px page width without horizontal page overflow; the history table itself remains horizontally scrollable in its own container. Full automated check results and per-screen evidence are in `breeding-verification.md`.

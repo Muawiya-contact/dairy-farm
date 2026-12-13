@@ -48,11 +48,15 @@ function workerFileStem(worker: Worker): string {
 }
 
 export function workerProfileFilename(worker: Worker): string {
-  return `${workerFileStem(worker)}-employment-profile.pdf`;
+  return `${workerFileStem(worker)}-W${String(worker.staff_no).padStart(4, "0")}-${worker.active ? "employment-profile" : "service-record"}.pdf`;
 }
 
 export function workerCardFilename(worker: Worker): string {
-  return `${workerFileStem(worker)}-worker-card.pdf`;
+  return `${workerFileStem(worker)}-W${String(worker.staff_no).padStart(4, "0")}-worker-card.pdf`;
+}
+
+export function workerNumber(worker: Pick<Worker, "staff_no">): string {
+  return `W-${String(worker.staff_no).padStart(4, "0")}`;
 }
 
 /** Shareable employment record. Private identity and financial fields are intentionally excluded. */
@@ -148,6 +152,7 @@ export async function buildWorkerCardPdf(input: {
   worker: Worker;
   today: string;
 }): Promise<Uint8Array<ArrayBuffer>> {
+  if (!input.worker.active) throw new Error("WORKER_CARD_RETIRED");
   const [{ jsPDF }, logo] = await Promise.all([import("jspdf"), loadPdfLogo()]);
   const pdf = new jsPDF({ unit: "mm", format: "a4", orientation: "landscape" });
   await installPdfFonts(pdf);

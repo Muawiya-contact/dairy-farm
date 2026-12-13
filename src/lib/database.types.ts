@@ -1858,6 +1858,8 @@ export type Database = {
           address: string | null
           created_at: string
           email: string | null
+          duties: string | null
+          emergency_contact: string | null
           id: string
           joined_on: string
           monthly_salary: number
@@ -1866,6 +1868,7 @@ export type Database = {
           photo_path: string | null
           retired_on: string | null
           role: string | null
+          staff_no: number
           updated_at: string
         }
         Insert: {
@@ -1873,6 +1876,8 @@ export type Database = {
           address?: string | null
           created_at?: string
           email?: string | null
+          duties?: string | null
+          emergency_contact?: string | null
           id?: string
           joined_on?: string
           monthly_salary?: number
@@ -1881,6 +1886,7 @@ export type Database = {
           photo_path?: string | null
           retired_on?: string | null
           role?: string | null
+          staff_no?: number
           updated_at?: string
         }
         Update: {
@@ -1888,6 +1894,8 @@ export type Database = {
           address?: string | null
           created_at?: string
           email?: string | null
+          duties?: string | null
+          emergency_contact?: string | null
           id?: string
           joined_on?: string
           monthly_salary?: number
@@ -1896,6 +1904,7 @@ export type Database = {
           photo_path?: string | null
           retired_on?: string | null
           role?: string | null
+          staff_no?: number
           updated_at?: string
         }
         Relationships: []

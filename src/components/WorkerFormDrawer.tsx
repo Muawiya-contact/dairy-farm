@@ -308,6 +308,14 @@ export function WorkerFormDrawer({
                 className={field}
               />
             </label>
+            <label className="text-sm font-semibold">
+              Kaam ki tafseel <span className="font-normal text-muted">optional</span>
+              <textarea name="duties" maxLength={300} defaultValue={worker?.duties ?? ""} className={field} />
+            </label>
+            <label className="text-sm font-semibold">
+              Hangami rabta <span className="font-normal text-muted">optional</span>
+              <input name="emergency_contact" maxLength={120} defaultValue={worker?.emergency_contact ?? ""} className={field} />
+            </label>
             <fieldset>
               <legend className="text-sm font-semibold">
                 5 · Kaam (badge) <span className="text-udhaar">zaroori</span>

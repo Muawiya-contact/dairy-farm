@@ -142,6 +142,17 @@ export function normalizedSuperWorkerPhone(phone: string | null | undefined) {
     .replace(/^0/, "92");
 }
 
+export function availableSuperWorkers<
+  T extends { id: string; active: boolean; phone: string | null },
+>(workers: T[], linkedStaffIds: Set<string>) {
+  return workers.filter(
+    (worker) =>
+      worker.active &&
+      hasSuperWorkerPhone(worker.phone) &&
+      !linkedStaffIds.has(worker.id),
+  );
+}
+
 async function manage(body: Record<string, unknown>) {
   const request = getSupabase().functions.invoke(
     stagingDemoTeam ? "assistant-demo-admin" : "assistant-admin",
@@ -384,10 +395,7 @@ export function TeamAssistantsSection() {
     [notice, setNotice] = useState(""),
     [oneTimeCredentials, setOneTimeCredentials] =
       useState<OneTimeCredentials | null>(null);
-  const selected = workers.data?.workers.find(
-      (worker) => worker.id === staffId,
-    ),
-    unlinked = (workers.data?.workers ?? []).filter(
+  const unlinked = (workers.data?.workers ?? []).filter(
       (worker) =>
         worker.active &&
         !team.data?.some((member) => member.staff_id === worker.id),
@@ -397,14 +405,15 @@ export function TeamAssistantsSection() {
         .map((member) => normalizedSuperWorkerPhone(member.phone))
         .filter(Boolean),
     ),
-    validPhoneWorkers = unlinked.filter((worker) =>
-      hasSuperWorkerPhone(worker.phone),
-    ),
-    available = validPhoneWorkers.filter(
-      (worker) => !usedPhones.has(normalizedSuperWorkerPhone(worker.phone)),
-    ),
+    validPhoneWorkers = unlinked.filter((worker) => hasSuperWorkerPhone(worker.phone)),
+    available = availableSuperWorkers(
+      validPhoneWorkers,
+      new Set((team.data ?? []).map((member) => member.staff_id)),
+    ).filter((worker) => !usedPhones.has(normalizedSuperWorkerPhone(worker.phone))),
+    selected = available.find((worker) => worker.id === staffId),
     missingPhone = unlinked.length - validPhoneWorkers.length,
-    activeCount = team.data?.filter((member) => member.is_active).length ?? 0;
+    activeCount = team.data?.filter((member) => member.is_active).length ?? 0,
+    teamReady = team.isSuccess && workers.isSuccess;
   const refresh = () =>
     Promise.all([
       client.invalidateQueries({ queryKey: ["team-members"] }),
@@ -515,7 +524,8 @@ export function TeamAssistantsSection() {
           Mulazim select karein
           <select
             required
-            value={staffId}
+            value={selected ? staffId : ""}
+            disabled={!teamReady || busy}
             onChange={(event) => {
               setStaffId(event.target.value);
               setError("");
@@ -539,6 +549,11 @@ export function TeamAssistantsSection() {
             <span className="mt-1 block text-xs text-muted">
               {missingPhone} mulazim ka phone missing ya ghalat hai. Pehle
               Workers mein unka 11 digit Pakistan mobile number save karein.
+            </span>
+          )}
+          {!teamReady && (
+            <span className="mt-1 block text-xs text-muted">
+              Super worker list load ho rahi hai…
             </span>
           )}
         </label>
@@ -575,7 +590,7 @@ export function TeamAssistantsSection() {
         </label>
         <button
           disabled={
-            busy || !selected || !isSecureAssistantPin(pin) || activeCount >= 5
+            busy || !teamReady || !selected || !isSecureAssistantPin(pin) || activeCount >= 5
           }
           className="min-h-11 rounded-xl bg-berseem px-4 font-bold text-white disabled:opacity-50 md:col-span-2"
         >

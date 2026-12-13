@@ -10,6 +10,7 @@ import type { CustomerBalanceAdjustment, CustomerKind, CustomerPayment, Customer
 import type { Database } from "./database.types";
 import type { MilkShiftConfig, MilkShiftName } from "./milk-shifts";
 import type { MilkDispositionInput } from "./milk-entry";
+import type { MilkQuality } from "./milk-quality";
 
 export type Animal = {
   id: string; tag: string; name: string | null; species: "cow" | "buffalo";
@@ -49,7 +50,7 @@ export type AnimalFeedRecord = AnimalFeedEntry & {
 export type AnimalIncomeEntry = Database["public"]["Tables"]["other_income"]["Row"];
 export type Customer = { id: string; name: string; phone: string | null; kind: CustomerKind; free_reason: FreeReason | null; default_morning: number; default_noon: number; default_evening: number; opening_balance: number; opening_date: string; active: boolean; is_local: boolean; sort_order: number };
 export type CustomerRate = { id: string; customer_id: string; rate: number; effective_from: string };
-export type MilkShift = { id: string; milk_date: string; shift: MilkShiftName; total_litres: number; mode: "total" | "per_animal"; notes: string | null; created_at?: string; updated_at: string };
+export type MilkShift = { id: string; milk_date: string; shift: MilkShiftName; total_litres: number; mode: "total" | "per_animal"; notes: string | null; created_at?: string; updated_at: string } & MilkQuality;
 export type MilkDelivery = { id: string; delivery_date: string; shift: MilkShiftName; customer_id: string; litres: number; rate: number | null; amount: number; amount_override?: number | null; receipt_account_id?: string | null; created_at?: string };
 export type MilkDisposition = MilkDispositionInput & { id: string; milk_date: string; shift_id: string | null; created_by: string | null; created_at: string; updated_at: string };
 export type MilkShiftDistribution = {
@@ -329,23 +330,29 @@ export function milkShiftAnimals(data: Pick<FarmData, "animals" | "animalMilk">,
   });
 }
 
-export async function saveMilkEntry(input: { date: string; shift: MilkShiftName; total: number; mode: "total" | "per_animal"; animals: { animal_id: string; litres: number }[]; deliveries: { customer_id: string; litres: number; rate?: number | null; amount_override?: number | null; receipt_account_id?: string | null }[]; dispositions: MilkDispositionInput[]; expectedUpdatedAt: string | null; notes: string }) {
-  const { data, error } = await getSupabase().rpc("save_milk_entry_with_dispositions" as never, {
+export async function saveMilkEntry(input: { date: string; shift: MilkShiftName; total: number; mode: "total" | "per_animal"; animals: { animal_id: string; litres: number }[]; deliveries: { customer_id: string; litres: number; rate?: number | null; amount_override?: number | null; receipt_account_id?: string | null }[]; dispositions: MilkDispositionInput[]; expectedUpdatedAt: string | null; notes: string; quality?: MilkQuality; clearQuality?: (keyof MilkQuality)[] }) {
+  const { data, error } = await getSupabase().rpc("save_milk_entry_with_dispositions", {
     p_date: input.date, p_shift: input.shift, p_total: input.total, p_mode: input.mode,
     p_animals: input.animals, p_deliveries: input.deliveries, p_dispositions: input.dispositions,
     p_expected_updated_at: input.expectedUpdatedAt, p_notes: input.notes,
-  } as never).abortSignal(AbortSignal.timeout(30_000));
+    p_fat_percent: input.quality?.fat_percent ?? undefined, p_snf_percent: input.quality?.snf_percent ?? undefined,
+    p_lr: input.quality?.lr ?? undefined, p_temperature_c: input.quality?.temperature_c ?? undefined,
+    p_clear_quality: input.clearQuality ?? [],
+  }).abortSignal(AbortSignal.timeout(30_000));
   if (error) throw error;
   if (!data) throw new Error("MILK_STALE");
   return data;
 }
 
-export async function correctMilkEntry(input: { date: string; shift: MilkShiftName; total: number; mode: "total" | "per_animal"; animals: { animal_id: string; litres: number }[]; deliveries: { customer_id: string; litres: number; rate?: number | null; amount_override?: number | null; receipt_account_id?: string | null }[]; dispositions: MilkDispositionInput[]; expectedUpdatedAt: string; notes: string; reason: string }) {
-  const { data, error } = await getSupabase().rpc("correct_milk_entry_with_dispositions" as never, {
+export async function correctMilkEntry(input: { date: string; shift: MilkShiftName; total: number; mode: "total" | "per_animal"; animals: { animal_id: string; litres: number }[]; deliveries: { customer_id: string; litres: number; rate?: number | null; amount_override?: number | null; receipt_account_id?: string | null }[]; dispositions: MilkDispositionInput[]; expectedUpdatedAt: string; notes: string; reason: string; quality?: MilkQuality; clearQuality?: (keyof MilkQuality)[] }) {
+  const { data, error } = await getSupabase().rpc("correct_milk_entry_with_dispositions", {
     p_date: input.date, p_shift: input.shift, p_total: input.total, p_mode: input.mode,
     p_animals: input.animals, p_deliveries: input.deliveries, p_dispositions: input.dispositions,
     p_expected_updated_at: input.expectedUpdatedAt, p_notes: input.notes, p_reason: input.reason,
-  } as never).abortSignal(AbortSignal.timeout(30_000));
+    p_fat_percent: input.quality?.fat_percent ?? undefined, p_snf_percent: input.quality?.snf_percent ?? undefined,
+    p_lr: input.quality?.lr ?? undefined, p_temperature_c: input.quality?.temperature_c ?? undefined,
+    p_clear_quality: input.clearQuality ?? [],
+  }).abortSignal(AbortSignal.timeout(30_000));
   if (error) throw error;
   if (!data) throw new Error("MILK_STALE");
   return data as string;

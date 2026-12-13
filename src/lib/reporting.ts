@@ -58,6 +58,18 @@ type PagedReportRpc<T> = (name: string, args: Record<string, unknown>) => {
 };
 
 export type MilkReportBounds = { first_date: string; last_date: string };
+export type MilkQualityReportRow = {
+  report_date?: string;
+  shift_count: number;
+  fat_coverage: number; fat_percent: number | null;
+  snf_coverage: number; snf_percent: number | null;
+  lr_coverage: number; lr: number | null;
+  temperature_coverage: number; temperature_avg_c: number | null; temperature_min_c: number | null; temperature_max_c: number | null;
+};
+export type MilkQualityShiftRow = {
+  report_date: string; milk_shift: string; total_litres: number;
+  fat_percent: number | null; snf_percent: number | null; lr: number | null; temperature_c: number | null;
+};
 export type MilkReportDailyRow = {
   report_date: string; opening_litres: number; produced_litres: number; available_litres: number;
   sold_litres: number; charity_litres: number; farm_use_litres: number; wasted_litres: number; waste_reason: string | null;
@@ -131,6 +143,38 @@ export async function loadMilkReportBounds(): Promise<MilkReportBounds> {
   const { data, error } = await milkRpc<MilkReportBounds>("milk_report_date_bounds", {});
   if (error) throw error;
   return data?.[0] ? { first_date: String(data[0].first_date), last_date: String(data[0].last_date) } : { first_date: "", last_date: "" };
+}
+
+function normalizeMilkQuality(row: MilkQualityReportRow): MilkQualityReportRow {
+  const numberOrNull = (value: unknown) => value == null ? null : Number(value);
+  return {
+    ...row, report_date: row.report_date == null ? undefined : String(row.report_date),
+    shift_count: Number(row.shift_count ?? 0), fat_coverage: Number(row.fat_coverage ?? 0), fat_percent: numberOrNull(row.fat_percent),
+    snf_coverage: Number(row.snf_coverage ?? 0), snf_percent: numberOrNull(row.snf_percent),
+    lr_coverage: Number(row.lr_coverage ?? 0), lr: numberOrNull(row.lr),
+    temperature_coverage: Number(row.temperature_coverage ?? 0), temperature_avg_c: numberOrNull(row.temperature_avg_c),
+    temperature_min_c: numberOrNull(row.temperature_min_c), temperature_max_c: numberOrNull(row.temperature_max_c),
+  };
+}
+
+export async function loadMilkQualityReportDaily(from: string, to: string): Promise<MilkQualityReportRow[]> {
+  const rows = await loadPagedMilkRows<MilkQualityReportRow>("milk_quality_daily", { p_from: from, p_to: to });
+  return rows.map(normalizeMilkQuality);
+}
+
+export async function loadMilkQualityReportShifts(from: string, to: string): Promise<MilkQualityShiftRow[]> {
+  const rows = await loadPagedMilkRows<MilkQualityShiftRow>("milk_quality_shifts", { p_from: from, p_to: to });
+  return rows.map((row) => ({
+    ...row, report_date: String(row.report_date), milk_shift: String(row.milk_shift), total_litres: Number(row.total_litres ?? 0),
+    fat_percent: row.fat_percent == null ? null : Number(row.fat_percent), snf_percent: row.snf_percent == null ? null : Number(row.snf_percent),
+    lr: row.lr == null ? null : Number(row.lr), temperature_c: row.temperature_c == null ? null : Number(row.temperature_c),
+  }));
+}
+
+export async function loadMilkQualityReportSummary(from: string, to: string): Promise<MilkQualityReportRow> {
+  const { data, error } = await milkRpc<MilkQualityReportRow>("milk_quality_summary", { p_from: from, p_to: to });
+  if (error) throw error;
+  return normalizeMilkQuality(data?.[0] ?? { shift_count: 0, fat_coverage: 0, fat_percent: null, snf_coverage: 0, snf_percent: null, lr_coverage: 0, lr: null, temperature_coverage: 0, temperature_avg_c: null, temperature_min_c: null, temperature_max_c: null });
 }
 
 export async function loadMilkReportDaily(from: string, to: string): Promise<MilkReportDailyRow[]> {

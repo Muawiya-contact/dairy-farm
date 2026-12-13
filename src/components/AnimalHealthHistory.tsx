@@ -1,15 +1,18 @@
 "use client";
 
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 import { Droplets, Pill, Syringe } from "lucide-react";
-import { canManageVeterinaryDetails, correctMilkWithdrawal, money, recordHealthEvent, shortDate, type Account, type ExpenseCategory, type HealthEvent, type HealthEventAttachment, type MilkWithdrawalPeriod } from "@/lib/farm-data";
+import { canManageVeterinaryDetails, money, recordHealthEvent, shortDate, type Account, type ExpenseCategory, type HealthEvent, type HealthEventAttachment } from "@/lib/farm-data";
 import { addDays } from "@/lib/dates";
 import { parseAmount } from "@/lib/format";
 import { friendlyError } from "@/lib/errors";
-import { refreshFarmViews } from "@/lib/query-refresh";
 import { signedHealthAttachmentUrl, uploadHealthAttachment, validateHealthAttachment } from "@/lib/animal-health-attachments";
+import { can, useFarmAccess } from "@/lib/farm-access";
+import { MastitisRegister } from "./MastitisRegister";
 import { Panel } from "./ui";
+import { WithdrawalPeriodControls } from "./MilkWithdrawalControls";
+import { OwnerHealthDetailsFields } from "./OwnerHealthDetailsFields";
 
 const field = "min-h-11 w-full rounded-xl border border-line bg-paper px-3";
 const kindLabel: Record<string, string> = { vaccine: "Vaccine", treatment: "Ilaj", deworming: "Deworming", checkup: "Vet check-up", other: "Doosra" };
@@ -50,59 +53,6 @@ const sehatTabs = [
   { id: "vaccination", label: "Vaccination", Icon: Syringe },
   { id: "mastitis", label: "Mastitis", Icon: Droplets },
 ] as const;
-
-function WithdrawalPeriodControls({ period, eventDate, today }: { period: MilkWithdrawalPeriod; eventDate: string; today: string }) {
-  const queryClient = useQueryClient();
-  const [editing, setEditing] = useState(false);
-  const [startsOn, setStartsOn] = useState(period.starts_on);
-  const [untilDate, setUntilDate] = useState(period.until_date);
-  const [reason, setReason] = useState("");
-  const [voidPeriod, setVoidPeriod] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const submittingRef = useRef(false);
-  const [error, setError] = useState("");
-  const [message, setMessage] = useState("");
-  const submit = async (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    if (submittingRef.current) return;
-    setError(""); setMessage("");
-    if (reason.trim().length < 3) { setError("Wajah kam az kam 3 harf likhein."); return; }
-    if (!voidPeriod && (!startsOn || !untilDate || startsOn < eventDate || untilDate < startsOn || startsOn > today)) {
-      setError("Hold ki shuru ki tareekh health entry se pehle ya aaj se aage nahi ho sakti; dono tareekhein check karein."); return;
-    }
-    submittingRef.current = true;
-    setBusy(true);
-    try {
-      await correctMilkWithdrawal({ withdrawalId: period.id, expectedVersion: period.version,
-        startsOn: voidPeriod ? null : startsOn, untilDate: voidPeriod ? null : untilDate,
-        void: voidPeriod, reason: reason.trim() });
-      await refreshFarmViews(queryClient, "animal");
-      setMessage(voidPeriod ? "Milk hold reason ke sath cancel ho gaya." : "Milk hold ki dates update ho gayin.");
-      setEditing(false); setReason(""); setVoidPeriod(false);
-    } catch (problem) { setError(friendlyError(problem)); }
-    finally { submittingRef.current = false; setBusy(false); }
-  };
-  const cancelled = period.voided_at !== null;
-  return <div className="mt-2 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-950">
-    <p className="font-semibold">{cancelled ? "Milk hold cancelled" : `Milk sale hold through ${shortDate(period.until_date)}`}</p>
-    {!cancelled && <p className="mt-0.5">Milk sale hold expiry ke aglay din khud khatam hogi.</p>}
-    {cancelled && period.void_reason && <p className="mt-0.5">Wajah: {period.void_reason}</p>}
-    {message && <p role="status" className="mt-1 font-medium">{message}</p>}
-    {!editing ? <button type="button" onClick={() => { setStartsOn(period.starts_on); setUntilDate(period.until_date); setEditing(true); setError(""); }} className="mt-2 min-h-10 rounded-lg border border-amber-800/40 px-3 font-semibold underline">
-      {cancelled ? "Hold dobara kholein" : "Hold ki tareekh durust karein / cancel karein"}
-    </button> : <form onSubmit={submit} className="mt-2 grid gap-2 sm:grid-cols-2">
-      <label className="font-semibold">Hold shuru<input aria-label="Withdrawal start date" type="date" value={startsOn} min={eventDate} max={today} onChange={(e) => setStartsOn(e.target.value)} className={field} disabled={busy || voidPeriod} /></label>
-      <label className="font-semibold">Milk sale hold aakhri din<input aria-label="Withdrawal until date" type="date" value={untilDate} min={startsOn || eventDate} max={addDays(today, 3650)} onChange={(e) => setUntilDate(e.target.value)} className={field} disabled={busy || voidPeriod} /></label>
-      <label className="font-semibold sm:col-span-2">Tabdeeli ki wajah<input aria-label="Withdrawal correction reason" value={reason} minLength={3} maxLength={500} onChange={(e) => setReason(e.target.value)} className={field} disabled={busy} placeholder="Misal: label ki tareekh dobara check ki" /></label>
-      {!cancelled && <label className="flex min-h-10 items-center gap-2 font-semibold sm:col-span-2"><input type="checkbox" checked={voidPeriod} onChange={(e) => setVoidPeriod(e.target.checked)} disabled={busy} />Is milk hold ko cancel karein</label>}
-      {error && <p role="alert" className="text-sm font-semibold text-udhaar sm:col-span-2">{error}</p>}
-      <div className="flex flex-wrap gap-2 sm:col-span-2">
-        <button disabled={busy} className="min-h-10 rounded-lg bg-berseem-deep px-3 font-semibold text-white disabled:opacity-50">{busy ? "Save ho raha hai…" : cancelled ? "Hold dobara kholein" : voidPeriod ? "Hold cancel karein" : "Tareekhein save karein"}</button>
-        <button type="button" disabled={busy} onClick={() => { setEditing(false); setVoidPeriod(false); setError(""); }} className="min-h-10 rounded-lg border border-line px-3 font-semibold">Wapas</button>
-      </div>
-    </form>}
-  </div>;
-}
 
 function HealthAttachments({ event, attachments, busy, run }: {
   event: HealthEvent;
@@ -157,8 +107,9 @@ function HealthAttachments({ event, attachments, busy, run }: {
   </div>;
 }
 
-export function AnimalHealthHistory({ animalId, events, attachments, categories, accounts, today, active, busy, run }: {
+export function AnimalHealthHistory({ animalId, tag, events, attachments, categories, accounts, today, active, busy, run }: {
   animalId: string;
+  tag: string;
   events: HealthEvent[];
   attachments: HealthEventAttachment[];
   categories: ExpenseCategory[];
@@ -169,6 +120,7 @@ export function AnimalHealthHistory({ animalId, events, attachments, categories,
   run: (task: () => Promise<void>) => Promise<void>;
 }) {
   const showUpcomingTabs = upcomingSehatEnabled();
+  const access = useFarmAccess();
   const [activeSehatTab, setActiveSehatTab] = useState<SehatTab>("ilaj");
   const tabRefs = useRef<Array<HTMLButtonElement | null>>([]);
   const [cost, setCost] = useState(0);
@@ -187,6 +139,9 @@ export function AnimalHealthHistory({ animalId, events, attachments, categories,
     retry: false,
   });
   const canManagePrivateDetails = veterinaryDetailsAccess.data === true && !veterinaryDetailsAccess.isFetching;
+  const showMastitis = access.role === "admin" && can(access, "animals.view") && canManagePrivateDetails;
+  const showSehatTabs = showUpcomingTabs || showMastitis;
+  const visibleTabs = sehatTabs.filter(({ id }) => id === "ilaj" || (id === "vaccination" && showUpcomingTabs) || (id === "mastitis" && showMastitis));
   const history = [...events].filter((event) => filter === "all" || event.kind === filter)
     .sort((a, b) => b.event_date.localeCompare(a.event_date) || b.created_at.localeCompare(a.created_at));
   const vaccineHistory = events.filter((event) => event.kind === "vaccine")
@@ -200,9 +155,13 @@ export function AnimalHealthHistory({ animalId, events, attachments, categories,
       const url = new URL(window.location.href);
       const rawTab = url.searchParams.get("sehat");
       const requestedTab = isSehatTab(rawTab) ? rawTab : null;
-      const nextTab: SehatTab = !showUpcomingTabs || (rawTab !== null && requestedTab === null)
-        ? "ilaj"
-        : requestedTab ?? getRememberedSehatTab() ?? "ilaj";
+      if (access.role === "admin" && veterinaryDetailsAccess.isFetching) return;
+      const isVisible = (tab: SehatTab | null): tab is SehatTab => tab !== null
+        && (tab === "ilaj" || (tab === "vaccination" && showUpcomingTabs) || (tab === "mastitis" && showMastitis));
+      const rememberedTab = getRememberedSehatTab();
+      const nextTab: SehatTab = isVisible(requestedTab) ? requestedTab
+        : rawTab === null && isVisible(rememberedTab) ? rememberedTab
+          : "ilaj";
 
       if ((rawTab !== null && rawTab !== nextTab) || (rawTab === null && nextTab !== "ilaj")) {
         url.searchParams.set("sehat", nextTab);
@@ -216,10 +175,10 @@ export function AnimalHealthHistory({ animalId, events, attachments, categories,
     syncFromUrl();
     window.addEventListener("popstate", syncFromUrl);
     return () => window.removeEventListener("popstate", syncFromUrl);
-  }, [animalId, showUpcomingTabs]);
+  }, [animalId, showUpcomingTabs, showMastitis, access.role, veterinaryDetailsAccess.isFetching]);
 
   const selectSehatTab = (tab: SehatTab) => {
-    if (!showUpcomingTabs && tab !== "ilaj") return;
+    if (!visibleTabs.some((item) => item.id === tab)) return;
     setActiveSehatTab(tab);
     rememberSehatTab(tab);
     const url = new URL(window.location.href);
@@ -230,16 +189,16 @@ export function AnimalHealthHistory({ animalId, events, attachments, categories,
   };
 
   const onSehatTabKeyDown = (event: KeyboardEvent<HTMLButtonElement>, index: number) => {
-    if (!showUpcomingTabs) return;
+    if (!showSehatTabs) return;
     let nextIndex: number | null = null;
-    if (event.key === "ArrowRight") nextIndex = (index + 1) % sehatTabs.length;
-    if (event.key === "ArrowLeft") nextIndex = (index + sehatTabs.length - 1) % sehatTabs.length;
+    if (event.key === "ArrowRight") nextIndex = (index + 1) % visibleTabs.length;
+    if (event.key === "ArrowLeft") nextIndex = (index + visibleTabs.length - 1) % visibleTabs.length;
     if (event.key === "Home") nextIndex = 0;
-    if (event.key === "End") nextIndex = sehatTabs.length - 1;
+    if (event.key === "End") nextIndex = visibleTabs.length - 1;
     if (nextIndex === null) return;
     event.preventDefault();
     tabRefs.current[nextIndex]?.focus();
-    selectSehatTab(sehatTabs[nextIndex].id);
+    selectSehatTab(visibleTabs[nextIndex].id);
   };
 
   const submit = (event: FormEvent<HTMLFormElement>) => {
@@ -310,9 +269,9 @@ export function AnimalHealthHistory({ animalId, events, attachments, categories,
   ];
 
   return <Panel title="Sehat aur vet history" className="lg:col-span-2">
-    {showUpcomingTabs && <div className="-mx-1 mb-3 overflow-x-auto px-1 pb-1">
+    {showSehatTabs && <div className="-mx-1 mb-3 overflow-x-auto px-1 pb-1">
       <div role="tablist" aria-label="Sehat ke sections" className="flex w-max min-w-full gap-2">
-        {sehatTabs.map(({ id, label, Icon }, index) => <button
+        {visibleTabs.map(({ id, label, Icon }, index) => <button
           key={id}
           ref={(element) => { tabRefs.current[index] = element; }}
           type="button"
@@ -329,9 +288,9 @@ export function AnimalHealthHistory({ animalId, events, attachments, categories,
     </div>}
     <div
       id="sehat-panel-ilaj"
-      role={showUpcomingTabs ? "tabpanel" : undefined}
-      aria-labelledby={showUpcomingTabs ? "sehat-tab-ilaj" : undefined}
-      hidden={showUpcomingTabs && activeSehatTab !== "ilaj"}
+      role={showSehatTabs ? "tabpanel" : undefined}
+      aria-labelledby={showSehatTabs ? "sehat-tab-ilaj" : undefined}
+      hidden={showSehatTabs && activeSehatTab !== "ilaj"}
       className="min-w-0"
     >
     <div className="flex flex-wrap items-center justify-between gap-2">
@@ -360,18 +319,7 @@ export function AnimalHealthHistory({ animalId, events, attachments, categories,
           ? "Milk hold save karne ke liye owner access check ho raha hai…"
           : "Milk withdrawal sirf farm malik darj ya durust kar sakta hai."}
       </p>)}
-      {canManagePrivateDetails ? <fieldset className="grid gap-2 rounded-lg border border-line p-3 sm:col-span-2 lg:col-span-3 sm:grid-cols-2 lg:grid-cols-3">
-        <legend className="px-1 text-sm font-semibold">Malik ki private vet tafseel</legend>
-        <label className="text-sm font-semibold">Symptoms / nishaniyan<textarea name="symptoms" maxLength={1000} className={field} rows={2} disabled={busy} /></label>
-        <label className="text-sm font-semibold">Vet ki likhi tashkhees<input name="diagnosis" maxLength={300} className={field} disabled={busy} /></label>
-        <label className="text-sm font-semibold">Shiddat (optional)<select name="severity" defaultValue="" className={field} disabled={busy}><option value="">Darj nahi</option><option value="mild">Halki</option><option value="moderate">Darmiyani</option><option value="severe">Zyada</option></select></label>
-        <label className="text-sm font-semibold">Maujooda haalat<input name="current_condition" maxLength={300} placeholder="Vet/owner ke notes" className={field} disabled={busy} /></label>
-        <label className="text-sm font-semibold">Medicine ki qisam<input name="medicine_type" maxLength={120} placeholder="Vet ke mutabiq" className={field} disabled={busy} /></label>
-        <label className="text-sm font-semibold">Dose<input name="dosage" maxLength={120} placeholder="Vet ke likhay mutabiq" className={field} disabled={busy} /></label>
-        <label className="text-sm font-semibold">Dene ka tareeqa<input name="route" maxLength={120} placeholder="Agar maloom ho" className={field} disabled={busy} /></label>
-        <label className="text-sm font-semibold">Treatment start<input name="treatment_start_date" type="date" className={field} disabled={busy} /></label>
-        <label className="text-sm font-semibold">Treatment end<input name="treatment_end_date" type="date" className={field} disabled={busy} /></label>
-      </fieldset> : <p className="text-xs text-muted sm:col-span-2 lg:col-span-3">
+      {canManagePrivateDetails ? <OwnerHealthDetailsFields disabled={busy} /> : <p className="text-xs text-muted sm:col-span-2 lg:col-span-3">
         {veterinaryDetailsAccess.isError
           ? "Private vet tafseel ka access nahi mila; aam health record save kar sakte hain."
           : veterinaryDetailsAccess.isPending || veterinaryDetailsAccess.isFetching
@@ -398,17 +346,22 @@ export function AnimalHealthHistory({ animalId, events, attachments, categories,
       const eventAttachments = attachments.filter((attachment) => attachment.health_event_id === event.id);
       return <li key={event.id} id={`health-event-${event.id}`} className="scroll-mt-24 py-3 text-sm">
         <div className="flex flex-wrap items-start justify-between gap-2"><div>
-          <strong>{event.title}</strong> · {shortDate(event.event_date)} · {kindLabel[event.kind] ?? event.kind}
-          {(event.medicine || event.medicine_type) && <p>Product: {[event.medicine, event.medicine_type].filter(Boolean).join(" · ")}</p>}
-          {(event.symptoms || event.diagnosis) && <p>{event.symptoms ? `Symptoms: ${event.symptoms}` : ""}{event.symptoms && event.diagnosis ? " · " : ""}{event.diagnosis ? `Vet ki tashkhees: ${event.diagnosis}` : ""}</p>}
-          {(event.severity || event.current_condition) && <p>Severity / haalat: {[event.severity, event.current_condition].filter(Boolean).join(" · ")}</p>}
-          {(event.dosage || event.route) && <p>Vet ki treatment tafseel: {[event.dosage, event.route].filter(Boolean).join(" · ")}</p>}
-          {(event.treatment_start_date || event.treatment_end_date) && <p>Treatment: {event.treatment_start_date ? shortDate(event.treatment_start_date) : "—"} – {event.treatment_end_date ? shortDate(event.treatment_end_date) : "—"}</p>}
-          {event.milk_withdrawal && <WithdrawalPeriodControls period={event.milk_withdrawal} eventDate={event.event_date} today={today} />}
-          {event.vet && <p>Vet: {event.vet}</p>}{event.notes && <p>Notes: {event.notes}</p>}
-          {event.next_due_date && <p className="font-semibold text-berseem">Agli due tareekh: {shortDate(event.next_due_date)}</p>}
+          {event.is_mastitis_case ? <>
+            <strong>{showMastitis ? "Mastitis case" : "Health record"}</strong> · {shortDate(event.event_date)}
+            {showMastitis && <a href={`/janwar/?id=${encodeURIComponent(animalId)}&sehat=mastitis`} onClick={(click) => { if (click.button === 0 && !click.metaKey && !click.ctrlKey && !click.shiftKey && !click.altKey) { click.preventDefault(); selectSehatTab("mastitis"); } }} className="ml-2 font-semibold text-berseem underline">Detail: Mastitis tab mein (sirf malik)</a>}
+          </> : <>
+            <strong>{event.title}</strong> · {shortDate(event.event_date)} · {kindLabel[event.kind] ?? event.kind}
+            {(event.medicine || event.medicine_type) && <p>Product: {[event.medicine, event.medicine_type].filter(Boolean).join(" · ")}</p>}
+            {(event.symptoms || event.diagnosis) && <p>{event.symptoms ? `Symptoms: ${event.symptoms}` : ""}{event.symptoms && event.diagnosis ? " · " : ""}{event.diagnosis ? `Vet ki tashkhees: ${event.diagnosis}` : ""}</p>}
+            {(event.severity || event.current_condition) && <p>Severity / haalat: {[event.severity, event.current_condition].filter(Boolean).join(" · ")}</p>}
+            {(event.dosage || event.route) && <p>Vet ki treatment tafseel: {[event.dosage, event.route].filter(Boolean).join(" · ")}</p>}
+            {(event.treatment_start_date || event.treatment_end_date) && <p>Treatment: {event.treatment_start_date ? shortDate(event.treatment_start_date) : "—"} – {event.treatment_end_date ? shortDate(event.treatment_end_date) : "—"}</p>}
+            {event.milk_withdrawal && <WithdrawalPeriodControls period={event.milk_withdrawal} eventDate={event.event_date} today={today} />}
+            {event.vet && <p>Vet: {event.vet}</p>}{event.notes && <p>Notes: {event.notes}</p>}
+            {event.next_due_date && <p className="font-semibold text-berseem">Agli due tareekh: {shortDate(event.next_due_date)}</p>}
+          </>}
         </div><div className="text-right">{Number(event.cost) > 0 ? <strong>{money(event.cost)}</strong> : null}{event.expense_id && <p className="text-xs text-muted">Expense ledger mein linked</p>}</div></div>
-        {canManagePrivateDetails && <HealthAttachments event={event} attachments={eventAttachments} busy={busy} run={run} />}
+        {!event.is_mastitis_case && canManagePrivateDetails && <HealthAttachments event={event} attachments={eventAttachments} busy={busy} run={run} />}
       </li>;
     })}</ol> : <p className="mt-3 text-sm text-muted">Is filter mein health record nahi.</p>}
     </div>
@@ -455,24 +408,15 @@ export function AnimalHealthHistory({ animalId, events, attachments, categories,
           </div>}
         </div>
       </section>
-      <section
-        id="sehat-panel-mastitis"
-        role="tabpanel"
-        aria-labelledby="sehat-tab-mastitis"
-        hidden={activeSehatTab !== "mastitis"}
-        className="min-w-0"
-      >
-        <div className="flex min-w-0 items-center gap-4 rounded-2xl border border-line bg-ground p-4 sm:p-5">
-          <div aria-hidden="true" className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-berseem-soft text-berseem-deep sm:h-20 sm:w-20">
-            <Droplets size={34} strokeWidth={1.8} />
-          </div>
-          <div className="min-w-0">
-            <h3 className="font-display text-lg font-bold">Mastitis ka record</h3>
-            <p className="mt-1 whitespace-nowrap text-[11px] text-muted sm:text-sm">Mastitis ki tafseel jald.</p>
-            <span role="status" className="mt-2 inline-flex rounded-full bg-paper px-2.5 py-1 text-xs font-semibold text-berseem-deep">Jald aa raha hai</span>
-          </div>
-        </div>
-      </section>
     </>}
+    {showMastitis && <section
+      id="sehat-panel-mastitis"
+      role="tabpanel"
+      aria-labelledby="sehat-tab-mastitis"
+      hidden={activeSehatTab !== "mastitis"}
+      className="min-w-0"
+    >
+      <MastitisRegister animalId={animalId} tag={tag} today={today} active={active} selected={activeSehatTab === "mastitis"} categories={categories} accounts={accounts} />
+    </section>}
   </Panel>;
 }

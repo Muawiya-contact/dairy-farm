@@ -6,6 +6,7 @@ import { getSettings, type LoadedFarmSettings } from "./settings";
 import { formatDay, todayPK } from "./dates";
 import { addDays } from "./dates";
 import { rs } from "./format";
+import { loadMastitisRepeatAlerts } from "./mastitis";
 import type { CustomerBalanceAdjustment, CustomerKind, CustomerPayment, CustomerProfile, FreeReason, NewCustomer } from "./customer-forms";
 import type { Database } from "./database.types";
 import type { MilkShiftConfig, MilkShiftName } from "./milk-shifts";
@@ -31,7 +32,10 @@ export type MilkWithdrawalPeriod = {
   voided_at: string | null; void_reason: string | null; created_by: string | null; created_at: string;
   updated_by: string | null; updated_at: string; version: number;
 };
-export type HealthEvent = Database["public"]["Tables"]["health_events"]["Row"] & Partial<HealthEventDetailValues> & { milk_withdrawal?: MilkWithdrawalPeriod };
+export type HealthEvent = Database["public"]["Tables"]["health_events"]["Row"] & Partial<HealthEventDetailValues> & {
+  is_mastitis_case?: boolean;
+  milk_withdrawal?: MilkWithdrawalPeriod;
+};
 type HealthEventDetails = Database["public"]["Tables"]["health_event_details"]["Row"];
 export type HealthEventAttachment = Database["public"]["Tables"]["health_event_attachments"]["Row"];
 export type Insemination = Database["public"]["Tables"]["inseminations"]["Row"];
@@ -73,7 +77,11 @@ export type OtherIncome = { id: string; income_date: string; amount: number; kin
 export type CustomerReport = { customer_id: string; name: string; kind: string; litres: number; amount: number; previous_balance: number; paid: number; discount: number; refund: number; balance_adjustment: number; balance: number };
 export type CustomerClosure = { id: string; closed_date: string; settlement_kind: "payment" | "discount" | "refund" | "zero"; amount: number; reason: string; payment_id: string | null; reopened_at: string | null };
 export type CustomerBalance = { customer_id: string; balance: number };
-export type HerdAlert = { alert_kind: string; severity: "overdue" | "today" | "soon" | "upcoming"; due_date: string; animal_id: string; tag: string; message: string; days_left: number };
+export type HerdAlert = {
+  alert_kind: string; severity: "overdue" | "today" | "soon" | "upcoming"; due_date: string;
+  animal_id: string; tag: string; message: string; days_left: number; alert_id?: string;
+  same_quarter?: boolean; repeated_quarters?: string[]; latest_case_id?: string;
+};
 export type Pnl = { milk_income: number; other_income: number; total_income: number; farm_expenses: number; personal_expenses: number; profit: number };
 
 export type FarmData = {
@@ -162,10 +170,27 @@ export async function loadHerdAlerts(date: string): Promise<HerdAlert[]> {
   if (existing.error) throw existing.error;
   if (breeding.error) throw breeding.error;
   if (care.error) throw care.error;
+  const canSeeMastitis = await canManageVeterinaryDetails();
+  const mastitis = canSeeMastitis ? await loadMastitisRepeatAlerts(date) : [];
   return [
     ...((existing.data ?? []).filter((alert) => !breedingAlertKinds.has(alert.alert_kind)) as HerdAlert[]),
     ...((breeding.data ?? []) as HerdAlert[]),
     ...((care.data ?? []) as HerdAlert[]),
+    ...mastitis.map((alert): HerdAlert => ({
+      alert_id: alert.alert_id,
+      alert_kind: "mastitis_repeat",
+      severity: "today",
+      due_date: alert.latest_date,
+      animal_id: alert.animal_id,
+      tag: alert.tag,
+      message: alert.same_quarter && alert.repeated_quarters.length
+        ? `${alert.repeated_quarters.join(", ")} dono baar · Vet se mashwara karein.`
+        : "Pichlay dinon mein dobara case darj hua · Vet se mashwara karein.",
+      days_left: 0,
+      same_quarter: alert.same_quarter,
+      repeated_quarters: alert.repeated_quarters,
+      latest_case_id: alert.latest_case_id,
+    })),
   ];
 }
 

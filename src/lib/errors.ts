@@ -1,4 +1,15 @@
 const messages: [RegExp, string][] = [
+  [/MASTITIS_NOT_ALLOWED/i, "Mastitis ki private tafseel sirf farm malik dekh sakta hai."],
+  [/MASTITIS_REQUEST_CHANGED/i, "Yeh save request pehle mukhtalif details ke sath save hui. History refresh karke dobara dekhein."],
+  [/MASTITIS_STALE/i, "Kisi aur ne yeh Mastitis case badla hai. History refresh karke current case chunein."],
+  [/MASTITIS_CORRECTION_REASON/i, "Tabdeeli ya void ki wajah kam az kam 3 harf ki likhein."],
+  [/MASTITIS_CASE_NOT_FOUND/i, "Mastitis case ab mojood nahi ya pehle hi void ho chuka hai. History refresh karein."],
+  [/MASTITIS_DATE_INVALID|MASTITIS_OUTSIDE_STAY/i, "Case ki tareekh aaj ya janwar ke farm par rehne ke dinon ke andar chunein."],
+  [/MASTITIS_CLIENT_REQUIRED/i, "Alert yaad rakhne ke liye browser storage ki ijazat dein."],
+  [/MASTITIS_ALERT_INVALID/i, "Yeh repeat alert ab mojood nahi. Alerts refresh karein."],
+  [/MASTITIS_ANIMAL_REQUIRED/i, "Janwar ka record nahi mila. Profile refresh karein."],
+  [/MASTITIS_INVALID/i, "Quarter, CMT, condition, private details aur kharcha dobara check karein."],
+  [/REPORT_PERIOD_INVALID/i, "Report ki tareekh, filter ya page number dobara check karein."],
   [
     /TimeoutError|AbortError|timed out|user aborted|operation was aborted/i,
     "Jawab mein dair hui. Pehle history ya stock refresh karke dekhein ke save hua ya nahi; phir zarurat par dobara koshish karein.",

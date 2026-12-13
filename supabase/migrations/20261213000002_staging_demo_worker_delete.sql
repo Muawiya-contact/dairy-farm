@@ -39,4 +39,8 @@ begin
   return query select v_auth, v_photo, v_front, v_back;
 end $$;
 
-grant execute on function public.delete_worker_permanently(uuid,text) to service_role;
+do $$ begin
+  if exists (select 1 from pg_roles where rolname = 'service_role') then
+    grant execute on function public.delete_worker_permanently(uuid,text) to service_role;
+  end if;
+end $$;

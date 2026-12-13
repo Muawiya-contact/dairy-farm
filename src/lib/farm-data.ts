@@ -24,7 +24,11 @@ export type Animal = {
   exit_reason: string | null; sale_price: number | null; notes: string | null;
   updated_at: string;
 };
-export type AnimalStatus = { id: string; breeding_status: string; service_date: string | null; calving_due: string | null };
+export type AnimalStatus = {
+  id: string; breeding_status: string; service_date: string | null; calving_due: string | null;
+  ultrasound_due?: string | null; checkup_due?: string | null; dry_off_due?: string | null;
+  last_calving_date?: string | null; insem_status?: string | null; days_in_milk?: number | null;
+};
 type HealthEventDetailValues = Omit<Database["public"]["Tables"]["health_event_details"]["Row"], "health_event_id">;
 export type MilkWithdrawalPeriod = {
   id: string; health_event_id: string; animal_id: string; starts_on: string; until_date: string;
@@ -37,7 +41,7 @@ export type HealthEventAttachment = Database["public"]["Tables"]["health_event_a
 export type Insemination = Database["public"]["Tables"]["inseminations"]["Row"];
 export type Calving = Database["public"]["Tables"]["calvings"]["Row"];
 export type CalvingOffspring = Database["public"]["Tables"]["calving_offspring"]["Row"];
-export type AnimalMilk = { id: string; shift_id: string; animal_id: string; litres: number };
+export type AnimalMilk = { id: string; shift_id: string; animal_id: string; litres: number; notes?: string | null; created_by?: string | null; created_at?: string | null; updated_at?: string | null };
 export type AnimalCareTask = Database["public"]["Tables"]["animal_care_tasks"]["Row"];
 export type AnimalWeightRecord = Database["public"]["Tables"]["animal_weight_records"]["Row"];
 export type AnimalFeedEntry = Database["public"]["Tables"]["animal_feed_entries"]["Row"];
@@ -378,6 +382,32 @@ type InsertValue<K extends Table> = K extends "inseminations"
 
 export async function insertRow<K extends Table>(table: K, value: InsertValue<K>) {
   const { error } = await getSupabase().from(table).insert(value as never);
+  if (error) throw error;
+}
+
+export type AnimalProfileMilkEntry = { milk_date: string; milk_shift: MilkShiftName; litres: number; notes?: string | null };
+export type AnimalProfileMilkSaveResult = { duplicate: boolean; old_litres?: number; new_litres?: number; record_id?: string; action?: "insert" | "update"; saved?: number; updated?: number; confirm_updates?: boolean; conflicts?: { date: string; shift: MilkShiftName; old_litres: number; new_litres: number }[] };
+
+export async function saveAnimalProfileMilk(input: { animalId: string; entry: AnimalProfileMilkEntry; recordId?: string; confirmUpdate?: boolean }): Promise<AnimalProfileMilkSaveResult> {
+  const { data, error } = await getSupabase().rpc("animal_profile_save_milk" as never, {
+    p_animal_id: input.animalId, p_date: input.entry.milk_date, p_shift: input.entry.milk_shift,
+    p_litres: input.entry.litres, p_notes: input.entry.notes ?? null, p_record_id: input.recordId ?? null,
+    p_confirm_update: input.confirmUpdate ?? false,
+  } as never);
+  if (error) throw error;
+  return data as unknown as AnimalProfileMilkSaveResult;
+}
+
+export async function saveAnimalProfileMilkBulk(input: { animalId: string; entries: AnimalProfileMilkEntry[]; confirmUpdates?: boolean }): Promise<AnimalProfileMilkSaveResult> {
+  const { data, error } = await getSupabase().rpc("animal_profile_save_milk_bulk" as never, {
+    p_animal_id: input.animalId, p_entries: input.entries, p_confirm_updates: input.confirmUpdates ?? false,
+  } as never);
+  if (error) throw error;
+  return data as unknown as AnimalProfileMilkSaveResult;
+}
+
+export async function deleteAnimalProfileMilk(recordId: string): Promise<void> {
+  const { error } = await getSupabase().rpc("animal_profile_delete_milk" as never, { p_record_id: recordId } as never);
   if (error) throw error;
 }
 

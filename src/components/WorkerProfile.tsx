@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { useSearchParams } from "next/navigation";
 import { useRouter } from "next/navigation";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -37,6 +37,10 @@ import {
   buildWorkerStatementPdf,
   workerCardFilename,
   workerProfileFilename,
+  buildWorkerLetterPdf,
+  issueWorkerDocument,
+  loadWorkerDocumentIssues,
+  loadWorkerEmploymentPeriods,
 } from "@/lib/worker-documents";
 import { sharePdfFile } from "@/lib/pdf-share";
 import { downloadBlob } from "@/lib/export-data";
@@ -93,7 +97,10 @@ export default function WorkerProfile({ id }: { id: string }) {
   const [busy, setBusy] = useState(false);
   const [pdfBusy, setPdfBusy] = useState(false);
   const [exportDialog, setExportDialog] = useState(false);
-  const [documentBusy, setDocumentBusy] = useState<"profile" | "card" | null>(null);
+  const [documentBusy, setDocumentBusy] = useState<"profile" | "letter" | "card" | null>(null);
+  const documentExportLock = useRef(false);
+  const documentRequestIds = useRef<Partial<Record<"profile" | "letter" | "card", string>>>({});
+  const [issueLimit, setIssueLimit] = useState(10);
   const [notice, setNotice] = useState("");
   const [problems, setProblems] = useState<string[]>([]);
   const profile = useQuery({
@@ -113,6 +120,16 @@ export default function WorkerProfile({ id }: { id: string }) {
     queryKey: ["worker-payment-options", id, month],
     enabled: !!profile.data,
     queryFn: () => loadWorkerPaymentOptions(id, month),
+  });
+  const documentIssues = useQuery({
+    queryKey: ["worker-document-issues", id, issueLimit],
+    enabled: !!profile.data?.isOwner,
+    queryFn: () => loadWorkerDocumentIssues(id, 0, issueLimit),
+  });
+  const servicePeriods = useQuery({
+    queryKey: ["worker-employment-periods", id],
+    enabled: !!profile.data?.isOwner,
+    queryFn: () => loadWorkerEmploymentPeriods(id),
   });
   const refresh = async () => {
     await Promise.all([
@@ -186,38 +203,48 @@ export default function WorkerProfile({ id }: { id: string }) {
     }
   };
   const exportWorkerDocument = async (
-    kind: "profile" | "card",
+    kind: "profile" | "letter" | "card",
     action: "preview" | "share",
+    note?: string,
   ) => {
-    if (!settings.data || documentBusy || !isOwner) return;
+    if (!settings.data || documentExportLock.current || !isOwner) return;
+    documentExportLock.current = true;
     setDocumentBusy(kind);
     try {
-      const isProfile = kind === "profile";
-      const bytes = isProfile
-        ? await buildWorkerEmploymentPdf({ farm: settings.data, worker, today })
-        : await buildWorkerCardPdf({ farm: settings.data, worker, today });
-      const filename = isProfile
-        ? workerProfileFilename(worker)
+      if (kind === "card" && !worker.active) throw new Error("WORKER_CARD_RETIRED");
+      const docType = kind === "profile" ? "profile" : kind;
+      const requestId = documentRequestIds.current[kind] ?? crypto.randomUUID();
+      documentRequestIds.current[kind] = requestId;
+      const ref = await issueWorkerDocument(worker.id, docType, kind === "letter" ? note : undefined, requestId);
+      const periods = servicePeriods.data ?? [{ started_on: worker.joined_on, ended_on: worker.active ? null : worker.retired_on }];
+      const bytes = kind === "profile"
+        ? await buildWorkerEmploymentPdf({ farm: settings.data, worker, today, ref, periods })
+        : kind === "letter"
+          ? await buildWorkerLetterPdf({ farm: settings.data, worker, today, ref, periods })
+          : await buildWorkerCardPdf({ farm: settings.data, worker, today, ref, periods });
+      const filename = kind === "profile" ? workerProfileFilename(worker) : kind === "letter"
+        ? `${worker.name.replace(/[^a-z0-9]+/gi, "-").replace(/^-|-$/g, "").toLowerCase() || "worker"}-W${String(worker.staff_no).padStart(4, "0")}-letter.pdf`
         : workerCardFilename(worker);
-      const title = isProfile
-        ? `${worker.name} employment profile`
-        : `${worker.name} worker card`;
+      const title = kind === "profile" ? `${worker.name} employment profile` : kind === "letter" ? `${worker.name} service letter` : `${worker.name} worker card`;
       const outcome = action === "share"
         ? await sharePdfFile(filename, bytes, title, title)
         : downloadBlob(filename, new Blob([bytes], { type: "application/pdf" }))
           ? "previewed"
           : "downloaded";
       setExportDialog(false);
+      delete documentRequestIds.current[kind];
+      await client.invalidateQueries({ queryKey: ["worker-document-issues", id] });
       setNotice(
         outcome === "shared"
-          ? `${isProfile ? "Employment profile" : "Worker card"} share ho gaya.`
+          ? `${kind === "profile" ? "Employment profile" : kind === "letter" ? "Worker letter" : "Worker card"} share ho gaya.`
           : outcome === "cancelled"
             ? "Share cancel ho gaya."
-            : `${isProfile ? "Employment profile" : "Worker card"} PDF tayyar hai. Dekhein, print karein ya share karein.`,
+            : `${kind === "profile" ? "Employment profile" : kind === "letter" ? "Worker letter" : "Worker card"} PDF tayyar hai. Dekhein, print karein ya share karein.`,
       );
     } catch (error) {
       setProblems([friendlyError(error)]);
     } finally {
+      documentExportLock.current = false;
       setDocumentBusy(null);
     }
   };
@@ -252,7 +279,7 @@ export default function WorkerProfile({ id }: { id: string }) {
       await setWorkerRetired(worker, true, today);
       await refresh();
       setRetiring(false);
-      setNotice("Mulazim retire ho gaya. Purana hisaab mehfooz hai.");
+      setNotice("Mulazim retire ho gaya. Profile aur Letter ab bhi download ho sakte hain; card band. Purana hisaab mehfooz hai.");
     } catch (error) {
       setProblems([friendlyError(error)]);
     } finally {
@@ -405,6 +432,7 @@ export default function WorkerProfile({ id }: { id: string }) {
                 <h1 className="font-display text-2xl font-bold leading-tight">
                   {worker.name}
                 </h1>
+                <p className="mt-1 text-sm font-bold text-berseem-deep">Worker ID: W-{String(worker.staff_no).padStart(4, "0")}</p>
                 <p className="mt-0.5 text-sm text-muted">
                   {worker.role ?? "Mulazim"}
                   {login?.is_active && (
@@ -427,6 +455,22 @@ export default function WorkerProfile({ id }: { id: string }) {
               </div>
             </div>
           </Panel>
+          {isOwner && (
+            <Panel className="mb-4">
+              <h2 className="font-semibold">Jaari kiye gaye documents</h2>
+              {documentIssues.isLoading ? <p className="mt-2 text-sm text-muted">Record load ho rahe hain…</p>
+                : documentIssues.error ? <p role="alert" className="mt-2 text-sm text-udhaar">Document history load nahi hui. {friendlyError(documentIssues.error)}</p>
+                  : documentIssues.data?.length ? <>
+                    <ul className="mt-2 divide-y divide-line">
+                      {documentIssues.data.map((item) => <li key={item.id} className="flex flex-wrap items-center justify-between gap-2 py-2 text-sm">
+                        <span className="font-semibold">{item.doc_type === "profile" ? "Profile" : item.doc_type === "letter" ? "Letter" : "Card"} · {item.ref_no}</span>
+                        <span className="text-muted">{formatDay(item.issued_on)} · Malik{item.note ? ` · Note: ${item.note}` : ""}</span>
+                      </li>)}
+                    </ul>
+                    {documentIssues.data.length === issueLimit && <button type="button" onClick={() => setIssueLimit((count) => count + 10)} className="mt-2 min-h-10 rounded-lg border border-line px-3 text-sm font-semibold">Purane records dekhein</button>}
+                  </> : <p className="mt-2 text-sm text-muted">Abhi koi document issue nahi hua.</p>}
+            </Panel>
+          )}
           <div className="flex items-center justify-between border-b border-line">
             <div className="flex gap-4">
               <button
@@ -582,9 +626,11 @@ export default function WorkerProfile({ id }: { id: string }) {
       )}
       {exportDialog && (
         <WorkerExportDialog
+          active={worker.active}
           busy={documentBusy}
+          missingOwnerDetails={!settings.data?.owner_name?.trim() || !settings.data?.contact_phone?.trim()}
           onClose={() => setExportDialog(false)}
-          onExport={(kind, action) => void exportWorkerDocument(kind, action)}
+          onExport={(kind, action, note) => void exportWorkerDocument(kind, action, note)}
         />
       )}
       {editing && (
@@ -950,14 +996,19 @@ function PaymentPanel({
 }
 
 function WorkerExportDialog({
+  active,
   busy,
+  missingOwnerDetails,
   onClose,
   onExport,
 }: {
-  busy: "profile" | "card" | null;
+  active: boolean;
+  busy: "profile" | "letter" | "card" | null;
+  missingOwnerDetails: boolean;
   onClose: () => void;
-  onExport: (kind: "profile" | "card", action: "preview" | "share") => void;
+  onExport: (kind: "profile" | "letter" | "card", action: "preview" | "share", note?: string) => void;
 }) {
+  const [note, setNote] = useState("");
   return (
     <div
       className="fixed inset-0 z-50 grid place-items-center bg-ink/50 p-4"
@@ -990,22 +1041,35 @@ function WorkerExportDialog({
         </div>
         <div className="mt-5 grid gap-4 sm:grid-cols-2">
           <ExportOption
-            title="Worker profile / letter"
-            text="Farm, naam, role, joining date, farm tenure, current status aur contact details ke saath shareable employment record."
+            title="Worker profile"
+            text="Tasveer, mustaqil Worker ID, kaam ki muddat, zimmedari aur rabtay ki tafseel. CNIC aur mali maloomat shamil nahi hotin."
             busy={busy === "profile"}
             disabled={busy !== null}
             onPreview={() => onExport("profile", "preview")}
             onShare={() => onExport("profile", "share")}
           />
-          <ExportOption
+          <section className="rounded-xl border border-line bg-cream-soft p-4">
+            <h3 className="font-semibold">Letter PDF / Tasdeeq naama</h3>
+            <p className="mt-2 min-h-16 text-sm text-muted">Naye rozgar, bank ya makan malik ko dikhane ke liye dastakhat wala khat. Hawala number export par milega.</p>
+            <label className="mt-2 block text-sm font-medium">Malik ka note (ikhtiyari)
+              <textarea value={note} onChange={(event) => setNote(event.target.value.slice(0, 300))} maxLength={300} rows={3} className="mt-1 w-full rounded-xl border border-line bg-paper p-3" placeholder="Apna note yahan likhein" />
+            </label>
+            <p className="mt-1 text-right text-xs text-muted">{note.length}/300 · Ref: export par milega</p>
+            <div className="mt-3 grid gap-2">
+              <button type="button" disabled={busy !== null} onClick={() => onExport("letter", "preview", note)} className="min-h-11 rounded-xl border border-berseem bg-paper px-3 font-semibold text-berseem-deep disabled:opacity-50">{busy === "letter" ? "PDF tayyar ho rahi hai…" : "Preview / Download Letter"}</button>
+              <button type="button" disabled={busy !== null} onClick={() => onExport("letter", "share", note)} className="min-h-11 rounded-xl bg-berseem px-3 font-semibold text-white disabled:opacity-50">Share Letter</button>
+            </div>
+          </section>
+          {active ? <ExportOption
             title="Worker card"
-            text="Do safhon ki front/back printable card PDF. Duplex print mein dono sides ek hi jagah align hoti hain."
+            text="Front/back printable worker card PDF."
             busy={busy === "card"}
             disabled={busy !== null}
             onPreview={() => onExport("card", "preview")}
             onShare={() => onExport("card", "share")}
-          />
+          /> : <p className="rounded-xl bg-ground px-3 py-4 text-sm text-muted">Retired mulazim ka card nahi banta — Profile ya Letter download karein.</p>}
         </div>
+        {missingOwnerDetails && <p className="mt-4 rounded-xl bg-haldi-soft px-3 py-2 text-sm text-haldi-ink">Settings mein malik ka naam aur number likhein taa ke letter mukammal ho.</p>}
         <p className="mt-4 rounded-xl bg-haldi-soft px-3 py-2 text-xs text-haldi-ink">
           CNIC, CNIC tasveer, salary aur financial history in files mein shamil nahi hoti.
         </p>

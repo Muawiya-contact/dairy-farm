@@ -8,6 +8,7 @@ import { ConfirmActionDialog } from "./ConfirmActionDialog";
 import { SaveErrorDialog } from "./SaveErrorDialog";
 import { WorkerCard } from "./WorkerCard";
 import { WorkerFormDrawer } from "./WorkerFormDrawer";
+import { deleteWorkerPermanently } from "@/lib/worker-profile";
 import {
   loadWorkerAccess,
   loadWorkerPrivate,
@@ -42,6 +43,8 @@ export default function FarmWorkers() {
   const [search, setSearch] = useState("");
   const [editing, setEditing] = useState<Worker | null | undefined>(undefined);
   const [confirming, setConfirming] = useState<Worker | null>(null);
+  const [deleting, setDeleting] = useState<Worker | null>(null);
+  const [deleteName, setDeleteName] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
@@ -177,6 +180,24 @@ export default function FarmWorkers() {
       setBusy(false);
     }
   };
+  const deleteWorker = async () => {
+    if (!deleting || deleteName !== deleting.name || saving.current) return;
+    saving.current = true;
+    setBusy(true);
+    setError("");
+    try {
+      await deleteWorkerPermanently(deleting.id, deleteName);
+      await refresh();
+      setDeleting(null);
+      setDeleteName("");
+      setNotice("Mulazim aur us ka purana record permanently delete ho gaya.");
+    } catch (issue) {
+      setError(friendlyError(issue));
+    } finally {
+      saving.current = false;
+      setBusy(false);
+    }
+  };
   return (
     <>
       <PageHeader
@@ -298,6 +319,7 @@ export default function FarmWorkers() {
                 onOpen={() => router.push(`/workers/profile/?id=${worker.id}`)}
                 onEdit={() => setEditing(worker)}
                 onRetire={() => setConfirming(worker)}
+                onDelete={worker.active ? undefined : () => setDeleting(worker)}
               />
             ))}
           </div>
@@ -341,6 +363,55 @@ export default function FarmWorkers() {
           onCancel={() => setConfirming(null)}
           onConfirm={() => void changeRetirement()}
         />
+      )}
+      {deleting && (
+        <div className="fixed inset-0 z-50 grid place-items-center bg-ink/70 p-4">
+          <section
+            role="dialog"
+            aria-modal="true"
+            aria-label="Worker permanently delete"
+            className="w-full max-w-md rounded-2xl bg-paper p-5 shadow-xl"
+          >
+            <h2 className="font-display text-xl font-bold text-udhaar">
+              {deleting.name} ko permanently delete karein?
+            </h2>
+            <p className="mt-3 text-sm text-muted">
+              Salary, loan, payment aur private record hamesha ke liye delete
+              honge. Real worker ke liye Retire use karein.
+            </p>
+            <label className="mt-4 block text-sm font-semibold">
+              Tasdeeq ke liye naam likhein
+              <input
+                autoFocus
+                value={deleteName}
+                onChange={(event) => setDeleteName(event.target.value)}
+                className="mt-2 min-h-11 w-full rounded-xl border border-line bg-paper px-3"
+                placeholder={deleting.name}
+              />
+            </label>
+            <div className="mt-5 flex gap-3">
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => {
+                  setDeleting(null);
+                  setDeleteName("");
+                }}
+                className="min-h-11 flex-1 rounded-xl border border-line font-semibold disabled:opacity-50"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={busy || deleteName !== deleting.name}
+                onClick={() => void deleteWorker()}
+                className="min-h-11 flex-1 rounded-xl bg-udhaar px-3 font-bold text-white disabled:opacity-50"
+              >
+                {busy ? "Delete ho raha hai…" : "Delete karein"}
+              </button>
+            </div>
+          </section>
+        </div>
       )}
     </>
   );

@@ -1,5 +1,21 @@
 const messages: [RegExp, string][] = [
   [
+    /WORKER_DELETE_MONTH_LOCKED/i,
+    "Is mulazim ka locked mahina hai; permanently delete nahi ho sakta.",
+  ],
+  [
+    /WORKER_DELETE_CONFIRM_NAME/i,
+    "Tasdeeq ke liye mulazim ka bilkul wohi naam likhein.",
+  ],
+  [
+    /WORKER_DELETE_NOT_ALLOWED/i,
+    "Mulazim ko permanently delete karne ki ijazat nahi hai.",
+  ],
+  [
+    /WORKER_NOT_FOUND/i,
+    "Yeh mulazim ab list mein nahi hai. Page refresh karein.",
+  ],
+  [
     /WORKER_ID_CARD_UPLOAD|staff-id-cards/i,
     "CNIC tasveer upload nahi hui. JPG/PNG (max 5 MB) check karke dobara try karein.",
   ],

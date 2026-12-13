@@ -182,6 +182,16 @@ export async function deleteWorkerPermanently(
   confirmedName: string,
 ): Promise<void> {
   const db = getSupabase();
+  const stagingDemo =
+    process.env.NEXT_PUBLIC_APP_ENV === "staging" &&
+    process.env.NEXT_PUBLIC_REQUIRE_AUTH === "false";
+  if (stagingDemo) {
+    const { data, error } = await db.functions.invoke("assistant-demo-admin", {
+      body: { action: "delete-worker", staffId, confirmedName },
+    });
+    if (error || data?.error) throw error ?? new Error(data.error);
+    return;
+  }
   const { data, error } = await (
     db.rpc as unknown as (
       name: string,

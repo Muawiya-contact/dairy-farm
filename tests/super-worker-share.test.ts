@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  availableSuperWorkers,
   isOwnerLockedSuperWorkerPermission,
   normalizeSuperWorkerPermissions,
   STANDARD_SUPER_WORKER_PERMISSIONS,
@@ -18,6 +19,17 @@ describe("Super worker WhatsApp draft", () => {
   it("treats local and international Pakistan numbers as the same login", () => {
     expect(normalizedSuperWorkerPhone("03297316882")).toBe("923297316882");
     expect(normalizedSuperWorkerPhone("+923297316882")).toBe("923297316882");
+  });
+
+  it("does not offer a worker already linked to a Super-worker account", () => {
+    const available = availableSuperWorkers(
+      [
+        { id: "linked", active: true, phone: "03001234567" },
+        { id: "free", active: true, phone: "03001234568" },
+      ],
+      new Set(["linked"]),
+    );
+    expect(available.map((worker) => worker.id)).toEqual(["free"]);
   });
 
   it("hides delete controls that are permanently owner-only", () => {

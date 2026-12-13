@@ -42,18 +42,18 @@ describe("inventory lot ledger", () => {
       "select account_balance_on($1,'2026-11-25') balance", [accountId],
     )).rows[0].balance);
     const legacy = (await db.query<{ lot_id: string; remaining_quantity: string; is_legacy: boolean }>(
-      "select lot_id,remaining_quantity,is_legacy from inventory_lot_balances($1,'2026-11-25')", [itemId],
+      "select lot_id,remaining_quantity,is_legacy from inventory_lot_balances('2026-11-25',$1)", [itemId],
     )).rows[0];
     expect([Number(legacy.remaining_quantity), legacy.is_legacy]).toEqual([5, true]);
     const requestId = randomUUID();
     const newLotId = (await db.query<{ id: string }>(
-      "select assign_legacy_stock_to_lot($1,$2,3,'PURANA-NEW','2026-12-01') id", [requestId, legacy.lot_id],
+      "select assign_legacy_stock_to_lot($1,$2,3,'PURANA-NEW','2026-12-01','Batch label verified') id", [requestId, itemId],
     )).rows[0].id;
     expect((await db.query<{ id: string }>(
-      "select assign_legacy_stock_to_lot($1,$2,3,'PURANA-NEW','2026-12-01') id", [requestId, legacy.lot_id],
+      "select assign_legacy_stock_to_lot($1,$2,3,'PURANA-NEW','2026-12-01','Batch label verified') id", [requestId, itemId],
     )).rows[0].id).toBe(newLotId);
     const balances = await db.query<{ batch_code: string | null; is_legacy: boolean; remaining_quantity: string }>(
-      "select batch_code,is_legacy,remaining_quantity from inventory_lot_balances($1,'2026-11-25') order by is_legacy desc", [itemId],
+      "select batch_code,is_legacy,remaining_quantity from inventory_lot_balances('2026-11-25',$1) order by is_legacy desc", [itemId],
     );
     expect(balances.rows.map((row) => [row.batch_code, row.is_legacy, Number(row.remaining_quantity)])).toEqual([
       [null, true, 2], ["PURANA-NEW", false, 3],
@@ -84,7 +84,7 @@ describe("inventory lot ledger", () => {
     await purchase(expiredItem, 2, "LOT-EXPIRED", "2026-11-23");
     await db.exec("reset role");
     const expiredLot = (await db.query<{ lot_id: string }>(
-      "select lot_id from inventory_lot_balances($1,'2026-11-25') where batch_code='LOT-EXPIRED'", [expiredItem],
+      "select lot_id from inventory_lot_balances('2026-11-25',$1) where batch_code='LOT-EXPIRED'", [expiredItem],
     )).rows[0].lot_id;
     await db.exec("set role authenticated");
     await expect(db.query(
@@ -110,7 +110,7 @@ describe("inventory lot ledger", () => {
     expect(first.rows.map((row) => row.alert_kind)).toContain("expiry_soon");
     const lowId = first.rows.find((row) => row.alert_kind === "low_stock")?.alert_id;
     expect(lowId).toBeTruthy();
-    await db.query("select mark_inventory_alerts_seen(array[$1]::text[])", [lowId]);
+    await db.query("select mark_alerts_seen(array[$1]::text[])", [lowId]);
     expect((await db.query<{ is_read: boolean }>("select is_read from inventory_alerts() where alert_id=$1", [lowId])).rows[0].is_read).toBe(true);
     await purchase(itemId, 10, "ALERT-RESTOCK", "2026-12-20");
     expect((await db.query("select alert_id from inventory_alerts() where item_id=$1 and alert_kind='low_stock'", [itemId])).rows).toHaveLength(0);

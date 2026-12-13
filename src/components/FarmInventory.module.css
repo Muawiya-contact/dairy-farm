@@ -36,7 +36,7 @@
 .primary { background: var(--green); border-color: var(--green); color: white; }
 .outline { color: var(--deep); background: white; border-color: var(--green); }
 .workspace button svg, .tabs svg { width: 20px; height: 20px; flex: none; }
-.stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: clamp(8px, 1vw, 17px); margin-bottom: 15px; }
+.stats { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: clamp(8px, 1vw, 17px); margin-bottom: 15px; }
 .stat, .panel, .filters {
   min-width: 0;
   border: 1px solid var(--line);
@@ -45,13 +45,22 @@
   box-shadow: 0 1px 2px #24362d0c;
 }
 .stat { gap: clamp(7px, 1vw, 17px); min-height: 72px; padding: 8px 12px; }
-.stat p { color: var(--muted); font-weight: 700; }
+.statLabel { display: block; color: var(--muted); font-size: 13px; font-weight: 700; }
 .stat strong { font-size: clamp(19px, 1.7vw, 31px); overflow-wrap: anywhere; }
+.statButton { width: 100%; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.statButton:hover { border-color: var(--green); transform: translateY(-1px); }
+.statDesktopOnly { display: flex; }
+.statMobileOnly { display: none; }
+.statExpired { order: 5; }
+.statExpiring { order: 6; }
+.statLow { order: 3; }
+.statUsableOut { order: 4; }
 .statIcon { display: grid; place-items: center; width: clamp(30px, 4vw, 65px); aspect-ratio: 1; flex: none; border-radius: 35%; background: var(--soft); color: var(--green); }
 .statIcon svg { width: 70%; height: 70%; }
 .alertStat { background: #fbefef; }
 .alertStat strong, .alertStat .statIcon { color: #b82a2d; }
 .alertStat .statIcon { background: transparent; }
+.alertStat:has(.statIcon) { border-color: #f0b5b5; }
 .tabs { flex-wrap: wrap; align-items: stretch; gap: 4px; }
 .tabs > * { background: #f1f3f5; border-radius: 9px 9px 0 0; padding-inline: clamp(10px, 1.45vw, 25px); }
 .tabs svg { color: var(--muted); }
@@ -110,6 +119,39 @@
 .entry small { align-self: center; }
 .entry .primary { min-height: 36px; padding: 0 6px; font-size: 13px; }
 .activity { margin-top: 10px; padding: 0; }
+.fullPanel { width: 100%; }
+.minimumHint, .batchPreview { margin: 0; padding: 8px 10px; border-radius: 8px; background: #f3f8f5; color: var(--muted); font-size: 12px; }
+.minimumHint button { color: var(--deep); font-weight: 700; text-decoration: underline; }
+.batchPreview { border: 1px solid var(--line); }
+.activeStockFilter { display: inline-flex; min-height: 42px; align-items: center; gap: 8px; border-radius: 8px; padding: 0 10px; background: var(--soft); color: var(--deep); font-size: 13px; font-weight: 700; }
+.activeStockFilter button { min-height: 36px; padding-inline: 7px; text-decoration: underline; }
+.lotChoices { display: grid; gap: 7px; min-width: 0; margin: 0; padding: 0; border: 0; }
+.lotChoices legend { margin-bottom: 2px; font-size: 13px; font-weight: 700; }
+.lotChoice { display: flex !important; min-height: 54px; align-items: center; gap: 9px !important; border: 1px solid var(--line); border-radius: 9px; padding: 7px 10px; background: white; cursor: pointer; }
+.lotChoiceSelected { border: 2px solid var(--green); background: #f5faf6; }
+.lotChoiceDisabled { cursor: not-allowed; opacity: .55; background: #f5f5f2; }
+.lotChoice input { width: 20px !important; height: 20px; min-height: 20px !important; flex: none; accent-color: var(--green); }
+.lotChoiceBody { display: grid; min-width: 0; gap: 3px; color: var(--muted); font-size: 12px; }
+.lotChoiceBody strong { color: var(--color-ink); font-size: 14px; }
+.lotChoiceTitle { display: flex; align-items: center; flex-wrap: wrap; gap: 7px; }
+.fefoTag { border-radius: 99px; padding: 2px 7px; background: var(--soft); color: var(--deep); font-size: 11px; font-weight: 750; }
+.dangerButton { min-height: 42px; padding: 0 10px; border: 1px solid #e6baba; border-radius: 8px; background: #fff5f5; color: #9f2028; font-weight: 700; }
+.lotDrawer { position: fixed; inset: 0 0 0 auto; margin: 0; width: min(560px, 100vw); max-width: none; height: 100dvh; max-height: none; padding: 18px; overflow-y: auto; border: 1px solid var(--line); border-radius: 14px 0 0 14px; background: white; color: var(--color-ink); }
+.lotDrawer::backdrop { background: #14282180; }
+.lotDrawer > header { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; margin: -18px -18px 14px; padding: 18px; border-bottom: 1px solid var(--line); background: white; }
+.lotDrawer > header h2 { margin: 0; color: var(--deep); font-size: 21px; font-weight: 750; }
+.lotDrawer > header p { margin-top: 4px; color: var(--muted); font-size: 13px; }
+.lotTotals { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin: 12px 0; }
+.lotTotals span { display: grid; gap: 3px; padding: 10px; border-radius: 9px; background: var(--soft); color: var(--muted); font-size: 12px; }
+.lotTotals strong { color: var(--deep); font-size: 16px; }
+.drawerSort { display: flex; justify-content: space-between; gap: 8px; margin: 14px 0 8px; font-size: 13px; }
+.drawerSort span { color: var(--muted); }
+.lotList { display: grid; gap: 9px; margin: 0; padding: 0; list-style: none; }
+.lotList li { padding: 12px; border: 1px solid var(--line); border-radius: 10px; }
+.lotHeading, .lotActions { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.lotHeading strong { min-width: 0; overflow-wrap: anywhere; }
+.lotList p { margin-top: 7px; color: var(--muted); font-size: 12px; }
+.lotActions { justify-content: flex-start; flex-wrap: wrap; margin-top: 9px; }
 .activity header { justify-content: space-between; gap: 10px; padding: 0 12px; border-bottom: 1px solid var(--line); }
 .activity header h2 { margin: 0; }
 .activity header button, .message button { min-height: 44px; color: var(--deep); text-decoration: underline; }
@@ -138,12 +180,18 @@
   .entry label { font-size: 15px; }
   .entry input, .entry select { min-height: 40px; }
 }
-@media (max-width: 1100px) { .columns { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 1100px) { .columns { grid-template-columns: minmax(0, 1fr); } .stats { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 @media (max-width: 700px) {
   .heading { flex-wrap: wrap; gap: 9px; }
   .headingActions { width: 100%; margin: 0; }
   .headingActions button { flex: 1; padding-inline: 6px; }
   .stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .statDesktopOnly { display: none; }
+  .statMobileOnly { display: flex; }
+  .statExpired { order: 1; }
+  .statExpiring { order: 2; }
+  .statLow { order: 3; }
+  .statUsableOut { order: 4; }
   .tabs > * { flex-grow: 1; }
   .filters select, .search { flex: 1 1 130px; }
   .activityList { grid-template-columns: 1fr; }
@@ -157,6 +205,15 @@
   .tableWrap td[data-label]::before { display: block; content: attr(data-label); font-size: 11px; color: var(--muted); }
   .tableWrap th[scope="row"] { grid-column: 1 / -1; background: var(--soft); }
   .rowActions { justify-self: end; }
+}
+
+@media (max-width: 520px) {
+  .lotDrawer { width: 100vw; border-radius: 0; padding: 14px; }
+  .lotDrawer > header { margin: -14px -14px 12px; padding: 14px; }
+  .lotTotals { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 5px; }
+  .lotTotals span { padding: 8px 6px; font-size: 11px; }
+  .lotTotals strong { font-size: 14px; overflow-wrap: anywhere; }
+  .drawerSort { align-items: flex-start; flex-direction: column; gap: 2px; }
 }
 
 @media (min-width: 1101px) and (max-height: 850px) {

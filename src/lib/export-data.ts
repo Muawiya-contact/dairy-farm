@@ -160,6 +160,10 @@ const COLUMN_LABELS: Record<string, string> = {
 
 const INVENTORY_REPORT_COLUMN_LABELS: Record<string, string> = {
   detail: "Tafseel", value: "Jawab", item_name: "Samaan", category_name: "Qism", stock_unit: "Stock ka paimana",
+  base_unit: "Stock ka paimana", received_date: "Aaya", received_quantity: "Aaya qty", used_quantity: "Istemaal",
+  wasted_quantity: "Zaya", expiry_state: "Miyaad ki haalat",
+  remaining_quantity: "Baqaya", usable_quantity: "Qabil-e-istemaal", expired_quantity: "Miyaad guzri miqdaar",
+  alert_status: "Haalat",
   opening_stock: "Shuru ka stock", opening_entries_in: "Ibtidai stock ka izafa", purchases_in: "Kharida hua stock",
   usage_out: "Istemaal / diya hua stock", adjustment_in: "Stock mein izafa", adjustment_out: "Stock mein kami",
   wastage_out: "Zaya stock", closing_stock: "Aakhir ka stock", purchase_amount: "Kharid ki raqam (Rs)",
@@ -174,7 +178,7 @@ const INVENTORY_REPORT_COLUMN_LABELS: Record<string, string> = {
 };
 const INVENTORY_REPORT_TITLES = new Set([
   "Inventory Report", "Stock ki Report", "Report ki tafseel", "Har samaan ka stock baqaya",
-  "Mulazim ke mutabiq istemal", "Stock ki harkat",
+  "Mulazim ke mutabiq istemal", "Stock ki harkat", "Batch aur miyaad",
 ]);
 
 export function columnLabel(column: string, title = ""): string {

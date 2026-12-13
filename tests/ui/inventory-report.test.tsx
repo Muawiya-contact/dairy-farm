@@ -8,6 +8,7 @@ import { inventoryReportRange, isInventoryReportDateRange } from "@/lib/inventor
 const mocks = vi.hoisted(() => ({
   getInventoryItems: vi.fn(), loadInventorySetup: vi.fn(), loadInventoryReportStaff: vi.fn(), getSettings: vi.fn(),
   getInventoryReportSummary: vi.fn(), getInventoryReportUsage: vi.fn(), getInventoryReportTransactions: vi.fn(),
+  getInventoryReportLots: vi.fn(),
   buildPdfReport: vi.fn(), downloadBlob: vi.fn(), buildInventoryReportWorkbook: vi.fn(),
 }));
 
@@ -19,6 +20,7 @@ vi.mock("@/lib/farm-inventory", async (original) => ({
   getInventoryReportSummary: mocks.getInventoryReportSummary,
   getInventoryReportUsage: mocks.getInventoryReportUsage,
   getInventoryReportTransactions: mocks.getInventoryReportTransactions,
+  getInventoryReportLots: mocks.getInventoryReportLots,
 }));
 vi.mock("@/lib/settings", async (original) => ({ ...(await original<typeof import("@/lib/settings")>()), getSettings: mocks.getSettings }));
 vi.mock("@/lib/export-data", async (original) => ({ ...(await original<typeof import("@/lib/export-data")>()), buildPdfReport: mocks.buildPdfReport, downloadBlob: mocks.downloadBlob }));
@@ -68,6 +70,7 @@ beforeEach(() => {
   mocks.getInventoryReportTransactions.mockImplementation(async (input) => [
     { ...(input.unassigned ? unassignedUsage : movement), matched_count: 1 },
   ]);
+  mocks.getInventoryReportLots.mockResolvedValue([]);
   mocks.buildPdfReport.mockResolvedValue(new Uint8Array([1, 2, 3]));
   mocks.buildInventoryReportWorkbook.mockResolvedValue(new Uint8Array([1, 2, 3]));
   mocks.downloadBlob.mockReset();
@@ -95,7 +98,9 @@ it("keeps each item unit separate, labels unassigned usage, and exports filtered
   expect(medicineRow).toHaveTextContent("liter");
   expect(screen.getByText("Stock khatam")).toBeInTheDocument();
   expect(screen.getAllByText("Farm ka aam istemal (mulazim ke baghair)")).not.toHaveLength(0);
+  await user.click(screen.getByRole("button", { name: "Mulazim istemal" }));
   expect(screen.getByText(/Istemaal ki qeemat dastiyab nahin/)).toBeInTheDocument();
+  await user.click(screen.getByRole("button", { name: "Stock baqaya" }));
 
   await user.click(screen.getByRole("button", { name: "Yeh hafta" }));
   await waitFor(() => expect(mocks.getInventoryReportSummary).toHaveBeenLastCalledWith("2026-11-14", "2026-11-20", null, null));

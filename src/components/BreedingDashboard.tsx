@@ -541,7 +541,7 @@ export default function BreedingDashboard() {
           >
             <div className="border-b border-line p-4">
               <div className="flex flex-wrap items-center gap-2 xl:flex-nowrap">
-                <label className="relative block min-w-0 flex-1 xl:max-w-[300px]">
+                <label className="relative block min-w-0 basis-full md:flex-1 md:basis-0 xl:max-w-[300px]">
                   <span className="sr-only">{text.search}</span>
                   <SearchIcon
                     className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted"

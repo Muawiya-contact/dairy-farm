@@ -36,23 +36,27 @@ async function treatment(animalId: string, eventDate: string, startsOn: string, 
   return result.rows[0].id;
 }
 
-async function save(date: string, total: number, mode: "total" | "per_animal", animalRows: { animal_id: string; litres: number }[], deliveries: { customer_id: string; litres: number }[] = [], shift = "morning") {
+async function save(date: string, total: number, mode: "total" | "per_animal", animalRows: { animal_id: string; litres: number }[], deliveries: { customer_id: string; litres: number }[] = [], shift = "morning", quality: [number | null, number | null, number | null, number | null] = [null,null,null,null]) {
   return db.query(`select public.save_milk_entry_with_dispositions(
-    $1::date,$6::text,$2::numeric,$3::text,$4::jsonb,$5::jsonb,'[]'::jsonb,null,'')`,
-  [date,total,mode,JSON.stringify(animalRows),JSON.stringify(deliveries),shift]);
+    $1::date,$6::text,$2::numeric,$3::text,$4::jsonb,$5::jsonb,'[]'::jsonb,null,'',$7::numeric,$8::numeric,$9::numeric,$10::numeric,'{}')`,
+  [date,total,mode,JSON.stringify(animalRows),JSON.stringify(deliveries),shift,...quality]);
 }
 
 test("per-animal withdrawal withholds only affected milk and never creates a sale or payment", async () => {
   await treatment(heldAnimal,"2026-12-10","2026-12-10","2026-12-12","Withdrawal period A");
   await save("2026-12-10",28,"per_animal",[
     {animal_id:heldAnimal,litres:8},{animal_id:healthyAnimal,litres:20},
-  ],[{customer_id:buyer,litres:20}]);
+  ],[{customer_id:buyer,litres:20}],"morning",[4.2,8.5,28,4]);
   await db.exec("set constraints all immediate");
 
   expect((await db.query(`select disposition_type,category,litres::text from milk_dispositions
     where milk_date='2026-12-10' and disposition_type='withheld'`)).rows).toEqual([
     {disposition_type:"withheld",category:"treatment_withdrawal",litres:"8.00"},
   ]);
+  expect((await db.query(`select fat_percent::text,snf_percent::text,lr::text,temperature_c::text
+    from milk_shifts where milk_date='2026-12-10' and shift='morning'`)).rows).toEqual([
+      {fat_percent:"4.20",snf_percent:"8.50",lr:"28.00",temperature_c:"4.0"},
+    ]);
   expect((await db.query(`select allocated_litres::text,remaining_litres::text,khata_litres::text,
       cash_litres::text,khata_amount::text
     from milk_day_distribution_summary('2026-12-10')`)).rows[0]).toEqual({
@@ -86,11 +90,15 @@ test("per-animal withdrawal withholds only affected milk and never creates a sal
 test("total-only production is held conservatively, overlapping periods use the later expiry, then sales resume", async () => {
   // Re-use the active first period, then add a later overlapping period.
   await treatment(heldAnimal,"2026-12-11","2026-12-12","2026-12-14","Withdrawal period B");
-  await save("2026-12-11",50,"total",[],[]);
+  await save("2026-12-11",50,"total",[],[],"morning",[4.3,8.6,29,5]);
   await db.exec("set constraints all immediate");
   expect((await db.query(`select litres::text from milk_dispositions where milk_date='2026-12-11' and disposition_type='withheld'`)).rows)
     .toEqual([{litres:"50.00"}]);
   expect((await db.query<{ count: number }>(`select count(*)::int count from milk_dispositions where milk_date='2026-12-11' and disposition_type='withheld'`)).rows[0].count).toBe(1);
+  expect((await db.query(`select fat_percent::text,snf_percent::text,lr::text,temperature_c::text
+    from milk_shifts where milk_date='2026-12-11' and shift='morning'`)).rows).toEqual([
+      {fat_percent:"4.30",snf_percent:"8.60",lr:"29.00",temperature_c:"5.0"},
+    ]);
   expect((await db.query<{ held: string }>(`select sum(withheld_litres)::text held from milk_withdrawal_report_distribution('2026-12-11','2026-12-11')`)).rows[0].held).toBe("50.00");
 
   expect((await db.query(`select withdrawal_until::text,period_count::int from milk_withdrawal_animals('2026-12-12')`)).rows[0])

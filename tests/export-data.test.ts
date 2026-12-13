@@ -38,8 +38,21 @@ describe("CSV exports", () => {
     expect(DATASETS.find((dataset) => dataset.table === "expenses")?.columns).toContain("received_by");
     expect(DATASETS.find((dataset) => dataset.table === "month_lock_events")?.columns).toContain("reason");
     expect(DATASETS.find((dataset) => dataset.table === "customer_balance_adjustments")?.columns).toContain("balance_change");
+    const milkShiftColumns = DATASETS.find((dataset) => dataset.table === "milk_shifts")!.columns;
+    const qualityColumns = ["fat_percent", "snf_percent", "lr", "temperature_c"];
+    expect(milkShiftColumns).toEqual(expect.arrayContaining(qualityColumns));
+    const milkShiftCsv = toCsv(qualityColumns, [{ fat_percent: 4.25, snf_percent: 8.5, lr: 28.5, temperature_c: 4 }], "Doodh ki shifts");
+    expect(milkShiftCsv).toContain('"Fat (%)","SNF (%)","LR","Temperature (°C)"');
+    expect(milkShiftCsv).toContain('"4.25","8.5","28.5","4"');
     expect(toCsv(["month", "action", "reason", "created_at"], [], "Maheena band faislay"))
       .toBe('\uFEFF"Maheena","Faisla","Wajah","Waqt"\r\n');
+  });
+
+  it("labels every milk-quality report column for CSV and PDF tables", () => {
+    const columns = ["shifts", "fat", "fat_coverage", "snf", "snf_coverage", "lr", "lr_coverage", "temperature"];
+    expect(toCsv(columns, [], "Milk Report")).toBe(
+      '\uFEFF"Shifts ki tadaad","Fat (%)","Fat coverage (shifts)","SNF (%)","SNF coverage (shifts)","LR","LR coverage (shifts)","Temperature (°C)"\r\n',
+    );
   });
 
   it("escapes quotes, line breaks and spreadsheet formulas", () => {

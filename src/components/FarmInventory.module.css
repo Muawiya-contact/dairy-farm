@@ -50,11 +50,12 @@
 .statButton { width: 100%; color: inherit; font: inherit; text-align: left; cursor: pointer; }
 .statButton:hover { border-color: var(--green); transform: translateY(-1px); }
 .statDesktopOnly { display: flex; }
-.statMobileOnly { display: none; }
+.statItems { order: 1; }
+.statValue { order: 2; }
+.statLow { order: 3; }
+.statPurchase { order: 4; }
 .statExpired { order: 5; }
 .statExpiring { order: 6; }
-.statLow { order: 3; }
-.statUsableOut { order: 4; }
 .statIcon { display: grid; place-items: center; width: clamp(30px, 4vw, 65px); aspect-ratio: 1; flex: none; border-radius: 35%; background: var(--soft); color: var(--green); }
 .statIcon svg { width: 70%; height: 70%; }
 .alertStat { background: #fbefef; }
@@ -106,6 +107,7 @@
 .more { min-width: 44px; min-height: 36px; padding: 0 7px; background: white; }
 .actionMenu { position: absolute; z-index: 5; right: 5px; top: calc(100% - 3px); width: max-content; max-width: 180px; border: 1px solid var(--line); border-radius: 8px; background: white; box-shadow: 0 5px 18px #152a2830; }
 .actionMenu button { display: block; text-align: left; padding: 0 10px; min-height: 44px; width: 100%; }
+.actionMenu .batchAction { display: flex; align-items: center; gap: 8px; }
 .actionMenu button:hover { background: var(--soft); }
 .entryTabs { gap: 10px; margin-bottom: 8px; }
 .entryTabs button { flex: 1; color: var(--deep); min-height: 36px; }
@@ -196,11 +198,10 @@
   .headingActions button { flex: 1; padding-inline: 6px; }
   .stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .statDesktopOnly { display: none; }
-  .statMobileOnly { display: flex; }
-  .statExpired { order: 1; }
-  .statExpiring { order: 2; }
-  .statLow { order: 3; }
-  .statUsableOut { order: 4; }
+  .statItems { order: 1; }
+  .statLow { order: 2; }
+  .statExpired { order: 3; }
+  .statExpiring { order: 4; }
   .tabs > * { flex-grow: 1; }
   .filters select, .search { flex: 1 1 130px; }
   .activityList { grid-template-columns: 1fr; }

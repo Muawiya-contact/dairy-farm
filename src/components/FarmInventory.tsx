@@ -16,7 +16,7 @@ import { INVENTORY_ALERTS_QUERY_KEY } from "@/lib/farm-inventory";
 import { friendlyError } from "@/lib/errors";
 import { Panel } from "./ui";
 import { BoxesIcon, ChartIcon, PlusIcon, SearchIcon } from "./icons";
-import { CalendarIcon, CartIcon, ClockIcon, EditIcon, GridIcon, RefreshIcon, SwapIcon, WarningIcon, MoreIcon, ValueIcon } from "./InventoryIcons";
+import { CalendarIcon, CartIcon, ClockIcon, EditIcon, GridIcon, LayersIcon, RefreshIcon, SwapIcon, WarningIcon, MoreIcon, ValueIcon } from "./InventoryIcons";
 import styles from "./FarmInventory.module.css";
 import { FarmLoading } from "./FarmDashboard";
 import { SaveErrorDialog } from "./SaveErrorDialog";
@@ -41,8 +41,8 @@ const tabs = [
   { id: "overview", label: "Overview", Icon: GridIcon },
   { id: "items", label: "Items", Icon: BoxesIcon },
   { id: "purchases", label: "Kharidari", Icon: CartIcon },
-  { id: "batches", label: "Batch & Miyaad", Icon: ClockIcon },
   { id: "history", label: "Stock History", Icon: ClockIcon },
+  { id: "batches", label: "Batch & Miyaad", Icon: LayersIcon },
 ] as const;
 const PURANA_LOT_ID = "__purana__";
 const unitFamily = (unit: InventoryUnit) =>
@@ -223,7 +223,6 @@ function FarmInventoryContent({ routeQuery }: { routeQuery: string }) {
   const lowCount = (currentStock.data ?? []).filter((item) => item.active && item.low_stock).length;
   const expiredCount = (currentStock.data ?? []).filter((item) => item.active).reduce((sum, item) => sum + Number(item.expired_lots || 0), 0);
   const expiringCount = (currentStock.data ?? []).filter((item) => item.active).reduce((sum, item) => sum + Number(item.expiring_lots || 0), 0);
-  const unusableCount = (currentStock.data ?? []).filter((item) => item.active && item.usable_out_of_stock).length;
   const todayTotal = dailyPurchases.data?.reduce((cents, row) => cents + Math.round(Number(row.purchase_amount) * 100), 0);
   const canPurchase = activeAccounts.length > 0 && farmExpenseCategories.length > 0;
   const entryUnavailable = !activeItems.length ? "Pehle naya item add karein." : entryMode === "purchase" && !canPurchase ? "Kharidari ke liye chalu Galla khata aur farm kharcha ki qism chahiye." : "";
@@ -537,18 +536,17 @@ function FarmInventoryContent({ routeQuery }: { routeQuery: string }) {
 
     <section className={styles.stats} aria-label="Stock ka khulasa">
       {[
-        { name: "Kul Items", value: activeItems.length, Icon: BoxesIcon, desktopOnly: true, action: null as null | "low" | "usable_out" | "expired" | "expiring", risk: false, kind: "" },
-        { name: "Stock Value", value: "—", Icon: ValueIcon, desktopOnly: true, hint: "Stock ki maali qeemat dastiyab nahi.", action: null, risk: false, kind: "" },
+        { name: "Kul Items", value: activeItems.length, Icon: BoxesIcon, action: null, risk: false, kind: "items" },
+        { name: "Stock Value", value: "—", Icon: ValueIcon, desktopOnly: true, hint: "Stock ki maali qeemat dastiyab nahi.", action: null, risk: false, kind: "value" },
         { name: "Low Stock", value: lowCount, Icon: WarningIcon, action: "low" as const, risk: true, kind: "low" },
-        { name: "Aaj ki Kharid", value: todayTotal === undefined ? "—" : money(todayTotal / 100), Icon: CartIcon, desktopOnly: true, hint: dailyPurchases.error ? friendlyError(dailyPurchases.error) : undefined, action: null, risk: false, kind: "" },
+        { name: "Aaj ki Kharid", value: todayTotal === undefined ? "—" : money(todayTotal / 100), Icon: CartIcon, desktopOnly: true, hint: dailyPurchases.error ? friendlyError(dailyPurchases.error) : undefined, action: null, risk: false, kind: "purchase" },
         { name: "Miyaad guzri", value: `${expiredCount} batch`, Icon: WarningIcon, action: "expired" as const, risk: expiredCount > 0, kind: "expired" },
         { name: "30 din mein miyaad", value: `${expiringCount} batch`, Icon: ClockIcon, action: "expiring" as const, risk: expiringCount > 0, kind: "expiring" },
-        { name: "Qabil nahi", value: `${unusableCount} item`, Icon: WarningIcon, mobileOnly: true, action: "usable_out" as const, risk: unusableCount > 0, kind: "usableOut" },
-      ].map(({ name, value, Icon, hint, action, risk, kind, desktopOnly, mobileOnly }) => {
-        const className = `${styles.stat} ${risk ? styles.alertStat : ""} ${desktopOnly ? styles.statDesktopOnly : ""} ${mobileOnly ? styles.statMobileOnly : ""} ${kind ? styles[`stat${kind[0].toUpperCase()}${kind.slice(1)}` as keyof typeof styles] ?? "" : ""}`;
+      ].map(({ name, value, Icon, hint, action, risk, kind, desktopOnly }) => {
+        const className = `${styles.stat} ${risk ? styles.alertStat : ""} ${desktopOnly ? styles.statDesktopOnly : ""} ${kind ? styles[`stat${kind[0].toUpperCase()}${kind.slice(1)}` as keyof typeof styles] ?? "" : ""}`;
         const contents = <><span className={styles.statIcon}><Icon /></span><span><span className={styles.statLabel}>{name}</span><strong>{value}</strong>{hint && <span className="sr-only">{hint}</span>}</span></>;
         return action
-          ? <button key={name} type="button" className={`${className} ${styles.statButton}`} title={hint} onClick={() => action === "low" || action === "usable_out" ? showStockRisk(action) : showBatchRisk(action)}>{contents}<span className="sr-only">Mutaliqa stock rows dekhein</span></button>
+          ? <button key={name} type="button" className={`${className} ${styles.statButton}`} title={hint} onClick={() => action === "low" ? showStockRisk(action) : showBatchRisk(action)}>{contents}<span className="sr-only">Mutaliqa stock rows dekhein</span></button>
           : <div key={name} className={className} title={hint}>{contents}</div>;
       })}
     </section>
@@ -615,7 +613,7 @@ function FarmInventoryContent({ routeQuery }: { routeQuery: string }) {
                   <button type="button" onClick={() => quickEntry("usage", item.item_id)}>Istemaal</button>
                   <button type="button" onClick={() => { setSelectedItemId(item.item_id); setAdjustmentType("adjustment"); setOperation("adjustment"); setActionItem(""); }}>Stock durust karein</button>
                   <button type="button" onClick={() => { resetItemSelection(item.item_id); setActionItem(""); }}>Stock History</button>
-                  <button type="button" onClick={() => { setDrawerItemId(item.item_id); setActionItem(""); }}>Batch dekhein</button>
+                  <button className={styles.batchAction} type="button" onClick={() => { setDrawerItemId(item.item_id); setActionItem(""); }}><LayersIcon /> Batch dekhein</button>
                   {Number(item.expired_stock) > 0 && <button type="button" onClick={() => { setSelectedItemId(item.item_id); setAdjustmentType("wastage"); setAdjustmentLotMode("fefo"); setOperation("adjustment"); setActionItem(""); }}>Miyaad guzra zaya karein</button>}
                 </div>}
               </td>
@@ -727,7 +725,7 @@ function FarmInventoryContent({ routeQuery }: { routeQuery: string }) {
             <td className={styles.rowActions}><button type="button" className={styles.outline} onClick={() => setDrawerItemId(lot.item_id)}>Batch dekhein</button></td>
           </tr>)}</tbody></table>
       </div>
-      {!batchLots.isLoading && !batchLots.isError && !(batchLots.data ?? []).length && <p className={styles.message}>Is filter mein koi batch nahi mila.</p>}
+      {batchLots.isSuccess && !(batchLots.data ?? []).length && <p className={styles.message}>Is filter mein koi batch nahi mila.</p>}
       {(() => { const totalRows = Number(batchLots.data?.[0]?.matched_count ?? 0); return totalRows > 50 ? <div className={styles.pagination}>
         <button type="button" disabled={batchPage === 0 || batchLots.isFetching} onClick={() => setBatchPage((value) => Math.max(0, value - 1))}>Pichla</button>
         <span>{batchPage * 50 + 1}–{Math.min(batchPage * 50 + 50, totalRows)} / {totalRows}</span>

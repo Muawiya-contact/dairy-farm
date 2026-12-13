@@ -8,6 +8,28 @@ test("farm stock adds unit-aware items, records stock movements, and filters his
   await expect(page.getByRole("heading", { name: "Inventory", exact: true })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Inventory", exact: true }).locator("svg")).toHaveCount(0);
 
+  const stockSummary = page.getByRole("region", { name: "Stock ka khulasa" });
+  await expect(stockSummary.getByText("Kul Items", { exact: true })).toBeVisible();
+  await expect(stockSummary.getByText("Qabil nahi", { exact: true })).toHaveCount(0);
+  const inventoryTabs = page.getByRole("navigation", { name: "Inventory ke hisse" }).getByRole("button");
+  await expect(inventoryTabs).toHaveText(["Overview", "Items", "Kharidari", "Stock History", "Batch & Miyaad"]);
+  if ((page.viewportSize()?.width ?? 1440) <= 768) {
+    await expect(stockSummary.getByText("Stock Value", { exact: true })).toBeHidden();
+    await expect(stockSummary.getByText("Aaj ki Kharid", { exact: true })).toBeHidden();
+  }
+
+  await page.route("**/rpc/inventory_report_lots", async (route) => {
+    await new Promise((resolve) => setTimeout(resolve, 400));
+    await route.continue();
+  });
+  await inventoryTabs.getByRole("button", { name: "Batch & Miyaad", exact: true }).click();
+  const batchPanel = page.getByRole("region", { name: "Batch aur miyaad" });
+  await expect(batchPanel.getByRole("status")).toContainText("Batch records load ho rahe hain…");
+  await expect(batchPanel.getByText("Is filter mein koi batch nahi mila.", { exact: true })).toHaveCount(0);
+  await expect(batchPanel.getByText("Batch records load ho rahe hain…", { exact: true })).toBeHidden();
+  await page.unroute("**/rpc/inventory_report_lots");
+  await inventoryTabs.getByRole("button", { name: "Overview", exact: true }).click();
+
   const today = todayPK();
   const itemName = testId(info, "inventory-feed");
   await page.getByRole("button", { name: "Naya Item", exact: true }).click();

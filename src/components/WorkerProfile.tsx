@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { useSearchParams } from "next/navigation";
 import { useRouter } from "next/navigation";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -23,6 +23,7 @@ import {
   setWorkerRetired,
   type Worker,
   type WorkerFields,
+  type WorkerPrivate,
 } from "@/lib/workers";
 import Link from "next/link";
 import { todayPK, formatDay, formatMonth } from "@/lib/dates";
@@ -32,7 +33,10 @@ import { refreshFarmViews } from "@/lib/query-refresh";
 import { getSettings } from "@/lib/settings";
 import { buildWorkerStatementPdf } from "@/lib/worker-documents";
 import { sharePdfFile } from "@/lib/pdf-share";
-import { replaceWorkerPhoto } from "@/lib/worker-photos";
+import {
+  replaceWorkerPhoto,
+  signedWorkerIdCardUrl,
+} from "@/lib/worker-photos";
 
 const labels: Record<string, string> = {
   salary: "Salary Payment",
@@ -506,7 +510,13 @@ export default function WorkerProfile({ id }: { id: string }) {
           onSave={savePayment}
         />
       </Body>
-      {details && <Details worker={worker} onClose={() => setDetails(false)} />}
+      {details && (
+        <Details
+          worker={worker}
+          privateRecord={profile.data.privateRecord}
+          onClose={() => setDetails(false)}
+        />
+      )}
       {editing && (
         <WorkerFormDrawer
           worker={worker}
@@ -868,7 +878,20 @@ function PaymentPanel({
     </Panel>
   );
 }
-function Details({ worker, onClose }: { worker: Worker; onClose: () => void }) {
+type WorkerIdentity = Pick<
+  WorkerPrivate,
+  "cnic" | "cnic_front_path" | "cnic_back_path"
+>;
+
+function Details({
+  worker,
+  privateRecord,
+  onClose,
+}: {
+  worker: Worker;
+  privateRecord: WorkerIdentity | null;
+  onClose: () => void;
+}) {
   return (
     <div
       className="fixed inset-0 z-50 grid place-items-center bg-ink/50 p-4"
@@ -899,7 +922,96 @@ function Details({ worker, onClose }: { worker: Worker; onClose: () => void }) {
           <Row label="Joined" value={formatDay(worker.joined_on)} />
           <Row label="Pata" value={worker.address ?? "—"} />
         </dl>
+        <IdentityDocuments
+          key={`${privateRecord?.cnic_front_path ?? ""}:${privateRecord?.cnic_back_path ?? ""}`}
+          record={privateRecord}
+        />
       </section>
+    </div>
+  );
+}
+
+function IdentityDocuments({ record }: { record: WorkerIdentity | null }) {
+  const [frontUrl, setFrontUrl] = useState<string | null>(null);
+  const [backUrl, setBackUrl] = useState<string | null>(null);
+  const [failed, setFailed] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    if (!record?.cnic_front_path && !record?.cnic_back_path) return;
+    void Promise.all([
+      record.cnic_front_path
+        ? signedWorkerIdCardUrl(record.cnic_front_path)
+        : Promise.resolve(null),
+      record.cnic_back_path
+        ? signedWorkerIdCardUrl(record.cnic_back_path)
+        : Promise.resolve(null),
+    ])
+      .then(([front, back]) => {
+        if (!active) return;
+        setFrontUrl(front);
+        setBackUrl(back);
+      })
+      .catch(() => {
+        if (active) setFailed(true);
+      });
+    return () => {
+      active = false;
+    };
+  }, [record?.cnic_front_path, record?.cnic_back_path]);
+
+  if (!record) return null;
+  const hasDocuments = Boolean(record.cnic_front_path || record.cnic_back_path);
+  return (
+    <section className="mt-5 border-t border-line pt-4">
+      <h3 className="font-semibold">Private CNIC (owner only)</h3>
+      <p className="mt-1 text-xs text-muted">
+        Yeh documents sirf farm owner dekh sakta hai; worker, list aur PDF mein nahi aate.
+      </p>
+      {record.cnic && (
+        <div className="mt-3">
+          <Row label="CNIC number" value={record.cnic} />
+        </div>
+      )}
+      {!hasDocuments ? (
+        <p className="mt-3 text-sm text-muted">CNIC tasveer upload nahi ki gayi.</p>
+      ) : failed ? (
+        <p role="alert" className="mt-3 text-sm text-udhaar">
+          CNIC tasveer load nahi hui. Dobara koshish karein.
+        </p>
+      ) : (
+        <div className="mt-3 grid grid-cols-2 gap-3">
+          <IdentityImage label="Saamne (front)" url={frontUrl} />
+          <IdentityImage label="Peeche (back)" url={backUrl} />
+        </div>
+      )}
+    </section>
+  );
+}
+
+function IdentityImage({ label, url }: { label: string; url: string | null }) {
+  return (
+    <div className="overflow-hidden rounded-xl border border-line bg-cream-soft">
+      <p className="px-3 pt-2 text-xs font-semibold">{label}</p>
+      {url ? (
+        <a
+          href={url}
+          target="_blank"
+          rel="noreferrer"
+          aria-label={`${label} CNIC kholo`}
+        >
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src={url}
+            alt={`${label} CNIC`}
+            className="mt-2 aspect-[3/2] w-full object-cover"
+          />
+        </a>
+      ) : (
+        <p className="flex aspect-[3/2] items-center justify-center px-3 text-center text-xs text-muted">
+          Load ho rahi hai…
+        </p>
+      )}
     </div>
   );
 }

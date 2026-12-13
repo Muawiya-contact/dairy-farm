@@ -17,6 +17,15 @@ export async function signedWorkerPhotoUrl(path: string) {
   if (error) throw error;
   return data.signedUrl;
 }
+
+/** CNIC documents stay private; this can only succeed for the farm owner. */
+export async function signedWorkerIdCardUrl(path: string) {
+  const { data, error } = await getSupabase()
+    .storage.from("staff-id-cards")
+    .createSignedUrl(path, 3600);
+  if (error) throw error;
+  return data.signedUrl;
+}
 export async function replaceWorkerPhoto(
   worker: { id: string; updated_at: string; photo_path: string | null },
   file: File,

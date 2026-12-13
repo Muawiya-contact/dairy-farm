@@ -1,5 +1,5 @@
 import { getSupabase } from "./supabase";
-import type { Worker } from "./workers";
+import type { Worker, WorkerPrivate } from "./workers";
 import type { Account, ExpenseCategory } from "./farm-data";
 import { recordSalaryPayment, type SalaryPeriodRow } from "./salary";
 
@@ -48,10 +48,15 @@ export async function loadWorkerProfile(
   worker: Worker;
   summary: WorkerSummary;
   transactions: WorkerTransaction[];
+  privateRecord: Pick<
+    WorkerPrivate,
+    "cnic" | "cnic_front_path" | "cnic_back_path"
+  > | null;
+  isOwner: boolean;
 }> {
   const db = getSupabase();
   const rpc = db.rpc.bind(db) as unknown as Rpc;
-  const [{ data: worker, error: workerError }, summary, transactions] =
+  const [{ data: worker, error: workerError }, summary, transactions, user] =
     await Promise.all([
       db.from("staff").select("*").eq("id", id).single(),
       rpc<WorkerSummary>("worker_profile_summary", {
@@ -63,14 +68,40 @@ export async function loadWorkerProfile(
         p_from: null,
         p_to: null,
       }),
+      db.auth.getUser(),
     ]);
   if (workerError) throw workerError;
   if (summary.error) throw summary.error;
   if (transactions.error) throw transactions.error;
+  let privateRecord: Pick<
+    WorkerPrivate,
+    "cnic" | "cnic_front_path" | "cnic_back_path"
+  > | null = null;
+  let isOwner = false;
+  if (user.data.user) {
+    const owner = await (
+      db as unknown as {
+        rpc: (name: string) => Promise<{ data: boolean | null; error: Error | null }>;
+      }
+    ).rpc("can_manage_staff_private");
+    if (owner.error) throw owner.error;
+    isOwner = owner.data === true;
+    if (isOwner) {
+      const { data, error } = await db
+        .from("staff_private")
+        .select("cnic, cnic_front_path, cnic_back_path")
+        .eq("staff_id", id)
+        .maybeSingle();
+      if (error) throw error;
+      privateRecord = data;
+    }
+  }
   return {
     worker,
     summary: summary.data?.[0] as WorkerSummary,
     transactions: transactions.data ?? [],
+    privateRecord,
+    isOwner,
   };
 }
 

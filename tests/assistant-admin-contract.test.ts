@@ -32,3 +32,20 @@ test("the admin team screen has no per-member PIN or permission action", () => {
   expect(screen).toContain("Sab Super workers ki ijazat");
   expect(screen).not.toMatch(/PIN reset|Permissions badlein|Mulazim banayein/);
 });
+
+test("a verified worker PIN can repair an internal Auth-password drift", () => {
+  const login = source("supabase/functions/assistant-login/index.ts");
+  expect(login).toContain("bcrypt.compareSync");
+  expect(login).toContain("updateUserById");
+  expect(login).toContain("member.auth_user_id");
+  expect(login).toContain("session = await passwordSession(member.internal_email, password)");
+});
+
+test("CNIC documents appear only in the owner worker-details view", () => {
+  const profile = source("src/lib/worker-profile.ts");
+  const screen = source("src/components/WorkerProfile.tsx");
+  expect(profile).toContain('rpc("can_manage_staff_private")');
+  expect(screen).toContain("Private CNIC (owner only)");
+  expect(screen).toContain("signedWorkerIdCardUrl");
+  expect(screen).toContain("worker, list aur PDF mein nahi aate");
+});

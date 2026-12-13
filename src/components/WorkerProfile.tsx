@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { useSearchParams } from "next/navigation";
 import { useRouter } from "next/navigation";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -23,6 +23,7 @@ import {
   setWorkerRetired,
   type Worker,
   type WorkerFields,
+  type WorkerPrivate,
 } from "@/lib/workers";
 import Link from "next/link";
 import { todayPK, formatDay, formatMonth } from "@/lib/dates";
@@ -30,9 +31,19 @@ import { money } from "@/lib/farm-data";
 import { friendlyError } from "@/lib/errors";
 import { refreshFarmViews } from "@/lib/query-refresh";
 import { getSettings } from "@/lib/settings";
-import { buildWorkerStatementPdf } from "@/lib/worker-documents";
+import {
+  buildWorkerCardPdf,
+  buildWorkerEmploymentPdf,
+  buildWorkerStatementPdf,
+  workerCardFilename,
+  workerProfileFilename,
+} from "@/lib/worker-documents";
 import { sharePdfFile } from "@/lib/pdf-share";
-import { replaceWorkerPhoto } from "@/lib/worker-photos";
+import { downloadBlob } from "@/lib/export-data";
+import {
+  replaceWorkerPhoto,
+  signedWorkerIdCardUrl,
+} from "@/lib/worker-photos";
 
 const labels: Record<string, string> = {
   salary: "Salary Payment",
@@ -81,6 +92,8 @@ export default function WorkerProfile({ id }: { id: string }) {
   const [deleteName, setDeleteName] = useState("");
   const [busy, setBusy] = useState(false);
   const [pdfBusy, setPdfBusy] = useState(false);
+  const [exportDialog, setExportDialog] = useState(false);
+  const [documentBusy, setDocumentBusy] = useState<"profile" | "card" | null>(null);
   const [notice, setNotice] = useState("");
   const [problems, setProblems] = useState<string[]>([]);
   const profile = useQuery({
@@ -138,7 +151,7 @@ export default function WorkerProfile({ id }: { id: string }) {
         </Body>
       </>
     );
-  const { worker, summary } = profile.data;
+  const { worker, summary, isOwner } = profile.data;
   const login = access.data?.find((member) => member.staff_id === worker.id);
   const printStatement = async () => {
     if (!settings.data || pdfBusy) return;
@@ -170,6 +183,42 @@ export default function WorkerProfile({ id }: { id: string }) {
       setProblems([friendlyError(error)]);
     } finally {
       setPdfBusy(false);
+    }
+  };
+  const exportWorkerDocument = async (
+    kind: "profile" | "card",
+    action: "preview" | "share",
+  ) => {
+    if (!settings.data || documentBusy || !isOwner) return;
+    setDocumentBusy(kind);
+    try {
+      const isProfile = kind === "profile";
+      const bytes = isProfile
+        ? await buildWorkerEmploymentPdf({ farm: settings.data, worker, today })
+        : await buildWorkerCardPdf({ farm: settings.data, worker, today });
+      const filename = isProfile
+        ? workerProfileFilename(worker)
+        : workerCardFilename(worker);
+      const title = isProfile
+        ? `${worker.name} employment profile`
+        : `${worker.name} worker card`;
+      const outcome = action === "share"
+        ? await sharePdfFile(filename, bytes, title, title)
+        : downloadBlob(filename, new Blob([bytes], { type: "application/pdf" }))
+          ? "previewed"
+          : "downloaded";
+      setExportDialog(false);
+      setNotice(
+        outcome === "shared"
+          ? `${isProfile ? "Employment profile" : "Worker card"} share ho gaya.`
+          : outcome === "cancelled"
+            ? "Share cancel ho gaya."
+            : `${isProfile ? "Employment profile" : "Worker card"} PDF tayyar hai. Dekhein, print karein ya share karein.`,
+      );
+    } catch (error) {
+      setProblems([friendlyError(error)]);
+    } finally {
+      setDocumentBusy(null);
     }
   };
   const saveEdit = async (fields: WorkerFields, photo: File | null) => {
@@ -273,6 +322,15 @@ export default function WorkerProfile({ id }: { id: string }) {
             >
               ◉ Details dekhein
             </button>
+            {isOwner && (
+              <button
+                type="button"
+                onClick={() => setExportDialog(true)}
+                className="min-h-11 rounded-xl border border-berseem bg-paper px-3 font-semibold text-berseem-deep"
+              >
+                ⇩ Export worker
+              </button>
+            )}
             <button
               onClick={() => setEditing(true)}
               disabled={!worker.active}
@@ -313,6 +371,15 @@ export default function WorkerProfile({ id }: { id: string }) {
             >
               {login?.is_active ? "⭐ App access" : "App access"}
             </Link>
+            {isOwner && (
+              <button
+                type="button"
+                onClick={() => setExportDialog(true)}
+                className="col-span-2 min-h-11 rounded-xl border border-berseem bg-paper px-3 text-sm font-semibold text-berseem-deep"
+              >
+                ⇩ Export worker profile / card
+              </button>
+            )}
             <button
               type="button"
               onClick={() => setRetiring(true)}
@@ -506,7 +573,20 @@ export default function WorkerProfile({ id }: { id: string }) {
           onSave={savePayment}
         />
       </Body>
-      {details && <Details worker={worker} onClose={() => setDetails(false)} />}
+      {details && (
+        <Details
+          worker={worker}
+          privateRecord={profile.data.privateRecord}
+          onClose={() => setDetails(false)}
+        />
+      )}
+      {exportDialog && (
+        <WorkerExportDialog
+          busy={documentBusy}
+          onClose={() => setExportDialog(false)}
+          onExport={(kind, action) => void exportWorkerDocument(kind, action)}
+        />
+      )}
       {editing && (
         <WorkerFormDrawer
           worker={worker}
@@ -868,7 +948,127 @@ function PaymentPanel({
     </Panel>
   );
 }
-function Details({ worker, onClose }: { worker: Worker; onClose: () => void }) {
+
+function WorkerExportDialog({
+  busy,
+  onClose,
+  onExport,
+}: {
+  busy: "profile" | "card" | null;
+  onClose: () => void;
+  onExport: (kind: "profile" | "card", action: "preview" | "share") => void;
+}) {
+  return (
+    <div
+      className="fixed inset-0 z-50 grid place-items-center bg-ink/50 p-4"
+      onMouseDown={(event) => {
+        if (event.target === event.currentTarget && !busy) onClose();
+      }}
+    >
+      <section
+        role="dialog"
+        aria-modal="true"
+        aria-label="Export worker documents"
+        className="w-full max-w-xl rounded-2xl bg-paper p-5 shadow-xl"
+      >
+        <div className="flex items-start justify-between gap-4">
+          <div>
+            <h2 className="font-display text-xl font-bold">Export worker document</h2>
+            <p className="mt-1 text-sm text-muted">
+              Profile/letter ya printable worker card chunein.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            disabled={busy !== null}
+            className="min-h-10 min-w-10 rounded-xl border border-line disabled:opacity-50"
+            aria-label="Export dialog band karein"
+          >
+            ×
+          </button>
+        </div>
+        <div className="mt-5 grid gap-4 sm:grid-cols-2">
+          <ExportOption
+            title="Worker profile / letter"
+            text="Farm, naam, role, joining date, farm tenure, current status aur contact details ke saath shareable employment record."
+            busy={busy === "profile"}
+            disabled={busy !== null}
+            onPreview={() => onExport("profile", "preview")}
+            onShare={() => onExport("profile", "share")}
+          />
+          <ExportOption
+            title="Worker card"
+            text="Do safhon ki front/back printable card PDF. Duplex print mein dono sides ek hi jagah align hoti hain."
+            busy={busy === "card"}
+            disabled={busy !== null}
+            onPreview={() => onExport("card", "preview")}
+            onShare={() => onExport("card", "share")}
+          />
+        </div>
+        <p className="mt-4 rounded-xl bg-haldi-soft px-3 py-2 text-xs text-haldi-ink">
+          CNIC, CNIC tasveer, salary aur financial history in files mein shamil nahi hoti.
+        </p>
+      </section>
+    </div>
+  );
+}
+
+function ExportOption({
+  title,
+  text,
+  busy,
+  disabled,
+  onPreview,
+  onShare,
+}: {
+  title: string;
+  text: string;
+  busy: boolean;
+  disabled: boolean;
+  onPreview: () => void;
+  onShare: () => void;
+}) {
+  return (
+    <section className="rounded-xl border border-line bg-cream-soft p-4">
+      <h3 className="font-semibold">{title}</h3>
+      <p className="mt-2 min-h-16 text-sm text-muted">{text}</p>
+      <div className="mt-4 grid gap-2">
+        <button
+          type="button"
+          disabled={disabled}
+          onClick={onPreview}
+          className="min-h-11 rounded-xl border border-berseem bg-paper px-3 font-semibold text-berseem-deep disabled:opacity-50"
+        >
+          {busy ? "PDF tayyar ho rahi hai…" : "Preview / Print PDF"}
+        </button>
+        <button
+          type="button"
+          disabled={disabled}
+          onClick={onShare}
+          className="min-h-11 rounded-xl bg-berseem px-3 font-semibold text-white disabled:opacity-50"
+        >
+          Share PDF
+        </button>
+      </div>
+    </section>
+  );
+}
+
+type WorkerIdentity = Pick<
+  WorkerPrivate,
+  "cnic" | "cnic_front_path" | "cnic_back_path"
+>;
+
+function Details({
+  worker,
+  privateRecord,
+  onClose,
+}: {
+  worker: Worker;
+  privateRecord: WorkerIdentity | null;
+  onClose: () => void;
+}) {
   return (
     <div
       className="fixed inset-0 z-50 grid place-items-center bg-ink/50 p-4"
@@ -899,7 +1099,96 @@ function Details({ worker, onClose }: { worker: Worker; onClose: () => void }) {
           <Row label="Joined" value={formatDay(worker.joined_on)} />
           <Row label="Pata" value={worker.address ?? "—"} />
         </dl>
+        <IdentityDocuments
+          key={`${privateRecord?.cnic_front_path ?? ""}:${privateRecord?.cnic_back_path ?? ""}`}
+          record={privateRecord}
+        />
       </section>
+    </div>
+  );
+}
+
+function IdentityDocuments({ record }: { record: WorkerIdentity | null }) {
+  const [frontUrl, setFrontUrl] = useState<string | null>(null);
+  const [backUrl, setBackUrl] = useState<string | null>(null);
+  const [failed, setFailed] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    if (!record?.cnic_front_path && !record?.cnic_back_path) return;
+    void Promise.all([
+      record.cnic_front_path
+        ? signedWorkerIdCardUrl(record.cnic_front_path)
+        : Promise.resolve(null),
+      record.cnic_back_path
+        ? signedWorkerIdCardUrl(record.cnic_back_path)
+        : Promise.resolve(null),
+    ])
+      .then(([front, back]) => {
+        if (!active) return;
+        setFrontUrl(front);
+        setBackUrl(back);
+      })
+      .catch(() => {
+        if (active) setFailed(true);
+      });
+    return () => {
+      active = false;
+    };
+  }, [record?.cnic_front_path, record?.cnic_back_path]);
+
+  if (!record) return null;
+  const hasDocuments = Boolean(record.cnic_front_path || record.cnic_back_path);
+  return (
+    <section className="mt-5 border-t border-line pt-4">
+      <h3 className="font-semibold">Private CNIC (owner only)</h3>
+      <p className="mt-1 text-xs text-muted">
+        Yeh documents sirf farm owner dekh sakta hai; worker, list aur PDF mein nahi aate.
+      </p>
+      {record.cnic && (
+        <div className="mt-3">
+          <Row label="CNIC number" value={record.cnic} />
+        </div>
+      )}
+      {!hasDocuments ? (
+        <p className="mt-3 text-sm text-muted">CNIC tasveer upload nahi ki gayi.</p>
+      ) : failed ? (
+        <p role="alert" className="mt-3 text-sm text-udhaar">
+          CNIC tasveer load nahi hui. Dobara koshish karein.
+        </p>
+      ) : (
+        <div className="mt-3 grid grid-cols-2 gap-3">
+          <IdentityImage label="Saamne (front)" url={frontUrl} />
+          <IdentityImage label="Peeche (back)" url={backUrl} />
+        </div>
+      )}
+    </section>
+  );
+}
+
+function IdentityImage({ label, url }: { label: string; url: string | null }) {
+  return (
+    <div className="overflow-hidden rounded-xl border border-line bg-cream-soft">
+      <p className="px-3 pt-2 text-xs font-semibold">{label}</p>
+      {url ? (
+        <a
+          href={url}
+          target="_blank"
+          rel="noreferrer"
+          aria-label={`${label} CNIC kholo`}
+        >
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src={url}
+            alt={`${label} CNIC`}
+            className="mt-2 aspect-[3/2] w-full object-cover"
+          />
+        </a>
+      ) : (
+        <p className="flex aspect-[3/2] items-center justify-center px-3 text-center text-xs text-muted">
+          Load ho rahi hai…
+        </p>
+      )}
     </div>
   );
 }

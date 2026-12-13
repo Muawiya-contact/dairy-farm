@@ -22,7 +22,21 @@ Deno.serve(async (request) => {
       await db.rpc("record_assistant_login_attempt", { p_phone: phone, p_ip_address: ip });
       return json({ error: "Phone number ya PIN sahi nahi." }, 401);
     }
-    const session = await passwordSession(member.internal_email, await assistantAuthPassword(member.id, String(pin)));
+    const password = await assistantAuthPassword(member.id, String(pin));
+    let session;
+    try {
+      session = await passwordSession(member.internal_email, password);
+    } catch {
+      // The visible four-digit PIN is the source of truth. If an older Auth
+      // password has drifted, repair it only after its stored PIN hash has
+      // already been verified above, then issue the requested session.
+      const { error: repairError } = await db.auth.admin.updateUserById(
+        member.auth_user_id,
+        { password },
+      );
+      if (repairError) throw repairError;
+      session = await passwordSession(member.internal_email, password);
+    }
     return json({ session, mustChangePin: member.must_change_pin });
   } catch (error) {
     console.error("assistant-login", error);

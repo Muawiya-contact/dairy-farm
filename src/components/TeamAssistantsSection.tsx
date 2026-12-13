@@ -1,7 +1,7 @@
 "use client";
 
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useState, type FormEvent } from "react";
+import { useState, type FormEvent } from "react";
 import Link from "next/link";
 import { ConfirmActionDialog } from "./ConfirmActionDialog";
 import { getSupabase } from "@/lib/supabase";
@@ -414,10 +414,6 @@ export function TeamAssistantsSection() {
     missingPhone = unlinked.length - validPhoneWorkers.length,
     activeCount = team.data?.filter((member) => member.is_active).length ?? 0,
     teamReady = team.isSuccess && workers.isSuccess;
-  useEffect(() => {
-    if (staffId && !available.some((worker) => worker.id === staffId))
-      setStaffId("");
-  }, [available, staffId]);
   const refresh = () =>
     Promise.all([
       client.invalidateQueries({ queryKey: ["team-members"] }),
@@ -528,7 +524,7 @@ export function TeamAssistantsSection() {
           Mulazim select karein
           <select
             required
-            value={staffId}
+            value={selected ? staffId : ""}
             disabled={!teamReady || busy}
             onChange={(event) => {
               setStaffId(event.target.value);

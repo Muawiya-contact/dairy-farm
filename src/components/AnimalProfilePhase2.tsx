@@ -7,7 +7,7 @@ import { useState, type FormEvent } from "react";
 import { amount, insertRow, longDate, updateAnimal, useFarmData, type Animal } from "@/lib/farm-data";
 import { animalAge, animalLifeEvents } from "@/lib/animal-life";
 import { animalProfileStatuses, sortHealthEventsNewestFirst } from "@/lib/animal-profile";
-import { animalWeightHistory } from "@/lib/animal-weight-history";
+import { animalWeightChange, animalWeightHistory } from "@/lib/animal-weight-history";
 import { formatDay } from "@/lib/dates";
 import { sumMilkLitres } from "@/lib/milk-entry";
 import { friendlyError } from "@/lib/errors";
@@ -111,8 +111,7 @@ export default function AnimalProfilePhase2({ id }: { id: string }) {
   const children = data.calvingOffspring.filter((child) => child.animal_id && data.calvings.some((calving) => calving.id === child.calving_id && calving.animal_id === id)).map((child) => data.animals.find((item) => item.id === child.animal_id)).filter(Boolean) as Animal[];
   const parents = data.animals.filter((item) => item.id === animal.mother_id);
   const siblings = animal.mother_id ? data.animals.filter((item) => item.mother_id === animal.mother_id && item.id !== animal.id) : [];
-  const latest = weights[0];
-  const previous = weights[1];
+  const { latest, previous } = animalWeightChange(weights);
   const milkToday = allMilkByDay.find((row) => row.date === data.today);
   const alert = data.alerts.find((item) => item.animal_id === id && item.due_date <= data.today) ?? data.alerts.find((item) => item.animal_id === id);
   const activeTab = (next: Tab) => `/janwar/?id=${encodeURIComponent(id)}&tab=${next}`;

@@ -18,6 +18,14 @@ This evidence is limited to the current branch and the existing PR preview. The 
 - Staging-backed manual flows are blocked. The signed-in SQL Editor's existing read-only comparison shows migration divergence. The last successful migration inventory showed nine staging-only versions (`20261212000005`, `20261212000006`, `20261213000000`, `20261213100000`, `20261213110000`, `20261213120000`, `20261213130000`, `20261213135000`, `20261213140000`) and four versions on `main` missing from staging (`20261213000001`–`20261213000004`). This branch adds a fifth local-only version, `20261213150000`. The latest CLI migration-list and dry-run attempts timed out with `DbConnectError`; no migration was applied.
 - No production migration or production data change was made.
 
+### Local recheck — 2026-12-13
+
+- `browser-use --doctor` passed. A local-only Supabase reset completed all branch migrations, including `20261213150000_mastitis_quarter_history.sql`; only synthetic seed data was used.
+- The local Playwright harness then stopped before building/serving the app: Kong repeatedly failed to open `/usr/local/kong/logs/error.log` (`Permission denied`), so localhost API requests reset and the harness could not create its synthetic Auth user. No browser E2E journeys ran.
+- Focused Vitest run: 7 feature-related DB/UI suites passed (54 tests). The first scale run failed its 1.5-second gate while another Vitest worker in the main checkout was consuming more than one CPU core (alerts 2,252 ms; report 2,662 ms); the isolated rerun passed: alerts 963 ms, quarter summary 13 ms, report page 1,112 ms. `EXPLAIN ANALYZE` on the isolated run measured alerts at 424 ms, report at 735 ms, and indexed quarter history at 0.316 ms.
+- No product-code defect was confirmed from this local attempt, and no product-code change was made. The manual form, correction/void, repeat-alert, report/PDF, privacy, and phone flows remain unverified in a browser.
+- Staging migration parity is still unresolved. Keep PR #164 in draft; local migration success does not satisfy the staging requirement.
+
 Do not reconcile the divergent history by guessing, and keep the PR in draft until staging migration parity is verified and the blocked hosted flows can run.
 
 ---

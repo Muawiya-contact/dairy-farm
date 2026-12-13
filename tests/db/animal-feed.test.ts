@@ -5,6 +5,8 @@ import type { PGlite } from "@electric-sql/pglite";
 
 let db: PGlite;
 let categoryId: string;
+let accountId: string;
+let expenseCategoryId: string;
 let feedItemId: string;
 let replacementItemId: string;
 let animalId: string;
@@ -19,6 +21,12 @@ beforeAll(async () => {
     set request.jwt.claim.sub = '${owner}';`);
   categoryId = (await db.query<{ id: string }>(
     "select id from inventory_categories where name = 'Animal feed & fodder'",
+  )).rows[0].id;
+  accountId = (await db.query<{ id: string }>(
+    "select id from accounts where active and is_farm_cash limit 1",
+  )).rows[0].id;
+  expenseCategoryId = (await db.query<{ id: string }>(
+    "select id from expense_categories where active and is_farm_cost and not is_salary limit 1",
   )).rows[0].id;
   feedItemId = await createItem("Per-animal feed QA", 10);
   replacementItemId = await createItem("Per-animal correction QA", 10);
@@ -108,5 +116,46 @@ describe("per-animal feed records", () => {
       .rejects.toThrow(/ANIMAL_FEED_IMMUTABLE/);
     await expect(db.query("delete from animal_feed_entries where id=$1", [replacementId]))
       .rejects.toThrow(/ANIMAL_FEED_IMMUTABLE/);
+  });
+
+  it("restores a corrected feed entry to the same source batches", async () => {
+    const itemId = await createItem("Per-animal lot restoration QA", 0);
+    for (const [batch, quantity, expiry] of [["FEED-SOON", 2, "2026-12-01"], ["FEED-LATE", 3, "2027-01-01"]] as const) {
+      await db.query(
+        `select record_inventory_purchase($1,$2,$3,'kg',2,$3::numeric*2,'2026-11-20',$4,$5,
+          'QA supplier',null,null,$6,$7)`,
+        [randomUUID(), itemId, quantity, accountId, expenseCategoryId, batch, expiry],
+      );
+    }
+
+    const originalId = await recordFeed(randomUUID(), itemId, 3);
+    const originalMovementId = (await db.query<{ stock_movement_id: string }>(
+      "select stock_movement_id from animal_feed_entries where id=$1", [originalId],
+    )).rows[0].stock_movement_id;
+    const originalAllocations = (await db.query<{ batch_code: string; quantity_delta: string }>(
+      `select l.batch_code,a.quantity_delta from inventory_lot_allocations a
+       join inventory_lots l on l.id=a.lot_id where a.movement_id=$1 order by l.batch_code`, [originalMovementId],
+    )).rows.map((row) => [row.batch_code, Number(row.quantity_delta)]);
+    expect(originalAllocations).toEqual([["FEED-LATE", -1], ["FEED-SOON", -2]]);
+
+    await db.query(
+      "select correct_animal_feed_once($1,$2,$3,1,'kg','Restore exact source batches')",
+      [randomUUID(), originalId, replacementItemId],
+    );
+    const restoreMovementId = (await db.query<{ id: string }>(
+      `select id from inventory_movements where item_id=$1 and movement_type='adjustment'
+       and note='Restore superseded feed entry '||$2::text limit 1`, [itemId, originalId],
+    )).rows[0].id;
+    const restoredAllocations = (await db.query<{ batch_code: string; quantity_delta: string }>(
+      `select l.batch_code,a.quantity_delta from inventory_lot_allocations a
+       join inventory_lots l on l.id=a.lot_id where a.movement_id=$1 order by l.batch_code`, [restoreMovementId],
+    )).rows.map((row) => [row.batch_code, Number(row.quantity_delta)]);
+    expect(restoredAllocations).toEqual([["FEED-LATE", 1], ["FEED-SOON", 2]]);
+    expect((await db.query<{ batch_code: string; remaining_quantity: string }>(
+      `select batch_code,remaining_quantity from inventory_lot_balances('2026-11-20',$1)
+       where not is_legacy order by batch_code`, [itemId],
+    )).rows.map((row) => [row.batch_code, Number(row.remaining_quantity)])).toEqual([
+      ["FEED-LATE", 3], ["FEED-SOON", 2],
+    ]);
   });
 });

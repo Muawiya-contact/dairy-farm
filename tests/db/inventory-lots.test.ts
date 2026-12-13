@@ -67,7 +67,7 @@ describe("inventory lot ledger", () => {
   it("allocates usage across FEFO lots and rejects explicit expired or unavailable lots", async () => {
     const itemId = await createItem("Lot FEFO QA", 2);
     const later = await purchase(itemId, 4, "LOT-LATE", "2026-11-25");
-    const sooner = await purchase(itemId, 3, "LOT-SOON", "2026-11-23");
+    await purchase(itemId, 3, "LOT-SOON", "2026-11-23");
     const usageId = (await db.query<{ id: string }>(
       "select record_inventory_usage($1,$2,6,'kg','2026-11-22','FEFO QA',null,null) id", [randomUUID(), itemId],
     )).rows[0].id;

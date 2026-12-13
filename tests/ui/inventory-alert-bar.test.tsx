@@ -15,7 +15,7 @@ import type { InventoryAlert } from "@/lib/farm-inventory";
 
 const lowStockAlert: InventoryAlert = {
   alert_id: "stock:low:item-1:1", item_id: "item-1", item_name: "Wanda", base_unit: "kg",
-  alert_kind: "low_stock", severity: "warning", current_stock: 2, usable_stock: 2, expired_stock: 0,
+  alert_kind: "low_stock", severity: "warning", total_stock: 2, usable_stock: 2, expired_stock: 0,
   minimum_stock: 5, nearest_expiry: null, nearest_expiry_lot: null, nearest_state: null,
   expiring_quantity: 0, expired_lots: 0, expiring_lots: 0, is_read: false, started_at: "2026-12-13T00:00:00Z",
 };

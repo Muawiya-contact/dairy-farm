@@ -10,6 +10,7 @@ const quantity = (value: number | string | null | undefined) => (Number(value) |
 const readySubscribe = () => () => {};
 const readyClient = () => true;
 const readyServer = () => false;
+const emptyAlerts: InventoryAlert[] = [];
 const alertHref = (itemId?: string) => `/inventory/?tab=batches${itemId ? `&item=${encodeURIComponent(itemId)}` : ""}`;
 
 function alertDetail(alert: InventoryAlert) {
@@ -21,7 +22,7 @@ function alertDetail(alert: InventoryAlert) {
 
 export function InventoryStockPill() {
   const query = useQuery({ queryKey: INVENTORY_ALERTS_QUERY_KEY, queryFn: () => getInventoryAlerts(), staleTime: 15_000 });
-  const alerts = useMemo(() => query.data ?? [], [query.data]);
+  const alerts = query.data ?? emptyAlerts;
   const lowItems = new Set(alerts.filter((alert) => alert.alert_kind === "low_stock").map((alert) => alert.item_id)).size;
   const emptyItems = new Set(alerts.filter((alert) => alert.alert_kind === "out_of_stock").map((alert) => alert.item_id)).size;
   const lotsByItem = new Map<string, { expired: number; expiring: number }>();
@@ -48,7 +49,7 @@ export default function InventoryAlertBar() {
   const [localSeen, setLocalSeen] = useState<string[]>([]);
   const [paused, setPaused] = useState(false);
   const [online, setOnline] = useState(false);
-  const alerts = query.data ?? [];
+  const alerts = query.data ?? emptyAlerts;
   const localIds = useMemo(() => {
     if (localSeen.length) return localSeen;
     return hydrated ? readLocalInventoryAlertIds() : [];

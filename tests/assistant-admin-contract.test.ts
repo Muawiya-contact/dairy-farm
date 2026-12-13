@@ -5,11 +5,26 @@ import { resolve } from "node:path";
 const source = (file: string) => readFileSync(resolve(file), "utf8");
 
 test("admin endpoints expose creation but never a PIN reset action", () => {
-  for (const file of ["supabase/functions/assistant-admin/index.ts", "supabase/functions/assistant-demo-admin/index.ts"]) {
+  for (const file of [
+    "supabase/functions/assistant-admin/index.ts",
+    "supabase/functions/assistant-demo-admin/index.ts",
+  ]) {
     const endpoint = source(file);
     expect(endpoint).toMatch(/action === "create"/);
     expect(endpoint).not.toMatch(/reset-pin|pin-reset|resetPin/i);
   }
+});
+
+test("production shared access is read through the verified admin endpoint", () => {
+  const endpoint = source("supabase/functions/assistant-admin/index.ts");
+  const teamScreen = source("src/components/TeamAssistantsSection.tsx");
+  const migration = source(
+    "supabase/migrations/20261213000001_worker_assistant_followups.sql",
+  );
+  expect(endpoint).toMatch(/action === "get-access"/);
+  expect(endpoint).toContain("super_worker_access_for_service_admin");
+  expect(teamScreen).toContain('manage({ action: "get-access" })');
+  expect(migration).toContain("assistant_operational_settings_read");
 });
 
 test("the admin team screen has no per-member PIN or permission action", () => {

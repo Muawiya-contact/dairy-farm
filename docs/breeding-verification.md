@@ -9,7 +9,7 @@ Preview: [deploy-preview-156](https://deploy-preview-156--demo-dairy-app.netlify
 
 **Implementation and automated checks: PASS.** Phases A and 1–6 are implemented. The live preview was inspected with Browser Use at desktop and phone sizes using its seeded demo data. Automated PGlite tests cover the database rules and transaction edge cases. No breeding records were submitted during manual preview QA, and production was not used.
 
-The last code change, `4e78212d`, fixes generic snake-case headings in the Full History PDF and adds a regression test. Its focused Vitest, ESLint and TypeScript checks pass locally. The updated Netlify preview deployed successfully; Browser Use reopened the Full History PDF and visually confirmed the new headings. GitHub’s full `check` and `e2e` jobs were still running when this note was written. They were green on parent `201d6c87`; recheck the PR status before merging.
+The last code change, `4e78212d`, fixes generic snake-case headings in the Full History PDF and adds a regression test. Its focused Vitest, ESLint and TypeScript checks pass locally. The updated Netlify preview deployed successfully; Browser Use reopened the Full History PDF and visually confirmed the new headings. GitHub checks on `cc974ec1` passed: 173 test files / 703 tests, E2E 62 passed / 15 skipped, lint, TypeScript, static build, architecture rules and preview deployment. There are no failing or pending required checks at this verification point.
 
 Some live actions were deliberately opened and validated without saving because the preview uses shared staging demo data. The preview seed has no currently due checkup event, and the WhatsApp action was not activated because it leaves the site. Those limits are stated in the screen/function tables; they are covered where applicable by local PGlite/unit/E2E checks. The guide’s veterinary review caveats remain in the settings and help text.
 
@@ -29,7 +29,7 @@ Some live actions were deliberately opened and validated without saving because 
 | 10. Data model | PASS | Seven migrations add the required settings, workflow, event, calendar/reminder and history support while reusing existing animal, insemination, calving and offspring records. PGlite migration tests and staging migration history/schema inspection passed. Production was not changed. |
 | 11. API / service layer | PASS | Server-side RPCs validate the same constraints transactionally, audit changes, and prevent partial stock/calving writes. PGlite exercises valid and invalid inputs, retries and rollback behavior. |
 | 12. Build phases and acceptance criteria | PASS | Dashboard-first foundation and phases 1–6 are implemented in order and tracked in `breeding-progress.md`. Required screens and service behaviors are present; limits to live save testing are documented above. |
-| 13. Quality requirements | PASS | Prior full CI: 173 test files / 702 tests passed; E2E 62 passed / 15 skipped; lint, TypeScript, static build and architecture checks passed. Current PDF-heading test passes locally (16 export tests), along with ESLint and TypeScript. Current-head CI is pending. |
+| 13. Quality requirements | PASS | Full CI on `cc974ec1`: 173 test files / 703 tests passed; E2E 62 passed / 15 skipped; lint, TypeScript, static build, architecture checks and Netlify preview passed. The PDF-heading test is included in the 703 tests. |
 | 14. Mistakes to avoid | PASS | Existing records are not moved by settings changes; status onboarding does not create fake historical events; past records do not create alerts; calving retries are idempotent; missing schema errors have a specific setup message and retry. |
 | 15. Veterinary assumptions | PASS | The interface records the guide’s vet-confirmation cautions. It does not claim to diagnose illness or replace a veterinarian. |
 
@@ -98,8 +98,7 @@ Preview viewport checks used Browser Use. Screenshots from this QA pass were sav
 
 ## Remaining browser checks
 
-1. After the current Netlify deploy succeeds, reopen the Full History PDF preview and confirm the new human-readable headings in the rendered report.
-2. If a seeded animal with a due checkup becomes available, open its Checkup drawer and compare it with Screen 1c; do not alter real records.
-3. If you want to verify the WhatsApp handoff, use a demo contact and review the generated message before sending.
+1. If a seeded animal with a due checkup becomes available, open its Checkup drawer and compare it with Screen 1c; do not alter real records. Current database transition and validation behavior is covered by PGlite tests.
+2. If you want to verify the WhatsApp handoff, use a demo contact and review the generated message before sending. The action was not activated during QA to avoid opening an external site or initiating a share.
 
 No migration or data change is needed in production for PR #156. Keep the PR open; this verification does not authorize merging it.

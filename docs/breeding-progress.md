@@ -50,3 +50,5 @@ The preview now loads its breeding tables and seeded demo data. Staging contains
 - `4e78212d` gives breeding-history PDF columns readable labels.
 
 The latest visual pass also confirmed 390px page width without horizontal page overflow; the history table itself remains horizontally scrollable in its own container. Full automated check results and per-screen evidence are in `breeding-verification.md`.
+
+Final GitHub checks on `cc974ec1` passed: 173 test files / 703 tests, E2E 62 passed / 15 skipped, lint, TypeScript, static build, architecture checks and Netlify preview deployment.

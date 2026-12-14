@@ -23,6 +23,7 @@ it("shows expected milk entries as pending when today's records are missing", ()
   expect(screen.getByText("Aaj ka doodh abhi nahi likha")).toBeInTheDocument();
   expect(screen.getAllByRole("link", { name: "Doodh likhein" })[0]).toHaveAttribute("href", "/doodh");
   expect(screen.getByText("Today's Pending Tasks")).toBeInTheDocument();
+  expect(screen.getByText("16 Oct 2026", { exact: true }).closest("a")).toBeNull();
 });
 
 it("marks configured milk shifts complete when zero litre entries were recorded", () => {

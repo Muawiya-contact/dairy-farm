@@ -17,6 +17,8 @@ export type Animal = {
   breed: string | null; sex: "female" | "male"; category: "cow" | "heifer" | "calf" | "bull";
   birth_date: string | null; arrival_date: string | null; estimated_age_months_at_arrival: number | null;
   mother_id: string | null; purchase_date: string | null;
+  father_id?: string | null; mother_relation_note?: string | null; father_relation_note?: string | null;
+  herd_status?: string | null;
   purchase_price: number | null; seller_name: string | null; purchase_location: string | null; photo_path: string | null; photo_thumb_path?: string | null;
   source: "born" | "purchased" | "gift" | "transfer" | "other"; sire: string | null;
   milking_status: "milking" | "dry" | "none";
@@ -415,6 +417,18 @@ export async function updateAnimal(id: string, version: string, value: Database[
   const { data, error } = await getSupabase().from("animals").update(value).eq("id", id).eq("life_status", "active").eq("updated_at", version).select("id").maybeSingle();
   if (error) throw error;
   if (!data) throw new Error("ANIMAL_STALE");
+}
+
+export async function updateAnimalFamilyRelation(input: {
+  childId: string; expectedUpdatedAt: string; role: "mother" | "father"; parentId: string | null; note?: string | null;
+}): Promise<void> {
+  const values = input.role === "mother"
+    ? { mother_id: input.parentId, mother_relation_note: input.parentId ? input.note?.trim() || null : null }
+    : { father_id: input.parentId, father_relation_note: input.parentId ? input.note?.trim() || null : null };
+  const { data, error } = await getSupabase().from("animals").update(values)
+    .eq("id", input.childId).eq("updated_at", input.expectedUpdatedAt).select("id").maybeSingle();
+  if (error) throw error;
+  if (!data) throw new Error("ANIMAL_FAMILY_STALE");
 }
 
 export async function closeAnimal(input: {

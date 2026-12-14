@@ -307,12 +307,15 @@ export type Database = {
           estimated_age_months_at_arrival: number | null
           exit_date: string | null
           exit_reason: string | null
+          father_id: string | null
+          father_relation_note: string | null
           herd_status: string | null
           id: string
           is_demo: boolean
           life_status: string
           milking_status: string
           mother_id: string | null
+          mother_relation_note: string | null
           name: string | null
           notes: string | null
           purchase_date: string | null
@@ -338,12 +341,15 @@ export type Database = {
           estimated_age_months_at_arrival?: number | null
           exit_date?: string | null
           exit_reason?: string | null
+          father_id?: string | null
+          father_relation_note?: string | null
           herd_status?: string | null
           id?: string
           is_demo?: boolean
           life_status?: string
           milking_status?: string
           mother_id?: string | null
+          mother_relation_note?: string | null
           name?: string | null
           notes?: string | null
           purchase_date?: string | null
@@ -369,12 +375,15 @@ export type Database = {
           estimated_age_months_at_arrival?: number | null
           exit_date?: string | null
           exit_reason?: string | null
+          father_id?: string | null
+          father_relation_note?: string | null
           herd_status?: string | null
           id?: string
           is_demo?: boolean
           life_status?: string
           milking_status?: string
           mother_id?: string | null
+          mother_relation_note?: string | null
           name?: string | null
           notes?: string | null
           purchase_date?: string | null
@@ -402,6 +411,13 @@ export type Database = {
           {
             foreignKeyName: "animals_mother_id_fkey"
             columns: ["mother_id"]
+            isOneToOne: false
+            referencedRelation: "animals"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "animals_father_id_fkey"
+            columns: ["father_id"]
             isOneToOne: false
             referencedRelation: "animals"
             referencedColumns: ["id"]

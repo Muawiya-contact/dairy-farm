@@ -4,8 +4,9 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useQueryClient } from "@tanstack/react-query";
 import { useState, type FormEvent } from "react";
-import { amount, insertRow, updateAnimal, useFarmData, type Animal } from "@/lib/farm-data";
+import { amount, insertRow, updateAnimal, updateAnimalFamilyRelation, useFarmData, type Animal } from "@/lib/farm-data";
 import { animalAge } from "@/lib/animal-life";
+import { animalFamilyChildren, type AnimalParentRole } from "@/lib/animal-family";
 import { sortHealthEventsNewestFirst } from "@/lib/animal-profile";
 import { animalWeightChange, animalWeightHistory } from "@/lib/animal-weight-history";
 import { formatDay } from "@/lib/dates";
@@ -20,6 +21,7 @@ import AnimalMilkGraphTab, { type MilkGraphDay } from "./AnimalMilkGraphTab";
 import AnimalMilkTab from "./AnimalMilkTab";
 import type { AnimalMilkRecord } from "@/lib/animal-profile-milk";
 import AnimalEventsTab from "./AnimalEventsTab";
+import AnimalFamilyTab from "./AnimalFamilyTab";
 import { buildAnimalTimeline, buildUpcoming, currentStatusDays } from "@/lib/animal-timeline";
 import { ANIMAL_PHOTO_ACCEPT } from "@/lib/animal-photo-policy.mjs";
 import { uploadProcessedAnimalPhoto } from "@/lib/animal-photo-upload";
@@ -123,12 +125,27 @@ export default function AnimalProfilePhase2({ id }: { id: string }) {
   const upcoming = buildUpcoming(animal, timelineData, data.today);
   const overdue = upcoming.filter((item) => item.daysLeft < 0);
   const statusDays = currentStatusDays(animal, status, data.today);
-  const children = data.calvingOffspring.filter((child) => child.animal_id && data.calvings.some((calving) => calving.id === child.calving_id && calving.animal_id === id)).map((child) => data.animals.find((item) => item.id === child.animal_id)).filter(Boolean) as Animal[];
-  const parents = data.animals.filter((item) => item.id === animal.mother_id);
-  const siblings = animal.mother_id ? data.animals.filter((item) => item.mother_id === animal.mother_id && item.id !== animal.id) : [];
+  const calvingChildIds = new Set(data.calvingOffspring
+    .filter((child) => child.animal_id && data.calvings.some((calving) => calving.id === child.calving_id && calving.animal_id === id))
+    .map((child) => child.animal_id as string));
+  const familyChildren = animalFamilyChildren(animal, data.animals, calvingChildIds);
   const { latest, previous } = animalWeightChange(weights);
   const milkToday = allMilkByDay.find((row) => row.date === data.today);
   const activeTab = (next: Tab) => `/janwar/?id=${encodeURIComponent(id)}&tab=${next}`;
+  const persistFamilyRelation = async (child: Animal, role: AnimalParentRole, parentId: string | null, note: string | null) => {
+    if (busy) throw new Error("Abhi aik aur save chal raha hai.");
+    setBusy(true);
+    try {
+      await updateAnimalFamilyRelation({ childId: child.id, expectedUpdatedAt: child.updated_at, role, parentId, note });
+      await refreshFarmViews(qc, "animal");
+      const refreshed = await query.refetch();
+      if (refreshed.error) throw refreshed.error;
+    } finally { setBusy(false); }
+  };
+  const addFamilyChild = async (child: Animal, note: string) =>
+    persistFamilyRelation(child, animal.sex === "female" ? "mother" : "father", animal.id, note || null);
+  const removeFamilyChild = async (child: Animal, role: AnimalParentRole) =>
+    persistFamilyRelation(child, role, null, null);
   const orderedAnimals = [...data.animals].sort((a, b) => a.tag.localeCompare(b.tag, undefined, { numeric: true }));
   const position = orderedAnimals.findIndex((item) => item.id === id);
   const previousAnimal = position > 0 ? orderedAnimals[position - 1] : null;
@@ -146,7 +163,9 @@ export default function AnimalProfilePhase2({ id }: { id: string }) {
     <nav className="sticky top-0 z-10 grid grid-cols-2 gap-2 rounded-lg border border-line bg-paper/95 p-2 backdrop-blur sm:grid-cols-3 lg:grid-cols-6" aria-label="Animal profile tabs">{tabs.map((item) => <Link key={item} href={activeTab(item)} aria-current={tab === item ? "page" : undefined} className={`flex min-h-10 w-full items-center justify-center whitespace-nowrap rounded-md px-2 py-2 text-sm font-semibold ${tab === item ? "bg-ink text-white" : "text-muted hover:bg-ground"}`}>{englishLabels[item]} <span className="sr-only">{tabLabels[item]}</span></Link>)}</nav>
     {tab === "events" && <AnimalEventsTab items={events} upcoming={upcoming} today={data.today} onEditFarm={() => setEditOpen(true)} />}
     {tab === "weights" && <AnimalWeightsTab animalId={animal.id} history={weights} showSummary={false} />}
-    {tab === "family" && <Panel title="Family"><div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">{[...parents.map((item) => ({ item, relation: "Parent" })), ...siblings.map((item) => ({ item, relation: "Sibling" })), ...children.map((item) => ({ item, relation: "Child" }))].map(({ item, relation }) => <Link key={`${relation}-${item.id}`} href={`/janwar/?id=${item.id}`} className="rounded-xl border border-line p-3 hover:bg-ground"><div className="text-3xl">🐄</div><strong>{item.tag}</strong><p className="text-sm text-muted">{item.name || "--"} · {item.breed || "--"}</p><span className="text-xs font-semibold text-berseem">{relation}</span></Link>)}{!parents.length && !siblings.length && !children.length && <p className="text-muted">No family relations recorded.</p>}</div></Panel>}
+    {tab === "family" && <AnimalFamilyTab animal={animal} animals={data.animals} today={data.today}
+      breedingStatus={data.animalStatus.find((item) => item.id === animal.id)?.breeding_status} childRelations={familyChildren}
+      canEdit={can(access, "animals.edit")} busy={busy} onAdd={addFamilyChild} onRemove={removeFamilyChild} />}
     {tab === "milk" && (animal.sex === "male"
       ? <Panel title="Milk"><p className="text-muted">Milk records are available for female animals only.</p></Panel>
       : <AnimalMilkTab animal={animal} today={data.today} rows={milk} shiftConfig={data.milkShiftConfig} busy={busy} run={runMilk} initialDate={params.get("date")} canCreate={can(access, "milk.create")} canEdit={can(access, "milk.edit")} canDelete={can(access, "milk.delete")} />)}

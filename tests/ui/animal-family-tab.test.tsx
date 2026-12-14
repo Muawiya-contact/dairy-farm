@@ -26,7 +26,7 @@ it("matches the family layout, filters farm animals by tag, and saves a selected
 
   expect(screen.getByRole("heading", { name: "Family (Khandaan)" })).toBeInTheDocument();
   expect(screen.getByRole("heading", { name: "109" })).toBeInTheDocument();
-  expect(screen.getByText("Female", { selector: "span" })).toBeInTheDocument();
+  expect(screen.getByText("Mada", { selector: "span" })).toBeInTheDocument();
   expect(screen.getByText("Khushk")).toBeInTheDocument();
   expect(screen.getByRole("heading", { name: "Bachay (Children) · 0" })).toBeInTheDocument();
   expect(screen.getByText("No family relations recorded.")).toBeInTheDocument();
@@ -53,7 +53,7 @@ it("renders child cards with detail links and confirms removable family relation
     childRelations={[{ animal: child, role: "mother", note: "Born at farm", removable: true }]}
     canEdit busy={false} onAdd={vi.fn()} onRemove={onRemove} />);
 
-  const cardLink = screen.getByRole("link", { name: /214.*Female.*Heifer.*Holstein cross.*CHILD/i });
+  const cardLink = screen.getByRole("link", { name: /214.*Mada.*Heifer.*Holstein cross.*CHILD/i });
   expect(cardLink).toHaveAttribute("href", "/janwar?id=child");
   await user.click(screen.getByRole("button", { name: "Remove family relation for 214" }));
   expect(confirm).toHaveBeenCalledOnce();
@@ -63,7 +63,7 @@ it("renders child cards with detail links and confirms removable family relation
 it("shows a friendly database validation error and hides edit controls without permission", async () => {
   const user = userEvent.setup();
   const mother = animal("mother", "109");
-  const child = animal("child", "214");
+  const child = animal("child", "214", { birth_date: "2025-04-15", category: "heifer" });
   const onAdd = vi.fn().mockRejectedValue(new Error("ANIMAL_FAMILY_CYCLE"));
   const { rerender } = renderWithQuery(<AnimalFamilyTab animal={mother} animals={[mother, child]} today="2026-12-15" childRelations={[]}
     canEdit busy={false} onAdd={onAdd} onRemove={vi.fn()} />);

@@ -36,6 +36,13 @@ describe("animal family relationships", () => {
     const male = animal("male-parent", { sex: "male" });
     expect(animalFamilyCandidates(male, [male, animal("has-father", { father_id: "other" }), animal("open")], new Set()).map((row) => row.id))
       .toEqual(["open"]);
+
+    const datedParent = animal("dated-parent", { birth_date: "2020-01-01" });
+    const olderAnimal = animal("older", { birth_date: "2019-12-31" });
+    const sameDayAnimal = animal("same-day", { birth_date: "2020-01-01" });
+    const youngerAnimal = animal("younger", { birth_date: "2020-01-02" });
+    expect(animalFamilyCandidates(datedParent, [datedParent, olderAnimal, sameDayAnimal, youngerAnimal], new Set()).map((row) => row.id))
+      .toEqual(["younger"]);
   });
 
   it("uses animal species, category and status to produce family labels", () => {

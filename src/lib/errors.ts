@@ -128,6 +128,7 @@ const messages: [RegExp, string][] = [
   [/ANIMAL_FAMILY_PARENT_ROLE_INVALID/i, "Walida ke liye female aur Walid ke liye male janwar chunein."],
   [/ANIMAL_FAMILY_PARENT_ALREADY_SET/i, "Is bachche ki yeh family relation pehle se darj hai. Pehle purana relation hataein."],
   [/ANIMAL_FAMILY_PARENT_NOT_FOUND/i, "Chuna hua janwar ab mojood nahi. Fehrist refresh karke dobara chunein."],
+  [/ANIMAL_FAMILY_CHILD_NOT_YOUNGER/i, "Bachche ki paidaish ki tareekh walidain se baad ki honi chahiye."],
   [/ANIMAL_FAMILY_STALE|ANIMAL_STALE/i, "Yeh janwar kisi aur ne badla hai. Fehrist refresh karke dobara koshish karein."],
   [/CALF_BIRTH_IMMUTABLE/i, "Calving record se linked bachche ki walida yahan se nahi hata sakte."],
   [/ANIMAL_MILK_NOT_ALLOWED/i, "Doodh record karne ki ijazat nahi hai."],

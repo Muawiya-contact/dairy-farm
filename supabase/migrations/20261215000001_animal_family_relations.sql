@@ -20,6 +20,7 @@ declare
   v_parent_id uuid;
   v_role text;
   v_parent_sex text;
+  v_parent_birth_date date;
   v_cycle boolean;
 begin
   -- Serialize graph edits so two concurrent valid-looking edits cannot form a cycle.
@@ -48,11 +49,14 @@ begin
   loop
     if v_parent_id = new.id then raise exception 'ANIMAL_FAMILY_SELF_PARENT'; end if;
 
-    select sex into v_parent_sex from public.animals where id = v_parent_id;
+    select sex, birth_date into v_parent_sex, v_parent_birth_date from public.animals where id = v_parent_id;
     if not found then raise exception 'ANIMAL_FAMILY_PARENT_NOT_FOUND'; end if;
     if (v_role = 'mother' and v_parent_sex <> 'female')
        or (v_role = 'father' and v_parent_sex <> 'male') then
       raise exception 'ANIMAL_FAMILY_PARENT_ROLE_INVALID';
+    end if;
+    if new.birth_date is not null and v_parent_birth_date is not null and new.birth_date <= v_parent_birth_date then
+      raise exception 'ANIMAL_FAMILY_CHILD_NOT_YOUNGER';
     end if;
 
     with recursive ancestors(id) as (

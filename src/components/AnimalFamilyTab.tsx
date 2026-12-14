@@ -25,7 +25,7 @@ function FamilyPhoto({ animal, size }: { animal: Animal; size: "large" | "small"
   </div>;
 }
 
-function animalGender(animal: Animal) { return animal.sex === "female" ? "Female" : "Male"; }
+function animalGender(animal: Animal) { return animal.sex === "female" ? "Mada" : "Nar"; }
 function animalDetails(animal: Animal, today: string) {
   return `${animalGender(animal)} · ${animalFamilyCategory(animal)} · ${animalAge(animal, today)}`;
 }
@@ -140,7 +140,7 @@ export default function AnimalFamilyTab({
           </button>)}
           {!results.length && <p className="px-3 py-3 text-sm text-muted">Koi munasib janwar nahi mila.</p>}
         </div>
-        <p className="mt-1 text-xs text-muted">Farm ke janwaron mein se chunein. {animal.tag} {animal.sex === "female" ? "female hai, is liye woh in bachon ki Walida banegi." : "male hai, is liye woh in bachon ka Walid banega."}</p>
+        <p className="mt-1 text-xs text-muted">Farm ke janwaron mein se chunein. {animal.tag} {animal.sex === "female" ? "mada hai, is liye woh in bachon ki Walida banegi." : "nar hai, is liye woh in bachon ka Walid banega."}</p>
         <label htmlFor="family-relation-note" className="mt-4 block text-sm font-semibold">Note (optional)</label>
         <textarea id="family-relation-note" maxLength={1000} value={note} onChange={(event) => setNote(event.target.value)} rows={3}
           className="mt-1 w-full rounded-lg border border-line px-3 py-2" />

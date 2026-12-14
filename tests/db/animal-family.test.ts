@@ -65,6 +65,14 @@ describe("animal family relationships", () => {
     await expectRejected("update public.animals set father_relation_note=$1 where id=$2", ["x".repeat(1001), child], /animals_family_notes_length/);
   });
 
+  it("rejects a child with a birth date at or before a known parent's birth date", async () => {
+    const mother = await animal("FAMILY-DATE-MOTHER", "female");
+    const olderChild = await animal("FAMILY-DATE-OLDER", "male");
+    await db.query("update public.animals set birth_date='2020-01-01' where id=$1", [mother]);
+    await db.query("update public.animals set birth_date='2020-01-01' where id=$1", [olderChild]);
+    await expectRejected("update public.animals set mother_id=$1 where id=$2", [mother, olderChild], /ANIMAL_FAMILY_CHILD_NOT_YOUNGER/);
+  });
+
   it("does not grant anonymous family writes outside the demo preview", async () => {
     const mother = await animal("FAMILY-RLS-MOTHER", "female");
     const child = await animal("FAMILY-RLS-CHILD", "female");

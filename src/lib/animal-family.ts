@@ -53,6 +53,7 @@ export function animalFamilyCandidates(parent: Animal, animals: Animal[], existi
   return animals.filter((animal) => animal.id !== parent.id
     && !existingChildIds.has(animal.id)
     && !ancestors.has(animal.id)
+    && !(parent.birth_date && animal.birth_date && animal.birth_date <= parent.birth_date)
     && (role === "mother" ? !animal.mother_id : !animal.father_id))
     .sort(compareAnimalTags);
 }

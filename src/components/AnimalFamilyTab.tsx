@@ -130,7 +130,7 @@ export default function AnimalFamilyTab({
         className="my-auto w-full max-w-[616px] rounded-2xl bg-white p-5 text-ink shadow-2xl sm:p-7">
         <h2 id="add-family-relation-title" className="text-xl font-bold">Add Family Relation</h2>
         <p className="mt-1 text-sm text-muted">Janwar {animal.tag} ka bachcha (Child) jodein</p>
-        <label htmlFor="family-child-search" className="mt-4 block text-sm font-semibold">Bachcha chunein</label>
+        <label htmlFor="family-child-search" className="mt-3 block text-sm font-semibold">Bachcha chunein</label>
         <input id="family-child-search" type="search" autoFocus value={search} onChange={(event) => { setSearch(event.target.value); setSelectedId(""); }}
           placeholder="Tag number search karein" className="mt-1 min-h-11 w-full rounded-lg border border-[#1f6b46] px-3 outline-none focus:ring-2 focus:ring-[#1f6b46]/25" />
         <div className="mt-1 max-h-40 overflow-y-auto rounded-lg border border-line" role="listbox" aria-label="Farm ke janwar">
@@ -141,9 +141,9 @@ export default function AnimalFamilyTab({
           {!results.length && <p className="px-3 py-3 text-sm text-muted">Koi munasib janwar nahi mila.</p>}
         </div>
         <p className="mt-1 text-xs text-muted">Farm ke janwaron mein se chunein. {animal.tag} {animal.sex === "female" ? "mada hai, is liye woh in bachon ki Walida banegi." : "nar hai, is liye woh in bachon ka Walid banega."}</p>
-        <label htmlFor="family-relation-note" className="mt-4 block text-sm font-semibold">Note (optional)</label>
-        <textarea id="family-relation-note" maxLength={1000} value={note} onChange={(event) => setNote(event.target.value)} rows={3}
-          className="mt-1 w-full rounded-lg border border-line px-3 py-2" />
+        <label htmlFor="family-relation-note" className="mt-3 block text-sm font-semibold">Note (optional)</label>
+        <textarea id="family-relation-note" maxLength={1000} value={note} onChange={(event) => setNote(event.target.value)} rows={2}
+          className="mt-1 min-h-[54px] w-full rounded-lg border border-line px-3 py-2 text-sm" />
         {error && <p role="alert" className="mt-3 text-sm font-medium text-udhaar">{error}</p>}
         <div className="mt-4 flex justify-end gap-2">
           <button type="button" onClick={closeDialog} disabled={busy} className="min-h-11 rounded-lg border border-line px-4 font-semibold disabled:opacity-50">Cancel</button>

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useSyncExternalStore, type MouseEvent } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore, type MouseEvent } from "react";
 import Link from "next/link";
 import { useQuery } from "@tanstack/react-query";
 import { BellIcon } from "./icons";
@@ -33,6 +33,22 @@ export function HerdReminders({ onNavigate }: { onNavigate?: (event: MouseEvent<
   const [open, setOpen] = useState(false);
   const ready = useSyncExternalStore(subscribeHydration, clientSnapshot, serverSnapshot);
   const [localRead, setLocalRead] = useState<{ date: string; ids: string[] } | null>(null);
+  const containerRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const closeOnOutsidePointer = (event: PointerEvent) => {
+      if (!containerRef.current?.contains(event.target as Node)) setOpen(false);
+    };
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setOpen(false);
+    };
+    document.addEventListener("pointerdown", closeOnOutsidePointer);
+    document.addEventListener("keydown", closeOnEscape);
+    return () => {
+      document.removeEventListener("pointerdown", closeOnOutsidePointer);
+      document.removeEventListener("keydown", closeOnEscape);
+    };
+  }, [open]);
   const query = useQuery({ queryKey: ["herd-alerts", date], queryFn: () => loadHerdAlerts(date), staleTime: 15_000 });
   let savedIds: string[] = [];
   if (ready) {
@@ -51,7 +67,7 @@ export function HerdReminders({ onNavigate }: { onNavigate?: (event: MouseEvent<
   const markRead = (id: string) => setReadIds([...readIds, id]);
   const markAllRead = () => setReadIds([...readIds, ...alerts.map(alertId)]);
 
-  return <div className="relative shrink-0">
+  return <div ref={containerRef} className="relative shrink-0">
     <button type="button" aria-label={unreadCount ? `${unreadCount} unread notifications` : "Notifications"} aria-expanded={open} aria-controls="herd-reminder-list"
       onClick={() => setOpen((current) => !current)} className="relative flex min-h-11 min-w-11 items-center justify-center rounded-full border border-line bg-white text-berseem shadow-sm hover:bg-berseem-soft">
       <BellIcon width={20} height={20} />

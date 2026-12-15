@@ -81,7 +81,8 @@ Preview viewport checks used Browser Use. Screenshots from this QA pass were sav
 
 ## Data, API and migration evidence
 
-- Migrations in this PR: `20261212000005`, `20261212000006`, `20261213000000`, `20261213100000`, `20261213110000`, `20261213120000`, `20261213130000`, `20261213135000`, `20261213140000` (see `docs/breeding-progress.md`). Read-only staging history shows all nine local and remote versions aligned. Staging also reports remote-only `20261212000004` and `20261212130000` from open PR #155; neither is part of this branch. Production was not changed.
+- Original migrations in this PR: `20261212000005`, `20261212000006`, `20261213000000`, `20261213100000`, `20261213110000`, `20261213120000`, `20261213130000`, `20261213135000`, `20261213140000` (see `docs/breeding-progress.md`). The Dec 13 parity confirmation applied to that earlier branch head. This follow-up adds `20261215181311` to fix tracked-semen saves without granting direct inventory table updates.
+- Current staging parity check on Dec 15 is blocked: local main has unapplied `20261213000001`–`20261213000004`, and staging has remote-only `20261213000005` and `20261213150000`. `supabase db push --dry-run --skip-vault --project-ref dlirssfoazlxzyamsltv` returned `DbPushMissingLocalError`; no migration was applied. Staging schema/history must be reconciled before this PR's migration can be applied. The read-only CLI check did not expose the Supabase account identity. Production was not changed.
 - Seed: synthetic/demo data in `supabase/seed/dev-demo.sql`; manual preview QA did not save records or settings.
 - Local database tests use PGlite. They cover settings, constraints, transactions/rollback, audit snapshots, inventory use, history, reminders, idempotency and no-side-effect cases.
 
@@ -93,12 +94,16 @@ Preview viewport checks used Browser Use. Screenshots from this QA pass were sav
 | `npx eslint src/lib/export-data.ts tests/export-data.test.ts` | PASS. |
 | `npx tsc --noEmit` | PASS. |
 | `git diff --check` | PASS before the PDF-heading commit; recheck after docs update. |
+| `npm test -- tests/db/breeding-entry-workflow.test.ts tests/unit/errors.test.ts` | PASS — 2 files / 13 tests, including demo-role tracked-semen save with direct table update denied. |
+| `npm run check` on this follow-up | PASS — 176 files / 748 tests, lint (0 errors; 4 existing warnings), TypeScript, and production static build. |
+| Browser Use local form check | PASS — `browser-use --doctor`; `/breeding/new/` loads, required fields block an empty save. No shared staging record was submitted. |
 | Full CI on parent `201d6c87` | PASS — `npm test`: 173 files / 702 tests; E2E: 62 passed / 15 skipped; lint, TypeScript, production static build, architecture checks and Netlify preview passed. |
-| Checks on current head `4e78212d` | Pending at time this file was written; check PR #156 before merge. |
+| Current PR CI / refreshed preview | Pending push. A successful tracked-semen save cannot be confirmed on staging until migration-history drift is reconciled and `20261215181311` is applied there. |
 
 ## Remaining browser checks
 
 1. If a seeded animal with a due checkup becomes available, open its Checkup drawer and compare it with Screen 1c; do not alter real records. Current database transition and validation behavior is covered by PGlite tests.
 2. If you want to verify the WhatsApp handoff, use a demo contact and review the generated message before sending. The action was not activated during QA to avoid opening an external site or initiating a share.
+3. After staging migration history is reconciled and this PR migration is applied, retry a tracked-semen breeding save in the preview. Staging was not mutated for this check because the CLI dry-run found missing remote migration files.
 
 No migration or data change is needed in production for PR #156. Keep the PR open; this verification does not authorize merging it.

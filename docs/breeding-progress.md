@@ -18,7 +18,7 @@ The supplied guide controls behavior and the nine `breeding-screens/` images con
 
 ## Schema and data
 
-All nine breeding migrations in this PR are present in staging project `dairy-staging` (`dlirssfoazlxzyamsltv`):
+The original nine breeding migrations below were confirmed in staging on 13 Dec, before this follow-up. The current fix adds `20261215181311_breeding_inventory_lock_permissions.sql`; that migration has **not** been applied.
 
 1. `20261212000005_breeding_dashboard.sql`
 2. `20261212000006_breeding_dashboard_compact_ui.sql`
@@ -30,7 +30,9 @@ All nine breeding migrations in this PR are present in staging project `dairy-st
 8. `20261213135000_breeding_legacy_calf_status.sql`
 9. `20261213140000_breeding_history.sql`
 
-Read-only `supabase migration list --linked` confirmed all nine breeding versions match between this branch and staging. Staging also has two remote-only versions owned by open PR #155 (`20261212000004` and `20261212130000`); they are not in this branch. The preview loads breeding tables and seeded demo data. QA used only that demo data and did not submit live record mutations. Production schema/data were not touched. Schema behavior is also tested with local PGlite fixtures.
+On 15 Dec, after merging the latest `main`, read-only `supabase migration list --project-ref dlirssfoazlxzyamsltv` showed staging history drift: main has four unapplied worker migrations (`20261213000001`–`20261213000004`), while staging has two versions absent from main (`20261213000005` from PR #167 and `20261213150000` from PR #164). The required `supabase db push --dry-run --skip-vault --project-ref dlirssfoazlxzyamsltv` stopped with `DbPushMissingLocalError` because those remote versions are missing locally. No migration was applied; the staging branch lineage must be reconciled before the new fix can be deployed there. The CLI did not expose the Supabase account identity during the read-only check. Production schema/data were not touched.
+
+The reported save error was traced to `insert_breeding_record` using `SELECT ... FOR UPDATE` on `inventory_items` under the demo `anon` role. PostgreSQL requires table UPDATE privileges for that lock, and the inventory design intentionally denies direct demo-role updates. The follow-up removes the redundant outer lock; `record_inventory_usage` keeps the authoritative lock and stock validation inside its guarded security-definer RPC. It does not grant direct inventory table writes. A PGlite regression case exercises the save as `anon` and confirms direct UPDATE stays denied.
 
 ## Decisions and assumptions
 
@@ -50,7 +52,8 @@ Read-only `supabase migration list --linked` confirmed all nine breeding version
 - `699a2e4e` matches responsive action-drawer sizing.
 - `201d6c87` keeps mobile dashboard search full width.
 - `4e78212d` gives breeding-history PDF columns readable labels.
+- `20261215181311` fixes tracked-semen saves for the demo role without widening inventory table grants; permission failures now show a safe Roman Urdu message instead of the development error overlay.
 
 The latest visual pass also confirmed 390px page width without horizontal page overflow; the history table itself remains horizontally scrollable in its own container. Full automated check results and per-screen evidence are in `breeding-verification.md`.
 
-Final GitHub checks on `cc974ec1` passed: 173 test files / 703 tests, E2E 62 passed / 15 skipped, lint, TypeScript, static build, architecture checks and Netlify preview deployment. Commit `8fff36cb` removes the unrelated optional milk-quality migration from this branch; its validation is running.
+The last full GitHub checks before this follow-up passed on the earlier PR head: 173 test files / 703 tests, E2E 62 passed / 15 skipped, lint, TypeScript, static build, architecture checks and Netlify preview deployment. This follow-up passes `npm run check`: 176 test files / 748 tests, lint (0 errors; four existing warnings), TypeScript, and static build. Browser Use confirmed `/breeding/new/` renders and native required-field validation prevents an empty submission. No record was submitted from the browser. The current preview cannot verify a successful tracked-semen save until staging migration history is reconciled and this migration is applied there.

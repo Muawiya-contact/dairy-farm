@@ -47,6 +47,13 @@ describe("friendly database errors", () => {
     expect(friendlyError({ message: "EXPENSE_LINK_IMMUTABLE" })).toContain("stock ki khareed se jura kharcha");
   });
 
+  it("shows permission failures safely without triggering the dev error overlay", () => {
+    const spy = vi.spyOn(console, "error").mockImplementation(() => {});
+    expect(friendlyError({ code: "42501", message: "permission denied for table inventory_items" })).toContain("ijazat nahi");
+    expect(spy).not.toHaveBeenCalled();
+    spy.mockRestore();
+  });
+
   it("hides unknown database details and logs once", () => {
     const spy = vi.spyOn(console, "error").mockImplementation(() => {});
     const error = new Error("private database details");

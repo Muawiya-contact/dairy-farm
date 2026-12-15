@@ -124,6 +124,10 @@ const messages: [RegExp, string][] = [
     "Janwar ka record nahi mila. Profile reload karein.",
   ],
   [
+    /42501|permission denied|row-level security/i,
+    "Is record ko save karne ki ijazat nahi. Farm admin se permissions check karwayein.",
+  ],
+  [
     /INVENTORY_NOT_ALLOWED/i,
     "Sirf farm ka maalik ya ijazat yafta user stock badal sakta hai.",
   ],

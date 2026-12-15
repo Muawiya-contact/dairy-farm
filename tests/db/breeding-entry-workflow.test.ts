@@ -40,7 +40,11 @@ test("breeding entry saves species-scoped semen and computes the next attempt", 
     const { rows: itemRows } = await db.query<{ id: string }>("insert into public.inventory_items(name,category_id,base_unit,item_type) values('Semen QA',$1,'piece','consumable') returning id", [categoryRows[0].id]);
     await db.query(`insert into public.inventory_movements(item_id,movement_date,movement_type,quantity_delta,entered_quantity,entered_unit,stock_unit,recorded_stock_before,recorded_stock_after,request_id,request_payload)
       values($1,'2026-12-12','opening',1,1,'piece','piece',0,1,gen_random_uuid(),'{}'::jsonb)`, [itemRows[0].id]);
+    await db.exec("set role anon");
+    await expect(db.query("update public.inventory_items set name='Unauthorized semen edit' where id=$1", [itemRows[0].id]))
+      .rejects.toThrow(/permission denied/i);
     const { rows } = await record({ p_animal_id: cow });
+    await db.exec("reset role");
     expect(rows[0].id).toBeTruthy();
     const saved = await db.query<{ service_date: string; attempt_number: number; method: string; service_shift: string; service_time: string | null; ultrasound_due: string; checkup_due: string; semen_name: string }>(`
       select service_date::text, attempt_number, method, service_shift, service_time::text, ultrasound_due::text, checkup_due::text, semen_name

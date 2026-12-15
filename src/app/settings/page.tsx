@@ -38,7 +38,7 @@ import type { Locale } from "@/lib/i18n";
 
 type SectionId = "farm" | "milk" | "breeding" | "reminders" | "accounts" | "month" | "team" | "data" | "language";
 type SettingsDraft = {
-  farm_name: string; owner_name: string; contact_phone: string; default_milk_rate: string; whatsapp_footer: string; farm_logo_data?: string | null;
+  farm_name: string; farm_address: string; owner_name: string; contact_phone: string; default_milk_rate: string; whatsapp_footer: string; farm_logo_data?: string | null;
   ultrasound_days: string; checkup_days: string; dry_off_days: string; calving_days: string; fresh_days: string;
   reminder_days: string; calving_reminder_days: string; milk_drop_threshold_percent: string;
   gyarhwin_reminder_enabled: boolean; hijri_date_adjustment: string; eid_fitr_start_date: string; eid_adha_start_date: string;
@@ -114,7 +114,7 @@ function AdminProfilePhoto() {
 
 function makeDraft(settings: LoadedFarmSettings): SettingsDraft {
   return {
-    farm_name: settings.farm_name, owner_name: settings.owner_name, contact_phone: settings.contact_phone,
+    farm_name: settings.farm_name, farm_address: settings.farm_address ?? "", owner_name: settings.owner_name, contact_phone: settings.contact_phone,
     default_milk_rate: String(settings.default_milk_rate), whatsapp_footer: settings.whatsapp_footer,
     ultrasound_days: String(settings.ultrasound_days), checkup_days: String(settings.checkup_days), dry_off_days: String(settings.dry_off_days),
     calving_days: String(settings.calving_days), fresh_days: String(settings.fresh_days), reminder_days: String(settings.reminder_days),
@@ -127,7 +127,7 @@ function makeDraft(settings: LoadedFarmSettings): SettingsDraft {
 
 function toSettings(draft: SettingsDraft): Omit<FarmSettings, "id"> {
   return {
-    farm_name: draft.farm_name.trim(), owner_name: draft.owner_name.trim(), contact_phone: draft.contact_phone.trim(),
+    farm_name: draft.farm_name.trim(), farm_address: draft.farm_address.trim(), owner_name: draft.owner_name.trim(), contact_phone: draft.contact_phone.trim(),
     default_milk_rate: parseAmount(draft.default_milk_rate), whatsapp_footer: draft.whatsapp_footer.trim(),
     ultrasound_days: Number(draft.ultrasound_days), checkup_days: Number(draft.checkup_days), dry_off_days: Number(draft.dry_off_days),
     calving_days: Number(draft.calving_days), fresh_days: Number(draft.fresh_days), reminder_days: Number(draft.reminder_days),
@@ -278,6 +278,7 @@ function FarmFields({ draft, setDraft, pending, logoSupported, showOwnerPhoto }:
         <label className="min-w-0 font-semibold"><SettingField icon={BarnIcon}>Farm ka naam</SettingField><input required maxLength={120} disabled={pending} placeholder="Farm ka naam" value={draft.farm_name} onChange={(event) => setDraft("farm_name", event.target.value)} className={inputClass} /></label>
         <label className="min-w-0 font-semibold"><SettingField icon={PeopleIcon}>Maalik ka naam</SettingField><input maxLength={120} disabled={pending} placeholder="Maalik ka naam" value={draft.owner_name} onChange={(event) => setDraft("owner_name", event.target.value)} className={inputClass} /></label>
         <label className="min-w-0 font-semibold"><SettingField icon={PhoneIcon}>Contact number</SettingField><input type="tel" inputMode="tel" disabled={pending} placeholder="03xxxxxxxxx (optional)" value={draft.contact_phone} onChange={(event) => setDraft("contact_phone", event.target.value)} className={inputClass} /><span className="mt-1 block text-xs font-normal text-muted">Bill aur receipt par nazar aayega.</span></label>
+        <label className="min-w-0 font-semibold"><SettingField icon={BarnIcon}>Farm ka pata</SettingField><input maxLength={200} disabled={pending} placeholder="Gaon, shehar" value={draft.farm_address} onChange={(event) => setDraft("farm_address", event.target.value)} className={inputClass} /><span className="mt-1 block text-xs font-normal text-muted">Worker profile aur card par shamil hoga.</span></label>
         <NumberStepper id="settings-rate" label="Doodh ka rate" icon={TagIcon} value={draft.default_milk_rate} min={0.01} max={99_999_999.99} step={0.01} suffix="Rs/L" disabled={pending} onChange={(value) => setDraft("default_milk_rate", value)} />
         <label className="settings-farm-whatsapp min-w-0 font-semibold"><SettingField icon={WhatsappIcon}>WhatsApp bill paigham</SettingField><input maxLength={300} disabled={pending} placeholder="Bill ke neeche paigham" value={draft.whatsapp_footer} onChange={(event) => setDraft("whatsapp_footer", event.target.value)} className={inputClass} /><span className="mt-1 block text-xs font-normal text-muted">Bill aur receipt ke akhir mein yahi paigham aayega.</span></label>
       </div>

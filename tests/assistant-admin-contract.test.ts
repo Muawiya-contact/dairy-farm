@@ -1,6 +1,7 @@
 import { expect, test } from "vitest";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
+import { workerAccessFromSuperWorker } from "@/lib/workers";
 
 const source = (file: string) => readFileSync(resolve(file), "utf8");
 
@@ -48,4 +49,12 @@ test("CNIC documents appear only in the owner worker-details view", () => {
   expect(screen).toContain("Private CNIC (owner only)");
   expect(screen).toContain("signedWorkerIdCardUrl");
   expect(screen).toContain("worker, list aur PDF mein nahi aate");
+});
+
+test("Workers page preserves the production Super-worker membership flag", () => {
+  expect(workerAccessFromSuperWorker({
+    staff_id: "staff-1",
+    member_id: "member-1",
+    is_super_worker: true,
+  })).toEqual({ staff_id: "staff-1", id: "member-1", is_active: true });
 });

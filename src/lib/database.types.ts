@@ -1790,6 +1790,7 @@ export type Database = {
           eid_adha_start_date: string | null
           eid_fitr_start_date: string | null
           farm_name: string
+          farm_address: string
           fresh_days: number
           go_live_date: string
           gyarhwin_reminder_enabled: boolean
@@ -1814,6 +1815,7 @@ export type Database = {
           eid_adha_start_date?: string | null
           eid_fitr_start_date?: string | null
           farm_name?: string
+          farm_address?: string
           fresh_days?: number
           go_live_date?: string
           gyarhwin_reminder_enabled?: boolean
@@ -1838,6 +1840,7 @@ export type Database = {
           eid_adha_start_date?: string | null
           eid_fitr_start_date?: string | null
           farm_name?: string
+          farm_address?: string
           fresh_days?: number
           go_live_date?: string
           gyarhwin_reminder_enabled?: boolean
@@ -1858,6 +1861,8 @@ export type Database = {
           address: string | null
           created_at: string
           email: string | null
+          duties: string | null
+          emergency_contact: string | null
           id: string
           joined_on: string
           monthly_salary: number
@@ -1866,6 +1871,7 @@ export type Database = {
           photo_path: string | null
           retired_on: string | null
           role: string | null
+          staff_no: number
           updated_at: string
         }
         Insert: {
@@ -1873,6 +1879,8 @@ export type Database = {
           address?: string | null
           created_at?: string
           email?: string | null
+          duties?: string | null
+          emergency_contact?: string | null
           id?: string
           joined_on?: string
           monthly_salary?: number
@@ -1881,6 +1889,7 @@ export type Database = {
           photo_path?: string | null
           retired_on?: string | null
           role?: string | null
+          staff_no?: number
           updated_at?: string
         }
         Update: {
@@ -1888,6 +1897,8 @@ export type Database = {
           address?: string | null
           created_at?: string
           email?: string | null
+          duties?: string | null
+          emergency_contact?: string | null
           id?: string
           joined_on?: string
           monthly_salary?: number
@@ -1896,9 +1907,22 @@ export type Database = {
           photo_path?: string | null
           retired_on?: string | null
           role?: string | null
+          staff_no?: number
           updated_at?: string
         }
         Relationships: []
+      }
+      staff_employment_periods: {
+        Row: { created_at: string; ended_on: string | null; id: string; staff_id: string; started_on: string }
+        Insert: { created_at?: string; ended_on?: string | null; id?: string; staff_id: string; started_on: string }
+        Update: { created_at?: string; ended_on?: string | null; id?: string; staff_id?: string; started_on?: string }
+        Relationships: [{ foreignKeyName: "staff_employment_periods_staff_id_fkey"; columns: ["staff_id"]; isOneToOne: false; referencedRelation: "staff"; referencedColumns: ["id"] }]
+      }
+      worker_document_issues: {
+        Row: { created_at: string; doc_type: "profile" | "letter" | "card"; id: string; issued_by: string; issued_on: string; note: string | null; ref_no: string; request_id: string; staff_id: string | null }
+        Insert: { created_at?: string; doc_type: "profile" | "letter" | "card"; id?: string; issued_by: string; issued_on?: string; note?: string | null; ref_no: string; request_id: string; staff_id?: string | null }
+        Update: { created_at?: string; doc_type?: "profile" | "letter" | "card"; id?: string; issued_by?: string; issued_on?: string; note?: string | null; ref_no?: string; request_id?: string; staff_id?: string | null }
+        Relationships: [{ foreignKeyName: "worker_document_issues_staff_id_fkey"; columns: ["staff_id"]; isOneToOne: false; referencedRelation: "staff"; referencedColumns: ["id"] }]
       }
       staff_private: {
         Row: {

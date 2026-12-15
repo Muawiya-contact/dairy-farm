@@ -233,6 +233,9 @@ export function WorkerFormDrawer({
                 </div>
               )}
             </div>
+            <p className="rounded-lg bg-berseem-soft px-3 py-2 text-sm font-semibold text-berseem-deep">
+              Worker ID: {worker ? `W-${String(worker.staff_no).padStart(4, "0")} · permanent` : "milega save ke baad"}
+            </p>
             <div className="grid gap-4 sm:grid-cols-2">
               <label className="text-sm font-semibold">
                 2 · Naam <span className="text-udhaar">zaroori</span>
@@ -307,6 +310,14 @@ export function WorkerFormDrawer({
                 placeholder="Chak 64, Khanewal"
                 className={field}
               />
+            </label>
+            <label className="text-sm font-semibold">
+              Kaam ki tafseel <span className="font-normal text-muted">optional</span>
+              <textarea name="duties" maxLength={300} defaultValue={worker?.duties ?? ""} className={field} />
+            </label>
+            <label className="text-sm font-semibold">
+              Hangami rabta <span className="font-normal text-muted">optional</span>
+              <input name="emergency_contact" maxLength={120} defaultValue={worker?.emergency_contact ?? ""} className={field} />
             </label>
             <fieldset>
               <legend className="text-sm font-semibold">

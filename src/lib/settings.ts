@@ -11,7 +11,7 @@ export type FarmSettings = Pick<SettingsRow,
   "checkup_days" | "dry_off_days" | "calving_days" | "fresh_days" | "whatsapp_footer" |
   "reminder_days" | "calving_reminder_days" | "milk_drop_threshold_percent" |
   "gyarhwin_reminder_enabled" | "hijri_date_adjustment" |
-  "eid_fitr_start_date" | "eid_adha_start_date"> & { id: 1; farm_logo_data?: string | null };
+  "eid_fitr_start_date" | "eid_adha_start_date"> & { id: 1; farm_address?: string; farm_logo_data?: string | null };
 export type LoadedFarmSettings = FarmSettings & Pick<SettingsRow, "go_live_date"> & {
   last_backup_at?: string | null;
   backup_reminder_supported?: boolean;
@@ -28,6 +28,7 @@ export const breedingFields = [
 
 export function validateSettings(input: Omit<FarmSettings, "id">): string | null {
   if (!input.farm_name.trim()) return "Farm ka naam likhein.";
+  if ((input.farm_address ?? "").length > 200) return "Farm ka pata 200 huroof tak likhein.";
   if (input.farm_logo_data != null && !isFarmLogoData(input.farm_logo_data)) return "Farm ka logo sahi format mein chunein.";
   try { normalizePhone(input.contact_phone); }
   catch (error) { return (error as Error).message; }
@@ -63,10 +64,10 @@ export function validateSettings(input: Omit<FarmSettings, "id">): string | null
   return null;
 }
 
-const columns = "id,farm_name,owner_name,contact_phone,go_live_date,last_backup_at,farm_logo_data,default_milk_rate,ultrasound_days,checkup_days,dry_off_days,calving_days,fresh_days,reminder_days,calving_reminder_days,milk_drop_threshold_percent,whatsapp_footer,gyarhwin_reminder_enabled,hijri_date_adjustment,eid_fitr_start_date,eid_adha_start_date";
-const columnsWithoutFarmLogo = "id,farm_name,owner_name,contact_phone,go_live_date,last_backup_at,default_milk_rate,ultrasound_days,checkup_days,dry_off_days,calving_days,fresh_days,reminder_days,calving_reminder_days,milk_drop_threshold_percent,whatsapp_footer,gyarhwin_reminder_enabled,hijri_date_adjustment,eid_fitr_start_date,eid_adha_start_date";
-const columnsWithoutBackup = "id,farm_name,owner_name,contact_phone,go_live_date,farm_logo_data,default_milk_rate,ultrasound_days,checkup_days,dry_off_days,calving_days,fresh_days,reminder_days,calving_reminder_days,milk_drop_threshold_percent,whatsapp_footer,gyarhwin_reminder_enabled,hijri_date_adjustment,eid_fitr_start_date,eid_adha_start_date";
-const columnsWithoutLogoOrBackup = "id,farm_name,owner_name,contact_phone,go_live_date,default_milk_rate,ultrasound_days,checkup_days,dry_off_days,calving_days,fresh_days,reminder_days,calving_reminder_days,milk_drop_threshold_percent,whatsapp_footer,gyarhwin_reminder_enabled,hijri_date_adjustment,eid_fitr_start_date,eid_adha_start_date";
+const columns = "id,farm_name,farm_address,owner_name,contact_phone,go_live_date,last_backup_at,farm_logo_data,default_milk_rate,ultrasound_days,checkup_days,dry_off_days,calving_days,fresh_days,reminder_days,calving_reminder_days,milk_drop_threshold_percent,whatsapp_footer,gyarhwin_reminder_enabled,hijri_date_adjustment,eid_fitr_start_date,eid_adha_start_date";
+const columnsWithoutFarmLogo = "id,farm_name,farm_address,owner_name,contact_phone,go_live_date,last_backup_at,default_milk_rate,ultrasound_days,checkup_days,dry_off_days,calving_days,fresh_days,reminder_days,calving_reminder_days,milk_drop_threshold_percent,whatsapp_footer,gyarhwin_reminder_enabled,hijri_date_adjustment,eid_fitr_start_date,eid_adha_start_date";
+const columnsWithoutBackup = "id,farm_name,farm_address,owner_name,contact_phone,go_live_date,farm_logo_data,default_milk_rate,ultrasound_days,checkup_days,dry_off_days,calving_days,fresh_days,reminder_days,calving_reminder_days,milk_drop_threshold_percent,whatsapp_footer,gyarhwin_reminder_enabled,hijri_date_adjustment,eid_fitr_start_date,eid_adha_start_date";
+const columnsWithoutLogoOrBackup = "id,farm_name,farm_address,owner_name,contact_phone,go_live_date,default_milk_rate,ultrasound_days,checkup_days,dry_off_days,calving_days,fresh_days,reminder_days,calving_reminder_days,milk_drop_threshold_percent,whatsapp_footer,gyarhwin_reminder_enabled,hijri_date_adjustment,eid_fitr_start_date,eid_adha_start_date";
 
 function isMissingFarmLogoColumn(error: { code?: string; message?: string }): boolean {
   return (error.code === "42703" || error.code === "PGRST204") && (error.message ?? "").includes("farm_logo_data");

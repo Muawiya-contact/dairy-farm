@@ -5,8 +5,28 @@ export type Worker = Database["public"]["Tables"]["staff"]["Row"];
 export type WorkerPrivate = Database["public"]["Tables"]["staff_private"]["Row"];
 export const WORKER_ROLES = ["Munshi", "Gwala", "Chara", "Safai", "Driver", "Mulazim"] as const;
 
-export type WorkerFields = Pick<Worker, "name" | "phone" | "email" | "role" | "joined_on" | "monthly_salary" | "address">;
+export type WorkerFields = Pick<Worker, "name" | "phone" | "email" | "role" | "joined_on" | "monthly_salary" | "address" | "duties" | "emergency_contact">;
 export type WorkerAccess = { staff_id: string; id: string; is_active: boolean };
+type SuperWorkerAccess = {
+  staff_id: string;
+  member_id: string;
+  is_super_worker: boolean;
+};
+
+/**
+ * The owner RPC deliberately calls the membership state `is_super_worker`.
+ * Components use the normalized `is_active` name for both live and staging
+ * memberships, so keep that translation at the API boundary.
+ */
+export function workerAccessFromSuperWorker(
+  member: SuperWorkerAccess,
+): WorkerAccess {
+  return {
+    staff_id: member.staff_id,
+    id: member.member_id,
+    is_active: member.is_super_worker,
+  };
+}
 
 export function normalizeWorkerPhone(value: string): string {
   const compact = value.replace(/[\s-]/g, "");
@@ -40,6 +60,8 @@ export function validateWorker(input: Record<string, string>, today: string): Wo
   const role = (input.role ?? "").trim();
   const email = (input.email ?? "").trim().toLowerCase();
   const address = (input.address ?? "").trim();
+  const duties = (input.duties ?? "").trim();
+  const emergency_contact = (input.emergency_contact ?? "").trim();
   const joined_on = input.joined_on ?? "";
   const salaryText = (input.monthly_salary ?? "").trim();
   const problems: string[] = [];
@@ -49,10 +71,12 @@ export function validateWorker(input: Record<string, string>, today: string): Wo
   try { phone = normalizeWorkerPhone(input.phone ?? ""); } catch (error) { problems.push(error instanceof Error ? error.message : "Phone sahi likhein."); }
   if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) problems.push("Email sahi format mein likhein.");
   if (address.length > 150) problems.push("Pata 150 huroof tak likhein.");
+  if (duties.length > 300) problems.push("Kaam ki tafseel 300 huroof tak likhein.");
+  if (emergency_contact.length > 120) problems.push("Hangami rabta 120 huroof tak likhein.");
   if (!/^\d{4}-\d{2}-\d{2}$/.test(joined_on) || joined_on > today) problems.push("Joining date aaj ya purani chunein.");
   if (!/^\d+$/.test(salaryText) || Number(salaryText) > 9_999_999_999) problems.push("Mahana tankhwah poore Rs mein 0 ya zyada likhein.");
   if (problems.length) throw new RangeError(problems.join("\n"));
-  return { name, phone, email: email || null, address: address || null, role, joined_on, monthly_salary: Number(salaryText) };
+  return { name, phone, email: email || null, address: address || null, duties: duties || null, emergency_contact: emergency_contact || null, role, joined_on, monthly_salary: Number(salaryText) };
 }
 
 export async function loadWorkers(): Promise<{ workers: Worker[]; isTrueOwner: boolean }> {
@@ -72,9 +96,9 @@ export async function loadWorkerAccess(): Promise<WorkerAccess[]> {
     if (data?.error) throw new Error(data.error);
     return (data?.members ?? []).map((member: WorkerAccess) => ({ staff_id: member.staff_id, id: member.id, is_active: member.is_active }));
   }
-  const { data, error } = await (db.rpc as unknown as (name: string) => Promise<{ data: Array<{ staff_id: string; member_id: string; is_active: boolean }> | null; error: Error | null }>)("super_workers_for_admin");
+  const { data, error } = await (db.rpc as unknown as (name: string) => Promise<{ data: SuperWorkerAccess[] | null; error: Error | null }>)("super_workers_for_admin");
   if (error) throw error;
-  return (data ?? []).map((member) => ({ staff_id: member.staff_id, id: member.member_id, is_active: member.is_active }));
+  return (data ?? []).map(workerAccessFromSuperWorker);
 }
 
 export async function saveWorker(id: string, fields: WorkerFields, version?: string): Promise<Worker> {

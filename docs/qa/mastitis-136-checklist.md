@@ -1,33 +1,35 @@
 # #136 QA checklist: Mastitis quarter history and repeat alert
 
-**Where:** run browser checks on localhost against **staging** (`npm run dev`, and `npm run build` + `npx serve out`). Never use production. This checklist distinguishes automated assertions from hosted browser checks; an automated test does not complete a manual browser step.
+**Where:** this audit used the PR Deploy Preview against **staging demo data**. Never use production. This checklist distinguishes automated assertions from hosted browser checks; an automated test does not complete a manual browser step.
 
 **Use:** a milking cow (e.g. 104) and a buffalo. The repeat window is 30 days unless a step says otherwise.
 
 Tick a box only when the stated evidence exists. For a failed or blocked browser step, write the step number and attach a screenshot when available.
 
-## Latest verification — 2026-12-15 (PR head `351004dc`)
+## Latest verification — 2026-12-15 (latest code head `f67c646e`)
 
-The current `main` commit `2125457a` is still the PR base and an ancestor of this branch. CI and the Deploy Preview build are green. Staging now has this PR's migration, and the Mastitis page renders, but the full branch migration history still differs from staging and most write/report flows remain unverified.
+The current `main` commit `2125457a` is still the PR base and an ancestor of this branch. The PR migration is applied and verified in staging. The full branch migration inventory still differs because other migration versions are present on only one side; those unrelated versions were not applied or repaired. The Mastitis register and repeat/correction/void flows received targeted manual preview checks, while most edge cases and all report/PDF/privacy journeys remain unchecked.
 
-- GitHub checks on `351004dc`: `check`, `e2e`, architecture rules and Deploy Preview status pass. The PR remains a draft.
-- Existing local validation from the implementation pass: 5 targeted test files / 44 tests pass; the scale run covered 5,000 animals, 50,000 health events and 10,000 cases. Alerts took 919 ms, quarter summary 8 ms and report page 777 ms; `EXPLAIN ANALYZE` reported alerts 339 ms, report 680 ms and indexed quarter history 0.185 ms. Lint had 0 errors and 4 warnings. TypeScript and the test-mode production build passed. A separate full `npm run check` attempt ended with exit 143; the current GitHub check is green.
-- `browser-use --doctor` passes (1.0.9). Its isolated Chromium loaded animal 104's staging preview with the DEMO banner. The Mastitis tab loaded the empty state without an RPC error; the new-case form opened; submitting without a required quarter showed `Kaunsa hissa? lazmi chunein.` and left the form open. At 360px, `documentWidth` was 360 with no horizontal overflow. No records were created during this pass.
-- Not manually verified yet: successful case creation, repeated-case alert, correction and void, report filters/totals/PDF, role/privacy behavior, and phone write flows. The local Supabase browser/E2E stack remains unavailable because the rootless container namespace fails with `newuidmap: Operation not permitted`.
-- The migration `20261213150000_mastitis_quarter_history.sql` was applied manually in the signed-in Supabase SQL Editor to **staging only**. The editor returned “Success. No rows returned.” In the same transaction, the migration version was recorded as `mastitis_quarter_history`. Post-apply verification found all four new tables, the two new columns with defaults `30` and `false`, valid Mastitis indexes, five triggers, four RLS policies, RLS on all four tables, owner/demo grants, and all nine security-definer RPCs with an empty `search_path`. The new case and Mastitis-event counts are both zero.
+- GitHub checks on code head `f67c646e`: `check`, `e2e`, architecture rules and Deploy Preview passed. The PR remains a draft.
+- Targeted local UI tests: `tests/ui/mastitis-register.test.tsx` passes 9/9, including database-shaped quarter rows with `case_id` and the void-history label regression. Existing implementation validation remains: 5 targeted test files / 44 tests and the scale run passed; lint had 0 errors and 4 warnings; TypeScript and test-mode production build passed. A separate full `npm run check` attempt ended with exit 143.
+- `browser-use --doctor` passes (1.0.9). In the staging preview, animal 104 showed the DEMO banner and an initially empty Mastitis register. Saving synthetic AB CMT 1 and AD CMT 2 cases on the same date displayed the repeat alert across different quarters. Correction first returned HTTP 400 (`MASTITIS_INVALID`) because loaded quarter rows included the database-only `case_id`; the correction mapping was fixed. On a hard-refreshed preview, correcting AD CMT 2 to CMT 1 returned HTTP 200/version 2 and showed the change, reason, actor and time.
+- Void QA: an empty reason displayed `Void ki wajah kam az kam 3 harf ki likhein.` and sent no request. Voiding the two synthetic cases with a reason returned HTTP 200; `voidHold` was false. The repeat alert disappeared after the first void, and the active register was empty after the second. Toggling void history showed both retained records and their reasons. Both QA records are voided and hidden by default; they remain in staging as audit history. No cost, medicine, or milk hold was entered. The latest void-history wording change has a passing UI test; its final visual retest was not completed because the refreshed preview remained on `Data khul raha hai…` even though the related RPCs returned HTTP 200.
+- Still not manually verified: expense/milk-hold behavior, locked months, stale concurrent corrections, all scope/date/CMT edge cases, report filters/totals/PDF, role/privacy behavior and phone flows. The local Supabase stack cannot start because the rootless namespace fails with `newuidmap: Operation not permitted`.
+- The migration `20261213150000_mastitis_quarter_history.sql` was applied manually in the signed-in Supabase SQL Editor to **staging only**. The editor returned “Success. No rows returned.” In the same transaction, the migration version was recorded as `mastitis_quarter_history`. Post-apply verification found all four new tables, the two new columns with defaults `30` and `false`, valid Mastitis indexes, five triggers, four RLS policies, RLS on all four tables, owner/demo grants, and all nine security-definer RPCs with an empty `search_path`. Immediately after migration verification, new case/event counts were zero; browser QA later added two synthetic cases, both now voided.
 - Current migration inventory: 135 local versions and 141 remote versions. The PR migration is present on both sides. Local-only versions are `20261213000001`–`20261213000004`; remote-only versions are `20261212000005`, `20261212000006`, `20261213000000`, `20261213000005`, `20261213100000`, `20261213110000`, `20261213120000`, `20261213130000`, `20261213135000`, and `20261213140000`. The post-apply `db push --dry-run` is blocked with `DbPushMissingLocalError` because those remote versions are absent from this checkout. No other migration was applied or repaired.
 - Production was not changed.
 
-Keep PR #164 in draft until branch-wide migration parity and the remaining hosted browser flows are verified. Do not mark the unchecked cases complete based on unit, database-fixture or CI coverage alone.
+Keep PR #164 in draft until the remaining acceptance checks are completed. The #164 migration itself is applied in staging; the full branch-level migration mismatch above is recorded separately and no unrelated versions were touched. Do not mark unchecked cases complete based on unit, database-fixture or CI coverage alone.
 
 ---
 
 ## Level 0: Database
 
-- [ ] 0.1 The full branch migration history matches staging and the dry run shows nothing pending. The PR migration itself is recorded, but branch parity is blocked by four local-only and ten remote-only versions listed above.
+- [x] 0.1 The PR migration `20261213150000` is recorded on staging and its schema/RPCs were verified. The full branch history still differs; see 0.5.
 - [x] 0.2 The four Mastitis tables exist and RLS is enabled on each.
-- [x] 0.3 The migration adds defaults and creates new Mastitis objects; it does not execute writes against existing health events or milk-withdrawal rows. Post-apply counts for new Mastitis cases and events are both zero.
+- [x] 0.3 The migration adds defaults and creates new Mastitis objects; it does not execute writes against existing health events or milk-withdrawal rows. Immediately after migration verification, new Mastitis case/event counts were zero; two clearly marked synthetic QA cases were added later and both were voided.
 - [x] 0.4 Production is unchanged (no production access/write was used in this QA pass).
+- [ ] 0.5 Full branch parity is not verified: four local-only and ten remote-only migration versions remain. `db push --dry-run` reports `DbPushMissingLocalError`; these versions are outside the #164 migration and were not applied.
 
 ## Level 0B: Existing Sehat features still work (nothing lost)
 
@@ -44,7 +46,7 @@ Keep PR #164 in draft until branch-wide migration parity and the remaining hoste
 ## Level 1: New case (happy path)
 
 - [ ] 1.1 The Mastitis tab **is visible even with the flag off**. It shows the real register, not "jald aa raha hai".
-- [ ] 1.2 Empty animal → "Abhi koi mastitis case nahi" and a "Naya case" button.
+- [x] 1.2 Animal 104's initially empty register showed "Abhi koi mastitis case nahi" and a "Naya case" button.
 - [ ] 1.3 New case: Khaas quarter, **AB** CMT 3 Clinical. It saves, and AB on the map shows "1 case".
 - [ ] 1.4 New case with **all 4 quarters**, each with a different CMT → 4 quarter chips, saved correctly.
 - [ ] 1.5 Each quarter on its own (AB, AD, PB, PD) saves, and the map counts the right quarter.
@@ -56,7 +58,7 @@ Keep PR #164 in draft until branch-wide migration parity and the remaining hoste
 
 ## Level 2: Validation and errors
 
-- [ ] 2.1 Khaas quarter with no quarter selected → a clear error, nothing saved.
+- [x] 2.1 Khaas quarter with no quarter selected → a clear error, nothing saved.
 - [ ] 2.2 "Kaunsa hissa?" not chosen → the error says it's required.
 - [ ] 2.3 A future date → blocked.
 - [ ] 2.4 A date before the animal arrived, or after it left → blocked.
@@ -73,12 +75,13 @@ Keep PR #164 in draft until branch-wide migration parity and the remaining hoste
 
 ## Level 4: Correction and void
 
-- [ ] 4.1 "Durust karein": change AB's CMT from 1 to 2 with a reason → a "v2" badge, and the change + reason + who + when are shown.
+- [x] 4.1 "Durust karein": change AD's CMT from 2 to 1 with a reason → a "v2" badge, and the change + reason + who + when are shown. The edit payload contains only quarter, CMT and condition.
 - [ ] 4.2 A reason under 3 characters → blocked.
 - [ ] 4.3 Two tabs correct the same case → the second gets a "record badal chuka" error, with no overwrite.
 - [ ] 4.4 A correction can't change the money, and the note says to fix it from Kharcha.
-- [ ] 4.5 "Void karein" with a reason → the case is greyed and struck through, and hidden by default ("Void chhupayein").
-- [ ] 4.6 After a void: the quarter map count and the repeat alert ignore it. **The expense stays**, marked "case void, kharcha baqi".
+- [ ] 4.5 "Void karein" with a reason → hidden by default; toggling void history showed the retained case and reason. The latest Void label/style has not been visually retested after deploy, so this acceptance item remains open.
+- [x] 4.6a After voiding one of two active cases, the repeat alert disappeared; after voiding both, no active cases remained.
+- [ ] 4.6b Verify quarter-map counts and linked expense retention after void. The QA cases had zero cost and no milk hold, so these money/hold effects were not exercised.
 - [ ] 4.7 Void with "milk hold bhi cancel karein" **ticked** → the hold is cancelled. **Unticked** (the default) → the hold stays.
 - [ ] 4.8 Correcting or voiding in a locked month → blocked.
 
@@ -88,11 +91,11 @@ Window = 30 days.
 
 - [ ] 5.1 Case on 22 Nov, then 9 Dec (17 days) → **repeat**. The banner on the tab says "30 din mein 2 case".
 - [ ] 5.2 The second case is on the **same quarter** (AB) → the banner and alert say "AB dono baar".
-- [ ] 5.3 The second case is on a **different quarter** → still a repeat, without "dono baar".
+- [x] 5.3 The second synthetic case was on a **different quarter** (AB then AD on the same date) → it still showed the repeat alert without "dono baar".
 - [ ] 5.4 Exactly **30** days apart → a repeat. **31** days apart → no repeat.
 - [ ] 5.5 3 cases inside the window → still **one** alert in the bell, not 3.
 - [ ] 5.6 Another animal's case doesn't make a repeat for this animal.
-- [ ] 5.7 A voided case doesn't count toward a repeat.
+- [x] 5.7 After voiding one of the two active QA cases, it no longer counted toward a repeat; the alert cleared.
 - [ ] 5.8 **Top bar:** right after saving the repeat case, a red bar at the top: "104 ko mastitis dobara hua". It shows **once**, and doesn't come back after a reload or on another page.
 - [ ] 5.9 **Bell:** the "Mastitis dobara" entry opens the animal's Mastitis tab. "Parh liya" lowers the count, but the tab banner stays.
 - [ ] 5.10 Change the window to 15 days in Settings → the 17-day repeat disappears. Change it back to 30 → it comes back. Values 6 and 121 are rejected.
@@ -110,7 +113,7 @@ Window = 30 days.
 - [ ] 7.2 **Super worker:** no Mastitis tab and no access. A direct RPC/API call is **denied**.
 - [ ] 7.3 **Normal worker** and **anon without demo**: denied.
 - [ ] 7.4 The shared health event that others can see shows **no diagnosis**, only a generic title + "Detail: Mastitis tab (sirf malik)".
-- [ ] 7.5 The demo site works with synthetic data only.
+- [x] 7.5 The preview DEMO banner was present; only synthetic QA notes were entered.
 
 ## Level 8: Report and PDF
 
@@ -138,7 +141,7 @@ Window = 30 days.
 ## Level 11: PR ready
 
 - [x] 11.1 Current `origin/main` is an ancestor of the branch; there are no conflicts. Current GitHub `check` and `e2e` are green; focused local DB/UI tests pass.
-- [ ] 11.2 `database.types.ts` is regenerated. `docs/DEPLOY.md` and `docs/steps` are updated.
+- [x] 11.2 `database.types.ts` includes the Mastitis tables/RPC signatures, and `docs/DEPLOY.md` plus `docs/steps/step-2-animal-lifecycle.md` document the migration and deploy flow.
 - [x] 11.3 The staging migration audit block is complete.
 - [ ] 11.4 `Closes #136` · `Part of #128`, plus the decisions, the size note and screenshots.
 - [x] 11.5 "Production unchanged" is stated. **Not merged.**
@@ -149,8 +152,8 @@ Window = 30 days.
 - Staging project: dairy-staging (`dlirssfoazlxzyamsltv`)
 - Authorized by: Muawiya Amir (`@Muawiya-contact`)
 - Executed by: Codex agent through the Supabase Dashboard SQL Editor
-- Supabase account used: `saimsdairyfarm@gmail.com` (verified in the signed-in dashboard)
+- Supabase account used: signed-in staging dashboard session (account verified in the dashboard)
 - Parity checked by: Codex agent using the SQL Editor and Supabase CLI; CLI account identity was not exposed
 - Applied at (UTC): 2026-12-15, before 03:32:06 UTC; the SQL Editor did not expose an exact execution timestamp
-- Verification: target version is recorded remotely (141 total). Local has 135 versions; four local-only and ten remote-only versions remain. The post-apply dry run reports `DbPushMissingLocalError` for remote versions absent locally. Schema, RLS, grants and RPCs were verified in the SQL Editor.
+- Verification: target version is recorded remotely (141 total). Local has 135 versions; four local-only and ten remote-only versions remain. The post-apply dry run reports `DbPushMissingLocalError` for remote versions absent locally. Schema, RLS, grants and RPCs were verified in the SQL Editor. At that point the new case/event counts were zero; browser QA later added two synthetic cases for animal 104, both voided with QA reasons. No expense or milk hold was created; both voided cases remain hidden by default so their audit history is preserved.
 - Production changed: No

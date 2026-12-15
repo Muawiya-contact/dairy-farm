@@ -25,18 +25,34 @@ This is the baseline audit required before changing the Inventory module. The ex
 
 ## Staging and production boundary
 
-Staging is `dairy-staging` (`dlirssfoazlxzyamsltv`). A read-only CLI dry run reported remote-only versions `20261212000005`, `20261212000006`, `20261213000000`, `20261213100000`, `20261213110000`, `20261213120000`, `20261213130000`, `20261213135000`, and `20261213140000`. The local checkout also has local-only versions `20261213000001` through `20261213000004`, plus this PR's `20261213150000`. The dry run stopped with `DbPushMissingLocalError`; a later `migration list` attempt failed PostgreSQL password authentication. No migration was pushed and no migration history was repaired. The remote-only files must be recovered/reconciled and credentials restored before staging migration QA can proceed. Production was not contacted or changed.
+Read-only Supabase Management API queries confirmed that staging (`dairy-staging`, `dlirssfoazlxzyamsltv`) already records migrations that this PR branch does not contain: `20261212000005`, `20261212000006`, `20261213000000`, `20261213000005`, `20261213100000`, `20261213110000`, `20261213120000`, `20261213130000`, `20261213135000`, `20261213140000`, and `20261213150000`. These include changes from open PR #156, draft PR #164, and the production-only Super-worker hotfix. The last version is `mastitis_quarter_history` in staging; PR #161 originally reused the same version for inventory. The inventory migration has now been renamed to `20261215173800_inventory_batches_expiry_alerts.sql` to remove that collision. A new dry run still stops with `DbPushMissingLocalError` for all eleven remote-only versions. No staging migration was pushed and no migration history was repaired.
+
+Production (`dairy`, `ylipnghdygpyqlptqazx`) has a different history: remote version `20261213000005` is not present in this `main`-based branch, while the branch also contains migrations `20261212000004` and `20261212130000` that production has not recorded. The new inventory migration is another pending local version. Production's dry run stops on the missing remote migration before it can show or apply pending files. This is a staging-target PR, and applying its migration on production before the staging workflow and production compatibility are verified would risk changing the live inventory RPCs without validating the release. No production migration was pushed and no migration history was repaired.
+
+PR #153 also has an earlier unmerged migration (`20261215000001_animal_family_relations.sql`). Resolve the shared migration order before applying this newer inventory migration to staging; otherwise the family migration would arrive after a later version had already been recorded.
 
 ### Staging migration audit
 
 - Migration versions applied: None
 - Staging project: dairy-staging (`dlirssfoazlxzyamsltv`)
-- Authorized by: N/A; no migration apply was attempted
+- Authorized by: Muawiya Amir (`@Muawiya-contact`) requested staging and production application
 - Executed by: N/A; no migration apply was attempted
-- Supabase account used: N/A for apply; CLI identity was not exposed by the failed migration-list connection
-- Parity checked by: Codex via read-only Supabase CLI checks
+- Supabase account used: CLI project access was confirmed for `dairy-staging` and `dairy`; the specific Supabase user identity was not exposed by the read-only CLI query
+- Parity checked by: Codex via read-only Supabase Management API SQL query and CLI dry run; user identity was not exposed
 - Applied at (UTC): N/A
-- Verification: the dry run refused because nine remote-only versions are missing locally; local-only versions are `20261213000001`–`20261213000004` and `20261213150000`. A separate migration-list attempt failed with PostgreSQL password authentication. Staging is not synchronized with this PR.
+- Verification: after renaming the inventory migration to `20261215173800`, the dry run still refused because staging has eleven remote-only versions (`20261212000005`, `20261212000006`, `20261213000000`, `20261213000005`, `20261213100000`, `20261213110000`, `20261213120000`, `20261213130000`, `20261213135000`, `20261213140000`, `20261213150000`). Staging is not synchronized with this PR.
+- Production changed: No
+
+### Production migration audit
+
+- Migration versions applied: None
+- Production project: dairy (`ylipnghdygpyqlptqazx`)
+- Authorized by: Muawiya Amir (`@Muawiya-contact`) requested staging and production application
+- Executed by: N/A; no migration apply was attempted
+- Supabase account used: CLI project access was confirmed for `dairy`; the specific Supabase user identity was not exposed by the read-only query
+- Parity checked by: Codex via read-only Supabase Management API SQL query and CLI dry run; user identity was not exposed
+- Applied at (UTC): N/A
+- Verification: the dry run refused because production has remote-only version `20261213000005`, absent from this branch. This branch also has unapplied versions `20261212000004`, `20261212130000`, and `20261215173800`; no production SQL was run.
 - Production changed: No
 
 ## Scale check status
@@ -58,25 +74,21 @@ Execution Time: 1201.638 ms
 
 | Checklist area | Result | Evidence / limitation |
 |---|---|---|
-| 0. Database parity and migration | **BLOCKED** | Staging has remote-only migration history and CLI database password authentication failed; no migration or history repair was applied. |
+| 0. Database parity and migration | **BLOCKED** | Staging has eleven remote-only migrations, including open PR #156 and draft PR #164 changes; production has a separate missing migration and different local-only migrations. Both dry runs refused; no migration or history repair was applied. |
 | 0B. Existing Inventory/report regression | **PARTIAL** | Full local automated suite passes; reference layout, tabs, responsive widths and row menu were manually checked. The full old-flow checklist was not manually repeated end-to-end. |
 | 1–5. Purchase, FEFO, expiry, Purana stock and animal-feed correction | **AUTOMATED PASS / LIVE BLOCKED** | Local database/unit tests pass. Live staging validation cannot reach the new RPCs. |
-| 6–7. Dashboard, alerts, warning bar, Home pill, report and exports | **AUTOMATED PASS / LIVE BLOCKED** | Component/unit tests pass. Preview returns the expected missing-RPC error, so data-backed totals and cross-surface parity were not verified against staging. |
+| 6–7. Dashboard, alerts, warning bar, Home pill, report and exports | **AUTOMATED PASS / LIVE BLOCKED** | Component/unit tests pass. Preview RPCs `inventory_alerts` and `inventory_report_lots` return 404 and the `settings` request returns 400 because the schema migration is absent; live totals and cross-surface parity remain unverified. |
 | 8. Retry, concurrency, permissions and month/subscription locks | **AUTOMATED PASS / LIVE BLOCKED** | Covered by local database tests; staging permission/lock behavior remains unverified. |
-| 9. Reference UI and responsive behavior | **PARTIAL PASS** | Desktop 1440px and phone 390px preview QA, localhost 360px/390px layout checks, and row-menu interactions are recorded below; every dialog/form state was not manually exercised. |
+| 9. Reference UI and responsive behavior | **PARTIAL / BLOCKED** | Browser Use verified desktop 1440px and phone 390px/360px page widths without document overflow. The Batch & Miyaad tab stayed in its loading state after the inventory RPC returned 404, so its error state and data-backed interactions did not pass live QA. |
 | 10. Scale target (~1 second) | **NOT CONSISTENTLY MET** | Fresh PGlite run: 745/43/819/1,191 ms (stock/lot balances/alerts/report). Prior runs were slower; report is slightly over target in this run. |
-| Production unchanged | **PASS** | Production was not contacted or modified. |
+| Production unchanged | **PASS** | Production was queried read-only for migration history; no database or production setting was modified. |
 
 ## Browser and local check results
 
-- `npm test`: 172 files and 728 tests passed on the branch after merging the latest `main`.
-- `npm run lint`: no errors; four existing warnings remain in the app layout, settings page and reporting test.
-- `npx tsc --noEmit`: passed.
-- `npm run check` completed its 728 unit tests, lint and typecheck, then its build guard stopped because this checkout has no app environment configured. A separate production build with the staging project URL, staging auth setting and a nonfunctional publishable-key placeholder passed; all 32 static routes generated. No database connection was made by that build.
-- Browser Use inspected the localhost build at 1440px, 390px and 360px. The document stayed within the viewport at both phone widths; the laptop table uses a single-column workspace and a horizontally scrollable table instead of splitting column labels. No shared data was written.
-- The local Supabase reset applied this PR migration successfully to the disposable database. Playwright E2E then failed before tests because the local Kong proxy reset Auth API requests; its logs show permission denied opening `/usr/local/kong/logs/error.log`. No E2E assertions ran.
-- GitHub CI for `a264c12f` passed `check` but E2E found that test selectors still searched inside the table row after the menu moved to a body portal, and Playwright's auto-scroll could dismiss the menu. Both were fixed in `a736c872`; its `check` and full `e2e` jobs pass.
-- Browser Use inspected the [PR 161 Netlify preview](https://deploy-preview-161--demo-dairy-app.netlify.app/inventory/) at 1440px and 390px. Desktop shows all six cards; mobile shows the four reference cards in a 2×2 grid. Tab order is Overview, Items, Kharidari, Stock History, Batch & Miyaad. Document width is 1425px inside a 1440px viewport and exactly 390px at phone width. The Batch dekhein icon is aligned. Screenshots: [desktop](qa/screenshots/pr140-preview-desktop-1440.png), [phone](qa/screenshots/pr140-preview-mobile-390.png).
-- At both widths the updated row-action menu renders under `document.body` with fixed positioning, all six standard actions stay within the viewport and outside the table scroll wrapper, and the menu does not widen the page. On mobile its menu bounds were 184–364px horizontally and 378–644px vertically; the viewport/document width stayed 390px. Escape and an outside tap closed it. Screenshots: [desktop menu](qa/screenshots/pr140-preview-row-menu-desktop-1440.png), [mobile menu](qa/screenshots/pr140-preview-row-menu-mobile-390.png).
-- Opening Batch & Miyaad on the live preview displayed the loading state, then a clear error from the missing staging RPC; it did not show the empty-state message at the same time. The per-item drawer reports the same backend limitation. Evidence: [preview error state](qa/screenshots/pr140-preview-batch-error-390.png). Staging is missing this PR's migration, so batch, alert and data-backed workflows still cannot be verified live.
-- Browser Use did not write shared data. No staging migration or production change was made. Production was not contacted.
+- After renaming the migration, `npm test` passed: 172 files and 728 tests.
+- The `npm run check` lint stage had no errors and four warnings (custom font placement, an existing `<img>`, and two unused test parameters). `tsc --noEmit` passed. The check stopped at its build guard because no app environment was set in the shell; rerunning the build with the staging URL, staging auth setting and the nonfunctional example publishable key passed and generated all 32 static routes.
+- `npm run e2e` did not start tests: the local Supabase container could not start because the environment denied `newuidmap` namespace setup. No Playwright assertions ran.
+- Browser Use inspected the [PR 161 Netlify preview](https://deploy-preview-161--demo-dairy-app.netlify.app/inventory/) at 1440px, 390px and 360px. The document stayed within each viewport. The overview and tabs render, but the batch and alert features cannot finish loading because the staging migration is absent.
+- On the current preview run, `inventory_alerts` and `inventory_report_lots` returned HTTP 404 and the `settings` query returned HTTP 400. Batch & Miyaad continued showing “Batch records load ho rahe hain…” after the 404, so the current error state was not visibly confirmed. The existing screenshot captures a prior preview run, not this re-check.
+- Earlier CI fixed the batch-row menu interaction and passed the full `check` and `e2e` jobs on `a736c872`. The current commit changes only the migration filename and QA records, so GitHub checks must rerun after it is pushed.
+- Browser Use performed read-only checks; no shared data was written. Neither database was changed.

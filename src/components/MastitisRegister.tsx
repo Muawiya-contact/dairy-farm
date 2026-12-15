@@ -272,7 +272,7 @@ export function MastitisRegister({ animalId, tag, today, active, selected, categ
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2"><strong className={item.voided_at ? "line-through" : ""}>{item.scope === "quarters" ? "Khaas quarter" : item.scope === "whole_udder" ? "Poora thun" : "Quarter maloom nahi"}</strong><span>· {shortDate(item.case_date)}</span>
               {isRepeating && <span className="rounded-full bg-rose-100 px-2 py-1 text-xs font-bold text-rose-800">Dobara</span>}
-              {item.version > 1 && <span className="rounded-full bg-haldi-soft px-2 py-1 text-xs font-bold text-haldi-ink">Durust kiya · v{item.version}</span>}
+              {item.version > 1 && <span className="rounded-full bg-haldi-soft px-2 py-1 text-xs font-bold text-haldi-ink">{item.voided_at ? "Void kiya" : "Durust kiya"} · v{item.version}</span>}
               {item.voided_at && <span className="rounded-full bg-slate-200 px-2 py-1 text-xs font-bold">Void</span>}
             </div>
             {item.quarters.length > 0 ? <div className="mt-2 flex flex-wrap gap-2">{item.quarters.map((entry) => <span key={entry.quarter} className="rounded-lg border border-line bg-ground px-2.5 py-1.5 text-sm"><strong>{entry.quarter}</strong> · CMT {cmtLabel(entry.cmt)} · {entry.condition === "clinical" ? "Clinical" : "Subclinical"}</span>)}</div>
@@ -293,7 +293,7 @@ export function MastitisRegister({ animalId, tag, today, active, selected, categ
           {item.owner_notes && <p className="mt-1">Notes: {item.owner_notes}</p>}
         </div>
         {latestRevision && <div className="mt-2 rounded-lg border border-haldi/30 bg-haldi-soft p-3 text-sm">
-          <p className="font-semibold">Tabdeeli: {changedQuarterSummary(latestRevision)}</p>
+          <p className="font-semibold">{item.voided_at ? "Void:" : "Tabdeeli:"} {item.voided_at ? "Case void kiya gaya." : changedQuarterSummary(latestRevision)}</p>
           <p>Wajah: {latestRevision.reason} · {latestRevision.actor ? "Farm malik" : "Authorized demo"} · {new Date(latestRevision.at).toLocaleString()}</p>
         </div>}
         {!item.voided_at && <div className="mt-3 flex flex-wrap gap-2">

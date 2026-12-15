@@ -184,6 +184,24 @@ it("shows the corrected quarter, private-field change, reason, actor, and revisi
   expect(screen.getByText(/Wajah: CMT dobara dekha · Farm malik/)).toBeInTheDocument();
 });
 
+it("labels a voided case as void history rather than a correction", async () => {
+  const voidedAt = "2026-12-31T11:00:00Z";
+  mocks.loadMastitisCaseHistory.mockResolvedValue({
+    items: [{ ...savedCase, version: 2, voided_at: voidedAt, void_reason: "Duplicate QA case", revisions: [{
+      version: 2,
+      before_row: { scope: "quarters", quarters: [{ quarter: "AB", cmt: "1", condition: "clinical" }], private_details: {}, owner_notes: null, voided_at: null },
+      after_row: { scope: "quarters", quarters: [{ quarter: "AB", cmt: "1", condition: "clinical" }], private_details: {}, owner_notes: null, voided_at: voidedAt },
+      reason: "Duplicate QA case", actor: "owner-1", at: voidedAt,
+    }] }], totalRows: 1, windowCaseCount: 0,
+  });
+  renderWithQuery(<MastitisRegister {...props} />);
+
+  expect(await screen.findByText("Void kiya · v2")).toBeInTheDocument();
+  expect(screen.getByText("Void: Case void kiya gaya.")).toBeInTheDocument();
+  expect(screen.getByText(/Wajah: Duplicate QA case · Farm malik/)).toBeInTheDocument();
+  expect(screen.queryByText("Durust kiya · v2")).not.toBeInTheDocument();
+});
+
 it("leaves the milk hold active by default when voiding and keeps its linked expense", async () => {
   const user = userEvent.setup();
   mocks.loadMastitisCaseHistory.mockResolvedValue({ items: [savedCase], totalRows: 1, windowCaseCount: 1 });

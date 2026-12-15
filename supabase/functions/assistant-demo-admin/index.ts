@@ -4,7 +4,7 @@
 import bcrypt from "npm:bcryptjs@2.4.3";
 import { assistantAuthPassword, corsHeaders, json, normalizePakistanPhone, secureNewPin, serviceClient } from "../_shared/assistant-auth.ts";
 
-type Action = "list" | "get-access" | "set-access" | "create" | "update" | "revoke" | "signed-photo-url" | "upload-owner-photo";
+type Action = "list" | "get-access" | "set-access" | "create" | "update" | "revoke" | "signed-photo-url" | "upload-owner-photo" | "delete-worker";
 
 async function stagingAdminId() {
   if (Deno.env.get("STAGING_DEMO_TEAM_ACCESS") !== "true") throw new Error("STAGING_DEMO_ACCESS_DISABLED");
@@ -86,6 +86,22 @@ Deno.serve(async (request) => {
       if (current?.owner_photo_path && current.owner_photo_path !== path) await db.storage.from("profile-photos").remove([current.owner_photo_path]);
       return json({ path });
     }
+    if (action === "delete-worker") {
+      const staffId = String(body.staffId ?? ""); const confirmedName = String(body.confirmedName ?? "");
+      const { data: worker, error: workerError } = await db.from("staff").select("id, name, active").eq("id", staffId).maybeSingle();
+      if (workerError || !worker) return json({ error: "Mulazim nahi mila. Page dobara load karein." }, 404);
+      if (worker.active) return json({ error: "Pehle mulazim ko retire karein, phir permanently delete karein." }, 400);
+      if (worker.name !== confirmedName) return json({ error: "Tasdeeq ke liye mulazim ka bilkul wohi naam likhein." }, 400);
+      const { data: deleted, error: deleteError } = await db.rpc("delete_worker_permanently", { p_staff_id: staffId, p_confirm_name: confirmedName });
+      if (deleteError) throw deleteError;
+      const authUserId = deleted?.[0]?.auth_user_id;
+      if (authUserId) await db.auth.admin.deleteUser(authUserId);
+      const photoPath = deleted?.[0]?.photo_path;
+      const idCardPaths = [deleted?.[0]?.cnic_front_path, deleted?.[0]?.cnic_back_path].filter((path): path is string => Boolean(path));
+      if (photoPath) await db.storage.from("staff-photos").remove([photoPath]);
+      if (idCardPaths.length) await db.storage.from("staff-id-cards").remove(idCardPaths);
+      return json({ ok: true });
+    }
     if (action === "create") {
       if (!secureNewPin(body.pin)) return json({ error: "4 digits ka mazboot PIN dein; 0000, 1111, 1234 aur 4321 allowed nahi hain." }, 400);
       if (typeof body.staffId !== "string") return json({ error: "Super worker select karein." }, 400);
@@ -123,6 +139,9 @@ Deno.serve(async (request) => {
       : /SUPER_WORKER_PHONE_TAKEN|team_members_phone_key/.test(detail) ? "Yeh phone number pehle se kisi Super worker ka hai."
       : /SUPER_WORKER_PHONE_REQUIRED/.test(detail) ? "Is mulazim ka 11 digit Pakistan mobile number Workers mein save karein, phir Super worker banayein."
       : /SUPER_WORKER_(EXISTS|STAFF_INACTIVE)/.test(detail) ? "Is worker ko abhi Super worker nahi banaya ja sakta."
+      : /WORKER_DELETE_CONFIRM_NAME/.test(detail) ? "Tasdeeq ke liye mulazim ka bilkul wohi naam likhein."
+      : /WORKER_DELETE_MONTH_LOCKED/.test(detail) ? "Is mulazim ka locked mahina hai; permanently delete nahi ho sakta."
+      : /WORKER_DELETE_NOT_ALLOWED/.test(detail) ? "Staging delete access configured nahi hai."
         : "Staging team update nahi hui. Internet check karke dobara koshish karein.";
     return json({ error: message }, 500);
   }

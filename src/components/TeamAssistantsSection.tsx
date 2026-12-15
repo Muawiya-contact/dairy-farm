@@ -77,8 +77,32 @@ const MODULES = [
   ["workers", "Workers"],
   ["reports", "Reports"],
 ] as const;
-export function isOwnerLockedSuperWorkerPermission(module: string, action: string) {
+export function isOwnerLockedSuperWorkerPermission(
+  module: string,
+  action: string,
+) {
   return action === "delete" && ["galla", "expenses"].includes(module);
+}
+
+/**
+ * A module that a worker cannot open must not retain a hidden write grant.
+ * Keeping this normalization beside the owner-facing editor makes the visible
+ * rule match the RLS rule enforced by Postgres.
+ */
+export function normalizeSuperWorkerPermissions(
+  permissions: Record<string, boolean>,
+): Record<string, boolean> {
+  const normalized = { ...permissions };
+  for (const [module] of MODULES) {
+    if (normalized[`${module}.view`] !== true) {
+      normalized[`${module}.create`] = false;
+      normalized[`${module}.edit`] = false;
+      normalized[`${module}.delete`] = false;
+    }
+  }
+  if (normalized["reports.view"] !== true) normalized["reports.export"] = false;
+  if (normalized["settings.view"] !== true) normalized["settings.edit"] = false;
+  return normalized;
 }
 const stagingDemoTeam =
   process.env.NEXT_PUBLIC_APP_ENV === "staging" &&
@@ -94,7 +118,11 @@ function generatePin() {
   return pin;
 }
 
-export function superWorkerWhatsAppUrl({ name, phone, pin }: OneTimeCredentials) {
+export function superWorkerWhatsAppUrl({
+  name,
+  phone,
+  pin,
+}: OneTimeCredentials) {
   const recipient = phone.replace(/\D/g, "").replace(/^0/, "92");
   const message = [
     `Assalam-o-Alaikum ${name},`,
@@ -109,7 +137,20 @@ export function superWorkerWhatsAppUrl({ name, phone, pin }: OneTimeCredentials)
 }
 
 export function normalizedSuperWorkerPhone(phone: string | null | undefined) {
-  return String(phone ?? "").replace(/\D/g, "").replace(/^0/, "92");
+  return String(phone ?? "")
+    .replace(/\D/g, "")
+    .replace(/^0/, "92");
+}
+
+export function availableSuperWorkers<
+  T extends { id: string; active: boolean; phone: string | null },
+>(workers: T[], linkedStaffIds: Set<string>) {
+  return workers.filter(
+    (worker) =>
+      worker.active &&
+      hasSuperWorkerPhone(worker.phone) &&
+      !linkedStaffIds.has(worker.id),
+  );
 }
 
 async function manage(body: Record<string, unknown>) {
@@ -127,8 +168,16 @@ async function manage(body: Record<string, unknown>) {
   if (error) {
     const response = (error as { context?: unknown }).context;
     if (response instanceof Response) {
-      const payload = await response.clone().json().catch(() => null);
-      if (payload && typeof payload === "object" && "error" in payload && typeof payload.error === "string") {
+      const payload = await response
+        .clone()
+        .json()
+        .catch(() => null);
+      if (
+        payload &&
+        typeof payload === "object" &&
+        "error" in payload &&
+        typeof payload.error === "string"
+      ) {
         throw new Error(payload.error);
       }
     }
@@ -147,19 +196,9 @@ async function loadTeam(): Promise<TeamMember[]> {
   return (data ?? []) as TeamMember[];
 }
 async function loadAccess(): Promise<SharedAccess> {
-  if (stagingDemoTeam) {
-    const value = (await manage({ action: "get-access" })).access;
-    if (!value) throw new Error("Super worker ijazat load nahi hui.");
-    return value as SharedAccess;
-  }
-  const rpc = getSupabase().rpc as unknown as (
-    name: string,
-  ) => Promise<{ data: unknown; error: Error | null }>;
-  const { data, error } = await rpc("super_worker_access_for_admin");
-  if (error) throw error;
-  const value = (data as SharedAccess[] | null)?.[0];
+  const value = (await manage({ action: "get-access" })).access;
   if (!value) throw new Error("Super worker ijazat load nahi hui.");
-  return value;
+  return value as SharedAccess;
 }
 
 function AccessCard({
@@ -229,7 +268,8 @@ function AccessCard({
                   ),
                 )
                 .filter(
-                  (action) => !isOwnerLockedSuperWorkerPermission(module, action),
+                  (action) =>
+                    !isOwnerLockedSuperWorkerPermission(module, action),
                 )
                 .map((action) => {
                   const key = `${module}.${action}`;
@@ -241,12 +281,17 @@ function AccessCard({
                       <input
                         type="checkbox"
                         checked={draft[key] === true}
-                        disabled={busy}
+                        disabled={
+                          busy ||
+                          (action !== "view" && draft[`${module}.view`] !== true)
+                        }
                         onChange={(event) =>
-                          setDraft((old) => ({
-                            ...old,
-                            [key]: event.target.checked,
-                          }))
+                          setDraft((old) =>
+                            normalizeSuperWorkerPermissions({
+                              ...old,
+                              [key]: event.target.checked,
+                            }),
+                          )
                         }
                       />
                       {action === "view"
@@ -260,6 +305,11 @@ function AccessCard({
                   );
                 })}
             </div>
+            {draft[`${module}.view`] !== true && (
+              <p className="mt-2 text-xs text-muted">
+                Pehle Dekhein chalu karein; phir Add, Edit aur Delete ki ijazat di ja sakti hai.
+              </p>
+            )}
           </section>
         ))}
       </div>
@@ -345,10 +395,7 @@ export function TeamAssistantsSection() {
     [notice, setNotice] = useState(""),
     [oneTimeCredentials, setOneTimeCredentials] =
       useState<OneTimeCredentials | null>(null);
-  const selected = workers.data?.workers.find(
-      (worker) => worker.id === staffId,
-    ),
-    unlinked = (workers.data?.workers ?? []).filter(
+  const unlinked = (workers.data?.workers ?? []).filter(
       (worker) =>
         worker.active &&
         !team.data?.some((member) => member.staff_id === worker.id),
@@ -358,14 +405,15 @@ export function TeamAssistantsSection() {
         .map((member) => normalizedSuperWorkerPhone(member.phone))
         .filter(Boolean),
     ),
-    validPhoneWorkers = unlinked.filter((worker) =>
-      hasSuperWorkerPhone(worker.phone),
-    ),
-    available = validPhoneWorkers.filter(
-      (worker) => !usedPhones.has(normalizedSuperWorkerPhone(worker.phone)),
-    ),
+    validPhoneWorkers = unlinked.filter((worker) => hasSuperWorkerPhone(worker.phone)),
+    available = availableSuperWorkers(
+      validPhoneWorkers,
+      new Set((team.data ?? []).map((member) => member.staff_id)),
+    ).filter((worker) => !usedPhones.has(normalizedSuperWorkerPhone(worker.phone))),
+    selected = available.find((worker) => worker.id === staffId),
     missingPhone = unlinked.length - validPhoneWorkers.length,
-    activeCount = team.data?.filter((member) => member.is_active).length ?? 0;
+    activeCount = team.data?.filter((member) => member.is_active).length ?? 0,
+    teamReady = team.isSuccess && workers.isSuccess;
   const refresh = () =>
     Promise.all([
       client.invalidateQueries({ queryKey: ["team-members"] }),
@@ -383,7 +431,11 @@ export function TeamAssistantsSection() {
     setOneTimeCredentials(null);
     try {
       await manage({ action: "create", staffId: selected.id, pin });
-      setOneTimeCredentials({ name: selected.name, phone: selected.phone ?? "", pin });
+      setOneTimeCredentials({
+        name: selected.name,
+        phone: selected.phone ?? "",
+        pin,
+      });
       setStaffId("");
       setPin("");
       setNotice(`${selected.name} ab Super worker hai.`);
@@ -432,6 +484,29 @@ export function TeamAssistantsSection() {
           </p>
         )}
       </div>
+      {access.isLoading && (
+        <p
+          role="status"
+          className="rounded-xl border border-line bg-paper p-4 text-sm text-muted"
+        >
+          Shared Super worker ijazat load ho rahi hai…
+        </p>
+      )}
+      {access.isError && (
+        <div
+          role="alert"
+          className="rounded-xl border border-udhaar bg-udhaar-soft p-4 text-sm text-udhaar"
+        >
+          Super worker ki shared ijazat load nahi hui.{" "}
+          <button
+            type="button"
+            onClick={() => void access.refetch()}
+            className="font-bold underline"
+          >
+            Dobara koshish
+          </button>
+        </div>
+      )}
       {access.data && (
         <AccessCard
           key={access.data.version}
@@ -449,7 +524,8 @@ export function TeamAssistantsSection() {
           Mulazim select karein
           <select
             required
-            value={staffId}
+            value={selected ? staffId : ""}
+            disabled={!teamReady || busy}
             onChange={(event) => {
               setStaffId(event.target.value);
               setError("");
@@ -473,6 +549,11 @@ export function TeamAssistantsSection() {
             <span className="mt-1 block text-xs text-muted">
               {missingPhone} mulazim ka phone missing ya ghalat hai. Pehle
               Workers mein unka 11 digit Pakistan mobile number save karein.
+            </span>
+          )}
+          {!teamReady && (
+            <span className="mt-1 block text-xs text-muted">
+              Super worker list load ho rahi hai…
             </span>
           )}
         </label>
@@ -509,7 +590,7 @@ export function TeamAssistantsSection() {
         </label>
         <button
           disabled={
-            busy || !selected || !isSecureAssistantPin(pin) || activeCount >= 5
+            busy || !teamReady || !selected || !isSecureAssistantPin(pin) || activeCount >= 5
           }
           className="min-h-11 rounded-xl bg-berseem px-4 font-bold text-white disabled:opacity-50 md:col-span-2"
         >
@@ -549,7 +630,11 @@ export function TeamAssistantsSection() {
               rel="noreferrer"
               className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-berseem px-3 font-semibold text-white"
             >
-              <svg aria-hidden="true" viewBox="0 0 24 24" className="size-5 fill-current">
+              <svg
+                aria-hidden="true"
+                viewBox="0 0 24 24"
+                className="size-5 fill-current"
+              >
                 <path d="M12 2a9.75 9.75 0 0 0-8.35 14.8L2.5 21.5l4.83-1.27A9.75 9.75 0 1 0 12 2Zm0 17.75a7.72 7.72 0 0 1-3.93-1.08l-.28-.17-2.86.75.77-2.78-.18-.29A7.75 7.75 0 1 1 12 19.75Zm4.25-5.81c-.23-.12-1.34-.66-1.55-.73-.2-.08-.35-.12-.5.12-.14.22-.55.73-.68.88-.12.14-.25.16-.47.05a6.2 6.2 0 0 1-1.82-1.12 6.82 6.82 0 0 1-1.25-1.56c-.13-.22 0-.34.1-.45.1-.1.23-.25.34-.38.1-.13.14-.23.21-.39.07-.14.03-.28-.02-.4-.05-.11-.5-1.2-.69-1.64-.18-.43-.37-.37-.5-.38h-.43c-.15 0-.4.06-.61.29-.21.22-.8.78-.8 1.91s.82 2.22.94 2.37c.11.15 1.6 2.44 3.87 3.42.54.23.96.37 1.29.47.54.17 1.03.14 1.42.08.43-.06 1.34-.55 1.53-1.08.19-.52.19-.97.13-1.08-.05-.1-.2-.16-.43-.27Z" />
               </svg>
               WhatsApp par share karein

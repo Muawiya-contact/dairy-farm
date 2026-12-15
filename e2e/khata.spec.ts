@@ -16,6 +16,7 @@ test("customer payment updates the balance and downloads a real PDF receipt", as
   await page.getByRole("searchbox", { name: "Customer dhoondein" }).fill(name);
   await page.getByRole("link").filter({ hasText: name }).first().click();
   await expect(page.getByRole("region", { name: "Customer ka khulasa" })).toContainText("Rs 500");
+  await expect(page.locator('[aria-label="Maheene ka hisaab"] .overflow-y-auto')).toBeVisible();
   const desktopLayout = await page.evaluate(() => {
     const detail = document.querySelector(".customer-detail-shell")?.getBoundingClientRect();
     const tabs = document.querySelector<HTMLElement>("[role=tablist]");

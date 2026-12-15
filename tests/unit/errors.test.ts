@@ -15,6 +15,9 @@ describe("friendly database errors", () => {
   it("identifies offline, paused and expired sessions", () => {
     expect(friendlyError(new TypeError("Failed to fetch"))).toContain("Internet nahi");
     expect(friendlyError({ code: "AUTH_SIGNOUT_TIMEOUT" })).toContain("Bahar nikalne mein dair");
+    expect(friendlyError({ code: "AUTH_SIGNOUT_FAILED" })).toContain("Bahar nikalne ki darkhwast");
+    expect(friendlyError({ code: "SETTINGS_WRITE_TIMEOUT" })).toContain("save hua ya nahi");
+    expect(friendlyError({ code: "SETTINGS_REQUEST_TIMEOUT" })).toContain("Data aane mein dair");
     expect(friendlyError({ status: 503, message: "Service unavailable" })).toContain("data abhi dastiyab nahi");
     expect(friendlyError({ status: 401 })).toContain("Dobara login");
     expect(friendlyError({ code: "PGRST116", message: "The result contains 0 rows" })).toContain("Reload karein");

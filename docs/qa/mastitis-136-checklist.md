@@ -6,27 +6,27 @@
 
 Tick a box only when the stated evidence exists. For a failed or blocked browser step, write the step number and attach a screenshot when available.
 
-## Latest verification — 2026-12-13 (PR head `3902f73b`)
+## Latest verification — 2026-12-15 (PR head `351004dc`)
 
-The main branch commit `2125457a` is an ancestor of this PR head. The current PR checks are green, but the manual register, correction/void, alert, report/PDF and phone journeys are not verified because the staging migration is not applied and the local browser stack cannot start.
+The current `main` commit `2125457a` is still the PR base and an ancestor of this branch. CI and the Deploy Preview build are green. Staging now has this PR's migration, and the Mastitis page renders, but the full branch migration history still differs from staging and most write/report flows remain unverified.
 
-- GitHub checks on head `3902f73b`: `check`, `e2e`, architecture rules and Deploy Preview status pass. The PR is still a draft.
-- Local targeted tests: 5 files / 44 tests pass (`mastitis-cases`, `mastitis-register`, repeat warning, health history and animal report suites). The scale test passes with 5,000 animals, 50,000 health events and 10,000 cases: alerts 919 ms, quarter summary 8 ms, report page 777 ms; `EXPLAIN ANALYZE` reports alerts 339 ms, report 680 ms, indexed quarter history 0.185 ms.
-- Local lint: 0 errors and 4 warnings (app layout font, settings logo image, and two unused reporting-test parameters). TypeScript, test-mode production build, and `git diff --check` pass. A separate full `npm run check` attempt was terminated before producing a result; the current GitHub `check` is green.
-- `browser-use --doctor` passes (1.0.9). Local Supabase is unavailable: `supabase status` fails while setting up the rootless container namespace (`newuidmap: Operation not permitted`). No localhost Playwright/browser journeys ran in this pass. The existing Deploy Preview previously showed the DEMO banner and no page-shell overflow at 360px/390px, but the Mastitis route stayed in loading/error state because its RPC was unavailable; that is not a successful feature-flow check.
-- Fresh staging migration inventory via Supabase CLI: 135 local versions and 140 remote versions. Local-only versions are `20261213000001`–`20261213000004` and this PR's `20261213150000`; remote-only versions are `20261212000005`, `20261212000006`, `20261213000000`, `20261213000005`, `20261213100000`, `20261213110000`, `20261213120000`, `20261213130000`, `20261213135000`, and `20261213140000`.
-- A read-only staging schema check confirms `20261213150000` is not recorded, the new Mastitis tables/columns are absent, and its referenced baseline tables/functions are present. `db push --dry-run` then failed to connect to the staging Postgres pooler (`DbConnectError: Connection timed out`). The CLI confirmed access to the `dairy-staging` project but did not expose the signed-in Supabase account identity. No migration was applied.
+- GitHub checks on `351004dc`: `check`, `e2e`, architecture rules and Deploy Preview status pass. The PR remains a draft.
+- Existing local validation from the implementation pass: 5 targeted test files / 44 tests pass; the scale run covered 5,000 animals, 50,000 health events and 10,000 cases. Alerts took 919 ms, quarter summary 8 ms and report page 777 ms; `EXPLAIN ANALYZE` reported alerts 339 ms, report 680 ms and indexed quarter history 0.185 ms. Lint had 0 errors and 4 warnings. TypeScript and the test-mode production build passed. A separate full `npm run check` attempt ended with exit 143; the current GitHub check is green.
+- `browser-use --doctor` passes (1.0.9). Its isolated Chromium loaded animal 104's staging preview with the DEMO banner. The Mastitis tab loaded the empty state without an RPC error; the new-case form opened; submitting without a required quarter showed `Kaunsa hissa? lazmi chunein.` and left the form open. At 360px, `documentWidth` was 360 with no horizontal overflow. No records were created during this pass.
+- Not manually verified yet: successful case creation, repeated-case alert, correction and void, report filters/totals/PDF, role/privacy behavior, and phone write flows. The local Supabase browser/E2E stack remains unavailable because the rootless container namespace fails with `newuidmap: Operation not permitted`.
+- The migration `20261213150000_mastitis_quarter_history.sql` was applied manually in the signed-in Supabase SQL Editor to **staging only**. The editor returned “Success. No rows returned.” In the same transaction, the migration version was recorded as `mastitis_quarter_history`. Post-apply verification found all four new tables, the two new columns with defaults `30` and `false`, valid Mastitis indexes, five triggers, four RLS policies, RLS on all four tables, owner/demo grants, and all nine security-definer RPCs with an empty `search_path`. The new case and Mastitis-event counts are both zero.
+- Current migration inventory: 135 local versions and 141 remote versions. The PR migration is present on both sides. Local-only versions are `20261213000001`–`20261213000004`; remote-only versions are `20261212000005`, `20261212000006`, `20261213000000`, `20261213000005`, `20261213100000`, `20261213110000`, `20261213120000`, `20261213130000`, `20261213135000`, and `20261213140000`. The post-apply `db push --dry-run` is blocked with `DbPushMissingLocalError` because those remote versions are absent from this checkout. No other migration was applied or repaired.
 - Production was not changed.
 
-Keep PR #164 in draft until staging migration application and parity are safely verified and the blocked hosted flows can run. Do not mark the manual cases complete based on unit, database-fixture, or CI coverage alone.
+Keep PR #164 in draft until branch-wide migration parity and the remaining hosted browser flows are verified. Do not mark the unchecked cases complete based on unit, database-fixture or CI coverage alone.
 
 ---
 
 ## Level 0: Database
 
-- [ ] 0.1 The new migration's timestamp is after the latest one on `main`. `migration list` shows it applied on staging, and the dry run shows nothing pending.
-- [ ] 0.2 The tables `mastitis_cases` and `mastitis_case_quarters` and the revisions table exist, with RLS on.
-- [ ] 0.3 Old health events and milk holds are unchanged after the migration.
+- [ ] 0.1 The full branch migration history matches staging and the dry run shows nothing pending. The PR migration itself is recorded, but branch parity is blocked by four local-only and ten remote-only versions listed above.
+- [x] 0.2 The four Mastitis tables exist and RLS is enabled on each.
+- [x] 0.3 The migration adds defaults and creates new Mastitis objects; it does not execute writes against existing health events or milk-withdrawal rows. Post-apply counts for new Mastitis cases and events are both zero.
 - [x] 0.4 Production is unchanged (no production access/write was used in this QA pass).
 
 ## Level 0B: Existing Sehat features still work (nothing lost)
@@ -139,6 +139,18 @@ Window = 30 days.
 
 - [x] 11.1 Current `origin/main` is an ancestor of the branch; there are no conflicts. Current GitHub `check` and `e2e` are green; focused local DB/UI tests pass.
 - [ ] 11.2 `database.types.ts` is regenerated. `docs/DEPLOY.md` and `docs/steps` are updated.
-- [ ] 11.3 The staging migration audit block is complete.
+- [x] 11.3 The staging migration audit block is complete.
 - [ ] 11.4 `Closes #136` · `Part of #128`, plus the decisions, the size note and screenshots.
 - [x] 11.5 "Production unchanged" is stated. **Not merged.**
+
+### Staging migration audit
+
+- Migration versions applied: `20261213150000` (`mastitis_quarter_history`); no other versions applied
+- Staging project: dairy-staging (`dlirssfoazlxzyamsltv`)
+- Authorized by: Muawiya Amir (`@Muawiya-contact`)
+- Executed by: Codex agent through the Supabase Dashboard SQL Editor
+- Supabase account used: `saimsdairyfarm@gmail.com` (verified in the signed-in dashboard)
+- Parity checked by: Codex agent using the SQL Editor and Supabase CLI; CLI account identity was not exposed
+- Applied at (UTC): 2026-12-15, before 03:32:06 UTC; the SQL Editor did not expose an exact execution timestamp
+- Verification: target version is recorded remotely (141 total). Local has 135 versions; four local-only and ten remote-only versions remain. The post-apply dry run reports `DbPushMissingLocalError` for remote versions absent locally. Schema, RLS, grants and RPCs were verified in the SQL Editor.
+- Production changed: No

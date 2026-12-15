@@ -144,7 +144,8 @@ const savedCase = {
   id: "case-1", animal_id: props.animalId, health_event_id: "health-1", case_date: "2026-12-30", scope: "quarters" as const,
   private_details: {}, owner_notes: null, version: 1, voided_at: null, void_reason: null, voided_by: null,
   created_by: "owner-1", created_at: "2026-12-30T12:00:00Z", updated_at: "2026-12-30T12:00:00Z",
-  quarters: [{ quarter: "AB" as const, cmt: "1" as const, condition: "clinical" as const }],
+  // Database rows include case_id; the edit RPC accepts only the three domain fields.
+  quarters: [{ quarter: "AB" as const, cmt: "1" as const, condition: "clinical" as const, case_id: "case-1" }],
   withdrawal: { id: "withdrawal-1", health_event_id: "health-1", animal_id: props.animalId,
     starts_on: "2026-12-30", until_date: "2027-01-02", voided_at: null, void_reason: null,
     created_by: "owner-1", created_at: "2026-12-30T12:00:00Z", updated_by: "owner-1", updated_at: "2026-12-30T12:00:00Z", version: 1 },

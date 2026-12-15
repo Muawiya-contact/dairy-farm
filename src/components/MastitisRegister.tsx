@@ -125,7 +125,7 @@ export function MastitisRegister({ animalId, tag, today, active, selected, categ
     setMode({ kind: "new", requestId: createMastitisRequestId() });
   };
   const openEdit = (item: MastitisCase) => {
-    setScope(item.scope); setSelectedQuarters(item.quarters.map((quarter) => ({ ...quarter })));
+    setScope(item.scope); setSelectedQuarters(item.quarters.map(({ quarter, cmt, condition }) => ({ quarter, cmt, condition })));
     setCaseDate(item.case_date); setReason(""); setError(""); setNotice(""); setMode({ kind: "edit", value: item });
   };
   const toggleQuarter = (quarter: MastitisQuarterCode) => {

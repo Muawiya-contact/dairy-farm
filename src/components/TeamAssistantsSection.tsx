@@ -33,11 +33,11 @@ export const STANDARD_SUPER_WORKER_PERMISSIONS: Record<string, boolean> = {
   "animals.delete": false,
   "milk.view": true,
   "milk.create": true,
-  "milk.edit": true,
+  "milk.edit": false,
   "milk.delete": false,
   "inventory.view": true,
-  "inventory.create": true,
-  "inventory.edit": true,
+  "inventory.create": false,
+  "inventory.edit": false,
   "inventory.delete": false,
   "tasks.view": true,
   "tasks.create": true,
@@ -81,7 +81,8 @@ export function isOwnerLockedSuperWorkerPermission(
   module: string,
   action: string,
 ) {
-  return action === "delete" && ["galla", "expenses"].includes(module);
+  return (module === "inventory" && action === "create") ||
+    (action === "delete" && ["galla", "expenses"].includes(module));
 }
 
 /**
@@ -100,6 +101,9 @@ export function normalizeSuperWorkerPermissions(
       normalized[`${module}.delete`] = false;
     }
   }
+  // New inventory item, purchase, usage and adjustment RPCs are owner-only.
+  // Inventory edit remains available for audited legacy-batch relabeling.
+  normalized["inventory.create"] = false;
   if (normalized["reports.view"] !== true) normalized["reports.export"] = false;
   if (normalized["settings.view"] !== true) normalized["settings.edit"] = false;
   return normalized;
@@ -314,8 +318,9 @@ function AccessCard({
         ))}
       </div>
       <p className="mt-3 rounded-xl border border-dashed border-line bg-paper px-3 py-2 text-sm text-muted">
-        🔒 Settings, Team, PDF export, CNIC aur finance deletion sirf owner ke
-        liye locked hain.
+        🔒 Settings, Team, PDF export, CNIC, inventory item/purchase/usage/
+        correction aur finance deletion sirf owner ke liye locked hain. Inventory
+        Edit se sirf audited purane stock ko batch diya ja sakta hai.
       </p>
       <div className="mt-4 flex flex-wrap gap-2">
         <button

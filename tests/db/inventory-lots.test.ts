@@ -36,6 +36,51 @@ async function purchase(itemId: string, quantity: number, batch: string, expiry:
 }
 
 describe("inventory lot ledger", () => {
+  it("allows legacy batch relabeling only when the shared inventory edit rule permits it", async () => {
+    const assistant = "22222222-2222-4222-8222-222222222222";
+    const itemId = await createItem("Assistant lot permission QA", 5);
+    await db.exec(`reset role;
+      insert into auth.users(id) values ('${assistant}');
+      insert into staff(id,name,phone,role,monthly_salary,joined_on)
+        values ('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','Ali','03001234567','Mulazim',0,farm_today());
+      insert into private.team_members (admin_id,auth_user_id,staff_id,name,phone,internal_email,pin_hash)
+        values ('${owner}','${assistant}','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','Ali','+923001234567','qa-assistant@dairyfarm.internal','${"x".repeat(60)}');
+      set role authenticated; set request.jwt.claim.sub = '${assistant}';`);
+
+    expect((await db.query<{ allowed: boolean }>("select private.has_farm_permission('inventory.view') allowed")).rows)
+      .toEqual([{ allowed: true }]);
+    expect((await db.query<{ allowed: boolean }>("select private.has_farm_permission('inventory.edit') allowed")).rows)
+      .toEqual([{ allowed: false }]);
+    await expect(db.query(
+      "select assign_legacy_stock_to_lot($1,$2,2,'ASSISTANT-BATCH','2026-12-01','Verified label')",
+      [randomUUID(), itemId],
+    )).rejects.toThrow(/INVENTORY_NOT_ALLOWED/);
+
+    await db.exec(`reset role; set request.jwt.claim.sub = '${owner}'; set role authenticated;
+      select public.set_super_worker_access(
+        jsonb_set((select permissions from public.super_worker_access_for_admin()), '{inventory.edit}', 'true'::jsonb),
+        (select version from public.super_worker_access_for_admin())
+      );
+      set request.jwt.claim.sub = '${assistant}';`);
+    expect((await db.query<{ allowed: boolean }>("select private.has_farm_permission('inventory.edit') allowed")).rows)
+      .toEqual([{ allowed: true }]);
+    const relabeledId = (await db.query<{ id: string }>(
+      "select assign_legacy_stock_to_lot($1,$2,2,'ASSISTANT-BATCH','2026-12-01','Verified label') id",
+      [randomUUID(), itemId],
+    )).rows[0].id;
+    expect(relabeledId).toBeTruthy();
+    expect((await db.query<{ remaining_quantity: string; is_legacy: boolean }>(
+      "select remaining_quantity,is_legacy from inventory_lot_balances('2026-11-25',$1) order by is_legacy desc",
+      [itemId],
+    )).rows.map((row) => [Number(row.remaining_quantity), row.is_legacy])).toEqual([[3, true], [2, false]]);
+
+    await db.exec(`reset role; set request.jwt.claim.sub = '${owner}'; set role authenticated;
+      select public.set_super_worker_access(
+        jsonb_set((select permissions from public.super_worker_access_for_admin()), '{inventory.edit}', 'false'::jsonb),
+        (select version from public.super_worker_access_for_admin())
+      );`);
+  });
+
   it("backfills opening stock as Purana and reclassifies without changing stock or money", async () => {
     const itemId = await createItem("Lot relabel QA", 5);
     const beforeMoney = Number((await db.query<{ balance: string }>(

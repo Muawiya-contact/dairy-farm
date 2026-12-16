@@ -21,6 +21,7 @@ import { CalendarIcon, CartIcon, ClockIcon, EditIcon, GridIcon, LayersIcon, Refr
 import styles from "./FarmInventory.module.css";
 import { FarmLoading } from "./FarmDashboard";
 import { SaveErrorDialog } from "./SaveErrorDialog";
+import { can, useFarmAccess } from "@/lib/farm-access";
 
 const field = "min-h-11 w-full rounded-xl border border-line bg-paper px-3";
 const maxInventoryQuantity = "99999999.999999";
@@ -101,6 +102,9 @@ export default function FarmInventory() {
 }
 
 function FarmInventoryContent({ routeQuery }: { routeQuery: string }) {
+  const access = useFarmAccess();
+  const isOwner = access.role === "admin";
+  const canRelabelLegacyStock = can(access, "inventory.edit");
   const initialParams = new URLSearchParams(routeQuery);
   const requestedTab = initialParams.get("tab");
   const initialTab = tabs.some((item) => item.id === requestedTab)
@@ -565,8 +569,10 @@ function FarmInventoryContent({ routeQuery }: { routeQuery: string }) {
     <header className={styles.heading}>
       <div><h1>Inventory</h1><p>Farm ka tamam saman aur stock aik jagah</p></div>
       <div className={styles.headingActions}>
-        <button className={styles.outline} disabled={busy} onClick={() => { setEditingItem(null); setOperation("item"); }}><PlusIcon /> Naya Item</button>
-        <button className={styles.primary} disabled={busy} onClick={() => quickEntry("purchase")}><CartIcon /> Kharidari Darj Karein</button>
+        {isOwner && <>
+          <button className={styles.outline} disabled={busy} onClick={() => { setEditingItem(null); setOperation("item"); }}><PlusIcon /> Naya Item</button>
+          <button className={styles.primary} disabled={busy} onClick={() => quickEntry("purchase")}><CartIcon /> Kharidari Darj Karein</button>
+        </>}
       </div>
     </header>
 
@@ -600,7 +606,7 @@ function FarmInventoryContent({ routeQuery }: { routeQuery: string }) {
         </select>
         <label className={styles.date}><CalendarIcon />{asOf ? "Stock ki tareekh" : "Aaj ka stock"}<input aria-label="Stock ki tareekh" type="date" max={today} value={asOf || today} onChange={(event) => { setAsOf(event.target.value); setPage(0); }} /></label>
         {asOf && <button className={styles.outline} onClick={() => { setAsOf(""); setPage(0); }}>Aaj</button>}
-        {tab === "items" && <button className={styles.outline} disabled={busy} onClick={() => setOperation("categories")}>Qismein</button>}
+        {tab === "items" && isOwner && <button className={styles.outline} disabled={busy} onClick={() => setOperation("categories")}>Qismein</button>}
         {tab === "overview" && stockRiskFilter !== "all" && <span className={styles.activeStockFilter}>
           {stockRiskFilter === "low" ? "Sirf kam stock" : "Sirf qabil-e-istemaal 0"}
           <button type="button" onClick={() => { setStockRiskFilter("all"); setPage(0); }}>Hataein ×</button>
@@ -647,7 +653,8 @@ function FarmInventoryContent({ routeQuery }: { routeQuery: string }) {
                   }
                   const rect = event.currentTarget.getBoundingClientRect();
                   const menuWidth = Math.min(180, window.innerWidth - 16);
-                  const menuHeight = Math.min(window.innerHeight - 16, 44 * (Number(item.expired_stock) > 0 ? 7 : 6) + 2);
+                  const menuActions = isOwner ? (Number(item.expired_stock) > 0 ? 7 : 6) : 2;
+                  const menuHeight = Math.min(window.innerHeight - 16, 44 * menuActions + 2);
                   const placeAbove = rect.bottom + menuHeight > window.innerHeight - 8 && rect.top > menuHeight + 8;
                   setActionMenuPosition({
                     top: placeAbove ? Math.max(8, rect.top - menuHeight + 3) : Math.min(window.innerHeight - menuHeight - 8, rect.bottom - 3),
@@ -658,16 +665,18 @@ function FarmInventoryContent({ routeQuery }: { routeQuery: string }) {
                   setActionItem(item.item_id);
                 }}><MoreIcon /></button>
                 {actionItem === item.item_id && actionMenuPosition && createPortal(<div className={styles.actionMenu} data-inventory-action-menu={item.item_id} style={{ position: "fixed", top: actionMenuPosition.top, left: actionMenuPosition.left, width: actionMenuPosition.width, maxHeight: actionMenuPosition.maxHeight, overflowY: "auto", zIndex: 1000 }}>
-                  <button type="button" aria-label={`${item.item_name} badlein`} onClick={() => {
-                    const record = items.data?.find((entry) => entry.id === item.item_id);
-                    if (record) { setEditingItem(record); setOperation("item"); setActionItem(""); setActionMenuPosition(null); }
-                  }}>Badlein</button>
-                  <button type="button" onClick={() => { setActionItem(""); setActionMenuPosition(null); quickEntry("purchase", item.item_id); }}>Kharidari</button>
-                  <button type="button" onClick={() => { setActionItem(""); setActionMenuPosition(null); quickEntry("usage", item.item_id); }}>Istemaal</button>
-                  <button type="button" onClick={() => { setSelectedItemId(item.item_id); setAdjustmentType("adjustment"); setOperation("adjustment"); setActionItem(""); setActionMenuPosition(null); }}>Stock durust karein</button>
+                  {isOwner && <>
+                    <button type="button" aria-label={`${item.item_name} badlein`} onClick={() => {
+                      const record = items.data?.find((entry) => entry.id === item.item_id);
+                      if (record) { setEditingItem(record); setOperation("item"); setActionItem(""); setActionMenuPosition(null); }
+                    }}>Badlein</button>
+                    <button type="button" onClick={() => { setActionItem(""); setActionMenuPosition(null); quickEntry("purchase", item.item_id); }}>Kharidari</button>
+                    <button type="button" onClick={() => { setActionItem(""); setActionMenuPosition(null); quickEntry("usage", item.item_id); }}>Istemaal</button>
+                    <button type="button" onClick={() => { setSelectedItemId(item.item_id); setAdjustmentType("adjustment"); setOperation("adjustment"); setActionItem(""); setActionMenuPosition(null); }}>Stock durust karein</button>
+                  </>}
                   <button type="button" onClick={() => { resetItemSelection(item.item_id); setActionItem(""); setActionMenuPosition(null); }}>Stock History</button>
                   <button className={styles.batchAction} type="button" onClick={() => { setDrawerItemId(item.item_id); setActionItem(""); setActionMenuPosition(null); }}><LayersIcon /> Batch dekhein</button>
-                  {Number(item.expired_stock) > 0 && <button type="button" onClick={() => { setSelectedItemId(item.item_id); setAdjustmentType("wastage"); setAdjustmentLotMode("fefo"); setOperation("adjustment"); setActionItem(""); setActionMenuPosition(null); }}>Miyaad guzra zaya karein</button>}
+                  {isOwner && Number(item.expired_stock) > 0 && <button type="button" onClick={() => { setSelectedItemId(item.item_id); setAdjustmentType("wastage"); setAdjustmentLotMode("fefo"); setOperation("adjustment"); setActionItem(""); setActionMenuPosition(null); }}>Miyaad guzra zaya karein</button>}
                 </div>, document.body)}
               </td>
             </tr>)}</tbody>
@@ -680,7 +689,7 @@ function FarmInventoryContent({ routeQuery }: { routeQuery: string }) {
           <button disabled={(page + 1) * 4 >= filteredStock.length} onClick={() => setPage(page + 1)}>Agla</button>
         </div>}
       </section>
-      {tab === "overview" && <section ref={entryPanel} className={styles.panel}>
+      {tab === "overview" && isOwner && <section ref={entryPanel} className={styles.panel}>
         <h2><EditIcon /> Asaan Entry</h2>
         <div className={styles.entryTabs}>
           <button type="button" aria-pressed={entryMode === "purchase"} disabled={busy} onClick={() => { setEntryMode("purchase"); if (entryMode !== "purchase") { setTotal(""); setEntryAccountId(""); } }}><CartIcon /> Kharidari</button>
@@ -802,7 +811,7 @@ function FarmInventoryContent({ routeQuery }: { routeQuery: string }) {
       </div>}
     </section>}
 
-    {operation && <dialog className={styles.dialog} ref={(dialog) => { if (dialog && !dialog.open) dialog.showModal(); }}
+    {operation && isOwner && <dialog className={styles.dialog} ref={(dialog) => { if (dialog && !dialog.open) dialog.showModal(); }}
       aria-labelledby="inventory-dialog-title" onCancel={(event) => { event.preventDefault(); if (!busy) { setOperation(null); setEditingCategory(null); setError(""); } }}>
       <header><h2 id="inventory-dialog-title">{operation === "item" ? (editingItem ? "Item badlein" : "Naya Item") : operation === "adjustment" ? "Stock durust karein" : "Qismein"}</h2>
         <button type="button" className={styles.outline} disabled={busy} onClick={() => { setOperation(null); setEditingCategory(null); setError(""); }}>Band karein</button>
@@ -908,14 +917,14 @@ function FarmInventoryContent({ routeQuery }: { routeQuery: string }) {
           <p>Milne ki tareekh: {lot.received_date ? shortDate(lot.received_date) : "Purana record"} · Miyaad: {lot.expiry_date ? `${shortDate(lot.expiry_date)} · ${daysBetweenDates(today, lot.expiry_date) < 0 ? `${Math.abs(daysBetweenDates(today, lot.expiry_date))} din pehle guzri` : `${daysBetweenDates(today, lot.expiry_date)} din baqi`}` : "Nahi"}</p>
           <p>Baqi: <strong>{quantity(lot.remaining_quantity)} {unitLabel(lot.base_unit)}</strong> · Qabil-e-istemaal: {quantity(lot.usable_quantity)} · Guzri hui: {quantity(lot.expired_quantity)}</p>
           <div className={styles.lotActions}>
-            {lot.is_legacy && lot.remaining_quantity > 0 && <button type="button" className={styles.outline} onClick={() => { setAssigningLot(lot); setAssignError(""); }}>Batch dein</button>}
-            {lot.expired_quantity > 0 && <button type="button" className={styles.dangerButton} onClick={() => startExpiredWastage(lot.item_id, lot)}>Miyaad guzra zaya karein</button>}
+            {canRelabelLegacyStock && lot.is_legacy && lot.remaining_quantity > 0 && <button type="button" className={styles.outline} onClick={() => { setAssigningLot(lot); setAssignError(""); }}>Batch dein</button>}
+            {isOwner && lot.expired_quantity > 0 && <button type="button" className={styles.dangerButton} onClick={() => startExpiredWastage(lot.item_id, lot)}>Miyaad guzra zaya karein</button>}
           </div>
         </li>)}</ul>
       </>}
     </dialog>}
 
-    {assigningLot && <dialog className={styles.dialog} ref={(dialog) => { if (dialog && !dialog.open) dialog.showModal(); }}
+    {assigningLot && canRelabelLegacyStock && <dialog className={styles.dialog} ref={(dialog) => { if (dialog && !dialog.open) dialog.showModal(); }}
       aria-labelledby="inventory-assign-lot-title" onCancel={(event) => { event.preventDefault(); if (!busy) { setAssigningLot(null); setAssignError(""); } }}>
       <header><div><h2 id="inventory-assign-lot-title">Purana stock ko batch dein</h2><p>{assigningLot.item_name} · {quantity(assigningLot.remaining_quantity)} {unitLabel(assigningLot.base_unit)} tak</p></div><button type="button" className={styles.outline} disabled={busy} onClick={() => setAssigningLot(null)}>Band karein</button></header>
       <p className={styles.message}>Yeh audited re-label hai. Is se stock ya paison ka total nahi badlega. Band mahine ki tareekh par yeh save nahi ho sakta.</p>

@@ -521,7 +521,7 @@ export async function buildCompanyDeliveryStatementPdf(input: {
     const page = pdf.getNumberOfPages();
     if (headerPages.has(page)) return tableTop;
     headerPages.add(page);
-    const contextY = drawHeader(pdf, input.farm, title, logo, "Company ka delivery aur settlement hisaab");
+    const contextY = drawHeader(pdf, input.farm, title, logo, "Company doodh aur wusooli ka hisaab");
     const right = pdf.internal.pageSize.getWidth() - 14;
     pdf.setFont("NotoSans", "bold"); pdf.setFontSize(9.5); pdf.setTextColor(32, 42, 36);
     const nameLines = pdf.splitTextToSize(`Company: ${input.customer.name}`, 155) as string[];
@@ -553,7 +553,7 @@ export async function buildCompanyDeliveryStatementPdf(input: {
   ]) : [["", "", "", "Is muddat mein koi company delivery darj nahi", "", "", "", "", ""]];
   autoTable(pdf, {
     startY: drawPageHeader(),
-    head: [["Tareekh", "Shift", "Doodh (L)", "Quality avg", "Base rate", "Laagu rate", "Gross (Rs)", "Quality adjustment (Rs)", "Calculated net (Rs)"]],
+    head: [["Tareekh", "Shift", "Doodh (L)", "Ausat quality", "Base rate", "Laagu rate", "Asal raqam (Rs)", "Quality farq (Rs)", "Hisabi net (Rs)"]],
     body: deliveryRows,
     styles: { font: "NotoSans", fontSize: 7.4, cellPadding: 1.8, overflow: "linebreak", lineColor: [226, 229, 223], lineWidth: 0.15, valign: "middle" },
     headStyles: { fillColor: [230, 238, 231], textColor: [29, 70, 38], font: "NotoSans", fontStyle: "bold" },
@@ -570,19 +570,19 @@ export async function buildCompanyDeliveryStatementPdf(input: {
   const pageHeight = pdf.internal.pageSize.getHeight();
   if (y + 34 > pageHeight - PDF_FOOTER_RESERVE_MM) { pdf.addPage(); y = drawPageHeader(); }
   pdf.setFont("NotoSans", "bold"); pdf.setFontSize(9); pdf.setTextColor(29, 70, 38);
-  pdf.text("Company slips and settlement", 14, y);
+  pdf.text("Company ki parchiyan aur wusooli", 14, y);
   y += 3;
   const billRows = input.statement.bills.length ? input.statement.bills.map((bill) => [
     `${formatDay(bill.from)} - ${formatDay(bill.to)}`, decimal(bill.litres), pdfMoney(bill.net),
     bill.comparisonAdjustment == null ? bill.comparisonReason === "overlapping_slips" ? "Overlapping slips"
-      : bill.comparisonReason === "missing_rate_history" ? "Missing delivery rate" : "Partial range" : pdfBalanceValue(bill.comparisonAdjustment),
+      : bill.comparisonReason === "missing_rate_history" ? "Laagu rate nahi" : "Adhoori muddat" : pdfBalanceValue(bill.comparisonAdjustment),
     bill.paid ? pdfMoney(bill.paid) : "—", pdfMoney(bill.outstanding),
     bill.status === "paid" ? `Wasool${bill.paymentDate ? ` · ${formatDay(bill.paymentDate)}` : ""}${bill.account ? ` · ${bill.account}` : ""}`
-      : bill.status === "zero" ? "Zero bill" : "Abhi wasool nahi",
+      : bill.status === "zero" ? "Zero parchi" : "Abhi wasooli nahi",
   ]) : [["", "", "", "", "", "", "Is muddat mein company slip darj nahi"]];
   autoTable(pdf, {
     startY: y + 2,
-    head: [["Slip ki muddat", "Slip doodh (L)", "Net bill (Rs)", "Slip adjustment (Rs)", "Wusooli (Rs)", "Baqi (Rs)", "Payment state"]],
+    head: [["Parchi ki muddat", "Parchi doodh (L)", "Net bill (Rs)", "Parchi ka farq (Rs)", "Wusooli (Rs)", "Baqi (Rs)", "Wusooli ka haal"]],
     body: billRows,
     styles: { font: "NotoSans", fontSize: 7.8, cellPadding: 2, overflow: "linebreak", lineColor: [226, 229, 223], lineWidth: 0.15, valign: "middle" },
     headStyles: { fillColor: [29, 70, 38], textColor: [255, 255, 255], font: "NotoSans", fontStyle: "bold" },
@@ -598,24 +598,24 @@ export async function buildCompanyDeliveryStatementPdf(input: {
   y = ((pdf as Pdf & { lastAutoTable?: { finalY: number } }).lastAutoTable?.finalY ?? y) + 6;
   const totalRows = [
     ["Delivered milk", `${decimal(input.statement.totals.litres)} L`],
-    ["Weighted quality (FAT / SNF / LR)", `${input.statement.totals.fat == null ? "—" : decimal(input.statement.totals.fat)} / ${input.statement.totals.snf == null ? "—" : decimal(input.statement.totals.snf)} / ${input.statement.totals.lr == null ? "—" : decimal(input.statement.totals.lr)}`],
-    ["Quality coverage (FAT / SNF / LR)", `${decimal(input.statement.totals.fatCoverageLitres)} L / ${decimal(input.statement.totals.snfCoverageLitres)} L / ${decimal(input.statement.totals.lrCoverageLitres)} L`],
-    ["Gross at base rate", pdfMoney(input.statement.totals.gross)],
-    ["Quality rate adjustment", pdfBalanceValue(input.statement.totals.qualityAdjustment)],
-    ["Calculated delivery value", pdfMoney(input.statement.totals.calculatedNet)],
-    ["Company bills (net)", pdfMoney(input.statement.totals.billNet)],
-    ["Slip adjustments for full periods", pdfBalanceValue(input.statement.totals.billAdjustment)],
-    ["Base-rate history unavailable", `${decimal(input.statement.totals.missingBaseRateLitres)} L`],
-    ["Litres without a saved applied rate", `${decimal(input.statement.totals.missingRateLitres)} L`],
-    ["Bills paid by period end", pdfMoney(input.statement.totals.paid)],
-    ["Outstanding by period end", pdfMoney(input.statement.totals.outstanding)],
+    ["Ausat quality (FAT / SNF / LR)", `${input.statement.totals.fat == null ? "—" : decimal(input.statement.totals.fat)} / ${input.statement.totals.snf == null ? "—" : decimal(input.statement.totals.snf)} / ${input.statement.totals.lr == null ? "—" : decimal(input.statement.totals.lr)}`],
+    ["Quality data wali miqdar (FAT / SNF / LR)", `${decimal(input.statement.totals.fatCoverageLitres)} L / ${decimal(input.statement.totals.snfCoverageLitres)} L / ${decimal(input.statement.totals.lrCoverageLitres)} L`],
+    ["Base rate par asal raqam", pdfMoney(input.statement.totals.gross)],
+    ["Quality ka rate farq", pdfBalanceValue(input.statement.totals.qualityAdjustment)],
+    ["Doodh ki hisabi qeemat", pdfMoney(input.statement.totals.calculatedNet)],
+    ["Company parchi (net)", pdfMoney(input.statement.totals.billNet)],
+    ["Puri muddat ka parchi farq", pdfBalanceValue(input.statement.totals.billAdjustment)],
+    ["Base rate ki tareekh nahi", `${decimal(input.statement.totals.missingBaseRateLitres)} L`],
+    ["Jis doodh ka laagu rate save nahi", `${decimal(input.statement.totals.missingRateLitres)} L`],
+    ["Muddat ke aakhir tak wusooli", pdfMoney(input.statement.totals.paid)],
+    ["Muddat ke aakhir par baqi", pdfMoney(input.statement.totals.outstanding)],
   ];
   const summaryStartY = y + 4 > pageHeight - PDF_FOOTER_RESERVE_MM - 4 ? (pdf.addPage(), drawPageHeader()) : y;
   pdf.setFont("NotoSans", "normal"); pdf.setFontSize(7); pdf.setTextColor(87, 99, 91);
-  pdf.text("Company slip ka net amount asal bill hai. Partial-range, overlapping slips, ya missing applied rate ka comparison nahi dikhaya gaya.", 14, summaryStartY + 2);
+  pdf.text("Company parchi ki net raqam asal bill hai. Adhoori ya overlap muddat, ya missing laagu rate ka muqabla nahi dikhaya.", 14, summaryStartY + 2);
   autoTable(pdf, {
     startY: summaryStartY + 5,
-    head: [["Summary", "Kul"]],
+    head: [["Khulasa", "Kul"]],
     body: totalRows,
     theme: "grid",
     styles: { font: "NotoSans", fontSize: 8, cellPadding: 1.5, lineColor: [226, 229, 223], lineWidth: 0.15 },

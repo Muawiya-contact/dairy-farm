@@ -1020,7 +1020,7 @@ function WorkerExportDialog({
         role="dialog"
         aria-modal="true"
         aria-label="Export worker documents"
-        className="w-full max-w-xl rounded-2xl bg-paper p-5 shadow-xl"
+        className="max-h-[calc(100dvh-2rem)] w-full max-w-6xl overflow-y-auto rounded-2xl bg-paper p-5 shadow-xl"
       >
         <div className="flex items-start justify-between gap-4">
           <div>
@@ -1039,7 +1039,7 @@ function WorkerExportDialog({
             ×
           </button>
         </div>
-        <div className="mt-5 grid gap-4 sm:grid-cols-2">
+        <div className="mt-5 grid grid-cols-1 items-stretch gap-4 md:grid-cols-3">
           <ExportOption
             title="Worker profile"
             text="Tasveer, mustaqil Worker ID, kaam ki muddat, zimmedari aur rabtay ki tafseel. CNIC aur mali maloomat shamil nahi hotin."
@@ -1048,14 +1048,14 @@ function WorkerExportDialog({
             onPreview={() => onExport("profile", "preview")}
             onShare={() => onExport("profile", "share")}
           />
-          <section className="rounded-xl border border-line bg-cream-soft p-4">
+          <section className="flex h-full flex-col rounded-xl border border-line bg-cream-soft p-4">
             <h3 className="font-semibold">Letter PDF / Tasdeeq naama</h3>
             <p className="mt-2 min-h-16 text-sm text-muted">Naye rozgar, bank ya makan malik ko dikhane ke liye dastakhat wala khat. Hawala number export par milega.</p>
             <label className="mt-2 block text-sm font-medium">Malik ka note (ikhtiyari)
               <textarea value={note} onChange={(event) => setNote(event.target.value.slice(0, 300))} maxLength={300} rows={3} className="mt-1 w-full rounded-xl border border-line bg-paper p-3" placeholder="Apna note yahan likhein" />
             </label>
             <p className="mt-1 text-right text-xs text-muted">{note.length}/300 · Ref: export par milega</p>
-            <div className="mt-3 grid gap-2">
+            <div className="mt-auto grid gap-2 pt-3">
               <button type="button" disabled={busy !== null} onClick={() => onExport("letter", "preview", note)} className="min-h-11 rounded-xl border border-berseem bg-paper px-3 font-semibold text-berseem-deep disabled:opacity-50">{busy === "letter" ? "PDF tayyar ho rahi hai…" : "Preview / Download Letter"}</button>
               <button type="button" disabled={busy !== null} onClick={() => onExport("letter", "share", note)} className="min-h-11 rounded-xl bg-berseem px-3 font-semibold text-white disabled:opacity-50">Share Letter</button>
             </div>
@@ -1067,7 +1067,7 @@ function WorkerExportDialog({
             disabled={busy !== null}
             onPreview={() => onExport("card", "preview")}
             onShare={() => onExport("card", "share")}
-          /> : <p className="rounded-xl bg-ground px-3 py-4 text-sm text-muted">Retired mulazim ka card nahi banta — Profile ya Letter download karein.</p>}
+          /> : <p className="flex h-full items-center rounded-xl bg-ground px-3 py-4 text-sm text-muted">Retired mulazim ka card nahi banta — Profile ya Letter download karein.</p>}
         </div>
         {missingOwnerDetails && <p className="mt-4 rounded-xl bg-haldi-soft px-3 py-2 text-sm text-haldi-ink">Settings mein malik ka naam aur number likhein taa ke letter mukammal ho.</p>}
         <p className="mt-4 rounded-xl bg-haldi-soft px-3 py-2 text-xs text-haldi-ink">
@@ -1094,10 +1094,10 @@ function ExportOption({
   onShare: () => void;
 }) {
   return (
-    <section className="rounded-xl border border-line bg-cream-soft p-4">
+    <section className="flex h-full flex-col rounded-xl border border-line bg-cream-soft p-4">
       <h3 className="font-semibold">{title}</h3>
       <p className="mt-2 min-h-16 text-sm text-muted">{text}</p>
-      <div className="mt-4 grid gap-2">
+      <div className="mt-auto grid gap-2 pt-4">
         <button
           type="button"
           disabled={disabled}

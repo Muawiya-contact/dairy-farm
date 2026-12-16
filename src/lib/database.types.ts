@@ -723,6 +723,44 @@ export type Database = {
           },
         ]
       }
+      company_rate_bands: {
+        Row: {
+          adjustment_per_litre: number
+          created_at: string
+          id: string
+          max_value: number
+          metric: string
+          min_value: number
+          rate_id: string
+        }
+        Insert: {
+          adjustment_per_litre: number
+          created_at?: string
+          id?: string
+          max_value: number
+          metric: string
+          min_value: number
+          rate_id: string
+        }
+        Update: {
+          adjustment_per_litre?: number
+          created_at?: string
+          id?: string
+          max_value?: number
+          metric?: string
+          min_value?: number
+          rate_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "company_rate_bands_rate_id_fkey"
+            columns: ["rate_id"]
+            isOneToOne: false
+            referencedRelation: "customer_rates"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       customer_balance_adjustments: {
         Row: {
           id: string
@@ -1690,6 +1728,7 @@ export type Database = {
         Row: {
           account_id: string | null
           amount: number
+          company_bill_id: string | null
           created_at: string
           customer_id: string
           delivery_id: string | null
@@ -1703,6 +1742,7 @@ export type Database = {
         Insert: {
           account_id?: string | null
           amount: number
+          company_bill_id?: string | null
           created_at?: string
           customer_id: string
           delivery_id?: string | null
@@ -1716,6 +1756,7 @@ export type Database = {
         Update: {
           account_id?: string | null
           amount?: number
+          company_bill_id?: string | null
           created_at?: string
           customer_id?: string
           delivery_id?: string | null
@@ -1753,6 +1794,13 @@ export type Database = {
             columns: ["delivery_id"]
             isOneToOne: true
             referencedRelation: "milk_deliveries"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "payments_company_bill_id_fkey"
+            columns: ["company_bill_id"]
+            isOneToOne: true
+            referencedRelation: "company_bills"
             referencedColumns: ["id"]
           },
         ]

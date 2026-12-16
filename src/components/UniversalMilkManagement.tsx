@@ -8,7 +8,7 @@ import { CanIcon, MinusIcon, PlusIcon } from "./icons";
 import { Body } from "./ui";
 import { ConfirmActionDialog } from "./ConfirmActionDialog";
 import { refreshFarmViews } from "@/lib/query-refresh";
-import { amount, correctMilkEntry, customerRate, loadMilkDayDistribution, longDate, milkShiftAnimals, milkShiftCustomers, localMilkShiftCustomers, money, saveMilkEntry, shortDate, useFarmData, type FarmData, type MilkDayDistribution, type MilkDelivery, type MilkDisposition } from "@/lib/farm-data";
+import { amount, companyRateQuote, correctMilkEntry, customerRate, loadMilkDayDistribution, longDate, milkShiftAnimals, milkShiftCustomers, localMilkShiftCustomers, money, saveMilkEntry, shortDate, useFarmData, type FarmData, type MilkDayDistribution, type MilkDelivery, type MilkDisposition } from "@/lib/farm-data";
 import { animalMilkRows, milkLitres, milkShiftOpeningStock, sumMilkLitres, type MilkDispositionInput } from "@/lib/milk-entry";
 import { milkQualityDisplay, milkQualityLabel, milkQualityWarnings, parseMilkQuality, type MilkQualityField } from "@/lib/milk-quality";
 import { friendlyError } from "@/lib/errors";
@@ -307,7 +307,8 @@ function AllocationForm({ data, date, shift, summary, version, savedDeliveries, 
   const closedDeliveryEdit = Boolean(deliveryTarget && editTarget?.category === "khata" && category === "khata"
     && customerId === deliveryTarget.customer_id && data.customers.find((customer) => customer.id === deliveryTarget.customer_id)?.active === false);
   const [khataRateInput, setKhataRateInput] = useState("");
-  const khataRate = savedKhata?.rate ?? (khataRateInput === "" ? customerRate(data, customerId, date) : Number(khataRateInput));
+  const companyRate = selectedCustomer?.kind === "company" ? companyRateQuote(data, customerId, date, existing) : 0;
+  const khataRate = savedKhata?.rate ?? (khataRateInput === "" ? (selectedCustomer?.kind === "company" ? companyRate : customerRate(data, customerId, date)) : Number(khataRateInput));
   const [received, setReceived] = useState("");
   const [advance, setAdvance] = useState("");
   const [paymentDate, setPaymentDate] = useState(date);
@@ -473,6 +474,7 @@ function AllocationForm({ data, date, shift, summary, version, savedDeliveries, 
         <Labeled label="Quantity (Litres)"><input aria-label="Khata quantity" type="number" min="0.01" max="3000" step="0.01" inputMode="decimal" value={khataQuantity} onChange={(event) => setKhataQuantity(event.target.value)} className={control} placeholder="0.00" /></Labeled>
         <Labeled label="Customer Rate (Rs/L)"><input aria-label="Customer Rate" type="number" min="0.01" max="1000000" step="0.01" value={khataRateInput || (khataRate ? String(khataRate) : "")} readOnly={!smartKhata || !!savedKhata} onChange={(event) => setKhataRateInput(event.target.value)} className={control} placeholder="Rate set nahi" /></Labeled>
         <Labeled label="Total Amount (Rs.)"><input aria-label="Khata total amount" value={fieldAmount(smartKhata ? roundMoney(khataBill) : roundMoney((Number(khataQuantity) || 0) * khataRate))} readOnly className={`${control} bg-[#eff6ea] font-bold`} placeholder="0.00" /></Labeled>
+        {selectedCustomer?.kind === "company" && <p className="text-xs text-muted sm:col-span-full">Expected company value: <strong>{money(roundMoney((Number(khataQuantity) || 0) * khataRate))}</strong>. This rate is saved with the delivery for reference; only the company slip creates the Khata charge.</p>}
         {smartKhata && <div className="grid min-w-0 gap-2 rounded-xl bg-ground p-3 sm:col-span-full sm:grid-cols-2 lg:grid-cols-4">
           {balance.isPending && <p role="status" className="col-span-full">Khata load ho raha hai…</p>}
           {balance.isError && <p role="alert" className="col-span-full text-udhaar">{friendlyError(balance.error)} <button type="button" className="min-h-11 underline" onClick={() => void balance.refetch()}>Dobara</button></p>}

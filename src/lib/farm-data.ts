@@ -50,6 +50,7 @@ export type AnimalFeedRecord = AnimalFeedEntry & {
 export type AnimalIncomeEntry = Database["public"]["Tables"]["other_income"]["Row"];
 export type Customer = { id: string; name: string; phone: string | null; kind: CustomerKind; free_reason: FreeReason | null; default_morning: number; default_noon: number; default_evening: number; opening_balance: number; opening_date: string; active: boolean; is_local: boolean; sort_order: number };
 export type CustomerRate = { id: string; customer_id: string; rate: number; effective_from: string };
+export type CompanyRateBand = { id: string; rate_id: string; metric: "fat_percent" | "snf_percent" | "lr"; min_value: number; max_value: number; adjustment_per_litre: number };
 export type MilkShift = { id: string; milk_date: string; shift: MilkShiftName; total_litres: number; mode: "total" | "per_animal"; notes: string | null; created_at?: string; updated_at: string } & MilkQuality;
 export type MilkDelivery = { id: string; delivery_date: string; shift: MilkShiftName; customer_id: string; litres: number; rate: number | null; amount: number; amount_override?: number | null; receipt_account_id?: string | null; created_at?: string };
 export type MilkDisposition = MilkDispositionInput & { id: string; milk_date: string; shift_id: string | null; created_by: string | null; created_at: string; updated_at: string };
@@ -64,7 +65,7 @@ export type MilkDayDistribution = {
   wasted_litres: number; allocated_litres: number; remaining_litres: number;
   khata_amount: number; cash_sale_amount: number; cash_received: number; shifts: MilkShiftDistribution[];
 };
-export type Payment = { id: string; customer_id: string; payment_date: string; amount: number; kind: string; method: string | null; account_id: string | null; delivery_id: string | null; note: string | null; revision: number; created_at?: string };
+export type Payment = { id: string; customer_id: string; payment_date: string; amount: number; kind: string; method: string | null; account_id: string | null; delivery_id: string | null; company_bill_id?: string | null; note: string | null; revision: number; created_at?: string };
 export type ExpenseCategory = { id: string; name: string; is_farm_cost: boolean; is_salary: boolean; active: boolean; sort_order: number };
 export type Expense = { id: string; expense_date: string; category_id: string; amount: number; account_id: string; note: string | null; received_by: string | null; salary_period_id: string | null; revision: number };
 export type Account = { id: string; name: string; kind: string; is_farm_cash: boolean; active: boolean; opening_date: string };
@@ -83,7 +84,7 @@ export type FarmData = {
   inseminations: Insemination[]; calvings: Calving[]; calvingOffspring: CalvingOffspring[]; animalMilk: AnimalMilk[];
   animalCareTasks: AnimalCareTask[]; animalWeights: AnimalWeightRecord[];
   animalFeed: AnimalFeedRecord[]; animalIncome: AnimalIncomeEntry[];
-  customers: Customer[]; rates: CustomerRate[]; shifts: MilkShift[]; deliveries: MilkDelivery[]; dispositions: MilkDisposition[]; milkShiftConfig: MilkShiftConfig[];
+  customers: Customer[]; rates: CustomerRate[]; companyRateBands: CompanyRateBand[]; shifts: MilkShift[]; deliveries: MilkDelivery[]; dispositions: MilkDisposition[]; milkShiftConfig: MilkShiftConfig[];
   payments: Payment[]; categories: ExpenseCategory[]; expenses: Expense[]; accounts: Account[];
   companyBills: CompanyBill[]; otherIncome: OtherIncome[]; reports: CustomerReport[];
   balances: CustomerBalance[]; alerts: HerdAlert[]; monthlyPnl: { month: string; data: Pnl }[];
@@ -251,6 +252,9 @@ export async function loadFarmData(scope: FarmScope, id = "", date = farmToday()
     : [];
   const feedItemsById = new Map(feedItems.map((item) => [item.id, item]));
   const feedCategoriesById = new Map(feedCategories.map((category) => [category.id, category]));
+  const companyRateIds = rates.filter((row) => customers.find((customer) => customer.id === row.customer_id)?.kind === "company").map((row) => row.id);
+  const companyRateBands = (scope === "milk" || customerDetail) && companyRateIds.length
+    ? await rowsForIds<CompanyRateBand>("company_rate_bands", "rate_id", companyRateIds, "rate_id") : [];
   const animalFeed: AnimalFeedRecord[] = animalFeedEntries.map((entry) => {
     const item = feedItemsById.get(entry.inventory_item_id);
     return { ...entry, item_name: item?.name ?? "Archived feed item", item_base_unit: item?.base_unit ?? entry.stock_unit,
@@ -266,7 +270,7 @@ export async function loadFarmData(scope: FarmScope, id = "", date = farmToday()
     ? [...new Map([...shifts, ...animalHistoryShifts].map((shift) => [shift.id, shift])).values()]
     : shifts;
   return { today, settings, animals, animalStatus, health: detailedHealth, healthAttachments, milkWithdrawals, inseminations, calvings: animalCalvings, calvingOffspring, animalMilk, animalCareTasks, animalWeights, animalFeed, animalIncome,
-    customers, rates, shifts: relevantShifts, deliveries, dispositions, milkShiftConfig, payments, categories, expenses, accounts,
+    customers, rates, companyRateBands, shifts: relevantShifts, deliveries, dispositions, milkShiftConfig, payments, categories, expenses, accounts,
     companyBills, otherIncome, reports, balances, alerts, monthlyPnl: pnl };
 }
 
@@ -277,6 +281,24 @@ export function useFarmData(scope: FarmScope, id = "", date = "") {
 export function customerRate(data: Pick<FarmData, "rates" | "today">, id: string, onDate = data.today): number {
   return amount(data.rates.filter((r) => r.customer_id === id && r.effective_from <= onDate)
     .sort((a, b) => b.effective_from.localeCompare(a.effective_from))[0]?.rate);
+}
+
+export function companyRateQuote(
+  data: Pick<FarmData, "rates" | "companyRateBands">,
+  customerId: string,
+  onDate: string,
+  quality?: Pick<MilkShift, "fat_percent" | "snf_percent" | "lr">,
+): number {
+  const rate = data.rates.filter((row) => row.customer_id === customerId && row.effective_from <= onDate)
+    .sort((a, b) => b.effective_from.localeCompare(a.effective_from))[0];
+  if (!rate) return 0;
+  const values = { fat_percent: quality?.fat_percent ?? null, snf_percent: quality?.snf_percent ?? null, lr: quality?.lr ?? null };
+  const adjustment = data.companyRateBands.filter((band) => band.rate_id === rate.id).reduce((total, band) => {
+    const value = values[band.metric];
+    return value != null && value >= band.min_value && value < band.max_value ? total + band.adjustment_per_litre : total;
+  }, 0);
+  const quoted = Math.round((rate.rate + adjustment + Number.EPSILON) * 100) / 100;
+  return quoted > 0 && quoted <= 1000000 ? quoted : 0;
 }
 
 export function compareCustomers(a: Pick<Customer, "sort_order" | "name" | "id">, b: Pick<Customer, "sort_order" | "name" | "id">): number {
@@ -489,6 +511,23 @@ export async function saveCustomerRate(customerId: string, rate: number, effecti
     { onConflict: "customer_id,effective_from" },
   );
   if (error) throw error;
+}
+
+export type CompanyRateBandInput = Pick<CompanyRateBand, "metric" | "min_value" | "max_value" | "adjustment_per_litre">;
+export async function saveCompanyRateChart(customerId: string, rate: number, effectiveFrom: string, bands: CompanyRateBandInput[]) {
+  const { data, error } = await getSupabase().rpc("save_company_rate_chart" as never, {
+    p_customer: customerId, p_rate: rate, p_effective_from: effectiveFrom, p_bands: bands,
+  } as never);
+  if (error) throw error;
+  return data as unknown as string;
+}
+
+export async function settleCompanyBill(billId: string, paymentDate: string, accountId: string) {
+  const { data, error } = await getSupabase().rpc("settle_company_bill_once" as never, {
+    p_bill_id: billId, p_payment_date: paymentDate, p_account_id: accountId,
+  } as never);
+  if (error) throw error;
+  return data as unknown as string;
 }
 
 export async function recordHealthEvent(input: {

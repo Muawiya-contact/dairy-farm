@@ -10,11 +10,11 @@ import { noonEnabledOn } from "@/lib/milk-shifts";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   amount, createCustomer, customerMonthReport, customerRate, finalizeCustomerKhata, getCustomerClosureHistory, insertRow, money, recordCustomerBalanceAdjustment, recordCustomerPayment,
-  reopenCustomerKhata, saveCustomerRate, updateCustomerProfile,
+  reopenCustomerKhata, saveCompanyRateChart, saveCustomerRate, settleCompanyBill, updateCustomerProfile,
   useFarmData, compareCustomers, type Customer, type FarmData, type Payment,
 } from "@/lib/farm-data";
 import {
-  CUSTOMER_MONEY_MAX, CUSTOMER_RATE_MAX, parseCompanyBill, parseCustomerBalanceAdjustment, parseCustomerPayment, parseCustomerProfile, parseCustomerRate, parseCustomerSettlement, parseNewCustomer,
+  CUSTOMER_MONEY_MAX, CUSTOMER_RATE_MAX, parseCompanyBill, parseCompanyRateChart, parseCustomerBalanceAdjustment, parseCustomerPayment, parseCustomerProfile, parseCustomerRate, parseCustomerSettlement, parseNewCustomer,
   type CustomerKind,
 } from "@/lib/customer-forms";
 import {
@@ -66,7 +66,27 @@ type Save = (action: () => Promise<void>, message: string, refreshLedger?: boole
 type PdfAction = "download" | "share";
 type CustomerTab = "summary" | "ledger" | "milk" | "payments" | "rate" | "changes";
 type CustomerPeriod = "day" | "week" | "month" | "year" | "all";
-type CustomerDrawerKind = "payment" | "adjustment" | "rate" | "profile" | "discount" | "company-bill" | "pdf-no-phone";
+type CustomerDrawerKind = "payment" | "adjustment" | "rate" | "profile" | "discount" | "company-bill" | "company-settlement" | "pdf-no-phone";
+
+function CompanyRateBandFields() {
+  const [rows, setRows] = useState<{ metric: "fat_percent" | "snf_percent" | "lr"; min_value: string; max_value: string; adjustment_per_litre: string }[]>([]);
+  const bands = rows.filter((row) => row.min_value || row.max_value || row.adjustment_per_litre);
+  const control = "min-h-11 w-full min-w-0 rounded-xl border border-line bg-paper px-2 text-sm";
+  return <section className="grid gap-2 rounded-xl bg-ground p-3">
+    <input type="hidden" name="bands" value={JSON.stringify(bands)} />
+    <div><h3 className="font-semibold">Optional quality rate bands</h3><p className="text-xs text-muted">Matching Fat, SNF, and LR adjustments add to the base rate. Range includes the lower value and excludes the upper value.</p></div>
+    {rows.map((row, index) => <div key={index} className="grid grid-cols-2 gap-2 rounded-lg border border-line bg-paper p-2 sm:grid-cols-[1fr_1fr_1fr_1fr_auto]">
+      <label className="col-span-2 text-xs font-semibold sm:col-span-1">Quality<select aria-label={`Quality metric ${index + 1}`} className={control} value={row.metric} onChange={(event) => setRows((current) => current.map((item, at) => at === index ? { ...item, metric: event.target.value as typeof item.metric } : item))}>
+        <option value="fat_percent">Fat %</option><option value="snf_percent">SNF %</option><option value="lr">LR</option>
+      </select></label>
+      <label className="text-xs font-semibold">Min<input aria-label={`Band minimum ${index + 1}`} type="number" min="0" step="0.01" className={control} value={row.min_value} onChange={(event) => setRows((current) => current.map((item, at) => at === index ? { ...item, min_value: event.target.value } : item))} /></label>
+      <label className="text-xs font-semibold">Max<input aria-label={`Band maximum ${index + 1}`} type="number" min="0.01" step="0.01" className={control} value={row.max_value} onChange={(event) => setRows((current) => current.map((item, at) => at === index ? { ...item, max_value: event.target.value } : item))} /></label>
+      <label className="text-xs font-semibold">Adjustment (Rs/L)<input aria-label={`Rate adjustment ${index + 1}`} type="number" step="0.01" className={control} value={row.adjustment_per_litre} onChange={(event) => setRows((current) => current.map((item, at) => at === index ? { ...item, adjustment_per_litre: event.target.value } : item))} /></label>
+      <button type="button" aria-label={`Remove quality band ${index + 1}`} className="min-h-11 rounded-lg border border-line px-3 font-semibold" onClick={() => setRows((current) => current.filter((_, at) => at !== index))}>×</button>
+    </div>)}
+    <button type="button" disabled={rows.length >= 20} onClick={() => setRows((current) => [...current, { metric: "fat_percent", min_value: "", max_value: "", adjustment_per_litre: "" }])} className="min-h-11 justify-self-start rounded-lg border border-line px-3 text-sm font-semibold disabled:opacity-50">+ Quality band</button>
+  </section>;
+}
 
 function CustomerActionDrawer({ title, onClose, children, footer }: {
   title: string; onClose: () => void; children: ReactNode; footer: (requestClose: () => void) => ReactNode;
@@ -180,6 +200,7 @@ function CustomerDetail({ data, customer, save, busy, success, initialFrom, init
   const [periodFrom, setPeriodFrom] = useState(safeInitialRange ? initialFrom! : initialPeriodStart);
   const [periodTo, setPeriodTo] = useState(safeInitialRange ? initialTo! : initialPeriodEnd);
   const [activeDrawer, setActiveDrawer] = useState<CustomerDrawerKind | null>(null);
+  const [settlementBillId, setSettlementBillId] = useState("");
   const [menuOpen, setMenuOpen] = useState(false);
   const [pdfMenuOpen, setPdfMenuOpen] = useState(false);
   const [rangeOpen, setRangeOpen] = useState(false);
@@ -343,6 +364,10 @@ function CustomerDetail({ data, customer, save, busy, success, initialFrom, init
   };
   const onPayment = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
+    if (c.kind === "company") {
+      void save(async () => { throw new RangeError("Company ki wusooli company bill ke zariye darj karein."); }, "");
+      return;
+    }
     const form = event.currentTarget;
     const amountInput = form.querySelector<HTMLInputElement>("#customer-payment-amount");
     if (!amountInput) return;
@@ -444,10 +469,15 @@ function CustomerDetail({ data, customer, save, busy, success, initialFrom, init
   const onRate = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const values = new FormData(event.currentTarget);
-    void save(() => {
+    void save(async () => {
+      if (c.kind === "company") {
+        const chart = parseCompanyRateChart(values, data.today, c.opening_date);
+        await saveCompanyRateChart(c.id, chart.rate, chart.date, chart.bands);
+        return;
+      }
       const input = parseCustomerRate(values, data.today, c.opening_date);
-      return saveCustomerRate(c.id, input.rate, input.date);
-    }, "Naya rate save ho gaya.").then((saved) => { if (saved) setActiveDrawer(null); });
+      await saveCustomerRate(c.id, input.rate, input.date);
+    }, "Naya rate schedule save ho gaya.", true).then((saved) => { if (saved) setActiveDrawer(null); });
   };
   const onCompanyBill = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -461,6 +491,19 @@ function CustomerDetail({ data, customer, save, busy, success, initialFrom, init
       });
       form.reset();
     }, "Company bill save ho gaya.", true).then((saved) => { if (saved) setActiveDrawer(null); });
+  };
+  const onCompanySettlement = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const values = new FormData(event.currentTarget);
+    const bill = data.companyBills.find((item) => item.id === settlementBillId && item.customer_id === c.id);
+    const date = String(values.get("date") ?? "");
+    const accountId = String(values.get("account") ?? "");
+    const account = data.accounts.find((item) => item.id === accountId && item.active && ["cash", "bank"].includes(item.kind));
+    if (!bill || bill.amount <= 0) { void save(async () => { throw new RangeError("Company bill settle karne ke qabil nahi."); }, ""); return; }
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || date < bill.to_date || date > data.today) { void save(async () => { throw new RangeError("Wusooli ki tareekh bill khatam hone ke baad aur aaj tak honi chahiye."); }, ""); return; }
+    if (!account || account.opening_date > date) { void save(async () => { throw new RangeError("Is tareekh ke liye active cash ya bank account chunein."); }, ""); return; }
+    void save(async () => { await settleCompanyBill(bill.id, date, account.id); }, "Company bill ki wusooli darj ho gayi.", true)
+      .then((saved) => { if (saved) { setActiveDrawer(null); setSettlementBillId(""); } });
   };
 
   const runDocument = async (kind: "bill" | "receipt", paymentId: string | null, action: PdfAction, paymentFallback?: Payment | null) => {
@@ -662,7 +705,7 @@ function CustomerDetail({ data, customer, save, busy, success, initialFrom, init
         </div>
       </div>
       <div className="ml-auto hidden shrink-0 items-center gap-2 md:flex">
-        {c.kind !== "free" && <button type="button" onClick={() => openDrawer("payment")} className="min-h-11 rounded-xl bg-berseem px-4 font-bold text-white">Wusooli</button>}
+        {c.kind !== "free" && c.kind !== "company" && <button type="button" onClick={() => openDrawer("payment")} className="min-h-11 rounded-xl bg-berseem px-4 font-bold text-white">Wusooli</button>}
         <button type="button" onClick={goToBill} className="min-h-11 rounded-xl border border-berseem px-4 font-semibold text-berseem">Bill bhejein</button>
         <div className="relative">
           <button type="button" aria-expanded={pdfMenuOpen} aria-controls="khata-pdf-menu" onClick={() => setPdfMenuOpen((open) => !open)} className="min-h-11 rounded-xl border border-line px-4 font-semibold">PDF ▾</button>
@@ -708,7 +751,7 @@ function CustomerDetail({ data, customer, save, busy, success, initialFrom, init
     </section>
 
     <section aria-label="Customer ke jaldi actions" className="grid shrink-0 grid-cols-4 gap-2 md:hidden">
-      <button type="button" disabled={c.kind === "free"} onClick={() => openDrawer("payment")} className="flex min-h-[68px] flex-col items-center justify-center rounded-xl bg-berseem px-1 text-xs font-bold text-white disabled:bg-ground disabled:text-muted"><WalletIcon width={21} height={21} />Wusooli</button>
+      {c.kind !== "company" && <button type="button" disabled={c.kind === "free"} onClick={() => openDrawer("payment")} className="flex min-h-[68px] flex-col items-center justify-center rounded-xl bg-berseem px-1 text-xs font-bold text-white disabled:bg-ground disabled:text-muted"><WalletIcon width={21} height={21} />Wusooli</button>}
       <button type="button" onClick={goToBill} className="flex min-h-[68px] flex-col items-center justify-center rounded-xl border border-line px-1 text-xs font-bold"><CoinsIcon width={21} height={21} />Bill</button>
       <div className="relative">
         <button type="button" aria-expanded={pdfMenuOpen} aria-controls="khata-pdf-menu-mobile" onClick={() => setPdfMenuOpen((open) => !open)} className="flex min-h-[68px] w-full flex-col items-center justify-center rounded-xl border border-line px-1 text-xs font-bold"><ReportIcon width={21} height={21} />PDF</button>
@@ -816,7 +859,7 @@ function CustomerDetail({ data, customer, save, busy, success, initialFrom, init
           <section className="rounded-2xl border border-line bg-paper p-4">
             <h2 className="mb-3 font-display text-lg font-bold">Jaldi kaam</h2>
             <div className="grid grid-cols-2 gap-2">
-              {c.kind !== "free" && <button type="button" onClick={() => openDrawer("payment")} className="flex min-h-[74px] flex-col justify-center rounded-xl bg-berseem px-3 text-left font-semibold text-white"><WalletIcon width={20} height={20} />Wusooli likhein<span className="text-xs font-normal text-white/80">Cash, bank, easypaisa</span></button>}
+              {c.kind !== "free" && c.kind !== "company" && <button type="button" onClick={() => openDrawer("payment")} className="flex min-h-[74px] flex-col justify-center rounded-xl bg-berseem px-3 text-left font-semibold text-white"><WalletIcon width={20} height={20} />Wusooli likhein<span className="text-xs font-normal text-white/80">Cash, bank, easypaisa</span></button>}
               {c.kind !== "free" && <button type="button" onClick={() => openDrawer("adjustment")} className="flex min-h-[74px] flex-col justify-center rounded-xl border border-line px-3 text-left font-semibold"><BackIcon width={20} height={20} />Purana khata<span className="text-xs font-normal text-muted">Pehle ka baqaya / advance</span></button>}
               {c.kind !== "company" && c.kind !== "free" ? <button type="button" onClick={() => openDrawer("rate")} className="flex min-h-[74px] flex-col justify-center rounded-xl border border-line px-3 text-left font-semibold"><ChartIcon width={20} height={20} />Rate badlein<span className="text-xs font-normal text-muted">Agli tareekh se</span></button>
                 : c.kind === "company" ? <button type="button" onClick={() => openDrawer("company-bill")} className="flex min-h-[74px] flex-col justify-center rounded-xl border border-line px-3 text-left font-semibold"><ReportIcon width={20} height={20} />Company bill<span className="text-xs font-normal text-muted">Parchi darj karein</span></button> : null}
@@ -860,7 +903,11 @@ function CustomerDetail({ data, customer, save, busy, success, initialFrom, init
                   <td className="border-b border-line px-2 py-2">{line.detail}<span className="block break-all text-xs text-muted" title={line.reference_id}>Ref {line.reference_id.slice(0, 8)}</span>
                     {periodPurchases.get(line.reference_id)?.map((receipt) => <p key={receipt.id} className="mt-1 text-xs text-muted">{milkReceiptLine(receipt)}</p>)}
                     {paymentEntry && <div className="mt-2 flex flex-wrap gap-2">
-                      {paymentEntry.delivery_id ? <span className="text-xs text-muted">Naqd sale ko Doodh tabdeel karein.</span> : <><button type="button" disabled={busy} onClick={() => { setEditingPaymentId(editingPaymentId === paymentEntry.id ? null : paymentEntry.id); setVoidPaymentId(null); }} className="min-h-10 rounded-lg border border-line px-3 text-xs font-semibold">Durust karein</button><button type="button" disabled={busy} onClick={() => { setVoidPaymentId(voidPaymentId === paymentEntry.id ? null : paymentEntry.id); setEditingPaymentId(null); }} className="min-h-10 rounded-lg border border-udhaar px-3 text-xs font-semibold text-udhaar">Radd karein</button></>}
+                      {paymentEntry.delivery_id ? <span className="text-xs text-muted">Naqd sale ko Doodh tabdeel karein.</span> : <>
+                        {paymentEntry.company_bill_id && <span className="self-center text-xs text-muted">Company bill settlement ko badalne ke liye wajah ke sath radd karke dobara settle karein.</span>}
+                        {!paymentEntry.company_bill_id && <button type="button" disabled={busy} onClick={() => { setEditingPaymentId(editingPaymentId === paymentEntry.id ? null : paymentEntry.id); setVoidPaymentId(null); }} className="min-h-10 rounded-lg border border-line px-3 text-xs font-semibold">Durust karein</button>}
+                        <button type="button" disabled={busy} onClick={() => { setVoidPaymentId(voidPaymentId === paymentEntry.id ? null : paymentEntry.id); setEditingPaymentId(null); }} className="min-h-10 rounded-lg border border-udhaar px-3 text-xs font-semibold text-udhaar">Radd karein</button>
+                      </>}
                     </div>}
                     {paymentEntry && editingPaymentId === paymentEntry.id && <form key={paymentEntry.id + "-" + paymentEntry.revision} onSubmit={(event) => onCorrection(event, paymentEntry.id)} className="mt-2 grid gap-2 rounded-xl bg-ground p-3 sm:grid-cols-2">
                       <label className="text-sm">Tareekh<FormattedDateInput lang="en-GB" name="date" min={c.opening_date} max={data.today} defaultValue={paymentEntry.payment_date} required className={field} /></label>
@@ -919,9 +966,10 @@ function CustomerDetail({ data, customer, save, busy, success, initialFrom, init
       </div>}
 
       {tab === "payments" && <div className="grid min-h-[420px] gap-3 xl:h-full xl:min-h-0">
-        <Panel title={"Wusooli aur adjustments · " + periodName} aside={c.kind !== "free" ? <button type="button" onClick={() => openDrawer("payment")} className="min-h-11 rounded-xl bg-berseem px-4 font-semibold text-white">+ Wusooli</button> : undefined} className="min-h-0 overflow-hidden">
+        <Panel title={"Wusooli aur adjustments · " + periodName} aside={c.kind !== "free" && c.kind !== "company" ? <button type="button" onClick={() => openDrawer("payment")} className="min-h-11 rounded-xl bg-berseem px-4 font-semibold text-white">+ Wusooli</button> : undefined} className="min-h-0 overflow-hidden">
           <div className="mb-3 flex flex-wrap gap-2">
-            {c.kind !== "free" && <button type="button" onClick={() => openDrawer("payment")} className="min-h-11 rounded-xl bg-berseem px-4 font-semibold text-white">Wusooli likhein</button>}
+            {c.kind !== "free" && c.kind !== "company" && <button type="button" onClick={() => openDrawer("payment")} className="min-h-11 rounded-xl bg-berseem px-4 font-semibold text-white">Wusooli likhein</button>}
+            {c.kind === "company" && <p className="self-center text-sm text-muted">Company bills ki wusooli Rate tab se bill ke saath link karke darj hoti hai.</p>}
             {c.active && c.kind !== "free" && <button type="button" onClick={() => openDrawer("discount")} className="min-h-11 rounded-xl border border-line px-4 font-semibold">Riayat dein</button>}
           </div>
           {periodLedgerQuery.isPending && <p role="status" className="text-muted">Wusooli register load ho raha hai…</p>}
@@ -941,8 +989,30 @@ function CustomerDetail({ data, customer, save, busy, success, initialFrom, init
       </div>}
 
       {tab === "rate" && <div className="grid min-h-[420px] gap-3 xl:h-full xl:min-h-0">
-        <Panel title="Doodh ke rate" aside={c.kind !== "company" && c.kind !== "free" ? <button type="button" onClick={() => openDrawer("rate")} className="min-h-11 rounded-xl bg-berseem px-4 font-semibold text-white">Rate badlein</button> : undefined} className="min-h-0 overflow-auto">
-          {c.kind === "company" || c.kind === "free" ? <p className="text-muted">{c.kind === "company" ? "Company bill parchi ke mutabiq hota hai; doodh ka rate yahan nahi." : "Muft customer ke liye doodh ka rate lagu nahi."}</p> : <><p className="mb-3 text-sm text-muted">Rate ki tareekh chunein. Saved doodh entries ke darmiyan purana rate nahi badal sakte; agle din ka rate pehle se schedule kar sakte hain.</p>
+        <Panel title={c.kind === "company" ? "Company rate chart aur bills" : "Doodh ke rate"} aside={c.kind !== "free" ? <button type="button" onClick={() => openDrawer("rate")} className="min-h-11 rounded-xl bg-berseem px-4 font-semibold text-white">{c.kind === "company" ? "Rate schedule karein" : "Rate badlein"}</button> : undefined} className="min-h-0 overflow-auto">
+          {c.kind === "company" ? <div className="grid gap-5">
+            <p className="text-sm text-muted">Har delivery par us din ka rate aur quality adjustment save hota hai. Company ki ledger aamdani sirf parchi se banti hai; delivery preview dobara charge nahi karti.</p>
+            <section><h3 className="mb-2 font-semibold">Rate schedule</h3>
+              <div className="overflow-x-auto rounded-xl border border-line"><table className="w-full min-w-[520px] text-sm"><thead className="bg-ground"><tr><th className="px-3 py-2 text-left">Laagu tareekh</th><th className="px-3 py-2 text-right">Base rate</th><th className="px-3 py-2 text-left">Quality bands</th></tr></thead><tbody>{customerRates.map((item) => {
+                const bands = data.companyRateBands.filter((band) => band.rate_id === item.id);
+                return <tr key={item.id} className="border-t border-line"><td className="px-3 py-3">{formatDay(item.effective_from)}{item.effective_from > data.today ? " · Aane wala" : ""}</td><td className="px-3 py-3 text-right font-semibold">{money(item.rate)}/L</td><td className="px-3 py-3">{bands.length ? bands.map((band) => `${band.metric.replace("_percent", "")} ${band.min_value}–${band.max_value}: ${band.adjustment_per_litre >= 0 ? "+" : "−"}${money(Math.abs(band.adjustment_per_litre))}/L`).join(" · ") : "Base rate"}</td></tr>;
+              })}</tbody></table></div>
+              {!customerRates.length && <p className="mt-2 text-sm text-muted">Abhi rate schedule nahi; company delivery se pehle rate darj karein.</p>}
+            </section>
+            <section><h3 className="mb-2 font-semibold">Company parchi aur settlement</h3>
+              {!companyBills.length && <p className="text-sm text-muted">Abhi company bill darj nahi.</p>}
+              <ul className="divide-y divide-line rounded-xl border border-line">{[...companyBills].sort((a, b) => b.to_date.localeCompare(a.to_date)).map((bill) => {
+                const payment = data.payments.find((item) => item.company_bill_id === bill.id && item.kind === "payment");
+                const account = data.accounts.find((item) => item.id === payment?.account_id);
+                return <li key={bill.id} className="flex flex-wrap items-center justify-between gap-2 p-3">
+                  <div className="min-w-0"><p className="font-semibold">{formatDay(bill.from_date)} – {formatDay(bill.to_date)} · {money(bill.amount)}</p><p className="text-xs text-muted">Slip: {litres(bill.litres)} L{payment ? ` · Wasool ${formatDay(payment.payment_date)} · ${account?.name ?? "Account"}` : " · Abhi wasool nahi hua"}</p></div>
+                  {payment ? <span className="rounded-full bg-berseem-soft px-3 py-1 text-sm font-semibold text-berseem-deep">Wasool</span>
+                    : bill.amount > 0 ? <button type="button" onClick={() => { setSettlementBillId(bill.id); setActiveDrawer("company-settlement"); }} className="min-h-11 rounded-xl border border-berseem px-3 font-semibold text-berseem">Raqam wasool karein</button>
+                      : <span className="text-sm text-muted">Zero bill</span>}
+                </li>;
+              })}</ul>
+            </section>
+          </div> : c.kind === "free" ? <p className="text-muted">Muft customer ke liye doodh ka rate lagu nahi.</p> : <><p className="mb-3 text-sm text-muted">Rate ki tareekh chunein. Saved doodh entries ke darmiyan purana rate nahi badal sakte; agle din ka rate pehle se schedule kar sakte hain.</p>
             <p className="mb-3 text-2xl font-bold">{money(rate ?? 0)} / L</p><button type="button" onClick={() => openDrawer("rate")} className="mb-3 min-h-11 rounded-xl border border-berseem px-4 font-semibold text-berseem">Rate schedule karein</button>
             <table className="w-full max-w-3xl text-sm"><thead><tr><th className="border-b border-line py-2 text-left">Laagu tareekh</th><th className="border-b border-line py-2 text-right">Rate</th></tr></thead><tbody>{customerRates.map((item) => <tr key={item.id}><td className="border-b border-line py-3">{formatDay(item.effective_from)}{item.effective_from > data.today ? " · Aane wala" : ""}</td><td className="border-b border-line py-3 text-right font-semibold">{money(item.rate)}/L</td></tr>)}</tbody></table>
             {!customerRates.length && <p className="mt-3 text-muted">Rate ka record abhi nahi.</p>}</>}
@@ -978,7 +1048,7 @@ function CustomerDetail({ data, customer, save, busy, success, initialFrom, init
     {periodLedgerSyncWarning && <p role="status" className="shrink-0 text-sm text-udhaar">{periodLedgerSyncWarning} <button type="button" onClick={() => void periodLedgerQuery.refetch()} className="underline">Dobara load karein</button></p>}
     {pdfTarget && pdfStatus && <p role={pdfStatus.startsWith("PDF nahi") ? "alert" : "status"} className="shrink-0 text-sm text-berseem-deep">{pdfStatus}</p>}
 
-    {activeDrawer === "payment" && <CustomerActionDrawer title="Wusooli likhein" onClose={() => setActiveDrawer(null)}
+    {activeDrawer === "payment" && c.kind !== "company" && <CustomerActionDrawer title="Wusooli likhein" onClose={() => setActiveDrawer(null)}
       footer={(close) => drawerFooter("customer-payment-form", "Wusooli save karein", close, !activeAccounts.length)}>
       <p className="mb-4 text-sm text-muted">{c.name} · Abhi baqi <strong className={balance > 0 ? "text-udhaar" : "text-berseem-deep"}>{money(balance)}</strong></p>
       <form id="customer-payment-form" onSubmit={onPayment} className="grid gap-4">
@@ -1028,11 +1098,12 @@ function CustomerDetail({ data, customer, save, busy, success, initialFrom, init
       </form>}
     </CustomerActionDrawer>}
 
-    {activeDrawer === "rate" && <CustomerActionDrawer title="Doodh ka rate badlein" onClose={() => setActiveDrawer(null)} footer={(close) => drawerFooter("customer-rate-form", "Rate save karein", close)}>
-      <p className="mb-4 text-sm text-muted">Saved doodh entries ke darmiyan purana rate nahi badal sakte. Agli tareekh se naya rate schedule karein.</p>
+    {activeDrawer === "rate" && <CustomerActionDrawer title={c.kind === "company" ? "Company rate schedule karein" : "Doodh ka rate badlein"} onClose={() => setActiveDrawer(null)} footer={(close) => drawerFooter("customer-rate-form", "Rate save karein", close)}>
+      <p className="mb-4 text-sm text-muted">Saved delivery ka rate snapshot mehfooz rehta hai. Rate ki nayi tareekh par agla schedule shuru hoga.</p>
       <form id="customer-rate-form" onSubmit={onRate} className="grid gap-3">
-        <label className="text-sm font-semibold">Naya rate (Rs/L)<input name="rate" type="number" min="0.01" max={CUSTOMER_RATE_MAX} step="0.01" defaultValue={rate || data.settings.default_milk_rate} required className={field} /></label>
+        <label className="text-sm font-semibold">Naya rate (Rs/L)<input name="rate" type="number" min="0.01" max={c.kind === "company" ? 1000000 : CUSTOMER_RATE_MAX} step="0.01" defaultValue={rate || data.settings.default_milk_rate} required className={field} /></label>
         <label className="text-sm font-semibold">Laagu tareekh<FormattedDateInput lang="en-GB" name="date" min={c.opening_date} max={addDays(data.today, 365)} defaultValue={data.today} required className={field} /></label>
+        {c.kind === "company" && <CompanyRateBandFields />}
       </form>
     </CustomerActionDrawer>}
 
@@ -1063,6 +1134,19 @@ function CustomerDetail({ data, customer, save, busy, success, initialFrom, init
         <label className="text-sm font-semibold">Slip litres<input name="litres" type="number" min="0" step="0.01" required className={field} /></label>
         <label className="text-sm font-semibold">Bill (Rs)<input name="amount" type="number" min="0" max={CUSTOMER_MONEY_MAX} step="0.01" required className={field} /></label>
       </form>
+    </CustomerActionDrawer>}
+
+    {activeDrawer === "company-settlement" && <CustomerActionDrawer title="Company bill wasool karein" onClose={() => setActiveDrawer(null)} footer={(close) => drawerFooter("company-settlement-form", "Wusooli darj karein", close)}>
+      {(() => {
+        const bill = companyBills.find((item) => item.id === settlementBillId);
+        const options = data.accounts.filter((item) => item.active && ["cash", "bank"].includes(item.kind));
+        return bill ? <form id="company-settlement-form" onSubmit={onCompanySettlement} className="grid gap-3">
+          <p className="rounded-xl bg-ground p-3 text-sm">Parchi raqam: <strong>{money(bill.amount)}</strong><br />{formatDay(bill.from_date)} – {formatDay(bill.to_date)}</p>
+          <label className="text-sm font-semibold">Wusooli ki tareekh<FormattedDateInput lang="en-GB" name="date" min={bill.to_date} max={data.today} defaultValue={data.today} required className={field} /></label>
+          <label className="text-sm font-semibold">Kis account mein<select name="account" required defaultValue="" className={field}><option value="">Cash ya bank account chunein</option>{options.map((item) => <option key={item.id} value={item.id}>{item.name} · {item.kind === "cash" ? "Cash" : "Bank"}</option>)}</select></label>
+          <p className="text-xs text-muted">Puri bill raqam isi account mein ek martaba darj hogi. Ghalti ho to pehle audit wajah ke sath payment radd karein.</p>
+        </form> : <p role="alert" className="text-udhaar">Company bill nahi mila. Page refresh karke dobara kholein.</p>;
+      })()}
     </CustomerActionDrawer>}
 
     {activeDrawer === "pdf-no-phone" && <CustomerActionDrawer title="Customer ka phone nahi" onClose={() => setActiveDrawer(null)} footer={(close) => <button type="button" onClick={close} className="min-h-11 w-full rounded-xl border border-line font-semibold">Wapas</button>}>

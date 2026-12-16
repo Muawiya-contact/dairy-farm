@@ -52,7 +52,7 @@ export type Customer = { id: string; name: string; phone: string | null; kind: C
 export type CustomerRate = { id: string; customer_id: string; rate: number; effective_from: string };
 export type CompanyRateBand = { id: string; rate_id: string; metric: "fat_percent" | "snf_percent" | "lr"; min_value: number; max_value: number; adjustment_per_litre: number };
 export type MilkShift = { id: string; milk_date: string; shift: MilkShiftName; total_litres: number; mode: "total" | "per_animal"; notes: string | null; created_at?: string; updated_at: string } & MilkQuality;
-export type MilkDelivery = { id: string; delivery_date: string; shift: MilkShiftName; customer_id: string; litres: number; rate: number | null; amount: number; amount_override?: number | null; receipt_account_id?: string | null; created_at?: string };
+export type MilkDelivery = { id: string; delivery_date: string; shift: MilkShiftName; customer_id: string; litres: number; rate: number | null; amount: number; amount_override?: number | null; receipt_account_id?: string | null; company_fat_percent?: number | null; company_snf_percent?: number | null; company_lr?: number | null; created_at?: string };
 export type MilkDisposition = MilkDispositionInput & { id: string; milk_date: string; shift_id: string | null; created_by: string | null; created_at: string; updated_at: string };
 export type MilkShiftDistribution = {
   milk_shift: MilkShiftName; opening_litres: number; produced_litres: number; available_litres: number; khata_litres: number; cash_litres: number;

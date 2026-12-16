@@ -7,6 +7,7 @@ import { addPdfDocumentFooter, getPdfLogoFormat, loadPdfDeveloperLogo, loadPdfDe
 import { PDF_FOOTER_RESERVE_MM } from "./pdf/layout";
 import { installPdfFonts } from "./pdf/fonts";
 import { SHIFT_LABELS } from "./milk-shifts";
+import type { CompanyStatement } from "./company-statement";
 import { khataReceiptAmounts, khataSaleStatus, type KhataMilkReceipt, type PaymentReceiptSnapshot } from "./khata-milk";
 
 export type StatementLine = {
@@ -497,6 +498,138 @@ export async function buildCustomerPeriodStatementPdf(input: {
     pdf.setPage(page);
     addPdfDocumentFooter(pdf, { leftLabel: input.customer.name, page, pageCount: pages, margin: 14, developerLogo, developerQr, trackingUrl, printedAt });
   }
+  return new Uint8Array(pdf.output("arraybuffer"));
+}
+
+export async function buildCompanyDeliveryStatementPdf(input: {
+  farm: FarmSettings;
+  customer: Customer;
+  from: string;
+  to: string;
+  statement: CompanyStatement;
+}): Promise<Uint8Array<ArrayBuffer>> {
+  const [{ jsPDF }, { autoTable }] = await Promise.all([import("jspdf"), import("jspdf-autotable")]);
+  const pdf = new jsPDF({ orientation: "landscape", unit: "mm", format: "a4" });
+  const trackingUrl = pdfTrackingUrl("company-delivery-statement");
+  const printedAt = formatPdfPrintTimestamp();
+  const [, logo, developerLogo, developerQr] = await Promise.all([installPdfFonts(pdf), loadPdfLogo(), loadPdfDeveloperLogo(), loadPdfDeveloperQr(trackingUrl)]);
+  const title = "Company Delivery Statement";
+  pdf.setProperties({ title: `${input.customer.name} - ${title} (${input.from} to ${input.to})` });
+  const headerPages = new Set<number>();
+  let tableTop = 0;
+  const drawPageHeader = () => {
+    const page = pdf.getNumberOfPages();
+    if (headerPages.has(page)) return tableTop;
+    headerPages.add(page);
+    const contextY = drawHeader(pdf, input.farm, title, logo, "Company ka delivery aur settlement hisaab");
+    const right = pdf.internal.pageSize.getWidth() - 14;
+    pdf.setFont("NotoSans", "bold"); pdf.setFontSize(9.5); pdf.setTextColor(32, 42, 36);
+    const nameLines = pdf.splitTextToSize(`Company: ${input.customer.name}`, 155) as string[];
+    pdf.text(nameLines, 14, contextY);
+    let leftBottom = contextY + nameLines.length * 4.2;
+    if (input.customer.phone) {
+      pdf.setFont("NotoSans", "normal"); pdf.setFontSize(8.5);
+      const phoneLines = pdf.splitTextToSize(`Phone: ${input.customer.phone}`, 155) as string[];
+      pdf.text(phoneLines, 14, leftBottom + 1);
+      leftBottom += 1 + phoneLines.length * 3.8;
+    }
+    pdf.setFont("NotoSans", "bold"); pdf.setFontSize(9); pdf.setTextColor(32, 42, 36);
+    pdf.text("Muddat", right, contextY, { align: "right" });
+    pdf.setFont("NotoSans", "normal"); pdf.setFontSize(8.5);
+    pdf.text(`${formatDay(input.from)} - ${formatDay(input.to)}`, right, contextY + 5, { align: "right" });
+    tableTop = Math.max(leftBottom, contextY + 9) + 4;
+    return tableTop;
+  };
+
+  const deliveryRows = input.statement.deliveries.length ? input.statement.deliveries.map((row) => [
+    formatDay(row.date), SHIFT_LABELS[row.shift as keyof typeof SHIFT_LABELS] ?? row.shift,
+    decimal(row.litres),
+    `F ${row.fat == null ? "—" : decimal(row.fat)} · S ${row.snf == null ? "—" : decimal(row.snf)} · LR ${row.lr == null ? "—" : decimal(row.lr)}`,
+    row.baseRate == null ? "Not saved" : pdfMoney(row.baseRate),
+    row.appliedRate == null ? "Not saved" : pdfMoney(row.appliedRate),
+    row.gross == null ? "—" : pdfMoney(row.gross),
+    row.qualityAdjustment == null ? "—" : pdfBalanceValue(row.qualityAdjustment),
+    row.net == null ? "—" : pdfMoney(row.net),
+  ]) : [["", "", "", "Is muddat mein koi company delivery darj nahi", "", "", "", "", ""]];
+  autoTable(pdf, {
+    startY: drawPageHeader(),
+    head: [["Tareekh", "Shift", "Doodh (L)", "Quality avg", "Base rate", "Laagu rate", "Gross (Rs)", "Quality adjustment (Rs)", "Calculated net (Rs)"]],
+    body: deliveryRows,
+    styles: { font: "NotoSans", fontSize: 7.4, cellPadding: 1.8, overflow: "linebreak", lineColor: [226, 229, 223], lineWidth: 0.15, valign: "middle" },
+    headStyles: { fillColor: [230, 238, 231], textColor: [29, 70, 38], font: "NotoSans", fontStyle: "bold" },
+    alternateRowStyles: { fillColor: [250, 251, 248] },
+    columnStyles: {
+      0: { cellWidth: 22 }, 1: { cellWidth: 19 }, 2: { cellWidth: 19, halign: "right" },
+      3: { cellWidth: 40 }, 4: { cellWidth: 24, halign: "right" }, 5: { cellWidth: 24, halign: "right" },
+      6: { cellWidth: 27, halign: "right" }, 7: { cellWidth: 34, halign: "right" }, 8: { cellWidth: 30, halign: "right" },
+    },
+    margin: { top: tableTop, left: 14, right: 14, bottom: PDF_FOOTER_RESERVE_MM },
+    willDrawPage: () => { drawPageHeader(); },
+  });
+  let y = ((pdf as Pdf & { lastAutoTable?: { finalY: number } }).lastAutoTable?.finalY ?? tableTop) + 6;
+  const pageHeight = pdf.internal.pageSize.getHeight();
+  if (y + 34 > pageHeight - PDF_FOOTER_RESERVE_MM) { pdf.addPage(); y = drawPageHeader(); }
+  pdf.setFont("NotoSans", "bold"); pdf.setFontSize(9); pdf.setTextColor(29, 70, 38);
+  pdf.text("Company slips and settlement", 14, y);
+  y += 3;
+  const billRows = input.statement.bills.length ? input.statement.bills.map((bill) => [
+    `${formatDay(bill.from)} - ${formatDay(bill.to)}`, decimal(bill.litres), pdfMoney(bill.net),
+    bill.comparisonAdjustment == null ? bill.comparisonReason === "overlapping_slips" ? "Overlapping slips"
+      : bill.comparisonReason === "missing_rate_history" ? "Missing delivery rate" : "Partial range" : pdfBalanceValue(bill.comparisonAdjustment),
+    bill.paid ? pdfMoney(bill.paid) : "—", pdfMoney(bill.outstanding),
+    bill.status === "paid" ? `Wasool${bill.paymentDate ? ` · ${formatDay(bill.paymentDate)}` : ""}${bill.account ? ` · ${bill.account}` : ""}`
+      : bill.status === "zero" ? "Zero bill" : "Abhi wasool nahi",
+  ]) : [["", "", "", "", "", "", "Is muddat mein company slip darj nahi"]];
+  autoTable(pdf, {
+    startY: y + 2,
+    head: [["Slip ki muddat", "Slip doodh (L)", "Net bill (Rs)", "Slip adjustment (Rs)", "Wusooli (Rs)", "Baqi (Rs)", "Payment state"]],
+    body: billRows,
+    styles: { font: "NotoSans", fontSize: 7.8, cellPadding: 2, overflow: "linebreak", lineColor: [226, 229, 223], lineWidth: 0.15, valign: "middle" },
+    headStyles: { fillColor: [29, 70, 38], textColor: [255, 255, 255], font: "NotoSans", fontStyle: "bold" },
+    alternateRowStyles: { fillColor: [250, 251, 248] },
+    columnStyles: {
+      0: { cellWidth: 40 }, 1: { cellWidth: 26, halign: "right" }, 2: { cellWidth: 30, halign: "right" },
+      3: { cellWidth: 34, halign: "right" }, 4: { cellWidth: 28, halign: "right" }, 5: { cellWidth: 28, halign: "right" },
+      6: { cellWidth: 75 },
+    },
+    margin: { top: tableTop, left: 14, right: 14, bottom: PDF_FOOTER_RESERVE_MM },
+    willDrawPage: () => { drawPageHeader(); },
+  });
+  y = ((pdf as Pdf & { lastAutoTable?: { finalY: number } }).lastAutoTable?.finalY ?? y) + 6;
+  const totalRows = [
+    ["Delivered milk", `${decimal(input.statement.totals.litres)} L`],
+    ["Weighted quality (FAT / SNF / LR)", `${input.statement.totals.fat == null ? "—" : decimal(input.statement.totals.fat)} / ${input.statement.totals.snf == null ? "—" : decimal(input.statement.totals.snf)} / ${input.statement.totals.lr == null ? "—" : decimal(input.statement.totals.lr)}`],
+    ["Quality coverage (FAT / SNF / LR)", `${decimal(input.statement.totals.fatCoverageLitres)} L / ${decimal(input.statement.totals.snfCoverageLitres)} L / ${decimal(input.statement.totals.lrCoverageLitres)} L`],
+    ["Gross at base rate", pdfMoney(input.statement.totals.gross)],
+    ["Quality rate adjustment", pdfBalanceValue(input.statement.totals.qualityAdjustment)],
+    ["Calculated delivery value", pdfMoney(input.statement.totals.calculatedNet)],
+    ["Company bills (net)", pdfMoney(input.statement.totals.billNet)],
+    ["Slip adjustments for full periods", pdfBalanceValue(input.statement.totals.billAdjustment)],
+    ["Base-rate history unavailable", `${decimal(input.statement.totals.missingBaseRateLitres)} L`],
+    ["Litres without a saved applied rate", `${decimal(input.statement.totals.missingRateLitres)} L`],
+    ["Bills paid by period end", pdfMoney(input.statement.totals.paid)],
+    ["Outstanding by period end", pdfMoney(input.statement.totals.outstanding)],
+  ];
+  const summaryStartY = y + 4 > pageHeight - PDF_FOOTER_RESERVE_MM - 4 ? (pdf.addPage(), drawPageHeader()) : y;
+  pdf.setFont("NotoSans", "normal"); pdf.setFontSize(7); pdf.setTextColor(87, 99, 91);
+  pdf.text("Company slip ka net amount asal bill hai. Partial-range, overlapping slips, ya missing applied rate ka comparison nahi dikhaya gaya.", 14, summaryStartY + 2);
+  autoTable(pdf, {
+    startY: summaryStartY + 5,
+    head: [["Summary", "Kul"]],
+    body: totalRows,
+    theme: "grid",
+    styles: { font: "NotoSans", fontSize: 8, cellPadding: 1.5, lineColor: [226, 229, 223], lineWidth: 0.15 },
+    headStyles: { fillColor: [29, 70, 38], textColor: [255, 255, 255], font: "NotoSans", fontStyle: "bold" },
+    columnStyles: { 0: { cellWidth: 120 }, 1: { cellWidth: 135, halign: "right" } },
+    margin: { top: tableTop, left: 14, right: 14, bottom: PDF_FOOTER_RESERVE_MM },
+    willDrawPage: () => { drawPageHeader(); },
+    didParseCell: (cell) => {
+      if (cell.section === "body" && cell.row.index === totalRows.length - 1) {
+        cell.cell.styles.fillColor = [230, 238, 231]; cell.cell.styles.fontStyle = "bold";
+      }
+    },
+  });
+  addFooters(pdf, input.customer.name, developerLogo, developerQr, trackingUrl, printedAt);
   return new Uint8Array(pdf.output("arraybuffer"));
 }
 

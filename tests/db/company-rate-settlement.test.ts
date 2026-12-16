@@ -31,10 +31,10 @@ test("company rate chart snapshots quality-adjusted rate without adding a Khata 
   ])]);
   await db.query(`insert into public.milk_deliveries(delivery_date,shift,customer_id,litres)
     values ('${today}','morning',$1,10)`, [company]);
-  const delivery = (await db.query<{ rate: string; amount: string }>(
-    "select rate::text,amount::text from public.milk_deliveries where customer_id=$1", [company],
+  const delivery = (await db.query<{ rate: string; amount: string; fat: string; snf: string; lr: string }>(
+    "select rate::text,amount::text,company_fat_percent::text as fat,company_snf_percent::text as snf,company_lr::text as lr from public.milk_deliveries where customer_id=$1", [company],
   )).rows[0];
-  expect(delivery).toEqual({ rate: "182.75", amount: "0.00" });
+  expect(delivery).toEqual({ rate: "182.75", amount: "0.00", fat: "3.50", snf: "8.50", lr: "29.00" });
   await expect(db.query(`select public.save_company_rate_chart($1,181,'${today}','[]'::jsonb)`, [company]))
     .rejects.toThrow(/RATE_ALREADY_USED/);
   const afterRejectedEdit = (await db.query<{ count: number }>(
@@ -42,9 +42,19 @@ test("company rate chart snapshots quality-adjusted rate without adding a Khata 
   )).rows[0];
   expect(afterRejectedEdit.count).toBe(2);
   await db.query(`update public.milk_shifts set fat_percent=4.50 where milk_date='${today}' and shift='morning'`);
-  expect((await db.query<{ rate: string }>(
-    "select rate::text from public.milk_deliveries where customer_id=$1", [company],
-  )).rows[0].rate).toBe("182.75");
+  expect((await db.query<{ rate: string; fat: string }>(
+    "select rate::text,company_fat_percent::text as fat from public.milk_deliveries where customer_id=$1", [company],
+  )).rows[0]).toEqual({ rate: "182.75", fat: "3.50" });
+  await db.query("update public.milk_deliveries set litres=11,company_fat_percent=1 where customer_id=$1", [company]);
+  expect((await db.query<{ rate: string; litres: string; fat: string }>(
+    "select rate::text,litres::text,company_fat_percent::text as fat from public.milk_deliveries where customer_id=$1", [company],
+  )).rows[0]).toEqual({ rate: "182.75", litres: "11.00", fat: "3.50" });
+  await db.exec(`insert into public.milk_shifts(milk_date,shift,total_litres,mode,fat_percent,snf_percent,lr)
+    values ('${today}','evening',20,'total',2.50,8.50,29.00)`);
+  await db.query("update public.milk_deliveries set shift='evening' where customer_id=$1", [company]);
+  expect((await db.query<{ rate: string; fat: string }>(
+    "select rate::text,company_fat_percent::text as fat from public.milk_deliveries where customer_id=$1", [company],
+  )).rows[0]).toEqual({ rate: "177.50", fat: "2.50" });
   expect((await db.query<{ amount: string }>(
     "select amount::text from public.milk_deliveries where customer_id=$1", [company],
   )).rows[0].amount).toBe("0.00");

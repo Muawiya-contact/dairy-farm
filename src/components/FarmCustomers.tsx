@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useRef, useState, type FormEvent, type InputHTMLAttributes, type ReactNode } from "react";
+import { useEffect, useId, useMemo, useRef, useState, type FormEvent, type InputHTMLAttributes, type ReactNode } from "react";
 import { friendlyError } from "@/lib/errors";
 import { litres } from "@/lib/format";
 import Link from "next/link";
@@ -18,10 +18,11 @@ import {
   type CustomerKind,
 } from "@/lib/customer-forms";
 import {
-  buildCustomerPeriodStatementPdf, buildKhataMilkReceiptPdf, buildPaymentReceiptPdf,
+  buildCompanyDeliveryStatementPdf, buildCustomerPeriodStatementPdf, buildKhataMilkReceiptPdf, buildPaymentReceiptPdf,
   customerPeriodStatementMessage, documentFilename, milkReceiptLine, receiptMessage,
   prepareCustomerPdf, shareCustomerPdf, statementLines, statementMessage,
 } from "@/lib/customer-documents";
+import { buildCompanyStatement } from "@/lib/company-statement";
 import { whatsappChatUrl, whatsappNumber } from "@/lib/phone";
 import { downloadBlob } from "@/lib/export-data";
 import { addDays, formatDay, formatMonth } from "@/lib/dates";
@@ -208,6 +209,7 @@ function CustomerDetail({ data, customer, save, busy, success, initialFrom, init
   const [ledgerLimit, setLedgerLimit] = useState(25);
   const [milkLimit, setMilkLimit] = useState(25);
   const [auditLimit, setAuditLimit] = useState(25);
+  const [companyStatementLimit, setCompanyStatementLimit] = useState(25);
   const [paymentAmount, setPaymentAmount] = useState("");
   const [paymentAmountError, setPaymentAmountError] = useState("");
   const [paymentMethod, setPaymentMethod] = useState("cash");
@@ -269,6 +271,11 @@ function CustomerDetail({ data, customer, save, busy, success, initialFrom, init
   useEffect(() => { setRecentReceipt(null); }, [c.id]);
   const rate = customerRate(data, c.id);
   const ledger = statementLines(data, c.id, month);
+  const companyStatement = useMemo(() => c.kind !== "company" ? null : buildCompanyStatement({
+    customerId: c.id, from: periodFrom, to: periodTo, deliveries: data.deliveries, rates: data.rates,
+    bills: data.companyBills, payments: data.payments,
+    accountNames: new Map(data.accounts.map((account) => [account.id, account.name])),
+  }), [c.id, c.kind, periodFrom, periodTo, data.deliveries, data.rates, data.companyBills, data.payments, data.accounts]);
   const noonLitres = ledger.filter((line) => line.detail === "Dopehr doodh").reduce((sum, line) => sum + (line.litres ?? 0), 0);
   const phone = whatsappNumber(c.phone);
   const wa = report ? whatsappChatUrl(c.phone, statementMessage(data.settings, c, month, report, noonLitres)) : null;
@@ -608,6 +615,36 @@ function CustomerDetail({ data, customer, save, busy, success, initialFrom, init
     } catch (issue) { setPdfStatus(`PDF nahi bana: ${friendlyError(issue)}`); }
     finally { pdfBusyRef.current = false; setPdfBusy(false); }
   };
+  const exportCompanyStatement = async (action: "download" | "share") => {
+    if (pdfBusyRef.current || !companyStatement || !validPeriod) return;
+    pdfBusyRef.current = true; setPdfTarget("company-statement"); setPdfBusy(true); setPdfStatus("Company statement tayyar ho raha hai…");
+    try {
+      if (companyStatement.deliveries.length > 5000) {
+        throw new RangeError("PDF mein zyada se zyada 5,000 delivery lines aa sakti hain. Chhoti muddat chunein.");
+      }
+      const bytes = await buildCompanyDeliveryStatementPdf({ farm: data.settings, customer: c, from: periodFrom, to: periodTo, statement: companyStatement });
+      const safeName = c.name.normalize("NFKD").replace(/[^a-zA-Z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 40) || "company";
+      const filename = `company-statement-${safeName}-${periodFrom}-to-${periodTo}.pdf`;
+      if (action === "download") {
+        const previewed = downloadBlob(filename, new Blob([bytes], { type: "application/pdf" }));
+        setPdfStatus(previewed ? "PDF preview khul gaya hai. Dekhne ke baad PDF download ya print karein." : "Company statement PDF download ho gayi.");
+      } else {
+        const message = [
+          `${data.settings.farm_name} — ${c.name}`,
+          `Company delivery statement: ${periodDates}`,
+          `Doodh: ${litres(companyStatement.totals.litres)} L · Bill: ${money(companyStatement.totals.billNet)}`,
+          `Wusooli: ${money(companyStatement.totals.paid)} · Baqi: ${money(companyStatement.totals.outstanding)}`,
+        ].join("\n");
+        const outcome = await shareCustomerPdf(filename, bytes, `${data.settings.farm_name} — ${c.name}`, message);
+        setPdfStatus(outcome === "shared" ? "Share sheet khul gayi. File aur recipient check karke Send karein."
+          : outcome === "cancelled" ? "Share cancel ho gaya."
+            : outcome === "retry" ? "Share sheet nahi khuli. Dobara share button dabayein."
+              : outcome === "previewed" ? "PDF preview khul gaya hai. Dekhne ke baad PDF download ya print karein."
+                : "File share available nahi; company statement PDF download ho gayi.");
+      }
+    } catch (issue) { setPdfStatus(`Company statement nahi bani: ${friendlyError(issue)}`); }
+    finally { pdfBusyRef.current = false; setPdfBusy(false); }
+  };
 
   const auditItems = auditQuery.data ?? [];
   const meaningfulAudit = auditItems.filter((item) => {
@@ -686,7 +723,7 @@ function CustomerDetail({ data, customer, save, busy, success, initialFrom, init
   const rangeBeforeOpening = /^\d{4}-\d{2}-\d{2}$/.test(periodFrom) && periodFrom < c.opening_date;
   const rangeStatus = rangeBeforeOpening ? "Khata shuru hone se pehle ki tareekh par hisaab mojood nahi."
     : !validPeriod ? "Muddat ki tareekhein durust chunein." : "";
-  useEffect(() => { setLedgerLimit(25); setMilkLimit(25); setAuditLimit(25); }, [periodFrom, periodTo, month, hideUnchanged]);
+  useEffect(() => { setLedgerLimit(25); setMilkLimit(25); setAuditLimit(25); setCompanyStatementLimit(25); }, [periodFrom, periodTo, month, hideUnchanged]);
 
   return <div className="customer-detail-shell flex min-w-0 flex-col gap-2 px-3 pb-4 sm:px-5 lg:px-7 xl:h-[calc(100dvh-230px)] xl:min-h-[650px] xl:gap-2 xl:overflow-hidden">
     <header className="relative flex shrink-0 flex-wrap items-center gap-2 border-b border-line pb-2 xl:min-h-[66px] xl:flex-nowrap xl:pb-0">
@@ -991,6 +1028,41 @@ function CustomerDetail({ data, customer, save, busy, success, initialFrom, init
       {tab === "rate" && <div className="grid min-h-[420px] gap-3 xl:h-full xl:min-h-0">
         <Panel title={c.kind === "company" ? "Company rate chart aur bills" : "Doodh ke rate"} aside={c.kind !== "free" ? <button type="button" onClick={() => openDrawer("rate")} className="min-h-11 rounded-xl bg-berseem px-4 font-semibold text-white">{c.kind === "company" ? "Rate schedule karein" : "Rate badlein"}</button> : undefined} className="min-h-0 overflow-auto">
           {c.kind === "company" ? <div className="grid gap-5">
+            <section className="grid gap-3 rounded-xl border border-line bg-ground/50 p-3 sm:p-4">
+              <div><h3 className="font-semibold">Company delivery statement</h3><p className="text-sm text-muted">Saved delivery rate aur quality snapshots se hisaab; company slip ka net amount asal bill hai.</p></div>
+              <div className="grid gap-3 sm:grid-cols-2">
+                <label className="text-sm font-semibold">Shuru ki tareekh<FormattedDateInput lang="en-GB" aria-label="Company statement shuru tareekh" min={c.opening_date} max={periodTo || data.today} value={periodFrom} onChange={(event) => setCustomRange(event.target.value, periodTo)} /></label>
+                <label className="text-sm font-semibold">Aakhir ki tareekh<FormattedDateInput lang="en-GB" aria-label="Company statement aakhir tareekh" min={periodFrom || c.opening_date} max={data.today} value={periodTo} onChange={(event) => setCustomRange(periodFrom, event.target.value)} /></label>
+              </div>
+              {!validPeriod && <p role="alert" className="text-sm text-udhaar">Tareekhon ki muddat durust chunein.</p>}
+              {companyStatement && <>
+                <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+                  <div className="rounded-lg bg-paper p-3"><span className="block text-xs text-muted">Delivered milk</span><strong>{litres(companyStatement.totals.litres)}</strong></div>
+                  <div className="rounded-lg bg-paper p-3"><span className="block text-xs text-muted">Quality avg · F/S/LR</span><strong className="text-sm">{companyStatement.totals.fat == null ? "—" : companyStatement.totals.fat} / {companyStatement.totals.snf == null ? "—" : companyStatement.totals.snf} / {companyStatement.totals.lr == null ? "—" : companyStatement.totals.lr}</strong><small className="mt-1 block text-xs text-muted">Measured: {litres(companyStatement.totals.fatCoverageLitres)} / {litres(companyStatement.totals.snfCoverageLitres)} / {litres(companyStatement.totals.lrCoverageLitres)} L</small></div>
+                  <div className="rounded-lg bg-paper p-3"><span className="block text-xs text-muted">Gross + quality adjustment</span><strong>{money(companyStatement.totals.gross)} + {money(companyStatement.totals.qualityAdjustment)}</strong></div>
+                  <div className="rounded-lg bg-paper p-3"><span className="block text-xs text-muted">Calculated delivery value</span><strong>{money(companyStatement.totals.calculatedNet)}</strong></div>
+                  <div className="rounded-lg bg-paper p-3"><span className="block text-xs text-muted">Company bills · net</span><strong>{money(companyStatement.totals.billNet)}</strong></div>
+                  <div className="rounded-lg bg-paper p-3"><span className="block text-xs text-muted">Slip adjustment · full period</span><strong>{money(companyStatement.totals.billAdjustment)}</strong></div>
+                  <div className="rounded-lg bg-paper p-3"><span className="block text-xs text-muted">Wusooli by period end</span><strong>{money(companyStatement.totals.paid)}</strong></div>
+                  <div className="rounded-lg bg-paper p-3"><span className="block text-xs text-muted">Outstanding</span><strong className={companyStatement.totals.outstanding ? "text-udhaar" : "text-berseem-deep"}>{money(companyStatement.totals.outstanding)}</strong></div>
+                </div>
+                {companyStatement.totals.missingBaseRateLitres > 0 && <p role="status" className="text-sm text-muted">{litres(companyStatement.totals.missingBaseRateLitres)} L ka base-rate history nahi mila; saved laagu rate se net value phir bhi calculate ki gayi hai.</p>}
+                {companyStatement.totals.missingRateLitres > 0 && <p role="status" className="text-sm text-muted">{litres(companyStatement.totals.missingRateLitres)} L ki delivery ka laagu rate save nahi; us ka net value calculate nahi ho saka.</p>}
+                <div className="flex flex-wrap gap-2">
+                  <button type="button" disabled={!validPeriod || pdfBusy || (!companyStatement.deliveries.length && !companyStatement.bills.length)} onClick={() => void exportCompanyStatement("download")} className="min-h-11 rounded-xl border border-berseem px-4 font-semibold text-berseem disabled:opacity-50">{pdfBusy && pdfTarget === "company-statement" ? "PDF tayyar ho rahi hai…" : "Company statement PDF dekhein"}</button>
+                  <button type="button" disabled={!validPeriod || pdfBusy || (!companyStatement.deliveries.length && !companyStatement.bills.length)} onClick={() => void exportCompanyStatement("share")} className="min-h-11 rounded-xl bg-berseem px-4 font-semibold text-white disabled:opacity-50">Share PDF</button>
+                </div>
+                {companyStatement.deliveries.length > 0 && <>
+                  <div className="hidden max-h-80 overflow-auto rounded-xl border border-line md:block">
+                    <table className="w-full min-w-[900px] text-sm"><thead className="sticky top-0 bg-paper"><tr>{["Tareekh", "Shift", "Doodh", "Quality F/S/LR", "Base rate", "Laagu rate", "Gross", "Quality adj.", "Calculated net"].map((heading) => <th key={heading} className="px-2 py-2 text-left">{heading}</th>)}</tr></thead><tbody>{companyStatement.deliveries.slice(0, companyStatementLimit).map((row) => <tr key={row.id} className="border-t border-line"><td className="px-2 py-2">{formatDay(row.date)}</td><td className="px-2 py-2">{row.shift}</td><td className="px-2 py-2 text-right">{litres(row.litres)}</td><td className="px-2 py-2">{row.fat ?? "—"} / {row.snf ?? "—"} / {row.lr ?? "—"}</td><td className="px-2 py-2 text-right">{row.baseRate == null ? "—" : money(row.baseRate)}</td><td className="px-2 py-2 text-right">{row.appliedRate == null ? "—" : money(row.appliedRate)}</td><td className="px-2 py-2 text-right">{row.gross == null ? "—" : money(row.gross)}</td><td className="px-2 py-2 text-right">{row.qualityAdjustment == null ? "—" : money(row.qualityAdjustment)}</td><td className="px-2 py-2 text-right font-semibold">{row.net == null ? "—" : money(row.net)}</td></tr>)}</tbody></table>
+                  </div>
+                  <ul className="grid max-h-80 gap-2 overflow-auto md:hidden">{companyStatement.deliveries.slice(0, companyStatementLimit).map((row) => <li key={row.id} className="rounded-xl border border-line bg-paper p-3 text-sm"><div className="flex justify-between gap-2"><strong>{formatDay(row.date)} · {row.shift}</strong><strong>{litres(row.litres)}</strong></div><p className="mt-1 text-muted">FAT / SNF / LR: {row.fat ?? "—"} / {row.snf ?? "—"} / {row.lr ?? "—"}</p><p className="text-muted">Rate: {row.baseRate == null ? "—" : money(row.baseRate)} → {row.appliedRate == null ? "—" : money(row.appliedRate)} / L</p><p>Gross {row.gross == null ? "—" : money(row.gross)} · Adj {row.qualityAdjustment == null ? "—" : money(row.qualityAdjustment)} · Net <strong>{row.net == null ? "—" : money(row.net)}</strong></p></li>)}</ul>
+                  {companyStatement.deliveries.length > companyStatementLimit && <button type="button" onClick={() => setCompanyStatementLimit((limit) => limit + 25)} className="min-h-11 justify-self-start rounded-lg border border-line px-3 font-semibold">Aur deliveries dikhayein ({companyStatement.deliveries.length - companyStatementLimit})</button>}
+                </>}
+                {companyStatement.bills.length > 0 && <section className="grid gap-2"><h4 className="font-semibold">Company bills aur payment state</h4><ul className="divide-y divide-line rounded-xl border border-line bg-paper">{companyStatement.bills.map((bill) => <li key={bill.id} className="flex flex-wrap items-center justify-between gap-2 p-3 text-sm"><div><strong>{formatDay(bill.from)} – {formatDay(bill.to)} · {money(bill.net)}</strong><p className="text-muted">{litres(bill.litres)} · {bill.paid ? `Wusool ${money(bill.paid)}${bill.paymentDate ? ` (${formatDay(bill.paymentDate)})` : ""}` : bill.status === "zero" ? "Zero bill" : "Abhi wasool nahi"}{bill.account ? ` · ${bill.account}` : ""}</p><p className="text-xs text-muted">{bill.comparisonAdjustment == null ? bill.comparisonReason === "overlapping_slips" ? "Overlapping slips; rate comparison nahi hua." : bill.comparisonReason === "missing_rate_history" ? "Kuch deliveries ka laagu rate nahi; comparison nahi hua." : "Partial period; rate comparison nahi hua." : `Slip adjustment: ${money(bill.comparisonAdjustment)}`}</p></div><span className={`rounded-full px-3 py-1 font-semibold ${bill.status === "paid" ? "bg-berseem-soft text-berseem-deep" : bill.status === "unpaid" ? "bg-udhaar/10 text-udhaar" : "bg-ground text-muted"}`}>{bill.status === "paid" ? "Wasool" : bill.status === "unpaid" ? "Baqi" : "Zero"}</span></li>)}</ul></section>}
+                {!companyStatement.deliveries.length && !companyStatement.bills.length && <p className="text-sm text-muted">Is muddat mein company delivery ya slip darj nahi.</p>}
+              </>}
+            </section>
             <p className="text-sm text-muted">Har delivery par us din ka rate aur quality adjustment save hota hai. Company ki ledger aamdani sirf parchi se banti hai; delivery preview dobara charge nahi karti.</p>
             <section><h3 className="mb-2 font-semibold">Rate schedule</h3>
               <div className="overflow-x-auto rounded-xl border border-line"><table className="w-full min-w-[520px] text-sm"><thead className="bg-ground"><tr><th className="px-3 py-2 text-left">Laagu tareekh</th><th className="px-3 py-2 text-right">Base rate</th><th className="px-3 py-2 text-left">Quality bands</th></tr></thead><tbody>{customerRates.map((item) => {

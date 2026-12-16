@@ -1,6 +1,22 @@
 -- Company delivery prices are snapshots for reconciliation only. The company
 -- slip remains the single receivable, and each slip can be settled once.
 
+-- Preserve the readings used to price a delivery so later edits to a shift's
+-- quality fields cannot rewrite an old company's printed statement.
+alter table public.milk_deliveries
+  add column company_fat_percent numeric(4,2),
+  add column company_snf_percent numeric(4,2),
+  add column company_lr numeric(5,2),
+  add constraint milk_deliveries_company_fat_check check (
+    company_fat_percent is null or (company_fat_percent > 0 and company_fat_percent <= 15)
+  ),
+  add constraint milk_deliveries_company_snf_check check (
+    company_snf_percent is null or (company_snf_percent > 0 and company_snf_percent <= 20)
+  ),
+  add constraint milk_deliveries_company_lr_check check (
+    company_lr is null or (company_lr > 0 and company_lr <= 50)
+  );
+
 create table public.company_rate_bands (
   id uuid primary key default gen_random_uuid(),
   rate_id uuid not null references public.customer_rates(id) on delete cascade,
@@ -266,25 +282,40 @@ do $$ begin
   end if;
 end $$;
 
--- New company delivery rows require a scheduled rate. Existing rows retain
--- their snapshot on edits; quality corrections refresh snapshots for that shift.
+-- New company deliveries save both the applied rate and the readings that
+-- produced it. Ordinary edits preserve those snapshots; moving a delivery to
+-- a different date/shift/customer takes a fresh snapshot for that destination.
 create or replace function public.trg_delivery_amount()
 returns trigger language plpgsql set search_path = public, pg_temp as $$
-declare v_kind text; v_fat numeric; v_snf numeric; v_lr numeric; v_rate numeric;
+declare v_kind text; v_fat numeric; v_snf numeric; v_lr numeric; v_rate numeric; v_same_company_delivery boolean := false;
 begin
   select kind into v_kind from public.customers where id = new.customer_id for update;
   if v_kind = 'free' then
     new.rate := null; new.amount_override := null; new.amount := 0; new.receipt_account_id := null;
+    new.company_fat_percent := null; new.company_snf_percent := null; new.company_lr := null;
   elsif v_kind = 'company' then
-    select fat_percent, snf_percent, lr into v_fat, v_snf, v_lr from public.milk_shifts
-      where milk_date = new.delivery_date and shift = new.shift;
-    v_rate := public.company_rate_on_values(new.customer_id, new.delivery_date, v_fat, v_snf, v_lr);
-    if v_rate is null and tg_op = 'INSERT' then
-      raise exception 'COMPANY_RATE_MISSING' using errcode = 'P0001';
+    if tg_op = 'UPDATE' then
+      v_same_company_delivery := new.delivery_date = old.delivery_date and new.shift = old.shift
+        and new.customer_id = old.customer_id and old.rate is not null;
     end if;
-    new.rate := coalesce(v_rate, case when tg_op = 'UPDATE' then old.rate else null end);
+    if v_same_company_delivery then
+      new.rate := old.rate;
+      new.company_fat_percent := old.company_fat_percent;
+      new.company_snf_percent := old.company_snf_percent;
+      new.company_lr := old.company_lr;
+    else
+      select fat_percent, snf_percent, lr into v_fat, v_snf, v_lr from public.milk_shifts
+        where milk_date = new.delivery_date and shift = new.shift;
+      v_rate := public.company_rate_on_values(new.customer_id, new.delivery_date, v_fat, v_snf, v_lr);
+      if v_rate is null then raise exception 'COMPANY_RATE_MISSING' using errcode = 'P0001'; end if;
+      new.rate := v_rate;
+      new.company_fat_percent := v_fat;
+      new.company_snf_percent := v_snf;
+      new.company_lr := v_lr;
+    end if;
     new.amount_override := null; new.amount := 0; new.receipt_account_id := null;
   else
+    new.company_fat_percent := null; new.company_snf_percent := null; new.company_lr := null;
     if new.amount_override < 0 then raise exception 'MILK_AMOUNT_OVERRIDE_INVALID' using errcode = 'P0001'; end if;
     if new.amount_override is not null and v_kind <> 'cash' then
       raise exception 'MILK_AMOUNT_OVERRIDE_CASH_ONLY' using errcode = 'P0001';

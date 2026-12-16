@@ -1422,6 +1422,9 @@ export type Database = {
           amount: number
           created_at: string
           customer_id: string
+          company_fat_percent: number | null
+          company_snf_percent: number | null
+          company_lr: number | null
           delivery_date: string
           id: string
           litres: number
@@ -1432,6 +1435,9 @@ export type Database = {
           amount?: number
           created_at?: string
           customer_id: string
+          company_fat_percent?: number | null
+          company_snf_percent?: number | null
+          company_lr?: number | null
           delivery_date: string
           id?: string
           litres: number
@@ -1442,6 +1448,9 @@ export type Database = {
           amount?: number
           created_at?: string
           customer_id?: string
+          company_fat_percent?: number | null
+          company_snf_percent?: number | null
+          company_lr?: number | null
           delivery_date?: string
           id?: string
           litres?: number

@@ -56,8 +56,12 @@ test("owner records four quarters, sees a same-quarter repeat, corrects it, then
     await expect(scopeCase).not.toContainText("CMT");
   };
 
-  await saveScope(addDays(today, -45), "Poora thun", "Poora thun");
-  await saveScope(addDays(today, -44), "Maloom nahi", "Quarter maloom nahi");
+  // Keep the scope-only records outside a repeat pair with each other and the
+  // quarter case. Otherwise voiding the latest case can legitimately reveal
+  // an older repeat and leak a reminder into later E2E specs.
+  await saveScope(addDays(today, -81), "Poora thun", "Poora thun");
+  await saveScope(addDays(today, -50), "Maloom nahi", "Quarter maloom nahi");
+  await expect(register.getByRole("status").filter({ hasText: "mastitis dobara hua" })).toHaveCount(0);
 
   await saveCase(today, [["AB", "1"]]);
   await expect(register.getByRole("status").filter({ hasText: "AB dono baar" })).toBeVisible();
@@ -84,6 +88,8 @@ test("owner records four quarters, sees a same-quarter repeat, corrects it, then
   await expect(register.locator("ol > li").nth(2)).toContainText("Poora thun");
   await expect(register.getByRole("status").filter({ hasText: "Mastitis case void ho gaya" })).toBeVisible();
   await expect(register.getByRole("status").filter({ hasText: "AB dono baar" })).toHaveCount(0);
+  await expect(register.getByRole("status").filter({ hasText: "mastitis dobara hua" })).toHaveCount(0);
+  await expect(topWarning).toHaveCount(0);
 
   await register.getByRole("button", { name: "Void chhupayein" }).click();
   await expect(register.getByText("Duplicate E2E case")).toBeVisible();

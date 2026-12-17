@@ -2140,6 +2140,22 @@ export type Database = {
       }
     }
     Functions: {
+      save_company_rate_chart: {
+        Args: { p_customer: string; p_rate: number; p_effective_from: string; p_bands?: Json }
+        Returns: Json
+      }
+      settle_company_bill_once: {
+        Args: { p_bill_id: string; p_payment_date: string; p_account_id: string }
+        Returns: string
+      }
+      reprice_company_deliveries: {
+        Args: { p_customer: string; p_from: string; p_to: string; p_reason: string }
+        Returns: number
+      }
+      company_statement: {
+        Args: { p_customer: string; p_from: string; p_to: string }
+        Returns: Json
+      }
       save_khata_milk_sale: {
         Args: {
           p_account: string

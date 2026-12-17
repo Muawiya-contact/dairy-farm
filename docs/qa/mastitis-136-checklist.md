@@ -11,7 +11,7 @@
 - [x] Local `npm run check` passed: 770 tests, scale test, lint (0 errors; 4 existing warnings), TypeScript, and production build. Scale timings from this pass: alerts 314 ms, quarter summary 3 ms, report page 333 ms.
 - [x] Commit `d3c80bff` is deployed to the PR preview. On reload, the profile and top alert both explain the 28-day case gap separately from the one case in the current rolling 30-day view.
 - [x] At 360px, document width remained 360px, the close target measured 44×44px, and the DEMO, Mastitis, and inventory notices stacked without overlap. Closing the synthetic Mastitis alert hid it after reload while the profile repeat alert and case history remained visible.
-- [x] The latest GitHub E2E run passes the Mastitis phone/desktop flow and the milk-alert flow. It exposed one unrelated mobile Settings test that tried to operate a custom selector with desktop-style arrow keys; the mobile path now taps its option while desktop retains keyboard coverage. The next CI run must pass before this report is final.
+- [x] The prior GitHub E2E run passed the Mastitis phone/desktop flow and milk-alert flow, but the broader suite exposed one mobile Settings selector failure. The mobile test now taps its custom option while desktop retains keyboard coverage. The full CI run for `f08ff191` is still pending.
 - [x] The preview had overlapping sticky alerts; the Mastitis warning and inventory alerts now share one sticky stack. The owner E2E flow checks that the Mastitis close button remains usable while both banners exist.
 - [x] `browser-use --doctor` passed. Local Supabase could not start in this environment (`newuidmap: Operation not permitted`), so the isolated Playwright flow runs in CI. No data was seeded into shared staging by the scale test.
 
@@ -61,14 +61,14 @@
 
 ## Level 6 — Scale and export
 
-- [x] Local PGlite generated 5,000 animals, 50,000 health events, and 10,000 Mastitis cases. Measured query times: alerts 270 ms, quarter summary 4 ms, report page 313 ms; all below the 1.5-second budget.
+- [x] Local PGlite generated 5,000 animals, 50,000 health events, and 10,000 Mastitis cases. Latest measured query times: alerts 314 ms, quarter summary 3 ms, report page 333 ms; all below the 1.5-second budget.
 - [x] `EXPLAIN ANALYZE` used `mastitis_case_animal_date_idx` for quarter history. The full report/export paths are paginated; PDF tests verify all matching pages and the phone-safe size limit.
 - [x] Two-page report PDF was visually checked for filters, repeated row identity, totals, and all health fields. Evidence: [page 1](evidence/mastitis-report-pdf-page-1.png), [page 2](evidence/mastitis-report-pdf-page-2.png).
 - [x] Large exports return a clear limit path before attempting to render an oversized phone PDF; covered by `tests/ui/animal-report.test.tsx`.
 
 ## Level 7 — Regression, migration, and release checks
 
-- [x] Latest `origin/main` (`218d6bd6`) is an ancestor of the branch; no merge conflict was present at the last fetch.
+- [x] At the last fetch, `origin/main` (`218d6bd6`) was an ancestor of the branch and there were no conflicts. A fresh fetch and any needed merge are still required before release readiness.
 - [x] `src/lib/database.types.ts`, `docs/DEPLOY.md`, and `docs/steps/step-2-animal-lifecycle.md` include the migration/schema and deploy information.
 - [x] The branch contains one PR migration: `20261213150000_mastitis_quarter_history.sql`. `npx supabase migration list --project-ref dlirssfoazlxzyamsltv` reports that exact version locally and remotely.
 - [x] Staging has additional versions from other open PRs, and the staging-wide dry run cannot be used as a clean whole-branch parity check. Per the owner’s explicit scope direction, those unrelated migrations were not modified, repaired, or applied; only the #164 version is in this audit.
@@ -97,7 +97,7 @@ This manual flow supplements the automated checks. Native OS share sheets, a phy
 - Staging project: dairy-staging (`dlirssfoazlxzyamsltv`)
 - Authorized by: Muawiya Amir (`@Muawiya-contact`)
 - Executed by: Codex agent through the signed-in Supabase Dashboard SQL Editor (earlier authorized apply; no apply was performed in this QA pass)
-- Supabase account used: the staging dashboard session was verified during apply; its exact account label was not preserved in the available audit evidence. The current Dashboard tab shows Sign in, and the read-only Supabase CLI migration-list output does not expose the login identity.
+- Supabase account used: a signed-in staging Dashboard SQL Editor session was used during the earlier authorized apply, but its exact account label was not preserved in available audit evidence. The current Dashboard tab shows Sign in, and the read-only Supabase CLI migration-list output does not expose the login identity. Do not infer the historical account from the current browser session.
 - Parity checked by: Codex agent with `npx supabase migration list --project-ref dlirssfoazlxzyamsltv`; exact #164 version matches local and remote. Whole-branch parity is affected by unrelated versions described above.
 - Applied at (UTC): 2026-12-15, before 03:32:06 UTC; SQL Editor did not expose the exact execution timestamp
 - Verification: four new tables, defaults, indexes, triggers, RLS, grants, and nine security-definer RPCs were verified after apply; the target version remains recorded remotely. The DB-wide dry run is blocked by versions from other PRs; no history repair was attempted.

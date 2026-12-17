@@ -6,15 +6,16 @@
 
 Tick a box only when the stated evidence exists. For a failed or blocked browser step, write the step number and attach a screenshot when available.
 
-## Latest verification — 2026-12-15 (latest code head `f67c646e`)
+## Latest verification — 2026-12-17 (preview head `8ff17dd9`)
 
-The current `main` commit `2125457a` is still the PR base and an ancestor of this branch. The PR migration is applied and verified in staging. The full branch migration inventory still differs because other migration versions are present on only one side; those unrelated versions were not applied or repaired. The Mastitis register and repeat/correction/void flows received targeted manual preview checks, while most edge cases and all report/PDF/privacy journeys remain unchecked.
+The current `main` commit `2125457a` is still the PR base and an ancestor of this branch. The PR migration is applied and verified in staging. The full branch migration inventory still differs because other migration versions are present on only one side; those versions were not applied or repaired. The Mastitis register, validation, correction, void and mobile layout received targeted preview checks, while expense/milk-hold behavior, report/PDF journeys, permissions and many boundary cases remain unchecked.
 
-- GitHub checks on code head `f67c646e`: `check`, `e2e`, architecture rules and Deploy Preview passed. The PR remains a draft.
-- Targeted local UI tests: `tests/ui/mastitis-register.test.tsx` passes 9/9, including database-shaped quarter rows with `case_id` and the void-history label regression. Existing implementation validation remains: 5 targeted test files / 44 tests and the scale run passed; lint had 0 errors and 4 warnings; TypeScript and test-mode production build passed. A separate full `npm run check` attempt ended with exit 143.
-- `browser-use --doctor` passes (1.0.9). In the staging preview, animal 104 showed the DEMO banner and an initially empty Mastitis register. Saving synthetic AB CMT 1 and AD CMT 2 cases on the same date displayed the repeat alert across different quarters. Correction first returned HTTP 400 (`MASTITIS_INVALID`) because loaded quarter rows included the database-only `case_id`; the correction mapping was fixed. On a hard-refreshed preview, correcting AD CMT 2 to CMT 1 returned HTTP 200/version 2 and showed the change, reason, actor and time.
-- Void QA: an empty reason displayed `Void ki wajah kam az kam 3 harf ki likhein.` and sent no request. Voiding the two synthetic cases with a reason returned HTTP 200; `voidHold` was false. The repeat alert disappeared after the first void, and the active register was empty after the second. Toggling void history showed both retained records and their reasons. Both QA records are voided and hidden by default; they remain in staging as audit history. No cost, medicine, or milk hold was entered. The latest void-history wording change has a passing UI test; its final visual retest was not completed because the refreshed preview remained on `Data khul raha hai…` even though the related RPCs returned HTTP 200.
-- Still not manually verified: expense/milk-hold behavior, locked months, stale concurrent corrections, all scope/date/CMT edge cases, report filters/totals/PDF, role/privacy behavior and phone flows. The local Supabase stack cannot start because the rootless namespace fails with `newuidmap: Operation not permitted`.
+- GitHub checks on preview head `8ff17dd9`: `check`, `e2e`, architecture rules and Deploy Preview passed. The PR remains a draft.
+- Local validation after the latest UI follow-up: `tests/ui/mastitis-register.test.tsx` passed 9/9; the full `npm run check` run had 167/170 files pass and 717 tests pass, 21 skipped, with three existing database tests hitting 30-second timeouts while other worktrees were running. Re-running those three files serially passed all 30 tests. ESLint on the changed files and `tsc --noEmit` passed. A test-mode production build passed with a localhost URL and placeholder publishable key. The full check did not finish green.
+- `browser-use --doctor` passes (1.0.9). After a hard reload on the updated staging preview, animal 104 showed the DEMO banner and an initially empty Mastitis register. Empty save displayed `Kaunsa hissa? lazmi chunein.`; choosing a scope cleared it. Submitting without a quarter displayed the quarter-required error; choosing AB cleared it. The form was closed without saving, and the active register remained empty.
+- The preview visual retest showed the four quarter cards in a 2×2 layout at 360px and 390px, horizontally scrollable health tabs, and no document-width overflow at either width. The open form fit at 360px. The form fit at 390px has not been visually confirmed, so checklist item 9.1 remains open.
+- Void history was visually retested. The register hid both prior synthetic voided cases by default; toggling the history showed both retained cases, their void badges and reasons. No new records, expense, medicine or milk hold were created in this pass. The two earlier QA records remain voided in staging audit history.
+- Still not manually verified: expense/milk-hold behavior, locked months, stale concurrent corrections, all scope/date/CMT edge cases, report filters/totals/PDF, and role/privacy behavior. The local Supabase stack cannot start because the rootless namespace fails with `newuidmap: Operation not permitted`.
 - The migration `20261213150000_mastitis_quarter_history.sql` was applied manually in the signed-in Supabase SQL Editor to **staging only**. The editor returned “Success. No rows returned.” In the same transaction, the migration version was recorded as `mastitis_quarter_history`. Post-apply verification found all four new tables, the two new columns with defaults `30` and `false`, valid Mastitis indexes, five triggers, four RLS policies, RLS on all four tables, owner/demo grants, and all nine security-definer RPCs with an empty `search_path`. Immediately after migration verification, new case/event counts were zero; browser QA later added two synthetic cases, both now voided.
 - Current migration inventory: 135 local versions and 141 remote versions. The PR migration is present on both sides. Local-only versions are `20261213000001`–`20261213000004`; remote-only versions are `20261212000005`, `20261212000006`, `20261213000000`, `20261213000005`, `20261213100000`, `20261213110000`, `20261213120000`, `20261213130000`, `20261213135000`, and `20261213140000`. The post-apply `db push --dry-run` is blocked with `DbPushMissingLocalError` because those remote versions are absent from this checkout. No other migration was applied or repaired.
 - Production was not changed.
@@ -59,7 +60,7 @@ Keep PR #164 in draft until the remaining acceptance checks are completed. The #
 ## Level 2: Validation and errors
 
 - [x] 2.1 Khaas quarter with no quarter selected → a clear error, nothing saved.
-- [ ] 2.2 "Kaunsa hissa?" not chosen → the error says it's required.
+- [x] 2.2 "Kaunsa hissa?" not chosen → the error says it's required.
 - [ ] 2.3 A future date → blocked.
 - [ ] 2.4 A date before the animal arrived, or after it left → blocked.
 - [ ] 2.5 Through the API: the same quarter twice, a bad CMT (e.g. `4`), a bad condition, or Poora thun with a quarter row → rejected.
@@ -79,7 +80,7 @@ Keep PR #164 in draft until the remaining acceptance checks are completed. The #
 - [ ] 4.2 A reason under 3 characters → blocked.
 - [ ] 4.3 Two tabs correct the same case → the second gets a "record badal chuka" error, with no overwrite.
 - [ ] 4.4 A correction can't change the money, and the note says to fix it from Kharcha.
-- [ ] 4.5 "Void karein" with a reason → hidden by default; toggling void history showed the retained case and reason. The latest Void label/style has not been visually retested after deploy, so this acceptance item remains open.
+- [x] 4.5 "Void karein" with a reason → hidden by default; toggling void history showed both retained cases, their updated void label, badge and reason on the preview.
 - [x] 4.6a After voiding one of two active cases, the repeat alert disappeared; after voiding both, no active cases remained.
 - [ ] 4.6b Verify quarter-map counts and linked expense retention after void. The QA cases had zero cost and no milk hold, so these money/hold effects were not exercised.
 - [ ] 4.7 Void with "milk hold bhi cancel karein" **ticked** → the hold is cancelled. **Unticked** (the default) → the hold stays.
@@ -127,7 +128,7 @@ Window = 30 days.
 
 ## Level 9: Phone and UI
 
-- [ ] 9.1 At 360px and 390px: the tabs scroll, the quarter map is 2×2, the drawer fits, and there's no horizontal page scroll.
+- [ ] 9.1 At 360px and 390px: the tabs scroll, the quarter map is 2×2, the drawer fits, and there's no horizontal page scroll. Tabs, 2×2 map and no overflow were checked at both widths; drawer fit was visually confirmed only at 360px.
 - [ ] 9.2 The quarter toggles and the CMT buttons are 44px+ and can be used by keyboard (Tab, Space, Enter).
 - [ ] 9.3 Every button has a loading state and there are no double submits.
 - [ ] 9.4 The loading, empty and error states exist for the tab, the drawer and the report.

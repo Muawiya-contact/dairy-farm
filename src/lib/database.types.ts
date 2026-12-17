@@ -723,6 +723,44 @@ export type Database = {
           },
         ]
       }
+      company_rate_bands: {
+        Row: {
+          adjustment_per_litre: number
+          created_at: string
+          id: string
+          max_value: number
+          metric: string
+          min_value: number
+          rate_id: string
+        }
+        Insert: {
+          adjustment_per_litre: number
+          created_at?: string
+          id?: string
+          max_value: number
+          metric: string
+          min_value: number
+          rate_id: string
+        }
+        Update: {
+          adjustment_per_litre?: number
+          created_at?: string
+          id?: string
+          max_value?: number
+          metric?: string
+          min_value?: number
+          rate_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "company_rate_bands_rate_id_fkey"
+            columns: ["rate_id"]
+            isOneToOne: false
+            referencedRelation: "customer_rates"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       customer_balance_adjustments: {
         Row: {
           id: string
@@ -1384,6 +1422,9 @@ export type Database = {
           amount: number
           created_at: string
           customer_id: string
+          company_fat_percent: number | null
+          company_snf_percent: number | null
+          company_lr: number | null
           delivery_date: string
           id: string
           litres: number
@@ -1394,6 +1435,9 @@ export type Database = {
           amount?: number
           created_at?: string
           customer_id: string
+          company_fat_percent?: number | null
+          company_snf_percent?: number | null
+          company_lr?: number | null
           delivery_date: string
           id?: string
           litres: number
@@ -1404,6 +1448,9 @@ export type Database = {
           amount?: number
           created_at?: string
           customer_id?: string
+          company_fat_percent?: number | null
+          company_snf_percent?: number | null
+          company_lr?: number | null
           delivery_date?: string
           id?: string
           litres?: number
@@ -1690,6 +1737,7 @@ export type Database = {
         Row: {
           account_id: string | null
           amount: number
+          company_bill_id: string | null
           created_at: string
           customer_id: string
           delivery_id: string | null
@@ -1703,6 +1751,7 @@ export type Database = {
         Insert: {
           account_id?: string | null
           amount: number
+          company_bill_id?: string | null
           created_at?: string
           customer_id: string
           delivery_id?: string | null
@@ -1716,6 +1765,7 @@ export type Database = {
         Update: {
           account_id?: string | null
           amount?: number
+          company_bill_id?: string | null
           created_at?: string
           customer_id?: string
           delivery_id?: string | null
@@ -1753,6 +1803,13 @@ export type Database = {
             columns: ["delivery_id"]
             isOneToOne: true
             referencedRelation: "milk_deliveries"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "payments_company_bill_id_fkey"
+            columns: ["company_bill_id"]
+            isOneToOne: true
+            referencedRelation: "company_bills"
             referencedColumns: ["id"]
           },
         ]
@@ -2086,6 +2143,22 @@ export type Database = {
       }
     }
     Functions: {
+      save_company_rate_chart: {
+        Args: { p_customer: string; p_rate: number; p_effective_from: string; p_bands?: Json }
+        Returns: Json
+      }
+      settle_company_bill_once: {
+        Args: { p_bill_id: string; p_payment_date: string; p_account_id: string }
+        Returns: string
+      }
+      reprice_company_deliveries: {
+        Args: { p_customer: string; p_from: string; p_to: string; p_reason: string }
+        Returns: number
+      }
+      company_statement: {
+        Args: { p_customer: string; p_from: string; p_to: string }
+        Returns: Json
+      }
       save_khata_milk_sale: {
         Args: {
           p_account: string

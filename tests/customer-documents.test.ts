@@ -3,13 +3,14 @@ import { resolve } from "node:path";
 import { afterAll, beforeAll, beforeEach, expect, it, vi } from "vitest";
 import { downloadBlob } from "../src/lib/export-data";
 import {
-  balanceLabel, buildCustomerPeriodStatementPdf, buildCustomerStatementPdf, buildPaymentReceiptPdf, customerPeriodStatementFigures,
+  balanceLabel, buildCompanyDeliveryStatementPdf, buildCustomerPeriodStatementPdf, buildCustomerStatementPdf, buildPaymentReceiptPdf, customerPeriodStatementFigures,
   customerPeriodStatementMessage, customerPeriodStatementRows, documentFilename,
   receiptMessage, shareCustomerPdf, statementLines, statementMessage,
 } from "../src/lib/customer-documents";
 import type { Customer, CustomerReport, FarmData, Payment } from "../src/lib/farm-data";
 import type { CustomerPeriodLedgerLine, CustomerPeriodLedgerSummary } from "../src/lib/reporting";
 import type { FarmSettings } from "../src/lib/settings";
+import { normalizeCompanyStatement } from "../src/lib/company-statement";
 
 vi.mock("../src/lib/export-data", () => ({ downloadBlob: vi.fn() }));
 
@@ -316,6 +317,48 @@ it("generates separate readable statement and payment PDFs", async () => {
   expect(receiptText).toContain("mailto:contact@codingmoves.com");
   expect(statementText).toContain("tel:+923710178815");
   expect(receiptText).toContain("tel:+923710178815");
+});
+
+it("builds a paginated company delivery statement with reconciled bills and branded PDF links", async () => {
+  const deliveries = Array.from({ length: 80 }, (_, index) => ({
+    id: `company-delivery-${index}`,
+    customer_id: "c1",
+    delivery_date: `2026-12-${String((index % 28) + 1).padStart(2, "0")}`,
+    shift: index % 2 ? "evening" : "morning",
+    litres: 12.5,
+    rate: 182.75,
+    amount: 0,
+    company_fat_percent: 3.5,
+    company_snf_percent: 8.5,
+    company_lr: 29,
+  }));
+  const statement = normalizeCompanyStatement({
+    deliveries: deliveries.map((row) => ({
+      id: row.id, date: row.delivery_date, shift: row.shift, litres: row.litres,
+      fat: row.company_fat_percent, snf: row.company_snf_percent, lr: row.company_lr,
+      baseRate: 180, appliedRate: 182.75, gross: 2250, qualityAdjustment: 34.38, net: 2284.38,
+    })),
+    bills: [{ id: "bill-1", from: "2026-12-01", to: "2026-12-28", litres: 1000, net: 182750,
+      paid: 182750, outstanding: 0, status: "paid", paymentDate: "2026-12-28", account: "Farm Galla",
+      comparisonAdjustment: -0.4, comparisonReason: null }],
+    totals: {
+      litres: 1000, fat: 3.5, snf: 8.5, lr: 29, fatCoverageLitres: 1000, snfCoverageLitres: 1000,
+      lrCoverageLitres: 1000, gross: 180000, qualityAdjustment: 2750.4, calculatedNet: 182750.4,
+      billNet: 182750, paid: 182750, outstanding: 0, billAdjustment: -0.4,
+      missingRateLitres: 0, missingBaseRateLitres: 0,
+    },
+  });
+  const bytes = await buildCompanyDeliveryStatementPdf({
+    farm, customer, from: "2026-12-01", to: "2026-12-31", statement,
+  });
+  const pdf = new TextDecoder().decode(bytes);
+  const pageCount = Number(pdf.match(/\/Count (\d+)/)?.[1] ?? 0);
+
+  expect(pdf.slice(0, 8)).toBe("%PDF-1.3");
+  expect(pdf).toContain("/NotoSans");
+  expect(pdf).toContain("/Subtype /Link");
+  expect(pageCount).toBeGreaterThan(1);
+  expect(statement.totals).toMatchObject({ litres: 1000, gross: 180000, qualityAdjustment: 2750.4, calculatedNet: 182750.4, billNet: 182750, paid: 182750, outstanding: 0 });
 });
 
 it("continues a long customer message on new pages above the shared footer", async () => {

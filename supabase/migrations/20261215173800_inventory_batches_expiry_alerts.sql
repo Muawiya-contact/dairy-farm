@@ -186,7 +186,11 @@ language sql stable security definer set search_path = '' as $$
 $$;
 revoke all on function private.inventory_lot_ledger_valid(uuid) from public,anon,authenticated;
 
-create function private.allocate_inventory_movement_lots(p_movement public.inventory_movements, p_allow_expired boolean default false)
+create function private.allocate_inventory_movement_lots(
+  p_movement public.inventory_movements,
+  p_allow_expired boolean default false,
+  p_validate_ledger boolean default true
+)
 returns void language plpgsql security definer set search_path = '' as $$
 declare
   v_remaining numeric(14,6);
@@ -316,9 +320,11 @@ begin
   else
     raise exception 'INVENTORY_LOT_MOVEMENT_INVALID' using errcode='P0001';
   end if;
-  if not private.inventory_lot_ledger_valid(p_movement.item_id) then raise exception 'INVENTORY_LOT_HISTORICAL_NEGATIVE' using errcode='P0001'; end if;
+  if p_validate_ledger and not private.inventory_lot_ledger_valid(p_movement.item_id) then
+    raise exception 'INVENTORY_LOT_HISTORICAL_NEGATIVE' using errcode='P0001';
+  end if;
 end $$;
-revoke all on function private.allocate_inventory_movement_lots(public.inventory_movements, boolean) from public, anon, authenticated;
+revoke all on function private.allocate_inventory_movement_lots(public.inventory_movements, boolean, boolean) from public, anon, authenticated;
 
 create function private.inventory_lot_movement_after_insert() returns trigger
 language plpgsql security definer set search_path = '' as $$
@@ -337,9 +343,16 @@ insert into public.inventory_lot_allocations(movement_id,lot_id,allocation_date,
 select m.id,l.id,m.movement_date,m.movement_seq,m.quantity_delta,'movement',m.actor_id
 from public.inventory_movements m join public.inventory_lots l on l.source_movement_id = m.id
 where m.quantity_delta > 0;
-do $$ declare v_movement public.inventory_movements; begin
+do $$ declare v_movement public.inventory_movements; v_item_id uuid; begin
   for v_movement in select * from public.inventory_movements where quantity_delta < 0 order by movement_date, movement_seq loop
-    perform private.allocate_inventory_movement_lots(v_movement, true);
+    -- Later historical issues already affect the ledger but are not allocated
+    -- yet. Validate the whole item ledger only after the backfill is complete.
+    perform private.allocate_inventory_movement_lots(v_movement, true, false);
+  end loop;
+  for v_item_id in select distinct item_id from public.inventory_movements where quantity_delta < 0 loop
+    if not private.inventory_lot_ledger_valid(v_item_id) then
+      raise exception 'INVENTORY_LOT_HISTORICAL_NEGATIVE' using errcode='P0001';
+    end if;
   end loop;
 end $$;
 create trigger inventory_movements_allocate_lots after insert on public.inventory_movements

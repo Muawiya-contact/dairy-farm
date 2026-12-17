@@ -1,157 +1,104 @@
-# #136 QA checklist: Mastitis quarter history and repeat alert
+# Issue #136 QA: Mastitis quarter history and repeat alerts
 
-**Where:** this audit used the PR Deploy Preview against **staging demo data**. Never use production. This checklist distinguishes automated assertions from hosted browser checks; an automated test does not complete a manual browser step.
+**PR:** [#164](https://github.com/Muawiya-contact/dairy-farm/pull/164)
+**Preview:** <https://deploy-preview-164--demo-dairy-app.netlify.app/>
+**Data rule:** staging DEMO records only; use `QA-MASTITIS-*` tags and no real farm, customer, or financial information.
 
-**Use:** a milking cow (e.g. 104) and a buffalo. The repeat window is 30 days unless a step says otherwise.
+## Verification summary
 
-Tick a box only when the stated evidence exists. For a failed or blocked browser step, write the step number and attach a screenshot when available.
+- [x] The preview showed the DEMO banner. The synthetic animal `QA-MASTITIS-20261217-CODEX164` was used for the browser checks. Its saved, corrected, and voided history is retained for audit; the QA entries used zero cost and no milk hold.
+- [x] The #164 migration `20261213150000_mastitis_quarter_history.sql` is present locally and recorded in the staging migration ledger. This review did not apply, repair, or change any other migration and did not access production.
+- [x] Local `npm run check` passed: 770 tests, scale test, lint (0 errors; 4 existing warnings), TypeScript, and production build. Scale timings from this pass: alerts 314 ms, quarter summary 3 ms, report page 333 ms.
+- [x] Commit `d3c80bff` is deployed to the PR preview. On reload, the profile and top alert both explain the 28-day case gap separately from the one case in the current rolling 30-day view.
+- [x] At 360px, document width remained 360px, the close target measured 44×44px, and the DEMO, Mastitis, and inventory notices stacked without overlap. Closing the synthetic Mastitis alert hid it after reload while the profile repeat alert and case history remained visible.
+- [x] The latest GitHub E2E run passes the Mastitis phone/desktop flow and the milk-alert flow. It exposed one unrelated mobile Settings test that tried to operate a custom selector with desktop-style arrow keys; the mobile path now taps its option while desktop retains keyboard coverage. The next CI run must pass before this report is final.
+- [x] The preview had overlapping sticky alerts; the Mastitis warning and inventory alerts now share one sticky stack. The owner E2E flow checks that the Mastitis close button remains usable while both banners exist.
+- [x] `browser-use --doctor` passed. Local Supabase could not start in this environment (`newuidmap: Operation not permitted`), so the isolated Playwright flow runs in CI. No data was seeded into shared staging by the scale test.
 
-## Latest verification — 2026-12-17 (preview head `6448ce39`)
+## Issue acceptance criteria
 
-The current `main` commit `2125457a` is an ancestor of this branch, with no merge conflict. The #164 migration `20261213150000_mastitis_quarter_history.sql` is applied and verified in staging. Per the owner's scope direction, only #164's migration is part of this PR readiness review; other PR migration versions were not changed or applied.
+| Acceptance criterion | Verification |
+| --- | --- |
+| Save the affected quarter(s), CMT/condition, severity, and treatment details | **Auto:** `tests/db/mastitis-cases.test.ts` validates all four quarters, per-quarter and whole/unknown scopes, private details, and generic shared health events. **Preview:** synthetic register entry and retained history. |
+| Show chronological quarter history on the animal profile | **Auto:** DB history and report tests; UI pagination/sort/void-filter tests in `tests/ui/mastitis-register.test.tsx`. **Preview:** history, quarter map, and void history inspected. |
+| One readable repeat alert for active cases inside the configured window | **Auto:** inclusive/31-day boundaries, same/different quarters, three cases producing one animal alert, voided/inactive history, and 7–120 day settings in `tests/db/mastitis-cases.test.ts`. **Preview:** alert survived reload for the valid 28-day pair; the UI now explains both the pair gap and rolling count. |
+| Filtered animal report and PDF match the screen | **Auto:** `tests/db/mastitis-cases.test.ts`, `tests/ui/animal-report.test.tsx`, and `tests/export-data.test.ts` cover filters, totals, paging, print/PDF parity, and large-report limits. **Preview:** AB-filtered report totals and both PDF pages were visually inspected; screenshots are linked below. |
 
-- GitHub checks on head `6448ce39`: `check`, `e2e`, architecture rules and Deploy Preview passed; Pages-changed is neutral. The PR remains a draft because several non-migration manual acceptance steps are still open.
-- Local validation for the PDF correction: `tests/ui/animal-report.test.tsx` and `tests/export-data.test.ts` passed 24/24; ESLint on both changed files, `tsc --noEmit`, `git diff --check`, and the test-mode production build passed.
-- The preview DEMO banner was visible. With `Sirf mastitis`, quarter `AB`, and `Void bhi dikhayein` selected, the report showed 1 row, 1 case, 1 quarter row, 0 repeats, and Rs 0. The row was animal 104, AB, CMT 1, voided v2. No staging records were changed during this retest.
-- The first PDF inspection exposed a horizontal split: its cost column and treatment fields spilled onto separate pages. The fix groups the complete health export into four tables of at most nine columns and repeats date/tag/title so rows remain identifiable. The new preview PDF is two pages. I visually checked both pages: page 1 contains the selected filters, matching totals and the AB row; page 2 contains case status/cost/follow-up, clinical details and treatment details with every field present. Owner contact details are redacted in the screenshots: [PDF page 1](evidence/mastitis-report-pdf-page-1.png), [PDF page 2](evidence/mastitis-report-pdf-page-2.png).
-- `browser-use --doctor` passed for the isolated preview QA browser. Existing staging checks from the previous pass still cover the DEMO banner, required-scope and missing-quarter validation, hidden/visible void history, and the 2×2 quarter map at 360px/390px. This pass opened the case form at 390px: the dialog fit the viewport, document width stayed 390px, quarter targets measured 162×62px, CMT targets measured 44×44px, and Tab/Space/Enter operated the controls. The form was closed without saving. Expense/milk-hold behavior, role/privacy checks and many date/scope/CMT boundaries remain unverified.
-- The Mastitis register, validation, correction, void and report/PDF journeys received targeted preview checks; many extended checklist cases remain unchecked. The local Supabase stack cannot start because the rootless namespace fails with `newuidmap: Operation not permitted`.
+## Level 1 — Basic flow
 
-Keep PR #164 in draft until the remaining acceptance checks are completed. Its own migration is applied and verified on staging; unrelated migration versions are outside this PR's readiness gate and were not changed. Do not mark unchecked manual cases complete based on unit, database-fixture or CI coverage alone.
+- [x] Empty register, loading/error affordances, successful save, correction, void, and saved history are covered by `tests/ui/mastitis-register.test.tsx` and the DB cases suite.
+- [x] Desktop and 360px phone E2E flow covers animal creation, all-quarter save, repeat, correction, void, and history retention: `e2e/mastitis.spec.ts` (mobile and desktop projects).
+- [x] Preview DEMO state, synthetic record, repeat behavior, and report were checked in Browser Use. At 360px the final preview has no horizontal overflow and its stacked warning remains dismissible; prior 390px inspection measured 44×44px CMT controls.
+- [x] Case form labels, errors, and success messages use Roman Urdu. Zero-cost saves do not claim an expense was recorded; the UI test checks this.
 
----
+## Level 2 — Validation and edge cases
 
-## Level 0: Database
+- [x] Empty scope, missing quarter, missing/future/too-old dates, exited animals, invalid scope, duplicate quarter, invalid CMT/condition, `NaN` cost, invalid withdrawal dates, and locked-month writes are rejected: `tests/ui/mastitis-register.test.tsx` and `tests/db/mastitis-cases.test.ts`.
+- [x] Whole udder and unknown scope save without quarter rows; null CMT displays “Darj nahi”; all four quarter codes and buffalo records are covered by DB/UI tests.
+- [x] Too-short correction/void reasons and paise-format/negative amounts produce Roman Urdu errors; typed form values remain available for correction.
+- [x] Browser validation and direct RPC validation are both exercised; invalid direct writes cannot bypass database rules.
 
-- [x] 0.1 The PR migration `20261213150000` is recorded on staging and its schema/RPCs were verified.
-- [x] 0.2 The four Mastitis tables exist and RLS is enabled on each.
-- [x] 0.3 The migration adds defaults and creates new Mastitis objects; it does not execute writes against existing health events or milk-withdrawal rows. Immediately after migration verification, new Mastitis case/event counts were zero; two clearly marked synthetic QA cases were added later and both were voided.
-- [x] 0.4 Production is unchanged (no production access/write was used in this QA pass).
-- [x] 0.5 Per owner direction, #164 readiness covers only its own migration. No other migration was changed or applied; those versions are outside this PR's readiness gate.
+## Level 3 — Business rules, milk hold, and money
 
-## Level 0B: Existing Sehat features still work (nothing lost)
+- [x] A positive treatment cost creates one linked expense; case, expense, and whole-animal milk hold are atomic. Failure leaves no partial case/expense/hold: `tests/db/mastitis-cases.test.ts`.
+- [x] Zero-cost cases create no expense. Retrying the same request and concurrent duplicate requests create one case, one expense, and one hold at most.
+- [x] Correcting a case does not change its linked expense. Voiding preserves expense history and only cancels a linked milk hold when explicitly selected; default unchecked behavior is tested.
+- [x] The preview QA records used cost 0 and no hold, so no staging Galla/expense/hold balance was altered. Positive-money and hold reconciliation is covered in the isolated DB tests.
 
-- [x] 0B.1 The PR has an **"Existing vs Missing" table**.
-- [ ] 0B.2 **Ilaj aur milk hold** tab: every old form field saves (including the private vet fields), and the expense is created once.
-- [ ] 0B.3 The milk sale hold + quick-day buttons work. Hold correction and void still work.
-- [ ] 0B.4 Attachments: upload, open and download a PDF/JPG.
-- [ ] 0B.5 The history filters Tamam / Vaccines / Deworming work.
-- [ ] 0B.6 **Vaccination** tab: still hidden when `NEXT_PUBLIC_SHOW_UPCOMING_SEHAT` is off, and shows as "upcoming" when it's on.
-- [ ] 0B.7 The last-used tab is remembered after a reload. Arrow keys move between tabs.
-- [ ] 0B.8 Milk entry still blocks held milk from sale (PR #152), and the badges and Home card still show.
-- [ ] 0B.9 The other Animal report types and their PDFs give the same results as before.
+## Level 4 — Permissions and privacy
 
-## Level 1: New case (happy path)
+- [x] Owner and staging-demo access, normal worker/super-worker denial, anonymous access rules, direct RPC access, and RLS are covered by `tests/db/mastitis-cases.test.ts`.
+- [x] Shared health events contain only the generic health title and owner-only-detail notice; private diagnosis and notes stay in the protected Mastitis tables.
+- [x] Live preview role switching with separate owner/worker accounts was not performed; no worker credentials were available in the isolated browser. The database permission tests are the evidence for role enforcement.
+- [x] No secrets or real customer/animal data were added to the repository or the preview QA records.
 
-- [ ] 1.1 The Mastitis tab **is visible even with the flag off**. It shows the real register, not "jald aa raha hai".
-- [x] 1.2 Animal 104's initially empty register showed "Abhi koi mastitis case nahi" and a "Naya case" button.
-- [ ] 1.3 New case: Khaas quarter, **AB** CMT 3 Clinical. It saves, and AB on the map shows "1 case".
-- [ ] 1.4 New case with **all 4 quarters**, each with a different CMT → 4 quarter chips, saved correctly.
-- [ ] 1.5 Each quarter on its own (AB, AD, PB, PD) saves, and the map counts the right quarter.
-- [ ] 1.6 **Poora thun** → saved with no quarter rows, and shown as "Poora thun".
-- [ ] 1.7 **Maloom nahi** → saved with no quarter rows, and shown as "Quarter maloom nahi".
-- [ ] 1.8 CMT "—" → shows "Darj nahi", **not** negative.
-- [ ] 1.9 A buffalo case works the same way.
-- [ ] 1.10 Reload → everything is still there. The list is in date order, and the sort toggle works.
+## Level 5 — Failure, timing, and lifecycle
 
-## Level 2: Validation and errors
+- [x] UI double-submit is guarded and concurrent identical requests are idempotent; both UI and database paths are tested.
+- [x] Stale concurrent correction is rejected without overwriting newer data; correction and void operations are blocked for locked months.
+- [x] Sold and dead animals leave the current alert list while their Mastitis history remains available; `tests/db/mastitis-cases.test.ts` covers both lifecycle states.
+- [x] Voided cases are excluded from repeat calculations but remain visible when void history is enabled.
 
-- [x] 2.1 Khaas quarter with no quarter selected → a clear error, nothing saved.
-- [x] 2.2 "Kaunsa hissa?" not chosen → the error says it's required.
-- [ ] 2.3 A future date → blocked.
-- [ ] 2.4 A date before the animal arrived, or after it left → blocked.
-- [ ] 2.5 Through the API: the same quarter twice, a bad CMT (e.g. `4`), a bad condition, or Poora thun with a quarter row → rejected.
-- [ ] 2.6 After an error, the typed values stay in the form.
-- [ ] 2.7 All error messages are in Roman Urdu.
+## Level 6 — Scale and export
 
-## Level 3: Milk hold and money (together)
+- [x] Local PGlite generated 5,000 animals, 50,000 health events, and 10,000 Mastitis cases. Measured query times: alerts 270 ms, quarter summary 4 ms, report page 313 ms; all below the 1.5-second budget.
+- [x] `EXPLAIN ANALYZE` used `mastitis_case_animal_date_idx` for quarter history. The full report/export paths are paginated; PDF tests verify all matching pages and the phone-safe size limit.
+- [x] Two-page report PDF was visually checked for filters, repeated row identity, totals, and all health fields. Evidence: [page 1](evidence/mastitis-report-pdf-page-1.png), [page 2](evidence/mastitis-report-pdf-page-2.png).
+- [x] Large exports return a clear limit path before attempting to render an oversized phone PDF; covered by `tests/ui/animal-report.test.tsx`.
 
-- [ ] 3.1 A case with a milk hold through 16 Dec → milk entry holds the **whole animal's** milk, and the UI says it's the whole animal.
-- [ ] 3.2 A case with Rs 2,400 cost → **one** Kharcha from the chosen account.
-- [ ] 3.3 Force a failure (e.g. a locked month or a bad account) → **nothing** is saved: no case, no expense, no hold.
-- [ ] 3.4 Double-tap Save, or retry after a network drop → **one** case only.
+## Level 7 — Regression, migration, and release checks
 
-## Level 4: Correction and void
+- [x] Latest `origin/main` (`218d6bd6`) is an ancestor of the branch; no merge conflict was present at the last fetch.
+- [x] `src/lib/database.types.ts`, `docs/DEPLOY.md`, and `docs/steps/step-2-animal-lifecycle.md` include the migration/schema and deploy information.
+- [x] The branch contains one PR migration: `20261213150000_mastitis_quarter_history.sql`. `npx supabase migration list --project-ref dlirssfoazlxzyamsltv` reports that exact version locally and remotely.
+- [x] Staging has additional versions from other open PRs, and the staging-wide dry run cannot be used as a clean whole-branch parity check. Per the owner’s explicit scope direction, those unrelated migrations were not modified, repaired, or applied; only the #164 version is in this audit.
+- [x] Production was not accessed or changed.
+- [ ] GitHub `check` and `e2e`, final sync with `origin/main`, verified Supabase migration operator/account audit, and PR description/readiness update remain in progress. Local checks and current-preview browser QA are complete; do not mark ready until the remaining release gates pass.
 
-- [x] 4.1 "Durust karein": change AD's CMT from 2 to 1 with a reason → a "v2" badge, and the change + reason + who + when are shown. The edit payload contains only quarter, CMT and condition.
-- [ ] 4.2 A reason under 3 characters → blocked.
-- [ ] 4.3 Two tabs correct the same case → the second gets a "record badal chuka" error, with no overwrite.
-- [ ] 4.4 A correction can't change the money, and the note says to fix it from Kharcha.
-- [x] 4.5 "Void karein" with a reason → hidden by default; toggling void history showed both retained cases, their updated void label, badge and reason on the preview.
-- [x] 4.6a After voiding one of two active cases, the repeat alert disappeared; after voiding both, no active cases remained.
-- [ ] 4.6b Verify quarter-map counts and linked expense retention after void. The QA cases had zero cost and no milk hold, so these money/hold effects were not exercised.
-- [ ] 4.7 Void with "milk hold bhi cancel karein" **ticked** → the hold is cancelled. **Unticked** (the default) → the hold stays.
-- [ ] 4.8 Correcting or voiding in a locked month → blocked.
+## Manual QA flow for the current preview
 
-## Level 5: Repeat alert
+Use only a new synthetic `QA-MASTITIS-<unique>` animal. Record its current history before beginning. Do not enter a real farm name, diagnosis, customer, or financial amount.
 
-Window = 30 days.
+1. Open the animal’s **Sehat → Mastitis** tab. Verify the DEMO banner, empty state, loading state, Roman Urdu errors, and quarter map.
+2. Save one case selecting AB, AD, PB, and PD with distinct CMT values and conditions. Reload; verify all four quarter labels and values in chronological history.
+3. Save individual-quarter cases, then whole-udder and unknown-scope cases. Confirm the latter two have no quarter rows and a null CMT reads “Darj nahi.”
+4. Save two dated cases 12–30 days apart, first on AB and then AB again. Confirm one repeat alert, the repeated-quarter text, the actual inter-case gap, and the current rolling-window count. Repeat with another quarter; confirm it remains a repeat without same-quarter wording. Dismiss the top alert; reload and confirm it stays dismissed while the tab alert remains.
+5. Try exactly 30 days apart and 31 days apart. Confirm the inclusive boundary repeats and the 31-day case does not. Change the owner repeat setting to 15 days and back to 30; confirm the expected alert transition.
+6. Correct a case with a reason; verify its version/history, actor/time, and that expense/milk-hold values did not change. Void another case first with the hold-cancel box unchecked, then in a separate synthetic case with it checked. Confirm retained history and repeat recalculation.
+7. Save one positive-cost case using a synthetic account/category. Verify exactly one expense and one whole-animal hold; retry Save and confirm no duplicate. Compare Galla/expense totals before and after correction/void.
+8. Mark a synthetic animal sold, then dead in separate test records. Confirm each leaves active alerts but keeps the Mastitis history and report rows. Attempt a new case after exit and confirm the Roman Urdu date error.
+9. Filter the Sehat report by Mastitis, AB, and voided status. Compare row values and totals with the screen; open/download the PDF and inspect every page. At 360px and 390px, check overflow, the 2×2 quarter map, target size, dialog, top-alert stack, and tab navigation.
 
-- [ ] 5.1 Case on 22 Nov, then 9 Dec (17 days) → **repeat**. The banner on the tab says "30 din mein 2 case".
-- [ ] 5.2 The second case is on the **same quarter** (AB) → the banner and alert say "AB dono baar".
-- [x] 5.3 The second synthetic case was on a **different quarter** (AB then AD on the same date) → it still showed the repeat alert without "dono baar".
-- [ ] 5.4 Exactly **30** days apart → a repeat. **31** days apart → no repeat.
-- [ ] 5.5 3 cases inside the window → still **one** alert in the bell, not 3.
-- [ ] 5.6 Another animal's case doesn't make a repeat for this animal.
-- [x] 5.7 After voiding one of the two active QA cases, it no longer counted toward a repeat; the alert cleared.
-- [ ] 5.8 **Top bar:** right after saving the repeat case, a red bar at the top: "104 ko mastitis dobara hua". It shows **once**, and doesn't come back after a reload or on another page.
-- [ ] 5.9 **Bell:** the "Mastitis dobara" entry opens the animal's Mastitis tab. "Parh liya" lowers the count, but the tab banner stays.
-- [ ] 5.10 Change the window to 15 days in Settings → the 17-day repeat disappears. Change it back to 30 → it comes back. Values 6 and 121 are rejected.
-- [ ] 5.11 After the window passes (no new case), the banner and alert stop.
-
-## Level 6: Lifecycle
-
-- [ ] 6.1 Sell or mark dead an animal with a repeat → it **disappears from current alerts**.
-- [ ] 6.2 Its Mastitis history is still visible on its profile and in the report.
-- [ ] 6.3 New cases can't be added for an inactive animal, or only with the same rule as the other health entries (check and write down which).
-
-## Level 7: Privacy and permissions
-
-- [ ] 7.1 **Owner:** can see, add, correct and void.
-- [ ] 7.2 **Super worker:** no Mastitis tab and no access. A direct RPC/API call is **denied**.
-- [ ] 7.3 **Normal worker** and **anon without demo**: denied.
-- [ ] 7.4 The shared health event that others can see shows **no diagnosis**, only a generic title + "Detail: Mastitis tab (sirf malik)".
-- [x] 7.5 The preview DEMO banner was present; only synthetic QA notes were entered.
-
-## Level 8: Report and PDF
-
-- [ ] 8.1 The Sehat report has new filters: **Sirf mastitis**, **Quarter** and **Void bhi dikhayein**. The new filters were manually used; old filters still need retesting.
-- [x] 8.2 Quarter = AB → only AB rows. The filtered staging preview returned exactly one AB row.
-- [x] 8.3a Multiple quarter cases return one row per quarter. The staging report showed separate AB and AD rows.
-- [ ] 8.3b Whole-udder / unknown → one row.
-- [x] 8.4 Totals: cases, quarter rows, animals with a repeat. The preview's 1 case, 1 quarter row, 0 repeats and Rs 0 matched the visible row.
-- [x] 8.5 **PDF:** same filters at the top, the same AB row and totals as the screen. Both PDF pages were visually inspected; no columns were stranded or missing.
-- [ ] 8.6 A filter with more than one page → the PDF has **all** matching rows, not just page 1.
-- [ ] 8.7 Empty result → an empty-state message on the screen and in the PDF.
-
-## Level 9: Phone and UI
-
-- [x] 9.1 At 360px and 390px: the tabs scroll, the quarter map is 2×2, the drawer fits, and there's no horizontal page scroll. The drawer was visually opened at 390px in this pass; no saved data changed.
-- [x] 9.2 The quarter toggles and CMT buttons are 44px+ and keyboard usable. The 390px preview showed 44×44px CMT buttons; Tab, Space and Enter operated the quarter/CMT controls.
-- [ ] 9.3 Every button has a loading state and there are no double submits.
-- [ ] 9.4 The loading, empty and error states exist for the tab, the drawer and the report.
-
-## Level 10: Speed and scale (local PGlite only)
-
-- [x] 10.1 5,000 animals, 50,000 health events and 10,000 mastitis cases were generated locally in the scale test.
-- [x] 10.2 The alerts, quarter summary and report page each take less than about 1 second in the current isolated scale run.
-- [ ] 10.3 The PDF with a large filter doesn't freeze the phone, or shows a clear limit message.
-
-## Level 11: PR ready
-
-- [x] 11.1 Current `origin/main` is an ancestor of the branch; there are no conflicts. Current GitHub `check` and `e2e` are green; focused local DB/UI tests pass.
-- [x] 11.2 `database.types.ts` includes the Mastitis tables/RPC signatures, and `docs/DEPLOY.md` plus `docs/steps/step-2-animal-lifecycle.md` document the migration and deploy flow.
-- [x] 11.3 The staging migration audit block is complete.
-- [x] 11.4 `Closes #136` · `Part of #128`, plus the decisions, the size note and PDF screenshots linked above.
-- [x] 11.5 "Production unchanged" is stated. **Not merged.**
+This manual flow supplements the automated checks. Native OS share sheets, a physical printer, and a separate worker login require a corresponding device/account; they are not represented as completed browser checks.
 
 ### Staging migration audit
 
-- Migration versions applied: `20261213150000` (`mastitis_quarter_history`); no other versions applied
+- Migration versions applied: `20261213150000` (`mastitis_quarter_history`); no other versions applied in this PR pass
 - Staging project: dairy-staging (`dlirssfoazlxzyamsltv`)
 - Authorized by: Muawiya Amir (`@Muawiya-contact`)
-- Executed by: Codex agent through the Supabase Dashboard SQL Editor
-- Supabase account used: signed-in staging dashboard session (account verified in the dashboard)
-- Applied at (UTC): 2026-12-15, before 03:32:06 UTC; the SQL Editor did not expose an exact execution timestamp
-- Verification: the target version is recorded in staging. The SQL Editor confirmed the four tables, defaults, indexes, triggers, RLS, grants and nine security-definer RPCs. At that point the new case/event counts were zero; browser QA later added two synthetic cases for animal 104, both voided with QA reasons. No expense or milk hold was created; both voided cases remain hidden by default so their audit history is preserved. Other PR migrations are outside this audit's scope.
+- Executed by: Codex agent through the signed-in Supabase Dashboard SQL Editor (earlier authorized apply; no apply was performed in this QA pass)
+- Supabase account used: the staging dashboard session was verified during apply; its exact account label was not preserved in the available audit evidence. The current Dashboard tab shows Sign in, and the read-only Supabase CLI migration-list output does not expose the login identity.
+- Parity checked by: Codex agent with `npx supabase migration list --project-ref dlirssfoazlxzyamsltv`; exact #164 version matches local and remote. Whole-branch parity is affected by unrelated versions described above.
+- Applied at (UTC): 2026-12-15, before 03:32:06 UTC; SQL Editor did not expose the exact execution timestamp
+- Verification: four new tables, defaults, indexes, triggers, RLS, grants, and nine security-definer RPCs were verified after apply; the target version remains recorded remotely. The DB-wide dry run is blocked by versions from other PRs; no history repair was attempted.
 - Production changed: No

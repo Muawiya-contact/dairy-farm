@@ -74,6 +74,19 @@ it("shows the Roman Urdu date error when the native required date is cleared", a
   expect(mocks.recordMastitisCase).not.toHaveBeenCalled();
 });
 
+it("shows the Roman Urdu date error for a future case date", async () => {
+  const user = userEvent.setup();
+  renderWithQuery(<MastitisRegister {...props} />);
+  await user.click(await screen.findByRole("button", { name: "Naya case" }));
+  await user.click(screen.getByRole("radio", { name: /Khaas quarter/ }));
+  await user.click(screen.getByRole("button", { name: /AB · Agla baayan/ }));
+  fireEvent.change(screen.getByLabelText("Mastitis case date"), { target: { value: "2027-01-01" } });
+  await user.click(screen.getByRole("button", { name: "Case save karein" }));
+
+  expect(await screen.findByRole("alert")).toHaveTextContent("Case ki tareekh aaj ya is se pehle chunein.");
+  expect(mocks.recordMastitisCase).not.toHaveBeenCalled();
+});
+
 it("lets the quarter controls be selected with Space and Enter", async () => {
   const user = userEvent.setup();
   renderWithQuery(<MastitisRegister {...props} />);
@@ -99,7 +112,7 @@ it("keeps the form open and the typed amount when the paise format is invalid", 
   expect(form).not.toBeNull();
   fireEvent.submit(form!);
 
-  expect(await screen.findByRole("alert")).toHaveTextContent("Valid non-negative number likhein");
+  expect(await screen.findByRole("alert")).toHaveTextContent("Raqam 0 ya is se zyada ho aur 2 decimal tak ho.");
   expect(cost).toHaveValue(1.234);
   expect(mocks.recordMastitisCase).not.toHaveBeenCalled();
 });
@@ -113,7 +126,7 @@ it("rejects a negative expense amount with the Roman Urdu validation message", a
   fireEvent.change(screen.getByRole("spinbutton", { name: "Mastitis case ka kharcha" }), { target: { value: "-1" } });
   await user.click(screen.getByRole("button", { name: "Case save karein" }));
 
-  expect(await screen.findByRole("alert")).toHaveTextContent("Valid non-negative number likhein");
+  expect(await screen.findByRole("alert")).toHaveTextContent("Raqam 0 ya is se zyada ho aur 2 decimal tak ho.");
   expect(mocks.recordMastitisCase).not.toHaveBeenCalled();
 });
 

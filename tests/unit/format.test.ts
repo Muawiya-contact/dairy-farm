@@ -20,6 +20,11 @@ describe("farm number helpers", () => {
     expect(() => parseLitres(input)).toThrow(RangeError);
   });
 
+  it("explains invalid signed and non-negative numbers in Roman Urdu", () => {
+    expect(() => parseAmount("-1")).toThrow("Raqam 0 ya is se zyada ho aur 2 decimal tak ho.");
+    expect(() => parseSignedAmount("--1")).toThrow("Raqam durust format mein likhein (2 decimal tak).");
+  });
+
   it("allows a signed opening balance but rejects malformed values", () => {
     expect(parseSignedAmount("-1,250.50")).toBe(-1250.5);
     expect(parseSignedAmount("0")).toBe(0);

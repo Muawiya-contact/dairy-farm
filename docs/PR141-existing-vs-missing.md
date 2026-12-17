@@ -17,7 +17,7 @@ Issue #141 asks for stock reconciliation and its PDF/account implications. It do
 
 ## Staging migration audit
 
-Read-only `supabase migration list` and `db push --dry-run --skip-vault` were run against staging project `dairy-staging` (`dlirssfoazlxzyamsltv`). The histories are diverged: remote-only versions are `20261212000005`, `20261212000006`, `20261213000000`, `20261213000005`, `20261213100000`, `20261213110000`, `20261213120000`, `20261213130000`, `20261213135000`, `20261213140000`, and `20261213150000`; local-only versions include `20261213000001`–`20261213000004` and this PR’s `20261217120000`. The dry run stopped with `DbPushMissingLocalError` before applying anything.
+The read-only `db push --dry-run --skip-vault` against staging project `dairy-staging` (`dlirssfoazlxzyamsltv`) stopped with `DbPushMissingLocalError`. Supabase reported these remote migration versions missing from the checkout: `20261212000005`, `20261212000006`, `20261213000000`, `20261213000005`, `20261213100000`, `20261213110000`, `20261213120000`, `20261213130000`, `20261213135000`, and `20261213140000`. The dry run applied nothing; staging and production were not changed. Do not repair or push this history until those remote migrations are reconciled safely.
 
 No migration was applied and no migration history was repaired. The remote-only migrations must be reconciled with their owning PRs before the new stock-count migration can be safely applied. Production was not queried or changed by this work. Staging end-to-end validation remains blocked until migration parity is restored.
 

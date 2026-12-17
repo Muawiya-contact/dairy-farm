@@ -31,8 +31,15 @@
 | Permissions and security | **Automated partial** | Blind RPC redaction, revoked direct table access, view-only counter, and owner post behavior have DB/UI tests. Anonymous/demo and real Super-worker role behavior still need staging QA. |
 | Failure and timing | **Automated partial** | Retry idempotency, stale version, concurrent-ledger staleness, and double-post protection are tested. Real two-device/network-interruption testing is not run. |
 | Scale | **Automated partial** | PGlite scale test snapshots and pages 1,000 items without omissions. The prompt’s 5,000-item/15,000-lot timing target and production PostgreSQL `EXPLAIN` are not verified. |
-| Regression | **Pending full run** | Focused tests, lint, typecheck, full `npm run check`, and `npm run e2e` are recorded after the final merge from `origin/main`. Existing inventory/feed/report regression tests must pass. |
-| Migration on fresh DB and staging | **Local automated / staging blocked** | PGlite test fixture applies all checked-in migrations. Staging’s migration ledger diverges; dry run stopped before applying the feature migration. See [existing vs missing](../PR141-existing-vs-missing.md). |
+| Regression | **Automated pass; manual browser blocked** | After merging `origin/main`, the full suite passed **811 tests in 186 files**; the separate scale test passed. Stock-count DB/UI/export suites passed **24/24**. ESLint completed with 4 warnings and no errors; `tsc --noEmit` passed. A production build passed with a localhost-only test config. The bare `npm run check` command stopped at build-env validation because `NEXT_PUBLIC_APP_ENV` is absent; its build stage was rerun with test-only localhost values. |
+| Migration on fresh DB and staging | **Local automated / staging blocked** | PGlite applies all checked-in migrations in the DB tests. The staging dry run stopped before applying the feature migration because remote versions are missing locally; no staging or production change was made. See [existing vs missing](../PR141-existing-vs-missing.md). |
+
+## Browser and E2E result
+
+- `browser-use --doctor` passed and found its isolated Chromium available.
+- `npm run e2e` could not start the local Supabase container: `newuidmap` failed with `Operation not permitted` before any Playwright test ran.
+- No staging-connected app settings or local Supabase service are configured in this checkout, so live role, PDF, 360px, and staging data-flow checks remain unverified. Repeat the browser comparison after staging migration history is reconciled and the PR preview is available.
+- The successful build used `NEXT_PUBLIC_APP_ENV=test`, a localhost Supabase URL, and a placeholder publishable key; no real key or database was used.
 
 ## Browser QA for owner after staging parity is restored
 

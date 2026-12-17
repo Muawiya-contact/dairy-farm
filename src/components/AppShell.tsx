@@ -16,6 +16,7 @@ import InventoryAlertBar from "./InventoryAlertBar";
 import { can, useFarmAccess } from "@/lib/farm-access";
 import { changeAssistantPin, validateNewPin, validatePin } from "@/lib/assistant-auth";
 import { useLanguage } from "./LanguageProvider";
+import { MastitisRepeatTopWarning } from "./MastitisRepeatTopWarning";
 
 const NAV = [
   { href: "/", key: "nav.home", Icon: HomeIcon, permission: "dashboard.view" },
@@ -119,6 +120,11 @@ export default function AppShell({ children }: { children: ReactNode }) {
     // Capture the user's current app-menu preference only when entering/leaving Settings.
     // eslint-disable-next-line react-hooks/exhaustive-deps -- Sidebar state is intentionally sampled at route transition.
   }, [isSettingsPage]);
+  const toggleSidebar = () => {
+    const next = !sidebarCollapsed;
+    setSidebarCollapsed(next);
+    if (isSettingsPage) sidebarBeforeSettings.current = next;
+  };
   // Start with the server-safe width, then restore the user's saved preference
   // after hydration. Reading storage during initial render makes Next retain the
   // server default on a full reload.
@@ -228,7 +234,7 @@ export default function AppShell({ children }: { children: ReactNode }) {
             aria-expanded={!sidebarCollapsed}
             aria-controls="desktop-main-nav"
             title={sidebarCollapsed ? "Menu dikhayein" : "Menu chhupayein"}
-            onClick={() => setSidebarCollapsed((value) => !value)}
+            onClick={toggleSidebar}
             className="flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-xl border border-line text-berseem hover:bg-berseem-soft"
           >
             <BackIcon width={18} height={18} className={sidebarCollapsed ? "rotate-180" : undefined} />
@@ -278,7 +284,10 @@ export default function AppShell({ children }: { children: ReactNode }) {
           </div>
         </header>}
         {process.env.NEXT_PUBLIC_APP_ENV === "staging" && stagingNoticeVisible && <div role="status" className="flex items-center justify-center gap-3 border-b border-amber-300 bg-amber-50 px-4 py-2 text-center text-sm font-semibold text-amber-950"><span>{translate("shell.demoWarning")}</span><button type="button" aria-label={translate("shell.closeDemoWarning")} onClick={() => setStagingNoticeVisible(false)} className="flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-full text-lg leading-none hover:bg-amber-100">×</button></div>}
-        {can(access, "inventory.view") && <InventoryAlertBar />}
+        <div className="sticky top-0 z-40 flex flex-col">
+          <MastitisRepeatTopWarning enabled={access.role === "admin" && can(access, "animals.view")} onNavigate={showNavigation} />
+          {can(access, "inventory.view") && <InventoryAlertBar />}
+        </div>
         {!isActive(path, "/settings/") && <div data-testid="mobile-farm-header" className="flex items-center gap-3 px-4 pt-2 lg:hidden"><div className="flex min-w-0 flex-1 items-center gap-2"><LogoMark size={32} /><span className="truncate font-display text-sm font-bold">{settings.data?.farm_name || "Dairy Farm"}</span></div>{can(access, "settings.view") && <Link data-testid="mobile-settings-shortcut" href="/settings/" onClick={(event) => showNavigation(event, "/settings/")} aria-label={translate("settings.open")} className="flex min-h-11 shrink-0 items-center gap-2 rounded-xl border border-line bg-paper px-3 text-berseem"><SettingsIcon width={20} height={20} /><span className="text-left"><span className="block text-sm font-bold leading-4">Settings</span><span className="block text-[10px] leading-3 text-muted">Farm ki tarteeb</span></span></Link>}</div>}
         <div className={`mx-auto w-full ${path.startsWith("/doodh") ? "max-w-none" : contentWidth} transition-[max-width] duration-300 motion-reduce:transition-none`}><SubscriptionNotice>{routeAllowed ? children : <section className="mx-auto max-w-lg p-8"><h1 className="font-display text-2xl font-bold">Is hissa ka access nahi hai</h1><p className="mt-2 text-muted">Farm admin se permission mangain. Aap ke Standard role mein yeh section shamil nahi hai.</p><Link href="/" className="mt-5 inline-flex min-h-11 items-center rounded-xl bg-berseem px-4 font-semibold text-white">Home par jayein</Link></section>}</SubscriptionNotice></div>
       </main>

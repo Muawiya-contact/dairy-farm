@@ -20,8 +20,9 @@ test("shows a shift-specific production drop in the reminder bell and dismisses 
       days_left: 0,
     }]),
   }));
-  // This test isolates its milk alert; breeding and care reminders use separate RPCs.
-  for (const rpc of ["animal_breeding_alerts", "animal_care_alerts"]) {
+  // This test isolates its milk alert from every other reminder source. The
+  // shared E2E database can contain inventory alerts created by earlier specs.
+  for (const rpc of ["animal_breeding_alerts", "animal_care_alerts", "inventory_alerts"]) {
     await page.route(`**/rest/v1/rpc/${rpc}*`, (route) => route.fulfill({
       status: 200,
       contentType: "application/json",

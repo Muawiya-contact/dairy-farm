@@ -9,8 +9,9 @@
     "start": "next start",
     "lint": "eslint",
     "test": "vitest run",
+    "test:scale": "vitest run tests/db/mastitis-scale.test.ts --silent=false",
     "e2e": "playwright test",
-    "check": "npm test && npm run lint && tsc --noEmit && npm run build",
+    "check": "npm test -- --exclude tests/db/mastitis-scale.test.ts && npm run test:scale && npm run lint && tsc --noEmit && npm run build",
     "db:types": "node scripts/generate-db-types.mjs"
   },
   "dependencies": {

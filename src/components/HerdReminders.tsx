@@ -21,6 +21,7 @@ const alertTitle = (kind: string) => {
   if (kind === "ultrasound") return "Ultrasound check";
   if (kind === "checkup") return "Pregnancy check-up";
   if (kind === "dry_off") return "Khushk karne ka reminder";
+  if (kind === "mastitis_repeat") return "Mastitis dobara";
   if (kind.startsWith("care_task_")) return "Janwar ka follow-up";
   if (kind.startsWith("milk_drop")) return "Doodh mein kami";
   return "Farm reminder";
@@ -91,7 +92,7 @@ export function HerdReminders({ onNavigate }: { onNavigate?: (event: MouseEvent<
       <ul className="divide-y divide-line">{alerts.map((alert) => {
         const id = alertId(alert);
         const isRead = readIds.includes(id);
-        const href = `/janwar/?id=${alert.animal_id}`;
+        const href = `/janwar/?id=${alert.animal_id}${alert.alert_kind === "mastitis_repeat" ? "&sehat=mastitis" : ""}`;
         return <li key={id} className="flex items-start gap-2 py-3">
           <span aria-hidden="true" className={`mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-full border text-xs font-bold ${severityClass[alert.severity]}`}>{alert.severity === "overdue" ? "!" : alert.severity === "today" ? "•" : "i"}</span>
           <div className="min-w-0 flex-1">

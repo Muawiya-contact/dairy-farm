@@ -1068,6 +1068,110 @@ export type Database = {
           },
         ]
       }
+      mastitis_cases: {
+        Row: {
+          animal_id: string
+          case_date: string
+          created_at: string
+          created_by: string | null
+          health_event_id: string
+          id: string
+          owner_notes: string | null
+          private_details: Json
+          request_id: string
+          request_payload: Json
+          scope: string
+          updated_at: string
+          updated_by: string | null
+          version: number
+          void_reason: string | null
+          voided_at: string | null
+          voided_by: string | null
+        }
+        Insert: {
+          animal_id: string
+          case_date: string
+          created_at?: string
+          created_by?: string | null
+          health_event_id: string
+          id?: string
+          owner_notes?: string | null
+          private_details?: Json
+          request_id: string
+          request_payload: Json
+          scope: string
+          updated_at?: string
+          updated_by?: string | null
+          version?: number
+          void_reason?: string | null
+          voided_at?: string | null
+          voided_by?: string | null
+        }
+        Update: {
+          animal_id?: string
+          case_date?: string
+          created_at?: string
+          created_by?: string | null
+          health_event_id?: string
+          id?: string
+          owner_notes?: string | null
+          private_details?: Json
+          request_id?: string
+          request_payload?: Json
+          scope?: string
+          updated_at?: string
+          updated_by?: string | null
+          version?: number
+          void_reason?: string | null
+          voided_at?: string | null
+          voided_by?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "mastitis_cases_animal_id_fkey"
+            columns: ["animal_id"]
+            isOneToOne: false
+            referencedRelation: "animals"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "mastitis_cases_health_event_id_fkey"
+            columns: ["health_event_id"]
+            isOneToOne: true
+            referencedRelation: "health_events"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      mastitis_case_quarters: {
+        Row: {
+          case_id: string
+          cmt: string | null
+          condition: string
+          quarter: string
+        }
+        Insert: {
+          case_id: string
+          cmt?: string | null
+          condition: string
+          quarter: string
+        }
+        Update: {
+          case_id?: string
+          cmt?: string | null
+          condition?: string
+          quarter?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "mastitis_case_quarters_case_id_fkey"
+            columns: ["case_id"]
+            isOneToOne: false
+            referencedRelation: "mastitis_cases"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       health_events: {
         Row: {
           animal_id: string
@@ -1076,6 +1180,7 @@ export type Database = {
           event_date: string
           expense_id: string | null
           id: string
+          is_mastitis_case: boolean
           kind: string
           medicine: string | null
           next_due_date: string | null
@@ -1090,6 +1195,7 @@ export type Database = {
           event_date: string
           expense_id?: string | null
           id?: string
+          is_mastitis_case?: boolean
           kind: string
           medicine?: string | null
           next_due_date?: string | null
@@ -1104,6 +1210,7 @@ export type Database = {
           event_date?: string
           expense_id?: string | null
           id?: string
+          is_mastitis_case?: boolean
           kind?: string
           medicine?: string | null
           next_due_date?: string | null
@@ -1851,6 +1958,7 @@ export type Database = {
           reminder_days: number
           calving_reminder_days: number
           milk_drop_threshold_percent: number
+          mastitis_repeat_window_days: number
           calving_days: number
           checkup_days: number
           contact_phone: string
@@ -1876,6 +1984,7 @@ export type Database = {
           reminder_days?: number
           calving_reminder_days?: number
           milk_drop_threshold_percent?: number
+          mastitis_repeat_window_days?: number
           calving_days?: number
           checkup_days?: number
           contact_phone?: string
@@ -1901,6 +2010,7 @@ export type Database = {
           reminder_days?: number
           calving_reminder_days?: number
           milk_drop_threshold_percent?: number
+          mastitis_repeat_window_days?: number
           calving_days?: number
           checkup_days?: number
           contact_phone?: string
@@ -2598,6 +2708,75 @@ export type Database = {
           p_vet: string
         }
         Returns: string
+      }
+      record_mastitis_case: {
+        Args: {
+          p_account_id: string | null
+          p_animal_id: string
+          p_case_date: string
+          p_category_id: string | null
+          p_cost: number
+          p_details: Json
+          p_quarters: Json
+          p_request_id: string
+          p_scope: string
+          p_withdrawal_starts_on: string | null
+          p_withdrawal_until: string | null
+        }
+        Returns: string
+      }
+      correct_mastitis_case: {
+        Args: {
+          p_case_id: string
+          p_details: Json
+          p_expected_version: number
+          p_quarters: Json
+          p_reason: string
+          p_scope: string
+        }
+        Returns: number
+      }
+      void_mastitis_case: {
+        Args: { p_case_id: string; p_expected_version: number; p_reason: string; p_void_hold?: boolean }
+        Returns: number
+      }
+      mastitis_quarter_summary: {
+        Args: { p_animal_id: string; p_as_of: string }
+        Returns: { quarter: string; cases_in_window: number; last_cmt: string | null; last_case_date: string | null }[]
+      }
+      mastitis_repeat_alerts: {
+        Args: { p_as_of: string }
+        Returns: {
+          alert_id: string; animal_id: string; tag: string; name: string | null; latest_case_id: string;
+          previous_case_id: string; latest_date: string; previous_date: string; same_quarter: boolean;
+          repeated_quarters: string[]; days_between: number
+        }[]
+      }
+      mastitis_repeat_top_alerts: {
+        Args: { p_as_of: string; p_client_id: string }
+        Returns: {
+          alert_id: string; animal_id: string; tag: string; name: string | null; latest_case_id: string;
+          previous_case_id: string; latest_date: string; previous_date: string; same_quarter: boolean;
+          repeated_quarters: string[]; days_between: number
+        }[]
+      }
+      mark_mastitis_repeat_alert_seen: {
+        Args: { p_alert_id: string; p_client_id: string }
+        Returns: undefined
+      }
+      mastitis_case_history: {
+        Args: { p_animal_id: string; p_page: number; p_page_size: number; p_newest_first: boolean; p_include_voided: boolean }
+        Returns: { page_rows: Json; total_rows: number; window_case_count: number }[]
+      }
+      animal_health_report: {
+        Args: {
+          p_from: string; p_to: string; p_animal_id: string | null; p_species: string; p_search: string | null;
+          p_mastitis_only: boolean; p_quarter: string | null; p_include_voided: boolean; p_page: number; p_page_size: number
+        }
+        Returns: {
+          page_rows: Json; total_rows: number; total_cases: number; total_quarter_rows: number;
+          animals_with_repeat: number; total_cost: number
+        }[]
       }
       record_treatment_withdrawal_event: {
         Args: {

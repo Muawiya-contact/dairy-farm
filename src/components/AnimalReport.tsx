@@ -190,8 +190,10 @@ export default function AnimalReport() {
       ];
       const dataSections: PdfSection[] = type === "health" ? pdfReportData.sections.flatMap((item) => {
         const groups = [
-          { title: "Sehat aur mastitis case", columns: ["report_date", "tag", "animal_name", "species", "event_type", "title", "quarter", "cmt", "condition", "scope", "voided", "version", "cost"] },
-          { title: "Vet aur treatment tafseel", columns: ["report_date", "tag", "title", "symptoms", "diagnosis", "severity", "current_condition", "medicine", "medicine_type", "dosage", "route", "treatment_start_date", "treatment_end_date", "vet", "next_due_date", "notes"] },
+          { title: "Sehat aur mastitis case", columns: ["report_date", "tag", "animal_name", "species", "event_type", "title", "quarter", "cmt", "condition"] },
+          { title: "Case status, kharcha aur follow-up", columns: ["report_date", "tag", "title", "scope", "voided", "version", "cost", "vet", "next_due_date"] },
+          { title: "Vet ki clinical tafseel", columns: ["report_date", "tag", "title", "symptoms", "diagnosis", "severity", "current_condition", "notes"] },
+          { title: "Dawa aur treatment", columns: ["report_date", "tag", "title", "medicine", "medicine_type", "dosage", "route", "treatment_start_date", "treatment_end_date"] },
         ];
         return groups.map((group) => ({
           title: group.title,

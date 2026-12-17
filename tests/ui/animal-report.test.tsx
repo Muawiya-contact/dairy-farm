@@ -144,9 +144,24 @@ it("exports every filtered health-report page with the same filters, order, and 
   expect(mocks.loadAnimalHealthReportPage).toHaveBeenCalledWith(expect.objectContaining({
     mastitisOnly: true, quarter: "AB", includeVoided: true, page: 1, pageSize: 250,
   }));
-  const sections = mocks.buildPdfReport.mock.calls.at(-1)?.[1] as Array<{ title: string; rows: unknown[] }>;
-  expect(sections.find((section) => section.title === "Sehat aur mastitis case")?.rows).toHaveLength(251);
-  expect(sections.find((section) => section.title === "Vet aur treatment tafseel")?.rows).toHaveLength(251);
+  const sections = mocks.buildPdfReport.mock.calls.at(-1)?.[1] as Array<{ title: string; columns: string[]; rows: Record<string, unknown>[] }>;
+  const healthSections = sections.slice(2);
+  expect(healthSections.map((section) => section.title)).toEqual([
+    "Sehat aur mastitis case", "Case status, kharcha aur follow-up", "Vet ki clinical tafseel", "Dawa aur treatment",
+  ]);
+  expect(healthSections.every((section) => section.columns.length <= 9)).toBe(true);
+  for (const section of healthSections) {
+    expect(section.rows).toHaveLength(251);
+    expect(section.rows[0]).toMatchObject({ report_date: "2026-10-15", tag: "QA-0", title: "Mastitis case" });
+  }
+  const allHealthColumns = new Set(healthSections.flatMap((section) => section.columns));
+  expect([...allHealthColumns].sort()).toEqual([
+    "report_date", "tag", "animal_name", "species", "event_type", "title", "quarter", "cmt", "condition",
+    "scope", "voided", "version", "cost", "vet", "next_due_date", "symptoms", "diagnosis", "severity",
+    "current_condition", "notes", "medicine", "medicine_type", "dosage", "route", "treatment_start_date", "treatment_end_date",
+  ].sort());
+  expect(healthSections[0].rows[0]).toMatchObject({ animal_name: "Synthetic", event_type: "Mastitis", quarter: "AB", cmt: "2", condition: "clinical" });
+  expect(healthSections[1].rows[0]).toMatchObject({ scope: "Khaas quarter", voided: "Chaloo", version: "v1" });
   expect(sections[0].rows).toEqual(expect.arrayContaining([
     { detail: "Sirf Mastitis", value: "Haan" },
     { detail: "Quarter", value: "AB" },

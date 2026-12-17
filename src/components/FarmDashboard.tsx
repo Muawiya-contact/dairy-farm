@@ -18,6 +18,7 @@ import { Body } from "./ui";
 import { FarmObservances } from "./FarmObservances";
 import { signedAnimalPhotoUrl } from "@/lib/animal-photos";
 import { HerdReminders } from "./HerdReminders";
+import { InventoryStockPill } from "./InventoryAlertBar";
 import { dashboardMessage, romanUrduDay, titleCaseName } from "@/lib/dashboard";
 import { loadKhataCollections } from "@/lib/khata-milk";
 
@@ -108,7 +109,7 @@ export default function FarmDashboard() {
   ] as const;
   return <div className="min-h-screen bg-[#f3f8f5] text-ink">
     <header className="flex flex-wrap items-center justify-between gap-2 px-3 pb-1 pt-2 sm:px-5 lg:px-6">
-      <div className="min-w-0"><p className="text-xs font-semibold text-berseem">Dairy farm dashboard</p><h1 className="font-display text-xl font-extrabold leading-tight sm:text-2xl">Assalam o Alaikum, {titleCaseName(d.settings.owner_name || "Farm Owner")}!</h1><p className="text-xs text-muted sm:text-sm">Aaj aap ke farm mein kya ho raha hai · {displayDate}</p><p className="mt-1 inline-flex max-w-full items-center gap-1.5 rounded-xl border border-haldi bg-haldi-soft px-2 py-1 text-xs font-semibold text-haldi-ink"><span aria-hidden="true" className="text-[15px] leading-none">ⓘ</span><span>{message}</span></p></div>
+      <div className="min-w-0"><p className="text-xs font-semibold text-berseem">Dairy farm dashboard</p><h1 className="font-display text-xl font-extrabold leading-tight sm:text-2xl">Assalam o Alaikum, {titleCaseName(d.settings.owner_name || "Farm Owner")}!</h1><p className="text-xs text-muted sm:text-sm">Aaj aap ke farm mein kya ho raha hai · {displayDate}</p><div className="mt-1 flex flex-wrap items-center gap-1.5"><p className="inline-flex max-w-full items-center gap-1.5 rounded-xl border border-haldi bg-haldi-soft px-2 py-1 text-xs font-semibold text-haldi-ink"><span aria-hidden="true" className="text-[15px] leading-none">ⓘ</span><span>{message}</span></p><InventoryStockPill /></div></div>
       <div className="flex shrink-0 items-center gap-2"><HerdReminders /><Link href="/reports/" className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-line bg-white px-3 text-sm font-semibold shadow-sm"><span aria-hidden="true">▦</span>{dateLabel}</Link></div>
     </header>
     <Body className="mt-1 grid gap-2 px-3 pb-4 sm:px-5 lg:grid-cols-12 lg:gap-2 lg:px-6">

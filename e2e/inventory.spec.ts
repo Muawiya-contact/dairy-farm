@@ -8,6 +8,28 @@ test("farm stock adds unit-aware items, records stock movements, and filters his
   await expect(page.getByRole("heading", { name: "Inventory", exact: true })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Inventory", exact: true }).locator("svg")).toHaveCount(0);
 
+  const stockSummary = page.getByRole("region", { name: "Stock ka khulasa" });
+  await expect(stockSummary.getByText("Kul Items", { exact: true })).toBeVisible();
+  await expect(stockSummary.getByText("Qabil nahi", { exact: true })).toHaveCount(0);
+  const inventoryTabs = page.getByRole("navigation", { name: "Inventory ke hisse" }).getByRole("button");
+  await expect(inventoryTabs).toHaveText(["Overview", "Items", "Kharidari", "Stock History", "Batch & Miyaad"]);
+  if ((page.viewportSize()?.width ?? 1440) <= 768) {
+    await expect(stockSummary.getByText("Stock Value", { exact: true })).toBeHidden();
+    await expect(stockSummary.getByText("Aaj ki Kharid", { exact: true })).toBeHidden();
+  }
+
+  await page.route("**/rpc/inventory_report_lots", async (route) => {
+    await new Promise((resolve) => setTimeout(resolve, 400));
+    await route.continue();
+  });
+  await page.getByRole("navigation", { name: "Inventory ke hisse" }).getByRole("button", { name: "Batch & Miyaad", exact: true }).click();
+  const batchPanel = page.getByRole("region", { name: "Batch aur miyaad" });
+  await expect(batchPanel.getByRole("status")).toContainText("Batch records load ho rahe hain…");
+  await expect(batchPanel.getByText("Is filter mein koi batch nahi mila.", { exact: true })).toHaveCount(0);
+  await expect(batchPanel.getByText("Batch records load ho rahe hain…", { exact: true })).toBeHidden();
+  await page.unroute("**/rpc/inventory_report_lots");
+  await page.getByRole("navigation", { name: "Inventory ke hisse" }).getByRole("button", { name: "Overview", exact: true }).click();
+
   const today = todayPK();
   const itemName = testId(info, "inventory-feed");
   await page.getByRole("button", { name: "Naya Item", exact: true }).click();
@@ -42,6 +64,17 @@ test("farm stock adds unit-aware items, records stock movements, and filters his
   await expect(page.getByText("Samaan add ho gaya.", { exact: true })).toBeVisible();
   await page.getByRole("searchbox", { name: "Item ka naam" }).fill(itemName);
   const itemRow = page.getByRole("row").filter({ hasText: itemName });
+
+  await itemRow.getByRole("button", { name: `${itemName} ke kaam` }).click();
+  const rowActionMenu = page.locator("[data-inventory-action-menu]");
+  await expect(rowActionMenu).toBeVisible();
+  for (const action of ["Badlein", "Kharidari", "Istemaal", "Stock durust karein", "Stock History", "Batch dekhein"]) {
+    const accessibleName = action === "Badlein" ? `${itemName} badlein` : action;
+    await expect(rowActionMenu.getByRole("button", { name: accessibleName, exact: true })).toBeInViewport();
+  }
+  expect(await rowActionMenu.evaluate((menu) => menu.parentElement === document.body)).toBe(true);
+  await page.keyboard.press("Escape");
+  await expect(rowActionMenu).toHaveCount(0);
 
   await page.getByRole("button", { name: "Kharidari Darj Karein", exact: true }).click();
   const purchaseForm = page.getByRole("form", { name: "Kharidari ki entry" });
@@ -124,10 +157,8 @@ test("farm stock adds unit-aware items, records stock movements, and filters his
   expect(await purpose.evaluate((input: HTMLInputElement) => input.validationMessage)).toContain("Khali jagah");
   await purpose.fill("E2E stock guard");
   await usageQuantity.fill("3");
-  await usageForm.getByRole("button", { name: "Stock jari karein" }).click();
-  const stockError = page.getByRole("alertdialog");
-  await expect(stockError).toContainText("stock zero se kam ho jayega");
-  await stockError.getByRole("button", { name: "Theek hai" }).click();
+  await expect(usageForm.getByText("FEFO se itna stock kam hai: 1 thaila", { exact: true })).toBeVisible();
+  await expect(usageForm.getByRole("button", { name: "Stock jari karein" })).toBeDisabled();
   await expect(itemRow.getByText("2 thaila", { exact: true })).toBeVisible();
 
   await usageForm.getByLabel("Miqdar").fill("1");
@@ -136,7 +167,7 @@ test("farm stock adds unit-aware items, records stock movements, and filters his
   await expect(itemRow.getByText("1 thaila", { exact: true })).toBeVisible();
 
   await itemRow.getByRole("button", { name: `${itemName} ke kaam` }).click();
-  await itemRow.getByRole("button", { name: "Stock durust karein", exact: true }).click();
+  await page.locator("[data-inventory-action-menu]").getByRole("button", { name: "Stock durust karein", exact: true }).click();
   const adjustmentForm = page.locator("form").filter({ has: page.getByRole("heading", { name: "Stock ki durustgi / zaya" }) });
   await adjustmentForm.locator('select[name="item"]').selectOption(itemId!);
   await expect(adjustmentForm.locator('select[name="unit"]')).toHaveValue("bag");
@@ -152,7 +183,14 @@ test("farm stock adds unit-aware items, records stock movements, and filters his
   await expect(page.getByText("Stock ki durustgi wajah aur audit record ke sath mehfooz ho gayi.", { exact: true })).toBeVisible();
   await expect(itemRow.getByText("2 thaila", { exact: true })).toBeVisible();
 
+  // Item names now open the batch drawer. History stays available from the row action menu.
   await itemRow.getByRole("button", { name: itemName, exact: true }).click();
+  const batchDrawer = page.getByRole("dialog", { name: itemName });
+  await expect(batchDrawer).toBeVisible();
+  await expect(batchDrawer.getByRole("heading", { name: itemName, exact: true })).toBeVisible();
+  await batchDrawer.getByRole("button", { name: "Band karein", exact: true }).click();
+  await itemRow.getByRole("button", { name: `${itemName} ke kaam` }).click();
+  await page.locator("[data-inventory-action-menu]").getByRole("button", { name: "Stock History", exact: true }).click();
   const history = page.locator("section").filter({ has: page.getByRole("heading", { name: "Stock ka tareekh-war record" }) });
   await expect(history).toBeVisible();
   await expect(history.getByText("Khareed", { exact: true })).toBeVisible();
@@ -178,7 +216,7 @@ test("farm stock adds unit-aware items, records stock movements, and filters his
   await page.getByRole("button", { name: "Band karein", exact: true }).click();
 
   await itemRow.getByRole("button", { name: `${itemName} ke kaam` }).click();
-  await itemRow.getByRole("button", { name: `${itemName} badlein` }).click();
+  await page.locator("[data-inventory-action-menu]").getByRole("button", { name: `${itemName} badlein` }).click();
   const editForm = page.getByRole("dialog").locator("form");
   const editName = editForm.getByLabel("Samaan ka naam");
   await editName.fill("   ");

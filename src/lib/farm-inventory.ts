@@ -8,6 +8,52 @@ export type InventoryMovement = Database["public"]["Functions"]["inventory_item_
 export type InventoryReportSummary = Database["public"]["Functions"]["inventory_report_summary"]["Returns"][number];
 export type InventoryReportUsage = Database["public"]["Functions"]["inventory_report_usage_by_staff"]["Returns"][number];
 export type InventoryReportTransaction = Database["public"]["Functions"]["inventory_report_transactions"]["Returns"][number];
+export type InventoryLotBalance = Database["public"]["Functions"]["inventory_lot_balances"]["Returns"][number];
+export type InventoryAlert = Database["public"]["Functions"]["inventory_alerts"]["Returns"][number];
+export type InventoryReportLot = Database["public"]["Functions"]["inventory_report_lots"]["Returns"][number];
+export const INVENTORY_ALERTS_QUERY_KEY = ["inventory-alerts"] as const;
+
+export function inventoryRiskTransitions(
+  before: InventoryAlert[] | undefined,
+  after: InventoryAlert[] | undefined,
+  itemIds: string[],
+): string[] {
+  if (!before || !after) return [];
+  const transitioned: string[] = [];
+  for (const itemId of new Set(itemIds.filter(Boolean))) {
+    const previous = before.filter((alert) => alert.item_id === itemId);
+    const current = after.filter((alert) => alert.item_id === itemId);
+    if (!current.length) continue;
+    const previousLow = previous.some((alert) => alert.alert_kind === "low_stock");
+    const currentLow = current.some((alert) => alert.alert_kind === "low_stock");
+    const previousOut = previous.some((alert) => alert.alert_kind === "out_of_stock");
+    const currentOut = current.some((alert) => alert.alert_kind === "out_of_stock");
+    const previousUsable = previous.length ? Number(previous[0].usable_stock) : null;
+    const currentUsable = Number(current[0].usable_stock);
+    const previousExpiredLots = Math.max(0, ...previous.map((alert) => Number(alert.expired_lots) || 0));
+    const currentExpiredLots = Math.max(0, ...current.map((alert) => Number(alert.expired_lots) || 0));
+    if ((!previousLow && currentLow)
+      || (!previousOut && currentOut)
+      || (previousUsable !== null && previousUsable > 0 && currentUsable <= 0)
+      || currentExpiredLots > previousExpiredLots) transitioned.push(itemId);
+  }
+  return transitioned;
+}
+const INVENTORY_ALERTS_LOCAL_KEY = "dairy-inventory-alerts-seen";
+export type InventoryExpiryState = "expired" | "expiring" | "ok" | "no_expiry" | "purana";
+export type InventoryLotAllocation = { lot_id: string; quantity: number } | { lot_id?: null; purana: true; quantity: number };
+
+export function readLocalInventoryAlertIds(storage: Storage = window.localStorage): string[] {
+  try {
+    const parsed: unknown = JSON.parse(storage.getItem(INVENTORY_ALERTS_LOCAL_KEY) ?? "[]");
+    return Array.isArray(parsed) ? parsed.filter((id): id is string => typeof id === "string").slice(-250) : [];
+  } catch { return []; }
+}
+
+export function writeLocalInventoryAlertIds(ids: string[], storage: Storage = window.localStorage) {
+  try { storage.setItem(INVENTORY_ALERTS_LOCAL_KEY, JSON.stringify([...new Set(ids)].slice(-250))); }
+  catch { /* Alert reads still work for this session when storage is blocked. */ }
+}
 export type InventoryAccount = Pick<Tables<"accounts">, "id" | "name" | "active" | "opening_date">;
 export type InventoryExpenseCategory = Pick<Tables<"expense_categories">, "id" | "name" | "active" | "is_farm_cost" | "is_salary" | "sort_order">;
 export type InventoryStaff = Pick<Tables<"staff">, "id" | "name" | "active">;
@@ -23,6 +69,53 @@ export async function getInventoryStock(asOf: string) {
   const { data, error } = await getSupabase().rpc("inventory_stock_on", { p_as_of: asOf });
   if (error) throw error;
   return data ?? [];
+}
+
+export async function getInventoryLotBalances(itemId: string | null, asOf: string) {
+  const { data, error } = await getSupabase().rpc("inventory_lot_balances", {
+    p_item_id: itemId, p_as_of: asOf,
+  });
+  if (error) throw error;
+  return data ?? [];
+}
+
+export async function getInventoryAlerts(asOf?: string | null) {
+  const { data, error } = await getSupabase().rpc("inventory_alerts", { p_date: asOf ?? null });
+  if (error) throw error;
+  return data ?? [];
+}
+
+export async function markInventoryAlertsSeen(ids: string[]) {
+  for (let offset = 0; offset < ids.length; offset += 50) {
+    const { error } = await getSupabase().rpc("mark_alerts_seen", { p_ids: ids.slice(offset, offset + 50) });
+    if (error) throw error;
+  }
+}
+
+export async function getInventoryReportLots(input: {
+  from: string; to: string; itemId?: string | null; categoryId?: string | null;
+  search?: string; batch?: string; expiryStates?: InventoryExpiryState[];
+  limit?: number; offset?: number;
+}) {
+  const { data, error } = await getSupabase().rpc("inventory_report_lots", {
+    p_from: input.from, p_to: input.to, p_item_id: input.itemId ?? null,
+    p_category_id: input.categoryId ?? null, p_search: input.search || null,
+    p_batch: input.batch || null, p_expiry_states: input.expiryStates?.length ? input.expiryStates : null,
+    p_limit: input.limit ?? 50, p_offset: input.offset ?? 0,
+  });
+  if (error) throw error;
+  return data ?? [];
+}
+
+export async function assignLegacyStockToLot(input: {
+  requestId: string; itemId: string; quantity: number; batchCode: string; expiry: string; reason: string;
+}) {
+  const { data, error } = await getSupabase().rpc("assign_legacy_stock_to_lot", {
+    p_request_id: input.requestId, p_item_id: input.itemId, p_quantity: input.quantity,
+    p_batch_code: input.batchCode, p_expiry_date: input.expiry || null, p_reason: input.reason,
+  });
+  if (error) throw error;
+  return data;
 }
 
 export async function loadInventorySetup() {
@@ -110,12 +203,13 @@ export async function updateInventoryCategory(category: InventoryCategory) {
 
 export async function createInventoryItem(input: {
   requestId: string; name: string; categoryId: string; unit: InventoryUnit; type: "consumable" | "durable";
-  minimum: number; opening: number; openingUnit: InventoryUnit; openingDate: string;
+  minimum: number; opening: number; openingUnit: InventoryUnit; openingDate: string; batch?: string; expiry?: string;
 }) {
-  const { data, error } = await getSupabase().rpc("create_inventory_item_once", {
+  const { data, error } = await getSupabase().rpc("create_inventory_item_with_opening_lot", {
     p_request_id: input.requestId, p_name: input.name, p_category_id: input.categoryId,
     p_base_unit: input.unit, p_item_type: input.type, p_minimum_stock: input.minimum,
     p_opening_quantity: input.opening, p_opening_unit: input.openingUnit, p_opening_date: input.openingDate,
+    p_batch_code: input.batch || null, p_expiry_date: input.expiry || null,
   });
   if (error) throw error;
   return data;
@@ -147,11 +241,12 @@ export async function recordInventoryPurchase(input: {
 
 export async function recordInventoryUsage(input: {
   requestId: string; itemId: string; quantity: number; unit: InventoryUnit; date: string;
-  purpose: string; staffId: string | null; note: string;
+  purpose: string; staffId: string | null; note: string; lotAllocations?: InventoryLotAllocation[] | null;
 }) {
   const { error } = await getSupabase().rpc("record_inventory_usage", {
     p_request_id: input.requestId, p_item_id: input.itemId, p_quantity: input.quantity, p_unit: input.unit,
     p_movement_date: input.date, p_purpose: input.purpose, p_staff_id: input.staffId, p_note: input.note || null,
+    p_lot_allocations: input.lotAllocations?.length ? input.lotAllocations : null,
   });
   if (error) throw error;
 }
@@ -159,11 +254,13 @@ export async function recordInventoryUsage(input: {
 export async function recordInventoryAdjustment(input: {
   requestId: string; itemId: string; quantity: number; unit: InventoryUnit; direction: -1 | 1;
   date: string; type: "adjustment" | "wastage"; reason: string; note: string;
+  lotAllocations?: InventoryLotAllocation[] | null; batch?: string; expiry?: string;
 }) {
   const { error } = await getSupabase().rpc("record_inventory_adjustment", {
     p_request_id: input.requestId, p_item_id: input.itemId, p_quantity: input.quantity, p_unit: input.unit,
     p_direction: input.direction, p_movement_date: input.date, p_movement_type: input.type,
-    p_reason: input.reason, p_note: input.note || null,
+    p_reason: input.reason, p_note: input.note || null, p_lot_allocations: input.lotAllocations ?? null,
+    p_batch_code: input.batch || null, p_expiry_date: input.expiry || null,
   });
   if (error) throw error;
 }

@@ -6,7 +6,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { friendlyError } from "@/lib/errors";
 import { activeAnimalFeedRecords, compatibleFeedUnits, animalFeedPeriodTotals, correctAnimalFeedRecord, loadAnimalFeedOptions, saveAnimalFeedRecord } from "@/lib/animal-feeding";
 import type { Animal, AnimalFeedRecord } from "@/lib/farm-data";
-import { INVENTORY_UNIT_LABEL, type InventoryUnit } from "@/lib/farm-inventory";
+import { INVENTORY_ALERTS_QUERY_KEY, INVENTORY_UNIT_LABEL, inventoryRiskTransitions, type InventoryAlert, type InventoryUnit } from "@/lib/farm-inventory";
 import { longDate } from "@/lib/farm-data";
 import { Panel } from "./ui";
 
@@ -75,13 +75,21 @@ export function AnimalFeeding({ animal, records, today, busy, run }: {
       const quantity = readQuantity(String(values.get("quantity") ?? ""));
       if (!itemId || !options.some((item) => item.id === itemId)) throw new RangeError("Animal feed & fodder list se item chunein.");
       setFormError(""); setStatus("");
+      const alertsBefore = queryClient.getQueryData<InventoryAlert[]>(INVENTORY_ALERTS_QUERY_KEY);
       void run(async () => {
         await saveAnimalFeedRecord({ requestId: newRequestId(), animalId: animal.id, itemId, quantity,
           unit: String(values.get("unit")) as InventoryUnit, date, note: String(values.get("note") ?? "").trim() || null });
         form.reset();
         setSelectedItem(options[0]?.id ?? "");
         setStatus("Feed entry save ho gayi; inventory stock aik martaba update hua.");
-        await queryClient.invalidateQueries({ queryKey: ["animal-feed-options"] });
+        await Promise.all([
+          queryClient.invalidateQueries({ queryKey: ["animal-feed-options"] }),
+          queryClient.invalidateQueries({ queryKey: ["inventory"] }),
+          queryClient.invalidateQueries({ queryKey: INVENTORY_ALERTS_QUERY_KEY }),
+        ]);
+        const transitioned = inventoryRiskTransitions(alertsBefore,
+          queryClient.getQueryData<InventoryAlert[]>(INVENTORY_ALERTS_QUERY_KEY), [itemId]);
+        if (transitioned.length) window.dispatchEvent(new CustomEvent("dairy:inventory-stock-changed", { detail: { itemIds: transitioned } }));
       });
     } catch (error) {
       setStatus(""); setFormError(error instanceof Error ? error.message : "Feed entry dobara check karein.");
@@ -97,12 +105,20 @@ export function AnimalFeeding({ animal, records, today, busy, run }: {
       const quantity = readQuantity(String(values.get("quantity") ?? ""));
       if (!itemId || !options.some((item) => item.id === itemId)) throw new RangeError("Dastiyab feed item chunein.");
       setFormError(""); setStatus("");
+      const alertsBefore = queryClient.getQueryData<InventoryAlert[]>(INVENTORY_ALERTS_QUERY_KEY);
       void run(async () => {
         await correctAnimalFeedRecord({ requestId: newRequestId(), feedEntryId: original.id, itemId, quantity,
           unit: String(values.get("unit")) as InventoryUnit, note: String(values.get("note") ?? "").trim() || null });
         setCorrectingId(null);
         setStatus("Correction save ho gayi. Purani entry audit ke liye mehfooz hai aur stock aaj durust hua.");
-        await queryClient.invalidateQueries({ queryKey: ["animal-feed-options"] });
+        await Promise.all([
+          queryClient.invalidateQueries({ queryKey: ["animal-feed-options"] }),
+          queryClient.invalidateQueries({ queryKey: ["inventory"] }),
+          queryClient.invalidateQueries({ queryKey: INVENTORY_ALERTS_QUERY_KEY }),
+        ]);
+        const transitioned = inventoryRiskTransitions(alertsBefore,
+          queryClient.getQueryData<InventoryAlert[]>(INVENTORY_ALERTS_QUERY_KEY), [original.inventory_item_id, itemId]);
+        if (transitioned.length) window.dispatchEvent(new CustomEvent("dairy:inventory-stock-changed", { detail: { itemIds: transitioned } }));
       });
     } catch (error) {
       setStatus(""); setFormError(error instanceof Error ? error.message : "Correction dobara check karein.");

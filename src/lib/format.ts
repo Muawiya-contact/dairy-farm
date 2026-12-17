@@ -15,7 +15,9 @@ function parseDecimal(input: string, signed: boolean): number {
   const trimmed = input.trim();
   const pattern = signed ? /^-?(?:\d+|\d{1,3}(?:,\d{3})+)(?:\.\d{1,2})?$/ : /^(?:\d+|\d{1,3}(?:,\d{3})+)(?:\.\d{1,2})?$/;
   if (!pattern.test(trimmed)) {
-    throw new RangeError(signed ? "Valid raqam likhein (2 decimal tak)." : "Valid non-negative number likhein (2 decimal tak).");
+    throw new RangeError(signed
+      ? "Raqam durust format mein likhein (2 decimal tak)."
+      : "Raqam 0 ya is se zyada ho aur 2 decimal tak ho.");
   }
   const value = Number(trimmed.replaceAll(",", ""));
   if (!Number.isSafeInteger(Math.round(value * 100))) throw new RangeError("Raqam bohat bari hai.");

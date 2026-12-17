@@ -23,7 +23,8 @@ jobs:
           node-version: "22"
           cache: npm
       - run: npm ci
-      - run: npm test
+      - run: npm test -- --exclude tests/db/mastitis-scale.test.ts
+      - run: npm run test:scale
       - run: npm run lint
       - run: npx tsc --noEmit
       - run: npm run build

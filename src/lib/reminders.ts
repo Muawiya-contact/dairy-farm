@@ -1,7 +1,7 @@
 import type { HerdAlert } from "./farm-data";
 
 export function alertId(alert: HerdAlert): string {
-  return `${alert.animal_id}:${alert.alert_kind}:${alert.due_date}:${alert.message}`;
+  return alert.alert_id ?? `${alert.animal_id}:${alert.alert_kind}:${alert.due_date}:${alert.message}`;
 }
 
 export function sortedAlerts(alerts: readonly HerdAlert[]): HerdAlert[] {

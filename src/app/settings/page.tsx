@@ -41,7 +41,7 @@ type SettingsDraft = {
   farm_name: string; owner_name: string; contact_phone: string; default_milk_rate: string; whatsapp_footer: string; farm_logo_data?: string | null;
   ultrasound_days: string; checkup_days: string; dry_off_days: string; calving_days: string; fresh_days: string;
   reminder_days: string; calving_reminder_days: string; milk_drop_threshold_percent: string;
-  inventory_expiry_warning_days: string;
+  mastitis_repeat_window_days: string; inventory_expiry_warning_days: string;
   gyarhwin_reminder_enabled: boolean; hijri_date_adjustment: string; eid_fitr_start_date: string; eid_adha_start_date: string;
 };
 type SettingsIcon = ComponentType<React.SVGProps<SVGSVGElement>>;
@@ -52,7 +52,7 @@ const SECTIONS: SectionConfig[] = [
   { id: "language", title: "Zabaan", description: "App ki zabaan chunein", group: "Farm aur log", keywords: ["language", "zabaan", "english", "roman urdu", "translate"], color: "text-settings-language", soft: "bg-settings-language-soft", Icon: LanguagesIcon },
   { id: "reminders", title: "Yaad-dihani", description: "Gyarhwin, Eid aur inventory miyaad", group: "Farm aur log", keywords: ["reminder", "gyarhwin", "hijri", "eid", "fitr", "adha", "tareekh", "inventory", "expiry", "miyaad", "stock"], color: "text-settings-reminders", soft: "bg-settings-reminders-soft", Icon: BellIcon },
   { id: "milk", title: "Doodh ke auqaat", description: "Teen shifts aur alert ki had", group: "Rozana kaam", keywords: ["milk", "doodh", "shift", "subah", "dopehr", "shaam", "noon", "alert", "kami", "threshold", "percent"], color: "text-settings-milk", soft: "bg-settings-milk-soft", Icon: CanIcon },
-  { id: "breeding", title: "Nasl ke din", description: "Tekka se bachhay tak ke din", group: "Rozana kaam", keywords: ["nasl", "breeding", "tekka", "ultrasound", "checkup", "khushk", "bachha", "fresh", "janwar", "calving"], color: "text-settings-breeding", soft: "bg-settings-breeding-soft", Icon: HeartIcon },
+  { id: "breeding", title: "Nasl ke din", description: "Tekka se bachhay tak ke din", group: "Rozana kaam", keywords: ["nasl", "breeding", "tekka", "ultrasound", "checkup", "khushk", "bachha", "fresh", "janwar", "calving", "mastitis", "sehat"], color: "text-settings-breeding", soft: "bg-settings-breeding-soft", Icon: HeartIcon },
   { id: "accounts", title: "Accounts", description: "Cash, bank aur person khatay", group: "Hisaab aur data", keywords: ["account", "cash", "bank", "person", "galla", "opening", "balance", "maalik"], color: "text-settings-accounts", soft: "bg-settings-accounts-soft", Icon: WalletIcon },
   { id: "month", title: "Maheena band", description: "Purane maheenay lock ya kholein", group: "Hisaab aur data", keywords: ["month", "maheena", "lock", "band", "khula", "close", "reopen", "history"], color: "text-settings-month", soft: "bg-settings-month-soft", Icon: LockIcon },
   { id: "team", title: "Team · Super workers", description: "Team aur ijazat sambhalein", group: "Hisaab aur data", keywords: ["team", "assistant", "super worker", "permission", "pin", "staff"], color: "text-settings-accounts", soft: "bg-settings-accounts-soft", Icon: PeopleIcon },
@@ -120,6 +120,7 @@ function makeDraft(settings: LoadedFarmSettings): SettingsDraft {
     ultrasound_days: String(settings.ultrasound_days), checkup_days: String(settings.checkup_days), dry_off_days: String(settings.dry_off_days),
     calving_days: String(settings.calving_days), fresh_days: String(settings.fresh_days), reminder_days: String(settings.reminder_days),
     calving_reminder_days: String(settings.calving_reminder_days), milk_drop_threshold_percent: String(settings.milk_drop_threshold_percent),
+    mastitis_repeat_window_days: String(settings.mastitis_repeat_window_days),
     inventory_expiry_warning_days: String(settings.inventory_expiry_warning_days),
     gyarhwin_reminder_enabled: settings.gyarhwin_reminder_enabled, hijri_date_adjustment: String(settings.hijri_date_adjustment),
     eid_fitr_start_date: settings.eid_fitr_start_date ?? "", eid_adha_start_date: settings.eid_adha_start_date ?? "",
@@ -134,6 +135,7 @@ function toSettings(draft: SettingsDraft): Omit<FarmSettings, "id"> {
     ultrasound_days: Number(draft.ultrasound_days), checkup_days: Number(draft.checkup_days), dry_off_days: Number(draft.dry_off_days),
     calving_days: Number(draft.calving_days), fresh_days: Number(draft.fresh_days), reminder_days: Number(draft.reminder_days),
     calving_reminder_days: Number(draft.calving_reminder_days), milk_drop_threshold_percent: Number(draft.milk_drop_threshold_percent),
+    mastitis_repeat_window_days: Number(draft.mastitis_repeat_window_days),
     inventory_expiry_warning_days: Number(draft.inventory_expiry_warning_days),
     gyarhwin_reminder_enabled: draft.gyarhwin_reminder_enabled, hijri_date_adjustment: Number(draft.hijri_date_adjustment),
     eid_fitr_start_date: draft.eid_fitr_start_date || null, eid_adha_start_date: draft.eid_adha_start_date || null,
@@ -342,7 +344,7 @@ function MilkFields({ draft, setDraft, pending, noonEnabled, noonLoading, noonEr
   </div>;
 }
 
-function BreedingFields({ draft, setDraft, pending }: { draft: SettingsDraft; setDraft: (key: keyof SettingsDraft, value: SettingsDraft[keyof SettingsDraft]) => void; pending: boolean }) {
+function BreedingFields({ draft, setDraft, pending, canManageMastitis }: { draft: SettingsDraft; setDraft: (key: keyof SettingsDraft, value: SettingsDraft[keyof SettingsDraft]) => void; pending: boolean; canManageMastitis: boolean }) {
   const icons: SettingsIcon[] = [StethoscopeIcon, StethoscopeIcon, PauseIcon, BabyIcon, StarIcon];
   const captions = ["din baad", "ultrasound ke baad", "din baad", "din baad", "bachhay ke baad"];
   const shortLabels: Record<string, string> = { ultrasound_days: "Ultrasound", checkup_days: "Checkup", dry_off_days: "Khushk", calving_days: "Bachha", fresh_days: "Fresh" };
@@ -393,6 +395,11 @@ function BreedingFields({ draft, setDraft, pending }: { draft: SettingsDraft; se
       <NumberStepper id="breeding-reminder-days" label="Nasl kashi reminder" icon={BellIcon} value={draft.reminder_days} min={1} max={30} suffix="din pehle" disabled={pending} onChange={(value) => setDraft("reminder_days", value)} />
       <NumberStepper id="calving-reminder-days" label="Bachhay ka reminder" icon={BabyIcon} value={draft.calving_reminder_days} min={1} max={60} suffix="din pehle" disabled={pending} onChange={(value) => setDraft("calving_reminder_days", value)} />
     </div>
+    {canManageMastitis && <section className="settings-card grid min-w-0 gap-2 p-4 sm:max-w-xl sm:p-5" aria-labelledby="mastitis-window-heading">
+      <h3 id="mastitis-window-heading" className="font-display font-bold">Sehat · Mastitis repeat alert</h3>
+      <NumberStepper id="mastitis-repeat-window-days" label="Mastitis dobara window" icon={StethoscopeIcon} value={draft.mastitis_repeat_window_days} min={7} max={120} suffix="din" disabled={pending} onChange={(value) => setDraft("mastitis_repeat_window_days", value)} />
+      <p className="text-sm text-muted">Is muddat mein do non-void case hon to repeat alert dikhayega. Nasl kashi reminder is se alag hai.</p>
+    </section>}
   </div>;
 }
 
@@ -548,6 +555,8 @@ function SettingsWorkspace({ initialSettings }: { initialSettings: LoadedFarmSet
       client.setQueryData(["settings"], saved);
       if (saved.farm_logo_supported !== false) setFarmPdfLogo(saved.farm_logo_data ?? null);
       void client.invalidateQueries({ queryKey: ["farm-data"] }); void client.invalidateQueries({ queryKey: ["herd-alerts"] });
+      void client.invalidateQueries({ queryKey: ["mastitis-repeat-alerts"] }); void client.invalidateQueries({ queryKey: ["mastitis-repeat-top-alerts"] });
+      void client.invalidateQueries({ queryKey: ["mastitis-quarter-summary"] });
     },
     onError: () => { void client.invalidateQueries({ queryKey: ["settings"] }); },
   });
@@ -670,7 +679,7 @@ function SettingsWorkspace({ initialSettings }: { initialSettings: LoadedFarmSet
     {activeId === "farm" && <FarmFields draft={draft} setDraft={setField} pending={mutation.isPending} logoSupported={initialSettings.farm_logo_supported !== false} showOwnerPhoto={access.role === "admin"} />}
     {activeId === "language" && <LanguageSection />}
     {activeId === "milk" && <MilkFields draft={draft} setDraft={setField} pending={mutation.isPending} noonEnabled={noonDraft ?? noonQuery.data ?? false} noonLoading={noonQuery.isPending || noonQuery.isError} noonError={noonQuery.isError ? friendlyError(noonQuery.error) : noonMutation.isError ? friendlyError(noonMutation.error) : ""} noonSaving={noonMutation.isPending} onNoonChange={(value) => { if (!noonMutation.isPending) { setNoonDraft(value); noonMutation.reset(); noonMutation.mutate(value); } }} onNoonRetry={() => { noonMutation.reset(); void noonQuery.refetch(); }} />}
-    {activeId === "breeding" && <BreedingFields draft={draft} setDraft={setField} pending={mutation.isPending} />}
+    {activeId === "breeding" && <BreedingFields draft={draft} setDraft={setField} pending={mutation.isPending} canManageMastitis={access.role === "admin"} />}
     {activeId === "reminders" && <ReminderFields draft={draft} setDraft={setField} pending={mutation.isPending} isOwner={access.role === "admin"} />}
     {activeId === "accounts" && <AccountsPanel />}
     {activeId === "month" && <MonthCloseSection />}

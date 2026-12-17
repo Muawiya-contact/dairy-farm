@@ -330,7 +330,7 @@ it("shows a focused dialog when a payment cannot be saved", async () => {
   const dialog = await screen.findByRole("alertdialog", { name: "Save nahi hua" });
   expect(dialog).toHaveTextContent("Internet nahi chal raha. Entry save nahi hui, dobara koshish karein.");
   const closeButton = within(dialog).getByRole("button", { name: "Theek hai" });
-  expect(closeButton).toHaveFocus();
+  await waitFor(() => expect(closeButton).toHaveFocus());
   await user.click(closeButton);
   expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
 });

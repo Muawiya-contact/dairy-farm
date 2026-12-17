@@ -21,6 +21,7 @@ import { CalendarIcon, CartIcon, ClockIcon, EditIcon, GridIcon, LayersIcon, Refr
 import styles from "./FarmInventory.module.css";
 import { FarmLoading } from "./FarmDashboard";
 import { SaveErrorDialog } from "./SaveErrorDialog";
+import InventoryStocktake from "./InventoryStocktake";
 import { can, useFarmAccess } from "@/lib/farm-access";
 
 const field = "min-h-11 w-full rounded-xl border border-line bg-paper px-3";
@@ -45,6 +46,7 @@ const tabs = [
   { id: "purchases", label: "Kharidari", Icon: CartIcon },
   { id: "history", label: "Stock History", Icon: ClockIcon },
   { id: "batches", label: "Batch & Miyaad", Icon: LayersIcon },
+  { id: "stocktake", label: "Ginti", Icon: ValueIcon },
 ] as const;
 const PURANA_LOT_ID = "__purana__";
 const unitFamily = (unit: InventoryUnit) =>
@@ -598,7 +600,7 @@ function FarmInventoryContent({ routeQuery }: { routeQuery: string }) {
       <Link href="/reports/inventory/"><ChartIcon /> Reports</Link>
     </nav>
 
-    <div className={styles.filters}>
+    {tab !== "stocktake" && <div className={styles.filters}>
       {(tab === "overview" || tab === "items") ? <>
         <label className={styles.search}><SearchIcon /><input type="search" aria-label="Item ka naam" placeholder="Item ka naam..." value={search} onChange={(event) => { setSearch(event.target.value); setPage(0); }} /></label>
         <select aria-label="Qism" value={categoryFilter} onChange={(event) => { setCategoryFilter(event.target.value); setPage(0); }}>
@@ -628,7 +630,9 @@ function FarmInventoryContent({ routeQuery }: { routeQuery: string }) {
         </>}
       </>}
       <button className={`${styles.outline} ${styles.refresh}`} disabled={busy || stock.isFetching || activity.isFetching} onClick={refresh}><RefreshIcon /> Refresh</button>
-    </div>
+    </div>}
+
+    {tab === "stocktake" && <InventoryStocktake />}
 
     {(tab === "overview" || tab === "items") && <div className={tab === "overview" ? styles.columns : undefined}>
       <section className={styles.panel}>

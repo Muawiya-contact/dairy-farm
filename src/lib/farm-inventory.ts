@@ -11,6 +11,8 @@ export type InventoryReportTransaction = Database["public"]["Functions"]["invent
 export type InventoryLotBalance = Database["public"]["Functions"]["inventory_lot_balances"]["Returns"][number];
 export type InventoryAlert = Database["public"]["Functions"]["inventory_alerts"]["Returns"][number];
 export type InventoryReportLot = Database["public"]["Functions"]["inventory_report_lots"]["Returns"][number];
+export type InventoryStocktake = Database["public"]["Functions"]["inventory_stocktakes_page"]["Returns"][number];
+export type InventoryStocktakeLine = Database["public"]["Functions"]["inventory_stocktake_lines"]["Returns"][number];
 export const INVENTORY_ALERTS_QUERY_KEY = ["inventory-alerts"] as const;
 
 export function inventoryRiskTransitions(
@@ -69,6 +71,68 @@ export async function getInventoryStock(asOf: string) {
   const { data, error } = await getSupabase().rpc("inventory_stock_on", { p_as_of: asOf });
   if (error) throw error;
   return data ?? [];
+}
+
+export async function getInventoryStocktakes(limit = 20, offset = 0) {
+  const { data, error } = await getSupabase().rpc("inventory_stocktakes_page", {
+    p_limit: limit, p_offset: offset,
+  });
+  if (error) throw error;
+  return data ?? [];
+}
+
+export async function getInventoryStocktakeLines(stocktakeId: string, search = "", limit = 50, offset = 0) {
+  const { data, error } = await getSupabase().rpc("inventory_stocktake_lines", {
+    p_stocktake_id: stocktakeId, p_search: search.trim() || null, p_limit: limit, p_offset: offset,
+  });
+  if (error) throw error;
+  return data ?? [];
+}
+
+export async function getInventoryStocktakePrintLines(stocktakeId: string, maxRows = 10_000) {
+  const pageSize = 500;
+  const first = await getInventoryStocktakeLines(stocktakeId, "", pageSize, 0);
+  const total = Number(first[0]?.total_count ?? 0);
+  if (total > maxRows) throw new Error("INVENTORY_STOCKTAKE_PRINT_LIMIT");
+  const rows = [...first];
+  for (let offset = pageSize; offset < total; offset += pageSize) {
+    rows.push(...await getInventoryStocktakeLines(stocktakeId, "", pageSize, offset));
+  }
+  return rows;
+}
+
+export async function createInventoryStocktake(requestId: string, snapshotDate: string) {
+  const { data, error } = await getSupabase().rpc("create_inventory_stocktake", {
+    p_request_id: requestId, p_snapshot_date: snapshotDate,
+  });
+  if (error) throw error;
+  return data;
+}
+
+export async function saveInventoryStocktakeCounts(stocktakeId: string, counts: {
+  line_id: string; counted_quantity: number | null; reason: string;
+}[]) {
+  const { data, error } = await getSupabase().rpc("save_inventory_stocktake_counts", {
+    p_stocktake_id: stocktakeId, p_counts: counts,
+  });
+  if (error) throw error;
+  return data;
+}
+
+export async function finalizeInventoryStocktake(stocktakeId: string, requestId: string) {
+  const { data, error } = await getSupabase().rpc("finalize_inventory_stocktake", {
+    p_stocktake_id: stocktakeId, p_request_id: requestId,
+  });
+  if (error) throw error;
+  return data;
+}
+
+export async function cancelInventoryStocktake(stocktakeId: string) {
+  const { data, error } = await getSupabase().rpc("cancel_inventory_stocktake", {
+    p_stocktake_id: stocktakeId,
+  });
+  if (error) throw error;
+  return data;
 }
 
 export async function getInventoryLotBalances(itemId: string | null, asOf: string) {

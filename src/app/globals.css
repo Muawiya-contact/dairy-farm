@@ -354,6 +354,9 @@ body {
 @media print {
   @page { size: A4 landscape; margin: 12mm; }
   body { background: white; color: black; font-size: 11px; }
+  body.printing-stocktake * { visibility: hidden !important; }
+  body.printing-stocktake [class*="stocktakePrint"],
+  body.printing-stocktake [class*="stocktakePrint"] * { visibility: visible !important; }
   body:has(.print-report) aside,
   body:has(.print-report) nav[aria-label="Main"],
   body:has(.print-report) main > div:first-child,

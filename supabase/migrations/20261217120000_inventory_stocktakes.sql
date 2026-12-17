@@ -172,15 +172,15 @@ alter table public.inventory_count_line_events enable row level security;
 revoke all on public.inventory_counts, public.inventory_count_lines, public.inventory_count_counters,
   public.inventory_count_line_events from public, anon, authenticated;
 
-create trigger inventory_counts_subscription_guard before insert or update or delete on public.inventory_counts
+create trigger subscription_write_guard before insert or update or delete on public.inventory_counts
   for each row execute function private.guard_subscription_write();
 create trigger inventory_counts_month_lock before insert or update or delete on public.inventory_counts
   for each row execute function public.trg_month_lock('count_date');
-create trigger inventory_count_lines_subscription_guard before insert or update or delete on public.inventory_count_lines
+create trigger subscription_write_guard before insert or update or delete on public.inventory_count_lines
   for each row execute function private.guard_subscription_write();
-create trigger inventory_count_counters_subscription_guard before insert or update or delete on public.inventory_count_counters
+create trigger subscription_write_guard before insert or update or delete on public.inventory_count_counters
   for each row execute function private.guard_subscription_write();
-create trigger inventory_count_events_subscription_guard before insert or update or delete on public.inventory_count_line_events
+create trigger subscription_write_guard before insert or update or delete on public.inventory_count_line_events
   for each row execute function private.guard_subscription_write();
 
 -- Keep the existing stock projection contract and append the latest posted

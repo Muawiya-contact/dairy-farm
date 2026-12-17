@@ -8,6 +8,7 @@ const settings: Omit<FarmSettings, "id"> = {
   mastitis_repeat_window_days: 30, whatsapp_footer: "Shukriya",
   gyarhwin_reminder_enabled: true, hijri_date_adjustment: 0,
   eid_fitr_start_date: null, eid_adha_start_date: null,
+  inventory_expiry_warning_days: 30,
 };
 
 it("validates the breeding ranges before saving", () => {
@@ -35,6 +36,9 @@ it("validates the breeding ranges before saving", () => {
   expect(validateSettings({ ...settings, eid_fitr_start_date: "2026-02-30" })).toContain("Eid ul Fitr");
   expect(validateSettings({ ...settings, eid_fitr_start_date: "2027-03-10", eid_adha_start_date: "2027-03-11" })).toContain("alag");
   expect(validateSettings({ ...settings, eid_fitr_start_date: "2027-03-10", eid_adha_start_date: "2027-05-18" })).toBeNull();
+  expect(validateSettings({ ...settings, inventory_expiry_warning_days: 0 })).toContain("1 se 180");
+  expect(validateSettings({ ...settings, inventory_expiry_warning_days: 181 })).toContain("1 se 180");
+  expect(validateSettings({ ...settings, inventory_expiry_warning_days: 90 })).toBeNull();
 });
 
 it("keeps the Mastitis repeat window independent and inside the supported range", () => {

@@ -2,11 +2,12 @@
 
 import { useState, useSyncExternalStore, type MouseEvent } from "react";
 import Link from "next/link";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { BellIcon } from "./icons";
 import { todayPK } from "@/lib/dates";
 import { loadHerdAlerts, longDate, type HerdAlert } from "@/lib/farm-data";
 import { alertId, readDismissed, sortedAlerts, writeDismissed } from "@/lib/reminders";
+import { getInventoryAlerts, INVENTORY_ALERTS_QUERY_KEY, markInventoryAlertsSeen, readLocalInventoryAlertIds, writeLocalInventoryAlertIds } from "@/lib/farm-inventory";
 
 const severityLabel: Record<HerdAlert["severity"], string> = { overdue: "Late", today: "Aaj", soon: "Jald", upcoming: "Aane wala" };
 const severityClass: Record<HerdAlert["severity"], string> = {
@@ -35,6 +36,9 @@ export function HerdReminders({ onNavigate }: { onNavigate?: (event: MouseEvent<
   const ready = useSyncExternalStore(subscribeHydration, clientSnapshot, serverSnapshot);
   const [localRead, setLocalRead] = useState<{ date: string; ids: string[] } | null>(null);
   const query = useQuery({ queryKey: ["herd-alerts", date], queryFn: () => loadHerdAlerts(date), staleTime: 15_000 });
+  const inventoryQuery = useQuery({ queryKey: INVENTORY_ALERTS_QUERY_KEY, queryFn: () => getInventoryAlerts(), staleTime: 15_000 });
+  const queryClient = useQueryClient();
+  const [localInventoryRead, setLocalInventoryRead] = useState<string[]>([]);
   let savedIds: string[] = [];
   if (ready) {
     try { savedIds = readDismissed(date, window.localStorage); }
@@ -42,15 +46,34 @@ export function HerdReminders({ onNavigate }: { onNavigate?: (event: MouseEvent<
   }
   const readIds = localRead?.date === date ? localRead.ids : savedIds;
   const alerts = sortedAlerts(query.data ?? []);
-  const unreadCount = ready ? alerts.filter((alert) => !readIds.includes(alertId(alert))).length : 0;
+  const inventoryReadIds = localInventoryRead.length ? localInventoryRead : ready ? readLocalInventoryAlertIds() : [];
+  const inventoryAlerts = inventoryQuery.data ?? [];
+  const unreadInventory = inventoryAlerts.filter((alert) => !alert.is_read && !inventoryReadIds.includes(alert.alert_id));
+  const unreadCount = ready ? alerts.filter((alert) => !readIds.includes(alertId(alert))).length + unreadInventory.length : 0;
   const setReadIds = (ids: string[]) => {
     const uniqueIds = [...new Set(ids)];
     setLocalRead({ date, ids: uniqueIds });
     try { writeDismissed(date, uniqueIds, window.localStorage); }
     catch { /* The current visit can still update the unread count. */ }
   };
-  const markRead = (id: string) => setReadIds([...readIds, id]);
-  const markAllRead = () => setReadIds([...readIds, ...alerts.map(alertId)]);
+  const markRead = (id: string) => {
+    if (id.startsWith("stock:")) {
+      const next = [...new Set([...inventoryReadIds, id])];
+      setLocalInventoryRead(next); writeLocalInventoryAlertIds(next);
+      void markInventoryAlertsSeen([id]).then(() => queryClient.invalidateQueries({ queryKey: INVENTORY_ALERTS_QUERY_KEY })).catch(() => {});
+      return;
+    }
+    setReadIds([...readIds, id]);
+  };
+  const markAllRead = () => {
+    setReadIds([...readIds, ...alerts.map(alertId)]);
+    const ids = unreadInventory.map((alert) => alert.alert_id);
+    if (ids.length) {
+      const next = [...new Set([...inventoryReadIds, ...ids])];
+      setLocalInventoryRead(next); writeLocalInventoryAlertIds(next);
+      void markInventoryAlertsSeen(ids).then(() => queryClient.invalidateQueries({ queryKey: INVENTORY_ALERTS_QUERY_KEY })).catch(() => {});
+    }
+  };
 
   return <div className="relative shrink-0">
     <button type="button" aria-label={unreadCount ? `${unreadCount} unread notifications` : "Notifications"} aria-expanded={open} aria-controls="herd-reminder-list"
@@ -63,9 +86,9 @@ export function HerdReminders({ onNavigate }: { onNavigate?: (event: MouseEvent<
         <div><h2 className="font-semibold">Farm notifications</h2><p className="text-xs text-muted">{unreadCount ? `${unreadCount} unread` : "Sab notifications parh li gayi hain"}</p></div>
         {unreadCount > 0 && <button type="button" onClick={markAllRead} className="min-h-11 shrink-0 rounded-lg px-2 text-xs font-semibold text-berseem underline">Sab parh liya</button>}
       </header>
-      {query.isPending && <p role="status" className="py-4 text-sm text-muted">Notifications load ho rahi hain…</p>}
-      {query.isError && <p role="alert" className="py-3 text-sm text-udhaar">Notifications nahi khulein. <button onClick={() => void query.refetch()} className="underline">Dobara koshish</button></p>}
-      {!query.isPending && !query.isError && alerts.length === 0 && <p className="py-4 text-sm text-muted">Abhi koi farm notification nahi.</p>}
+      {(query.isPending || inventoryQuery.isPending) && <p role="status" className="py-4 text-sm text-muted">Notifications load ho rahi hain…</p>}
+      {(query.isError || inventoryQuery.isError) && <p role="alert" className="py-3 text-sm text-udhaar">Kuch notifications nahi khulein. <button onClick={() => { void query.refetch(); void inventoryQuery.refetch(); }} className="underline">Dobara koshish</button></p>}
+      {!query.isPending && !inventoryQuery.isPending && !query.isError && !inventoryQuery.isError && alerts.length === 0 && inventoryAlerts.length === 0 && <p className="py-4 text-sm text-muted">Abhi koi farm notification nahi.</p>}
       <ul className="divide-y divide-line">{alerts.map((alert) => {
         const id = alertId(alert);
         const isRead = readIds.includes(id);
@@ -85,6 +108,23 @@ export function HerdReminders({ onNavigate }: { onNavigate?: (event: MouseEvent<
           </div>
         </li>;
       })}</ul>
+      {inventoryAlerts.length > 0 && <ul className="divide-y divide-line border-t border-line">{inventoryAlerts.map((alert) => {
+        const id = alert.alert_id;
+        const isRead = alert.is_read || inventoryReadIds.includes(id);
+        const href = `/inventory/?tab=batches&item=${encodeURIComponent(alert.item_id)}`;
+        const detail = alert.alert_kind === "expired_stock"
+          ? `${Number(alert.expired_stock).toLocaleString()} ${alert.base_unit} miyaad guzri`
+          : alert.alert_kind === "expiry_soon"
+            ? `${Number(alert.expiring_quantity).toLocaleString()} ${alert.base_unit} · Miyaad ${alert.nearest_expiry ?? "qareeb"}`
+            : `${Number(alert.usable_stock).toLocaleString()} / ${Number(alert.total_stock).toLocaleString()} ${alert.base_unit} · Had ${Number(alert.minimum_stock).toLocaleString()}`;
+        return <li key={id} className="flex items-start gap-2 py-3">
+          <span aria-hidden="true" className={`mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-full border text-xs font-bold ${alert.severity === "urgent" ? "border-rose-200 bg-rose-50 text-rose-800" : "border-amber-200 bg-amber-50 text-amber-900"}`}>{alert.severity === "urgent" ? "!" : "i"}</span>
+          <div className="min-w-0 flex-1"><Link href={href} onClick={(event) => { if (!isRead) markRead(id); onNavigate?.(event, href); setOpen(false); }} className="block rounded-md text-sm hover:text-berseem">
+            <strong className="block">{alert.alert_kind === "expired_stock" ? "Miyaad guzri" : alert.alert_kind === "expiry_soon" ? "Batch ki miyaad qareeb" : "Stock kam"} · {alert.item_name}</strong>
+            <span className="mt-0.5 block text-xs text-muted">{detail}</span><span className="mt-1 block text-[11px] font-semibold text-berseem underline">Batch dekhein →</span>
+          </Link><div className="mt-1 flex items-center gap-2"><span className={`text-[11px] font-semibold ${isRead ? "text-muted" : "text-berseem"}`}>{isRead ? "Parh liya" : "Naya"}</span>{!isRead && <button type="button" onClick={() => markRead(id)} className="min-h-11 rounded px-2 text-xs font-semibold text-berseem underline">Parh liya</button>}</div></div>
+        </li>;
+      })}</ul>}
     </section>}
   </div>;
 }

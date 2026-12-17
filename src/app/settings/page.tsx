@@ -40,7 +40,8 @@ type SectionId = "farm" | "milk" | "breeding" | "reminders" | "accounts" | "mont
 type SettingsDraft = {
   farm_name: string; owner_name: string; contact_phone: string; default_milk_rate: string; whatsapp_footer: string; farm_logo_data?: string | null;
   ultrasound_days: string; checkup_days: string; dry_off_days: string; calving_days: string; fresh_days: string;
-  reminder_days: string; calving_reminder_days: string; milk_drop_threshold_percent: string; mastitis_repeat_window_days: string;
+  reminder_days: string; calving_reminder_days: string; milk_drop_threshold_percent: string;
+  mastitis_repeat_window_days: string; inventory_expiry_warning_days: string;
   gyarhwin_reminder_enabled: boolean; hijri_date_adjustment: string; eid_fitr_start_date: string; eid_adha_start_date: string;
 };
 type SettingsIcon = ComponentType<React.SVGProps<SVGSVGElement>>;
@@ -49,7 +50,7 @@ type SectionConfig = { id: SectionId; title: string; description: string; group:
 const SECTIONS: SectionConfig[] = [
   { id: "farm", title: "Farm ki pehchaan", description: "Naam, rabta, doodh ka rate", group: "Farm aur log", keywords: ["farm", "naam", "owner", "maalik", "contact", "phone", "number", "rate", "doodh", "whatsapp", "bill", "paigham"], color: "text-settings-farm", soft: "bg-settings-farm-soft", Icon: BarnIcon },
   { id: "language", title: "Zabaan", description: "App ki zabaan chunein", group: "Farm aur log", keywords: ["language", "zabaan", "english", "roman urdu", "translate"], color: "text-settings-language", soft: "bg-settings-language-soft", Icon: LanguagesIcon },
-  { id: "reminders", title: "Yaad-dihani", description: "Gyarhwin aur Eid ki tareekhein", group: "Farm aur log", keywords: ["reminder", "gyarhwin", "hijri", "eid", "fitr", "adha", "tareekh"], color: "text-settings-reminders", soft: "bg-settings-reminders-soft", Icon: BellIcon },
+  { id: "reminders", title: "Yaad-dihani", description: "Gyarhwin, Eid aur inventory miyaad", group: "Farm aur log", keywords: ["reminder", "gyarhwin", "hijri", "eid", "fitr", "adha", "tareekh", "inventory", "expiry", "miyaad", "stock"], color: "text-settings-reminders", soft: "bg-settings-reminders-soft", Icon: BellIcon },
   { id: "milk", title: "Doodh ke auqaat", description: "Teen shifts aur alert ki had", group: "Rozana kaam", keywords: ["milk", "doodh", "shift", "subah", "dopehr", "shaam", "noon", "alert", "kami", "threshold", "percent"], color: "text-settings-milk", soft: "bg-settings-milk-soft", Icon: CanIcon },
   { id: "breeding", title: "Nasl ke din", description: "Tekka se bachhay tak ke din", group: "Rozana kaam", keywords: ["nasl", "breeding", "tekka", "ultrasound", "checkup", "khushk", "bachha", "fresh", "janwar", "calving", "mastitis", "sehat"], color: "text-settings-breeding", soft: "bg-settings-breeding-soft", Icon: HeartIcon },
   { id: "accounts", title: "Accounts", description: "Cash, bank aur person khatay", group: "Hisaab aur data", keywords: ["account", "cash", "bank", "person", "galla", "opening", "balance", "maalik"], color: "text-settings-accounts", soft: "bg-settings-accounts-soft", Icon: WalletIcon },
@@ -120,6 +121,7 @@ function makeDraft(settings: LoadedFarmSettings): SettingsDraft {
     calving_days: String(settings.calving_days), fresh_days: String(settings.fresh_days), reminder_days: String(settings.reminder_days),
     calving_reminder_days: String(settings.calving_reminder_days), milk_drop_threshold_percent: String(settings.milk_drop_threshold_percent),
     mastitis_repeat_window_days: String(settings.mastitis_repeat_window_days),
+    inventory_expiry_warning_days: String(settings.inventory_expiry_warning_days),
     gyarhwin_reminder_enabled: settings.gyarhwin_reminder_enabled, hijri_date_adjustment: String(settings.hijri_date_adjustment),
     eid_fitr_start_date: settings.eid_fitr_start_date ?? "", eid_adha_start_date: settings.eid_adha_start_date ?? "",
     farm_logo_data: settings.farm_logo_supported === false ? undefined : settings.farm_logo_data ?? null,
@@ -134,6 +136,7 @@ function toSettings(draft: SettingsDraft): Omit<FarmSettings, "id"> {
     calving_days: Number(draft.calving_days), fresh_days: Number(draft.fresh_days), reminder_days: Number(draft.reminder_days),
     calving_reminder_days: Number(draft.calving_reminder_days), milk_drop_threshold_percent: Number(draft.milk_drop_threshold_percent),
     mastitis_repeat_window_days: Number(draft.mastitis_repeat_window_days),
+    inventory_expiry_warning_days: Number(draft.inventory_expiry_warning_days),
     gyarhwin_reminder_enabled: draft.gyarhwin_reminder_enabled, hijri_date_adjustment: Number(draft.hijri_date_adjustment),
     eid_fitr_start_date: draft.eid_fitr_start_date || null, eid_adha_start_date: draft.eid_adha_start_date || null,
     farm_logo_data: draft.farm_logo_data,
@@ -400,7 +403,7 @@ function BreedingFields({ draft, setDraft, pending, canManageMastitis }: { draft
   </div>;
 }
 
-function ReminderFields({ draft, setDraft, pending }: { draft: SettingsDraft; setDraft: (key: keyof SettingsDraft, value: SettingsDraft[keyof SettingsDraft]) => void; pending: boolean }) {
+function ReminderFields({ draft, setDraft, pending, isOwner }: { draft: SettingsDraft; setDraft: (key: keyof SettingsDraft, value: SettingsDraft[keyof SettingsDraft]) => void; pending: boolean; isOwner: boolean }) {
   const adjustment = Number(draft.hijri_date_adjustment);
   const hijriToday = estimatedHijriDate(todayPK(), adjustment);
   const nextGyarhwin = nextGyarhwinDate(todayPK(), adjustment);
@@ -419,6 +422,16 @@ function ReminderFields({ draft, setDraft, pending }: { draft: SettingsDraft; se
       <h3 className="flex flex-wrap items-center gap-2 font-display text-lg font-bold"><MoonIcon className="shrink-0 text-settings-reminders" />Eid ki tareekhein<BetaBadge /></h3>
       <div className="mt-3 grid gap-4 sm:grid-cols-2"><div className="font-semibold"><div className="flex min-h-11 items-center justify-between gap-2"><label htmlFor="eid-fitr-date"><SettingField icon={StarIcon}>Eid ul Fitr</SettingField></label><DateFormatHint kind="date" optional /></div><DateInput id="eid-fitr-date" label="Eid ul Fitr ka pehla din" required={false} disabled={pending} value={draft.eid_fitr_start_date} onChange={(value) => setDraft("eid_fitr_start_date", value)} /></div><div className="font-semibold"><div className="flex min-h-11 items-center justify-between gap-2"><label htmlFor="eid-adha-date"><SettingField icon={MoonIcon}>Eid ul Adha</SettingField></label><DateFormatHint kind="date" optional /></div><DateInput id="eid-adha-date" label="Eid ul Adha ka pehla din" required={false} disabled={pending} value={draft.eid_adha_start_date} onChange={(value) => setDraft("eid_adha_start_date", value)} /></div></div>
       <p className="mt-3 flex items-center gap-2 text-xs text-muted"><InfoTip label="Eid date">Sirf pehla din save karein. Us se teen din tak Eid reminder card nazar aata hai.</InfoTip><span>Eid card · 3 din</span><a href="https://mora.gov.pk/LatestNews" target="_blank" rel="noopener noreferrer" className="font-semibold text-settings-reminders underline">Ruet-e-Hilal</a></p>
+    </section>
+    <section className="rounded-2xl border border-line bg-paper p-4" aria-labelledby="inventory-expiry-warning-heading">
+      <h3 id="inventory-expiry-warning-heading" className="flex items-center gap-2 font-semibold"><WarningIcon className="text-settings-reminders" />Inventory miyaad ka alert</h3>
+      <p className="mt-1 text-sm text-muted">Batch ki miyaad se kitne din pehle alert aaye. Had 1 se 180 din tak hai.</p>
+      <label className="mt-3 block max-w-sm text-sm font-semibold">Pehle se alert (din)
+        <input aria-label="Inventory expiry alert days" type="number" min={1} max={180} step={1} required disabled={pending || !isOwner}
+          value={draft.inventory_expiry_warning_days} onChange={(event) => setDraft("inventory_expiry_warning_days", event.target.value)}
+          className={inputClass} />
+      </label>
+      {!isOwner && <p className="mt-2 text-xs text-muted">Yeh setting sirf farm owner badal sakta hai.</p>}
     </section>
   </div>;
 }
@@ -667,7 +680,7 @@ function SettingsWorkspace({ initialSettings }: { initialSettings: LoadedFarmSet
     {activeId === "language" && <LanguageSection />}
     {activeId === "milk" && <MilkFields draft={draft} setDraft={setField} pending={mutation.isPending} noonEnabled={noonDraft ?? noonQuery.data ?? false} noonLoading={noonQuery.isPending || noonQuery.isError} noonError={noonQuery.isError ? friendlyError(noonQuery.error) : noonMutation.isError ? friendlyError(noonMutation.error) : ""} noonSaving={noonMutation.isPending} onNoonChange={(value) => { if (!noonMutation.isPending) { setNoonDraft(value); noonMutation.reset(); noonMutation.mutate(value); } }} onNoonRetry={() => { noonMutation.reset(); void noonQuery.refetch(); }} />}
     {activeId === "breeding" && <BreedingFields draft={draft} setDraft={setField} pending={mutation.isPending} canManageMastitis={access.role === "admin"} />}
-    {activeId === "reminders" && <ReminderFields draft={draft} setDraft={setField} pending={mutation.isPending} />}
+    {activeId === "reminders" && <ReminderFields draft={draft} setDraft={setField} pending={mutation.isPending} isOwner={access.role === "admin"} />}
     {activeId === "accounts" && <AccountsPanel />}
     {activeId === "month" && <MonthCloseSection />}
     {activeId === "team" && access.role === "admin" && <TeamAssistantsSection />}

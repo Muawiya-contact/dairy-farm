@@ -36,6 +36,18 @@ describe("Super worker WhatsApp draft", () => {
     expect(isOwnerLockedSuperWorkerPermission("galla", "delete")).toBe(true);
     expect(isOwnerLockedSuperWorkerPermission("expenses", "delete")).toBe(true);
     expect(isOwnerLockedSuperWorkerPermission("animals", "delete")).toBe(false);
+    expect(isOwnerLockedSuperWorkerPermission("inventory", "create")).toBe(true);
+    expect(isOwnerLockedSuperWorkerPermission("inventory", "edit")).toBe(false);
+  });
+
+  it("keeps the standard shared rule aligned with owner-only inventory writes", () => {
+    expect(STANDARD_SUPER_WORKER_PERMISSIONS["milk.edit"]).toBe(false);
+    expect(STANDARD_SUPER_WORKER_PERMISSIONS["inventory.create"]).toBe(false);
+    expect(STANDARD_SUPER_WORKER_PERMISSIONS["inventory.edit"]).toBe(false);
+    expect(normalizeSuperWorkerPermissions({
+      ...STANDARD_SUPER_WORKER_PERMISSIONS,
+      "inventory.create": true,
+    })["inventory.create"]).toBe(false);
   });
 
   it("removes write access when an owner hides a module", () => {

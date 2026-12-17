@@ -8,7 +8,7 @@ import { renderWithQuery } from "./utils";
 const mocks = vi.hoisted(() => ({
   getInventoryStock: vi.fn(), getInventoryItems: vi.fn(), loadInventorySetup: vi.fn(),
   getInventoryHistory: vi.fn(), getInventoryReportSummary: vi.fn(), getInventoryActivity: vi.fn(),
-  recordInventoryPurchase: vi.fn(),
+  getInventoryLotBalances: vi.fn(), recordInventoryPurchase: vi.fn(),
 }));
 
 vi.mock("@/lib/farm-inventory", async (original) => ({
@@ -19,6 +19,7 @@ vi.mock("@/lib/farm-inventory", async (original) => ({
   getInventoryHistory: mocks.getInventoryHistory,
   getInventoryReportSummary: mocks.getInventoryReportSummary,
   getInventoryActivity: mocks.getInventoryActivity,
+  getInventoryLotBalances: mocks.getInventoryLotBalances,
   recordInventoryPurchase: mocks.recordInventoryPurchase,
 }));
 import FarmInventory from "@/components/FarmInventory";
@@ -38,6 +39,7 @@ beforeEach(() => {
   mocks.getInventoryHistory.mockResolvedValue([]);
   mocks.getInventoryReportSummary.mockResolvedValue([]);
   mocks.getInventoryActivity.mockResolvedValue([]);
+  mocks.getInventoryLotBalances.mockResolvedValue([]);
   mocks.recordInventoryPurchase.mockResolvedValue(undefined);
 });
 

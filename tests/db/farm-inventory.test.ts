@@ -176,6 +176,13 @@ describe("farm inventory ledger", () => {
       "select current_stock,low_stock,out_of_stock from inventory_stock_on('2026-11-20') where item_id=$1", [itemId],
     )).rows[0];
     expect([Number(empty.current_stock), empty.low_stock, empty.out_of_stock]).toEqual([0, false, true]);
+    const emptyAlert = (await db.query<{ alert_kind: string; severity: string }>(
+      "select alert_kind,severity from inventory_alerts() where item_id=$1", [itemId],
+    )).rows.find((alert) => alert.alert_kind === "out_of_stock");
+    expect(emptyAlert).toEqual({ alert_kind: "out_of_stock", severity: "urgent" });
+    expect((await db.query(
+      "select alert_id from inventory_alerts() where item_id=$1 and alert_kind='low_stock'", [itemId],
+    )).rows).toHaveLength(0);
 
     const expenseCount = (await db.query<{ count: number }>("select count(*)::int as count from expenses")).rows[0].count;
     await expect(recordPurchase({ requestId: randomUUID(), itemId, quantity: 1, unit: "kg", rate: 100, total: 100,

@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import {
-  parseCompanyBill, parseCustomerBalanceAdjustment, parseCustomerPayment, parseCustomerProfile, parseCustomerRate, parseNewCustomer,
+  parseCompanyBill, parseCompanyRateChart, parseCustomerBalanceAdjustment, parseCustomerPayment, parseCustomerProfile, parseCustomerRate, parseNewCustomer,
 } from "../../src/lib/customer-forms";
 
 const today = "2026-10-14";
@@ -65,6 +65,26 @@ it("checks company bill dates and signed input independently", () => {
   expect(() => parseCompanyBill(form({ ...base, amount: "-1" }), today)).toThrow(/Company bill/);
   expect(() => parseCompanyBill(form({ ...base, from: "2026-10-15" }), today)).toThrow(/aaj se aage/);
   expect(() => parseCompanyBill(form({ ...base, to: "2026-09-30" }), today)).toThrow(/shuru se pehle/);
+});
+
+it("validates company base rates, quality ranges, decimal adjustments, and overlap", () => {
+  const base = { date: today, rate: "180.50", bands: JSON.stringify([
+    { metric: "fat_percent", min_value: "3.00", max_value: "4.00", adjustment_per_litre: "5.25" },
+    { metric: "snf_percent", min_value: "8", max_value: "9", adjustment_per_litre: "-2.50" },
+  ]) };
+  expect(parseCompanyRateChart(form(base), today, "2026-10-01")).toMatchObject({
+    rate: 180.5, bands: [{ metric: "fat_percent", adjustment_per_litre: 5.25 }, { metric: "snf_percent", adjustment_per_litre: -2.5 }],
+  });
+  expect(() => parseCompanyRateChart(form({ ...base, rate: "1000001" }), today, "2026-10-01")).toThrow(/1,000,000/);
+  expect(() => parseCompanyRateChart(form({ ...base, bands: JSON.stringify([{ metric: "fat_percent", min_value: "4", max_value: "3", adjustment_per_litre: "1" }]) }), today, "2026-10-01")).toThrow(/had/);
+  expect(() => parseCompanyRateChart(form({ ...base, bands: JSON.stringify([
+    { metric: "fat_percent", min_value: "3", max_value: "4", adjustment_per_litre: "1" },
+    { metric: "fat_percent", min_value: "3.5", max_value: "5", adjustment_per_litre: "2" },
+  ]) }), today, "2026-10-01")).toThrow(/overlap/);
+  expect(() => parseCompanyRateChart(form({ ...base, bands: JSON.stringify([{ metric: "lr", min_value: "0", max_value: "51", adjustment_per_litre: "1" }]) }), today, "2026-10-01")).toThrow(/had/);
+  expect(() => parseCompanyRateChart(form({ ...base, bands: JSON.stringify([{ metric: "fat_percent", min_value: "3", max_value: "4", adjustment_per_litre: "-180.50" }]) }), today, "2026-10-01")).toThrow(/laagu rate/);
+  expect(() => parseCompanyRateChart(form({ ...base, bands: JSON.stringify([{ metric: "fat_percent", min_value: "3", max_value: "4", adjustment_per_litre: "1.001" }]) }), today, "2026-10-01")).toThrow(/do decimal/);
+  expect(() => parseCompanyRateChart(form({ ...base, bands: "not-json" }), today, "2026-10-01")).toThrow(/dobara/);
 });
 
 it("records old Khata dues and advances as separate signed balance changes", () => {

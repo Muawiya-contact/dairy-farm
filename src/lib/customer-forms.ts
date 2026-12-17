@@ -12,6 +12,8 @@ export type CustomerProfile = { name: string; phone: string; morning: number; no
 export type CustomerPayment = { date: string; amount: number; method: string; accountId: string; note: string };
 export type CustomerBalanceAdjustment = { date: string; balanceChange: number; reason: string };
 export type CustomerCompanyBill = { from: string; to: string; litres: number; amount: number };
+export type CompanyRateBand = { metric: "fat_percent" | "snf_percent" | "lr"; min_value: number; max_value: number; adjustment_per_litre: number };
+export type CompanyRateChart = { date: string; rate: number; bands: CompanyRateBand[] };
 export type CustomerSettlement = { action: "payment" | "discount" | "refund" | "zero"; date: string; method: string | null; accountId: string | null; reason: string };
 
 export const CUSTOMER_MONEY_MAX = 9_999_999_999.99;
@@ -135,6 +137,49 @@ export function parseCustomerRate(form: FormData, today: string, openingDate: st
   const date = day(form, "date", "Rate ki tareekh", addDays(today, 365), "aik saal");
   if (date < openingDate) throw new RangeError("Rate ki tareekh customer ke pichle hisaab se pehle nahi ho sakti.");
   return { date, rate: decimal(form, "rate", "Doodh ka rate", { required: true, min: 0.01, max: RATE_MAX }) };
+}
+
+export function parseCompanyRateChart(form: FormData, today: string, openingDate: string): CompanyRateChart {
+  const { date, rate } = parseCustomerRate(form, today, openingDate);
+  if (rate > 1_000_000) throw new RangeError("Company ka base rate Rs 1,000,000/L tak ho sakta hai.");
+  let raw: unknown;
+  try { raw = JSON.parse(text(form, "bands") || "[]"); }
+  catch { throw new RangeError("Quality bands ka data dobara check karein."); }
+  if (!Array.isArray(raw) || raw.length > 100) throw new RangeError("Zyada se zyada 100 quality bands rakh sakte hain.");
+  const limits = { fat_percent: 15, snf_percent: 20, lr: 50 } as const;
+  const bands = raw.map((item): CompanyRateBand => {
+    if (!item || typeof item !== "object") throw new RangeError("Quality band ki tamam values darj karein.");
+    const row = item as Record<string, unknown>;
+    const metric = row.metric;
+    if (metric !== "fat_percent" && metric !== "snf_percent" && metric !== "lr") throw new RangeError("Fat, SNF ya LR chunein.");
+    const parse = (value: unknown, label: string, signed = false) => {
+      if (typeof value !== "string" || !value.trim()) throw new RangeError(`${label} darj karein.`);
+      let parsed: number;
+      try { parsed = signed ? parseSignedAmount(value.trim()) : parseAmount(value.trim()); }
+      catch { throw new RangeError(`${label}: do decimal tak sahi raqam likhein.`); }
+      if (Math.abs(parsed) > 1_000_000) throw new RangeError(`${label}: raqam apni had mein likhein.`);
+      return parsed;
+    };
+    const min_value = parse(row.min_value, "Band ki kam had");
+    const max_value = parse(row.max_value, "Band ki aala had");
+    const adjustment_per_litre = parse(row.adjustment_per_litre, "Rate adjustment", true);
+    if (max_value <= min_value || max_value > limits[metric]) throw new RangeError("Quality band ki had durust aur metric ke andar honi chahiye.");
+    return { metric, min_value, max_value, adjustment_per_litre };
+  });
+  for (const metric of Object.keys(limits) as (keyof typeof limits)[]) {
+    const ordered = bands.filter((band) => band.metric === metric).sort((a, b) => a.min_value - b.min_value);
+    if (ordered.some((band, index) => index > 0 && band.min_value < ordered[index - 1].max_value)) {
+      throw new RangeError(`${metric === "fat_percent" ? "Fat" : metric === "snf_percent" ? "SNF" : "LR"} ke quality bands overlap nahi kar sakte.`);
+    }
+  }
+  const perMetric = (Object.keys(limits) as (keyof typeof limits)[]).map((metric) => bands
+    .filter((band) => band.metric === metric).map((band) => band.adjustment_per_litre));
+  const lowestAdjustment = perMetric.reduce((sum, values) => sum + Math.min(0, ...values), 0);
+  const highestAdjustment = perMetric.reduce((sum, values) => sum + Math.max(0, ...values), 0);
+  if (rate + lowestAdjustment <= 0 || rate + highestAdjustment > 1_000_000) {
+    throw new RangeError("Quality bands se banne wala laagu rate Rs 0 se zyada aur Rs 1,000,000/L tak hona chahiye.");
+  }
+  return { date, rate, bands };
 }
 
 export function parseCompanyBill(form: FormData, today: string, openingDate?: string): CustomerCompanyBill {

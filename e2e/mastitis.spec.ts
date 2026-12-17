@@ -45,6 +45,20 @@ test("owner records four quarters, sees a same-quarter repeat, corrects it, then
   await expect(first).toContainText("PB · CMT 1");
   await expect(first).toContainText("PD · CMT T");
 
+  const saveScope = async (date: string, scope: "Poora thun" | "Maloom nahi", summary: string) => {
+    await register.getByRole("button", { name: "Naya case" }).click();
+    const dialog = page.getByRole("dialog", { name: "Naya mastitis case" });
+    await dialog.getByLabel("Mastitis case date").fill(date);
+    await dialog.getByRole("radio", { name: scope }).check();
+    await dialog.getByRole("button", { name: "Case save karein" }).click();
+    const scopeCase = register.locator("ol > li").filter({ hasText: summary }).first();
+    await expect(scopeCase).toContainText(summary);
+    await expect(scopeCase).not.toContainText("CMT");
+  };
+
+  await saveScope(addDays(today, -45), "Poora thun", "Poora thun");
+  await saveScope(addDays(today, -44), "Maloom nahi", "Quarter maloom nahi");
+
   await saveCase(today, [["AB", "1"]]);
   await expect(register.getByRole("status").filter({ hasText: "AB dono baar" })).toBeVisible();
   const topWarning = page.getByRole("status").filter({ hasText: new RegExp(`${tag} · Mastitis dobara`) });
@@ -64,8 +78,10 @@ test("owner records four quarters, sees a same-quarter repeat, corrects it, then
   const voidDialog = page.getByRole("dialog", { name: "Case void karein" });
   await voidDialog.getByLabel("Void ki wajah").fill("Duplicate E2E case");
   await voidDialog.getByRole("button", { name: "Case void karein" }).click();
-  await expect(register.locator("ol > li")).toHaveCount(1);
+  await expect(register.locator("ol > li")).toHaveCount(3);
   await expect(register.locator("ol > li").first()).toContainText("AB · CMT 3");
+  await expect(register.locator("ol > li").nth(1)).toContainText("Quarter maloom nahi");
+  await expect(register.locator("ol > li").nth(2)).toContainText("Poora thun");
   await expect(register.getByRole("status").filter({ hasText: "Mastitis case void ho gaya" })).toBeVisible();
   await expect(register.getByRole("status").filter({ hasText: "AB dono baar" })).toHaveCount(0);
 

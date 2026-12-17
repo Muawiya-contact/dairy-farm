@@ -219,6 +219,21 @@ const savedCase = {
   health_event: { id: "health-1", cost: 2400, expense_id: "expense-1", title: "Health record" }, revisions: [],
 };
 
+it("labels an unrecorded CMT and displays whole-udder and unknown scope without quarter rows", async () => {
+  const unrecorded = { ...savedCase, quarters: [{ quarter: "AB" as const, cmt: null, condition: "clinical" as const, case_id: "case-1" }] };
+  const wholeUdder = { ...savedCase, id: "case-whole", scope: "whole_udder" as const, quarters: [], withdrawal: null, health_event: null };
+  const unknown = { ...savedCase, id: "case-unknown", scope: "unknown" as const, quarters: [], withdrawal: null, health_event: null };
+  mocks.loadMastitisCaseHistory.mockResolvedValue({ items: [unknown, wholeUdder, unrecorded], totalRows: 3, windowCaseCount: 3 });
+  renderWithQuery(<MastitisRegister {...props} />);
+
+  const register = screen.getByRole("region", { name: "Mastitis register" });
+  await waitFor(() => expect(register.querySelectorAll("ol > li")).toHaveLength(3));
+  const rows = Array.from(register.querySelectorAll("ol > li"), (row) => row.textContent ?? "");
+  expect(rows.some((row) => row.includes("AB") && row.includes("CMT Darj nahi") && row.includes("Clinical"))).toBe(true);
+  expect(rows.some((row) => row.includes("Poora thun"))).toBe(true);
+  expect(rows.some((row) => row.includes("Quarter maloom nahi"))).toBe(true);
+});
+
 it("submits a versioned correction with a reason and updated quarter value", async () => {
   const user = userEvent.setup();
   mocks.loadMastitisCaseHistory.mockResolvedValue({ items: [savedCase], totalRows: 1, windowCaseCount: 1 });

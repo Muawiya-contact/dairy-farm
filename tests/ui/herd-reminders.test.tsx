@@ -59,3 +59,16 @@ it("shows one bell without a red unread badge when there are no alerts", async (
   fireEvent.click(screen.getByRole("button", { name: "Notifications" }));
   expect(await screen.findByText("Abhi koi farm notification nahi.")).toBeInTheDocument();
 });
+
+it("closes on outside pointer and Escape while keeping inside clicks open", async () => {
+  renderWithQuery(<HerdReminders />);
+  fireEvent.click(await screen.findByRole("button", { name: "2 unread notifications" }));
+  const panel = await screen.findByRole("region", { name: "Farm notifications" });
+  fireEvent.pointerDown(panel);
+  expect(screen.getByRole("region", { name: "Farm notifications" })).toBeInTheDocument();
+  fireEvent.keyDown(document, { key: "Escape" });
+  expect(screen.queryByRole("region", { name: "Farm notifications" })).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "2 unread notifications" }));
+  fireEvent.pointerDown(document.body);
+  expect(screen.queryByRole("region", { name: "Farm notifications" })).not.toBeInTheDocument();
+});

@@ -53,8 +53,11 @@ it("shows the empty register and validates required scope and quarter before sav
   await user.click(screen.getByRole("button", { name: "Case save karein" }));
   expect(await screen.findByRole("alert")).toHaveTextContent("Kaunsa hissa? lazmi chunein.");
   await user.click(screen.getByRole("radio", { name: /Khaas quarter/ }));
+  expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   await user.click(screen.getByRole("button", { name: "Case save karein" }));
   expect(await screen.findByRole("alert")).toHaveTextContent("kam az kam aik quarter chunein");
+  await user.click(screen.getByRole("button", { name: /AB · Agla baayan/ }));
+  expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   expect(mocks.recordMastitisCase).not.toHaveBeenCalled();
 });
 

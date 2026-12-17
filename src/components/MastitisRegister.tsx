@@ -129,11 +129,13 @@ export function MastitisRegister({ animalId, tag, today, active, selected, categ
     setCaseDate(item.case_date); setReason(""); setError(""); setNotice(""); setMode({ kind: "edit", value: item });
   };
   const toggleQuarter = (quarter: MastitisQuarterCode) => {
+    setError("");
     setSelectedQuarters((current) => current.some((item) => item.quarter === quarter)
       ? current.filter((item) => item.quarter !== quarter)
       : [...current, { quarter, cmt: null, condition: "clinical" }]);
   };
   const updateQuarter = (quarter: MastitisQuarterCode, update: Partial<MastitisQuarterInput>) => {
+    setError("");
     setSelectedQuarters((current) => current.map((item) => item.quarter === quarter ? { ...item, ...update } : item));
   };
 
@@ -308,7 +310,7 @@ export function MastitisRegister({ animalId, tag, today, active, selected, categ
     </div>}
 
     {mode && <div role="dialog" aria-modal="true" aria-labelledby="mastitis-form-heading" className="fixed inset-0 z-[70] flex justify-end bg-ink/40" onMouseDown={(event) => { if (event.target === event.currentTarget && !busy) closeForm(); }}>
-      <form ref={formRef} key={mode.kind === "edit" ? mode.value.id : mode.requestId} onSubmit={(event) => void submit(event)} className="flex h-full w-full max-w-2xl flex-col bg-paper shadow-2xl">
+      <form ref={formRef} key={mode.kind === "edit" ? mode.value.id : mode.requestId} onChange={() => { if (error) setError(""); }} onSubmit={(event) => void submit(event)} className="flex h-full w-full max-w-2xl flex-col bg-paper shadow-2xl">
         <header className="flex items-start justify-between gap-3 border-b border-line p-4 sm:p-5"><div><h2 id="mastitis-form-heading" className="font-display text-xl font-bold">{mode.kind === "edit" ? "Mastitis case durust karein" : "Naya mastitis case"}</h2><p className="text-sm text-muted">{tag} · Private record · App tashkhees nahi deti</p></div><button type="button" aria-label="Form band karein" disabled={busy} onClick={closeForm} className="grid min-h-11 min-w-11 place-items-center rounded-full border border-line"><X size={18} /></button></header>
         <div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-4 sm:p-5">
           <label className="block text-sm font-semibold">Case ki tareekh<input aria-label="Mastitis case date" type="date" required max={today} value={caseDate} onChange={(event) => setCaseDate(event.target.value)} className={`${field} mt-1`} disabled={busy || mode.kind === "edit"} /></label>

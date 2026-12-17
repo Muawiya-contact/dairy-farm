@@ -335,3 +335,15 @@ test("server health report returns quarter rows and totals using the selected pa
   expect(historyFirst.rows[0].page_rows[0].case_date).toBe("2026-12-11");
   expect(historySecond.rows[0].page_rows[0].case_date).toBe("2026-12-10");
 });
+
+test("sold animals keep mastitis history but leave the current repeat-alert list", async () => {
+  await setOwner();
+  const soldAnimal = await newAnimal("MASTITIS-SOLD");
+  await record({ requestId: "30500000-0000-4000-8000-000000000001", animalId: soldAnimal, date: "2026-12-01" });
+  await record({ requestId: "30500000-0000-4000-8000-000000000002", animalId: soldAnimal, date: "2026-12-15" });
+
+  await db.query("select public.close_animal($1,'sold','2026-12-31','QA sale',100,$2)", [soldAnimal, account]);
+
+  expect((await db.query("select animal_id from mastitis_repeat_alerts('2026-12-31') where animal_id=$1", [soldAnimal])).rows).toEqual([]);
+  expect((await db.query("select id from mastitis_cases where animal_id=$1", [soldAnimal])).rows).toHaveLength(2);
+});

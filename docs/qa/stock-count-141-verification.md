@@ -25,20 +25,20 @@
 
 | QA level | Result | Evidence / remaining check |
 |---|---|---|
-| Basic flow, loading/error states, phone and desktop layout | **Automated partial / live blocked** | Component tests cover basic start, save, review, and permissions. No staging-backed browser run: the environment has no `NEXT_PUBLIC_*` app settings, local server, or local Supabase service. |
+| Basic flow, loading/error states, phone and desktop layout | **Automated partial / live blocked** | Component tests cover basic start, save, review, and permissions. CI E2E passed on a clean local Supabase database. The PR preview renders the app shell, but Inventory data fails to load, so its stock-count controls and mobile layout cannot be exercised there. |
 | Input validation | **Automated partial** | Negative and excessive precision are covered in DB and UI; unit mismatch is covered at SQL. Manual paste, extreme size, keyboard/touch behavior still need preview QA. |
 | Business rules and account invariants | **Automated partial** | Variance, decimal conversion, expired wastage, historical count date, lock and no-expense effects have DB tests. Manual screen/PDF/CSV/account comparison still needs preview QA. |
 | Permissions and security | **Automated partial** | Blind RPC redaction, revoked direct table access, view-only counter, and owner post behavior have DB/UI tests. Anonymous/demo and real Super-worker role behavior still need staging QA. |
 | Failure and timing | **Automated partial** | Retry idempotency, stale version, concurrent-ledger staleness, and double-post protection are tested. Real two-device/network-interruption testing is not run. |
 | Scale | **Automated partial** | PGlite scale test snapshots and pages 1,000 items without omissions. The prompt’s 5,000-item/15,000-lot timing target and production PostgreSQL `EXPLAIN` are not verified. |
-| Regression | **Automated pass; manual browser blocked** | After merging `origin/main`, the full suite passed **811 tests in 186 files**; the separate scale test passed. Stock-count DB/UI/export suites passed **24/24**. ESLint completed with 4 warnings and no errors; `tsc --noEmit` passed. A production build passed with a localhost-only test config. The bare `npm run check` command stopped at build-env validation because `NEXT_PUBLIC_APP_ENV` is absent; its build stage was rerun with test-only localhost values. |
+| Regression | **Automated pass; preview data blocked** | After merging `origin/main`, the full suite passed **811 tests in 186 files**; the separate scale test passed. Stock-count DB/UI/export suites passed **24/24**. Latest PR CI passed: 811 unit/database tests, scale, lint, TypeScript, build, and **62 E2E passed / 15 skipped**. ESLint has 4 warnings and no errors. The bare local `npm run check` stopped at build-env validation because `NEXT_PUBLIC_APP_ENV` is absent; its build stage was rerun with test-only localhost values. |
 | Migration on fresh DB and staging | **Local automated / staging blocked** | PGlite applies all checked-in migrations in the DB tests. The staging dry run stopped before applying the feature migration because remote versions are missing locally; no staging or production change was made. See [existing vs missing](../PR141-existing-vs-missing.md). |
 
 ## Browser and E2E result
 
 - `browser-use --doctor` passed and found its isolated Chromium available.
-- `npm run e2e` could not start the local Supabase container: `newuidmap` failed with `Operation not permitted` before any Playwright test ran.
-- No staging-connected app settings or local Supabase service are configured in this checkout, so live role, PDF, 360px, and staging data-flow checks remain unverified. Repeat the browser comparison after staging migration history is reconciled and the PR preview is available.
+- The latest GitHub Actions E2E run passed **62 tests with 15 skipped**, using its clean local Supabase database. A previous local attempt could not start Supabase because `newuidmap` failed with `Operation not permitted`.
+- `browser-use --doctor` passed. On PR preview `https://deploy-preview-173--demo-dairy-app.netlify.app/inventory/?tab=stocktake`, the app shell rendered at 1026×732, but Inventory showed “Data nahi khula: Kuch ghalat ho gaya. Dobara koshish karein.” Stock-count controls were unavailable. Phone-width, role, PDF, and staging data-flow checks remain unverified until the preview’s database is accessible and migration history is reconciled.
 - The successful build used `NEXT_PUBLIC_APP_ENV=test`, a localhost Supabase URL, and a placeholder publishable key; no real key or database was used.
 
 ## Browser QA for owner after staging parity is restored
@@ -59,5 +59,5 @@ Use only a disposable staging item and do not write production data.
 ## Current environment blockers
 
 - Staging migration history contains remote versions missing from this branch; `db push --dry-run` refused before any write. No migration was applied.
-- `NEXT_PUBLIC_*` app configuration is absent, no local app server is listening, and Docker/local Supabase is unavailable. Browser Use doctor succeeds, but there is no configured application to open against staging.
-- Netlify deployment was explicitly not requested by the task and is not used. Production was not touched.
+- The deployed PR preview is reachable, but its Inventory data-load error prevents live feature QA.
+- The local machine has no configured `NEXT_PUBLIC_*` app settings; local Supabase startup is blocked by `newuidmap`. GitHub Actions supplied a clean local database and the complete E2E suite passed. Production was not touched.

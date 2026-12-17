@@ -247,6 +247,20 @@ it("labels an unrecorded CMT and displays whole-udder and unknown scope without 
   expect(rows.some((row) => row.includes("Quarter maloom nahi"))).toBe(true);
 });
 
+it("distinguishes the repeat gap from the current rolling-window case count", async () => {
+  mocks.loadMastitisCaseHistory.mockResolvedValue({ items: [savedCase], totalRows: 1, windowCaseCount: 1 });
+  mocks.loadMastitisRepeatAlerts.mockResolvedValue([{
+    alert_id: "mastitis:repeat:animal-1:case-2", animal_id: props.animalId, tag: props.tag, name: "Gauri",
+    latest_case_id: "case-2", previous_case_id: "case-1", latest_date: "2026-11-30", previous_date: "2026-11-02",
+    same_quarter: false, repeated_quarters: [], days_between: 28,
+  }]);
+  renderWithQuery(<MastitisRegister {...props} />);
+
+  const alert = await screen.findByRole("status");
+  expect(alert).toHaveTextContent("Pichlay case se 28 din baad");
+  expect(alert).toHaveTextContent("Aakhri 30 din mein 1 case");
+});
+
 it("submits a versioned correction with a reason and updated quarter value", async () => {
   const user = userEvent.setup();
   mocks.loadMastitisCaseHistory.mockResolvedValue({ items: [savedCase], totalRows: 1, windowCaseCount: 1 });

@@ -229,7 +229,7 @@ export function MastitisRegister({ animalId, tag, today, active, selected, categ
     {notice && !mode && !voidTarget && <p role="status" className="rounded-xl bg-berseem-soft p-3 text-sm font-semibold text-berseem-deep">{notice}</p>}
     {repeatAlert && <div role="status" className="rounded-2xl border border-rose-300 bg-rose-50 p-4 text-rose-950">
       <strong className="block">{tag} ko mastitis dobara hua</strong>
-      <p className="mt-1 text-sm">{repeatWindow} din mein {currentCount} case{repeatAlert.same_quarter && repeatAlert.repeated_quarters.length ? ` · ${repeatAlert.repeated_quarters.join(", ")} dono baar` : ""}. Vet se mashwara karein.</p>
+      <p className="mt-1 text-sm">Pichlay case se {repeatAlert.days_between} din baad · Aakhri {repeatWindow} din mein {currentCount} case{repeatAlert.same_quarter && repeatAlert.repeated_quarters.length ? ` · ${repeatAlert.repeated_quarters.join(", ")} dono baar` : ""}. Vet se mashwara karein.</p>
     </div>}
 
     <section className="rounded-2xl border border-line bg-paper p-3 sm:p-4" aria-labelledby="mastitis-quarter-map-heading">

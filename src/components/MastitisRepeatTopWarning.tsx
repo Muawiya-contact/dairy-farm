@@ -62,7 +62,7 @@ export function MastitisRepeatTopWarning({ enabled, onNavigate }: {
     <div className="mx-auto flex max-w-6xl items-center gap-3">
       <span aria-hidden="true" className="grid size-8 shrink-0 place-items-center rounded-full bg-rose-700 font-bold text-white">!</span>
       <p className="min-w-0 flex-1 text-sm font-semibold">
-        {alert.tag} · Mastitis dobara · {alert.same_quarter && alert.repeated_quarters.length ? `${alert.repeated_quarters.join(", ")} dono baar · ` : ""}Vet se mashwara karein.
+        {alert.tag} · Mastitis dobara · Pichlay case se {alert.days_between} din baad · {alert.same_quarter && alert.repeated_quarters.length ? `${alert.repeated_quarters.join(", ")} dono baar · ` : ""}Vet se mashwara karein.
         <Link href={href} onClick={(event) => onNavigate?.(event, href)} className="ml-2 whitespace-nowrap underline underline-offset-2">Mastitis tab kholein</Link>
       </p>
       <button type="button" aria-label="Mastitis alert band karein" onClick={() => void dismiss()} className="grid min-h-11 min-w-11 shrink-0 place-items-center rounded-full hover:bg-rose-200 focus-visible:outline focus-visible:outline-2 focus-visible:outline-rose-700"><X size={18} /></button>

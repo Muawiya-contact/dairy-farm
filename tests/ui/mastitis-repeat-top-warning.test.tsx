@@ -35,7 +35,7 @@ it("shows the top warning once, links to the animal tab, and remembers dismissal
   mocks.loadMastitisTopAlerts.mockResolvedValueOnce([alert]).mockResolvedValueOnce([]);
   renderWithQuery(<MastitisRepeatTopWarning enabled />);
 
-  expect(await screen.findByRole("status")).toHaveTextContent("QA-104 · Mastitis dobara · AB dono baar");
+  expect(await screen.findByRole("status")).toHaveTextContent("QA-104 · Mastitis dobara · Pichlay case se 12 din baad · AB dono baar");
   expect(screen.getByRole("link", { name: "Mastitis tab kholein" })).toHaveAttribute("href", "/janwar?id=animal-1&sehat=mastitis");
   await user.click(screen.getByRole("button", { name: "Mastitis alert band karein" }));
   await waitFor(() => expect(mocks.markMastitisRepeatAlertSeen).toHaveBeenCalledWith(alert.alert_id, "client-1"));

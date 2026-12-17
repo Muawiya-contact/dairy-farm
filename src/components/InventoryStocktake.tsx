@@ -648,7 +648,7 @@ export default function InventoryStocktake({ initialCountId = "" }: { initialCou
       <label>Radd karne ki wajah (kam az kam 3 harf)<textarea maxLength={500} value={cancelReason} onChange={(event) => setCancelReason(event.target.value)} /></label>
       <div><button className={styles.outline} type="button" onClick={() => setCancelOpen(false)}>Wapas</button><button className={styles.danger} type="button" disabled={busy || cancelReason.trim().length < 3} onClick={() => void cancelCount()}>{busy ? "Radd ho rahi hai…" : "Ginti radd karein"}</button></div>
     </section></div>}
-    {printRows && <div className={styles.printReport} aria-hidden="true">
+    {printRows && <div className={`${styles.printReport} stocktakePrint`} aria-hidden="true">
       <h1>Stock ginti sheet · {countNo(Number(selected?.count_no ?? 0))}</h1>
       <p>Tareekh: {selected ? toDateLabel(selected.count_date) : ""} · {selected?.blind ? "Andhi ginti" : "System miqdar dikh rahi"}</p>
       <table><thead><tr><th>Item</th><th>Batch</th><th>Miyaad</th>{!selected?.blind && <th>System</th>}<th>Gini hui</th>{!printBlank && !selected?.blind && <th>Farq</th>}<th>Note / wajah</th></tr></thead>

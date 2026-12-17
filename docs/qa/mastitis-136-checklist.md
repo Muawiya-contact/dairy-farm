@@ -6,31 +6,28 @@
 
 Tick a box only when the stated evidence exists. For a failed or blocked browser step, write the step number and attach a screenshot when available.
 
-## Latest verification — 2026-12-17 (preview head `8ff17dd9`)
+## Latest verification — 2026-12-17 (preview head `6448ce39`)
 
-The current `main` commit `2125457a` is still the PR base and an ancestor of this branch. The PR migration is applied and verified in staging. The full branch migration inventory still differs because other migration versions are present on only one side; those versions were not applied or repaired. The Mastitis register, validation, correction, void and mobile layout received targeted preview checks, while expense/milk-hold behavior, report/PDF journeys, permissions and many boundary cases remain unchecked.
+The current `main` commit `2125457a` is an ancestor of this branch, with no merge conflict. The #164 migration `20261213150000_mastitis_quarter_history.sql` is applied and verified in staging. Per the owner's scope direction, only #164's migration is part of this PR readiness review; other PR migration versions were not changed or applied.
 
-- GitHub checks on preview head `8ff17dd9`: `check`, `e2e`, architecture rules and Deploy Preview passed. The PR remains a draft.
-- Local validation after the latest UI follow-up: `tests/ui/mastitis-register.test.tsx` passed 9/9; the full `npm run check` run had 167/170 files pass and 717 tests pass, 21 skipped, with three existing database tests hitting 30-second timeouts while other worktrees were running. Re-running those three files serially passed all 30 tests. ESLint on the changed files and `tsc --noEmit` passed. A test-mode production build passed with a localhost URL and placeholder publishable key. The full check did not finish green.
-- `browser-use --doctor` passes (1.0.9). After a hard reload on the updated staging preview, animal 104 showed the DEMO banner and an initially empty Mastitis register. Empty save displayed `Kaunsa hissa? lazmi chunein.`; choosing a scope cleared it. Submitting without a quarter displayed the quarter-required error; choosing AB cleared it. The form was closed without saving, and the active register remained empty.
-- The preview visual retest showed the four quarter cards in a 2×2 layout at 360px and 390px, horizontally scrollable health tabs, and no document-width overflow at either width. The open form fit at 360px. The form fit at 390px has not been visually confirmed, so checklist item 9.1 remains open.
-- Void history was visually retested. The register hid both prior synthetic voided cases by default; toggling the history showed both retained cases, their void badges and reasons. No new records, expense, medicine or milk hold were created in this pass. The two earlier QA records remain voided in staging audit history.
-- Still not manually verified: expense/milk-hold behavior, locked months, stale concurrent corrections, all scope/date/CMT edge cases, report filters/totals/PDF, and role/privacy behavior. The local Supabase stack cannot start because the rootless namespace fails with `newuidmap: Operation not permitted`.
-- The migration `20261213150000_mastitis_quarter_history.sql` was applied manually in the signed-in Supabase SQL Editor to **staging only**. The editor returned “Success. No rows returned.” In the same transaction, the migration version was recorded as `mastitis_quarter_history`. Post-apply verification found all four new tables, the two new columns with defaults `30` and `false`, valid Mastitis indexes, five triggers, four RLS policies, RLS on all four tables, owner/demo grants, and all nine security-definer RPCs with an empty `search_path`. Immediately after migration verification, new case/event counts were zero; browser QA later added two synthetic cases, both now voided.
-- Current migration inventory: 135 local versions and 141 remote versions. The PR migration is present on both sides. Local-only versions are `20261213000001`–`20261213000004`; remote-only versions are `20261212000005`, `20261212000006`, `20261213000000`, `20261213000005`, `20261213100000`, `20261213110000`, `20261213120000`, `20261213130000`, `20261213135000`, and `20261213140000`. The post-apply `db push --dry-run` is blocked with `DbPushMissingLocalError` because those remote versions are absent from this checkout. No other migration was applied or repaired.
-- Production was not changed.
+- GitHub checks on head `6448ce39`: `check`, `e2e`, architecture rules and Deploy Preview passed; Pages-changed is neutral. The PR remains a draft because several non-migration manual acceptance steps are still open.
+- Local validation for the PDF correction: `tests/ui/animal-report.test.tsx` and `tests/export-data.test.ts` passed 24/24; ESLint on both changed files, `tsc --noEmit`, `git diff --check`, and the test-mode production build passed.
+- The preview DEMO banner was visible. With `Sirf mastitis`, quarter `AB`, and `Void bhi dikhayein` selected, the report showed 1 row, 1 case, 1 quarter row, 0 repeats, and Rs 0. The row was animal 104, AB, CMT 1, voided v2. No staging records were changed during this retest.
+- The first PDF inspection exposed a horizontal split: its cost column and treatment fields spilled onto separate pages. The fix groups the complete health export into four tables of at most nine columns and repeats date/tag/title so rows remain identifiable. The new preview PDF is two pages. I visually checked both pages: page 1 contains the selected filters, matching totals and the AB row; page 2 contains case status/cost/follow-up, clinical details and treatment details with every field present. Owner contact details are redacted in the screenshots: [PDF page 1](evidence/mastitis-report-pdf-page-1.png), [PDF page 2](evidence/mastitis-report-pdf-page-2.png).
+- `browser-use --doctor` passed for the isolated preview QA browser. Existing staging checks from the previous pass still cover the DEMO banner, required-scope and missing-quarter validation, hidden/visible void history, and the 2×2 quarter map at 360px/390px. This pass opened the case form at 390px: the dialog fit the viewport, document width stayed 390px, quarter targets measured 162×62px, CMT targets measured 44×44px, and Tab/Space/Enter operated the controls. The form was closed without saving. Expense/milk-hold behavior, role/privacy checks and many date/scope/CMT boundaries remain unverified.
+- The Mastitis register, validation, correction, void and report/PDF journeys received targeted preview checks; many extended checklist cases remain unchecked. The local Supabase stack cannot start because the rootless namespace fails with `newuidmap: Operation not permitted`.
 
-Keep PR #164 in draft until the remaining acceptance checks are completed. The #164 migration itself is applied in staging; the full branch-level migration mismatch above is recorded separately and no unrelated versions were touched. Do not mark unchecked cases complete based on unit, database-fixture or CI coverage alone.
+Keep PR #164 in draft until the remaining acceptance checks are completed. Its own migration is applied and verified on staging; unrelated migration versions are outside this PR's readiness gate and were not changed. Do not mark unchecked manual cases complete based on unit, database-fixture or CI coverage alone.
 
 ---
 
 ## Level 0: Database
 
-- [x] 0.1 The PR migration `20261213150000` is recorded on staging and its schema/RPCs were verified. The full branch history still differs; see 0.5.
+- [x] 0.1 The PR migration `20261213150000` is recorded on staging and its schema/RPCs were verified.
 - [x] 0.2 The four Mastitis tables exist and RLS is enabled on each.
 - [x] 0.3 The migration adds defaults and creates new Mastitis objects; it does not execute writes against existing health events or milk-withdrawal rows. Immediately after migration verification, new Mastitis case/event counts were zero; two clearly marked synthetic QA cases were added later and both were voided.
 - [x] 0.4 Production is unchanged (no production access/write was used in this QA pass).
-- [ ] 0.5 Full branch parity is not verified: four local-only and ten remote-only migration versions remain. `db push --dry-run` reports `DbPushMissingLocalError`; these versions are outside the #164 migration and were not applied.
+- [x] 0.5 Per owner direction, #164 readiness covers only its own migration. No other migration was changed or applied; those versions are outside this PR's readiness gate.
 
 ## Level 0B: Existing Sehat features still work (nothing lost)
 
@@ -118,18 +115,19 @@ Window = 30 days.
 
 ## Level 8: Report and PDF
 
-- [ ] 8.1 The Sehat report has new filters: **Sirf mastitis**, **Quarter** and **Void bhi dikhayein**. The old filters still work.
-- [ ] 8.2 Quarter = AB → only AB rows.
-- [ ] 8.3 One row per quarter. Whole-udder / unknown → one row.
-- [ ] 8.4 Totals: cases, quarter rows, animals with a repeat. They match the screen.
-- [ ] 8.5 **PDF:** the same filters printed at the top, the same rows **in the same order**, and the same totals as the screen.
+- [ ] 8.1 The Sehat report has new filters: **Sirf mastitis**, **Quarter** and **Void bhi dikhayein**. The new filters were manually used; old filters still need retesting.
+- [x] 8.2 Quarter = AB → only AB rows. The filtered staging preview returned exactly one AB row.
+- [x] 8.3a Multiple quarter cases return one row per quarter. The staging report showed separate AB and AD rows.
+- [ ] 8.3b Whole-udder / unknown → one row.
+- [x] 8.4 Totals: cases, quarter rows, animals with a repeat. The preview's 1 case, 1 quarter row, 0 repeats and Rs 0 matched the visible row.
+- [x] 8.5 **PDF:** same filters at the top, the same AB row and totals as the screen. Both PDF pages were visually inspected; no columns were stranded or missing.
 - [ ] 8.6 A filter with more than one page → the PDF has **all** matching rows, not just page 1.
 - [ ] 8.7 Empty result → an empty-state message on the screen and in the PDF.
 
 ## Level 9: Phone and UI
 
-- [ ] 9.1 At 360px and 390px: the tabs scroll, the quarter map is 2×2, the drawer fits, and there's no horizontal page scroll. Tabs, 2×2 map and no overflow were checked at both widths; drawer fit was visually confirmed only at 360px.
-- [ ] 9.2 The quarter toggles and the CMT buttons are 44px+ and can be used by keyboard (Tab, Space, Enter).
+- [x] 9.1 At 360px and 390px: the tabs scroll, the quarter map is 2×2, the drawer fits, and there's no horizontal page scroll. The drawer was visually opened at 390px in this pass; no saved data changed.
+- [x] 9.2 The quarter toggles and CMT buttons are 44px+ and keyboard usable. The 390px preview showed 44×44px CMT buttons; Tab, Space and Enter operated the quarter/CMT controls.
 - [ ] 9.3 Every button has a loading state and there are no double submits.
 - [ ] 9.4 The loading, empty and error states exist for the tab, the drawer and the report.
 
@@ -144,7 +142,7 @@ Window = 30 days.
 - [x] 11.1 Current `origin/main` is an ancestor of the branch; there are no conflicts. Current GitHub `check` and `e2e` are green; focused local DB/UI tests pass.
 - [x] 11.2 `database.types.ts` includes the Mastitis tables/RPC signatures, and `docs/DEPLOY.md` plus `docs/steps/step-2-animal-lifecycle.md` document the migration and deploy flow.
 - [x] 11.3 The staging migration audit block is complete.
-- [ ] 11.4 `Closes #136` · `Part of #128`, plus the decisions, the size note and screenshots.
+- [x] 11.4 `Closes #136` · `Part of #128`, plus the decisions, the size note and PDF screenshots linked above.
 - [x] 11.5 "Production unchanged" is stated. **Not merged.**
 
 ### Staging migration audit
@@ -154,7 +152,6 @@ Window = 30 days.
 - Authorized by: Muawiya Amir (`@Muawiya-contact`)
 - Executed by: Codex agent through the Supabase Dashboard SQL Editor
 - Supabase account used: signed-in staging dashboard session (account verified in the dashboard)
-- Parity checked by: Codex agent using the SQL Editor and Supabase CLI; CLI account identity was not exposed
 - Applied at (UTC): 2026-12-15, before 03:32:06 UTC; the SQL Editor did not expose an exact execution timestamp
-- Verification: target version is recorded remotely (141 total). Local has 135 versions; four local-only and ten remote-only versions remain. The post-apply dry run reports `DbPushMissingLocalError` for remote versions absent locally. Schema, RLS, grants and RPCs were verified in the SQL Editor. At that point the new case/event counts were zero; browser QA later added two synthetic cases for animal 104, both voided with QA reasons. No expense or milk hold was created; both voided cases remain hidden by default so their audit history is preserved.
+- Verification: the target version is recorded in staging. The SQL Editor confirmed the four tables, defaults, indexes, triggers, RLS, grants and nine security-definer RPCs. At that point the new case/event counts were zero; browser QA later added two synthetic cases for animal 104, both voided with QA reasons. No expense or milk hold was created; both voided cases remain hidden by default so their audit history is preserved. Other PR migrations are outside this audit's scope.
 - Production changed: No

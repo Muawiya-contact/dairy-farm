@@ -11,7 +11,7 @@
 - [x] Local `npm run check` passed: 770 tests, scale test, lint (0 errors; 4 existing warnings), TypeScript, and production build. Scale timings from this pass: alerts 314 ms, quarter summary 3 ms, report page 333 ms.
 - [x] Commit `d3c80bff` is deployed to the PR preview. On reload, the profile and top alert both explain the 28-day case gap separately from the one case in the current rolling 30-day view.
 - [x] At 360px, document width remained 360px, the close target measured 44×44px, and the DEMO, Mastitis, and inventory notices stacked without overlap. Closing the synthetic Mastitis alert hid it after reload while the profile repeat alert and case history remained visible.
-- [x] CI `check` and full Playwright `e2e` passed on code/test head `3ead6018`; architecture rules and the Deploy Preview also passed. Earlier CI exposed a mobile Settings selector test issue and two timing-sensitive DOM assertions; the mobile test now taps its custom option, and the UI tests wait for locale/focus effects before asserting.
+- [x] CI `check` and full Playwright `e2e` passed on head `640fee88`; architecture rules and the Deploy Preview also passed. Earlier CI exposed a mobile Settings selector test issue and two timing-sensitive DOM assertions; the mobile test now taps its custom option, and the UI tests wait for locale/focus effects before asserting. This commit updates only the migration audit and requires a fresh check before readiness.
 - [x] The preview had overlapping sticky alerts; the Mastitis warning and inventory alerts now share one sticky stack. The owner E2E flow checks that the Mastitis close button remains usable while both banners exist.
 - [x] `browser-use --doctor` passed. Local Supabase could not start in this environment (`newuidmap: Operation not permitted`), so the isolated Playwright flow runs in CI. No data was seeded into shared staging by the scale test.
 
@@ -68,14 +68,14 @@
 
 ## Level 7 — Regression, migration, and release checks
 
-- [x] `origin/main` (`218d6bd6`) is an ancestor of the branch. `git fetch origin` followed by `git merge origin/main` returned `Already up to date`; fetch/merge again immediately before readiness if new commits are added.
+- [x] `origin/main` (`218d6bd6`) was an ancestor of the branch at the last sync. `git fetch origin` followed by `git merge origin/main` returned `Already up to date`; repeat after this audit update immediately before readiness.
 - [x] `src/lib/database.types.ts`, `docs/DEPLOY.md`, and `docs/steps/step-2-animal-lifecycle.md` include the migration/schema and deploy information.
 - [x] The branch contains one PR migration: `20261213150000_mastitis_quarter_history.sql`. `npx supabase migration list --project-ref dlirssfoazlxzyamsltv` reports that exact version locally and remotely.
 - [x] Staging has additional versions from other open PRs, and the staging-wide dry run cannot be used as a clean whole-branch parity check. Per the owner’s explicit scope direction, those unrelated migrations were not modified, repaired, or applied; only the #164 version is in this audit.
 - [x] Production was not accessed or changed.
-- [x] GitHub `check` and `e2e` passed at code/test head `3ead6018`; the PR body now records the scope, test evidence, and staging migration audit.
-- [ ] Verify the Supabase account used for the earlier staging SQL apply. The Dashboard tab is signed out and the historical account label was not preserved; keep the PR draft until the account audit is verified.
-- [ ] Before marking ready, confirm required checks are green on the latest PR head and run the final fetch/merge with `origin/main`.
+- [x] GitHub `check` and `e2e` passed at head `640fee88`; the PR body records the scope, test evidence, and staging migration audit.
+- [x] The signed-in staging Supabase account was verified in the live Dashboard; the owner confirmed it is the same account used for the earlier migration apply. The email is redacted from this public audit.
+- Readiness gate: after this audit-only commit, confirm required checks are green on the latest PR head and run the final fetch/merge with `origin/main` before marking ready.
 
 ## Manual QA flow for the current preview
 
@@ -99,7 +99,7 @@ This manual flow supplements the automated checks. Native OS share sheets, a phy
 - Staging project: dairy-staging (`dlirssfoazlxzyamsltv`)
 - Authorized by: Muawiya Amir (`@Muawiya-contact`)
 - Executed by: Codex agent through the signed-in Supabase Dashboard SQL Editor (earlier authorized apply; no apply was performed in this QA pass)
-- Supabase account used: a signed-in staging Dashboard SQL Editor session was used during the earlier authorized apply, but its exact account label was not preserved in available audit evidence. The current Dashboard tab shows Sign in, and the read-only Supabase CLI migration-list output does not expose the login identity. Do not infer the historical account from the current browser session.
+- Supabase account used: the live staging Dashboard showed the signed-in account, and the owner confirmed it was the same account used for the earlier authorized apply. The identifying email is redacted from this public QA record.
 - Parity checked by: Codex agent with `npx supabase migration list --project-ref dlirssfoazlxzyamsltv`; exact #164 version matches local and remote. Whole-branch parity is affected by unrelated versions described above.
 - Applied at (UTC): 2026-12-15, before 03:32:06 UTC; SQL Editor did not expose the exact execution timestamp
 - Verification: four new tables, defaults, indexes, triggers, RLS, grants, and nine security-definer RPCs were verified after apply; the target version remains recorded remotely. The DB-wide dry run is blocked by versions from other PRs; no history repair was attempted.

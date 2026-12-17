@@ -19,6 +19,7 @@ beforeEach(() => {
   vi.useFakeTimers();
   route.pathname = "/";
   window.localStorage.removeItem("dairy-sidebar-width");
+  window.localStorage.removeItem("animal-language");
 });
 
 afterEach(() => vi.useRealTimers());
@@ -59,6 +60,7 @@ it("shares sidebar width, resizing, and collapse state across every section", ()
   view.rerender(<AppShell><h1>Janwar</h1></AppShell>);
   expect(content).toHaveClass("max-w-[1536px]");
   expect(sidebar).toHaveStyle({ width: "288px" });
+  expect(screen.getAllByRole("separator", { name: "Sidebar ki chaudai badlein" })).toHaveLength(1);
 
   const resize = screen.getByRole("separator", { name: "Sidebar ki chaudai badlein" });
   fireEvent.keyDown(resize, { key: "ArrowRight" });

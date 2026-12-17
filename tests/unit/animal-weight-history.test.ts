@@ -25,6 +25,29 @@ describe("calf weight history", () => {
     expect(animalWeightChange([])).toEqual({ latest: null, previous: null, change_kg: null });
   });
 
+  it("uses the last reading from the previous date when the latest date has repeat entries", () => {
+    const summary = animalWeightChange(animalWeightHistory([
+      record("dec-12", "2026-12-12", 500),
+      record("dec-14-first", "2026-12-14", 600, "2026-12-14T08:00:00Z"),
+      record("dec-14-latest", "2026-12-14", 600, "2026-12-14T12:00:00Z"),
+    ]));
+
+    expect(summary).toMatchObject({
+      latest: { id: "dec-14-latest", weight_kg: 600, weight_date: "2026-12-14" },
+      previous: { id: "dec-12", weight_kg: 500, weight_date: "2026-12-12" },
+      change_kg: 100,
+    });
+  });
+
+  it("does not treat another entry on the same date as the previous dated weight", () => {
+    const summary = animalWeightChange(animalWeightHistory([
+      record("same-day-first", "2026-12-14", 500, "2026-12-14T08:00:00Z"),
+      record("same-day-latest", "2026-12-14", 600, "2026-12-14T12:00:00Z"),
+    ]));
+
+    expect(summary).toMatchObject({ latest: { weight_kg: 600 }, previous: null, change_kg: null });
+  });
+
   it("builds a bounded chart for one, constant, and long histories", () => {
     expect(animalWeightChart([record("one", "2026-11-01", 30)])).toMatchObject([{ x: 320, y: 110 }]);
     expect(animalWeightChart([record("a", "2026-11-01", 30), record("b", "2026-11-02", 30)]).map(({ y }) => y)).toEqual([110, 110]);

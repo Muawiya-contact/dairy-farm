@@ -5,7 +5,9 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { friendlyError } from "@/lib/errors";
 import { refreshFarmViews } from "@/lib/query-refresh";
-import { removeAnimalPhoto, replaceAnimalPhoto, signedAnimalPhotoUrl } from "@/lib/animal-photos";
+import { removeAnimalPhoto, signedAnimalPhotoUrl } from "@/lib/animal-photos";
+import { uploadProcessedAnimalPhoto } from "@/lib/animal-photo-upload";
+import { ANIMAL_PHOTO_ACCEPT, MAX_PHOTO_SIZE_MB } from "@/lib/animal-photo-policy.mjs";
 import type { Animal, FarmData } from "@/lib/farm-data";
 import { Panel } from "./ui";
 
@@ -20,16 +22,17 @@ export function AnimalProfilePhoto({ animal }: { animal: Animal }) {
     staleTime: 50 * 60 * 1000,
   });
 
-  const updateCachedPhotoPath = (photoPath: string | null) => {
+  const updateCachedPhotoPath = (photoPath: string | null, thumbnailPath: string | null = null) => {
     client.setQueriesData<FarmData>({ queryKey: ["farm-data"] }, (current) => current && ({
       ...current,
-      animals: current.animals.map((row) => row.id === animal.id ? { ...row, photo_path: photoPath } : row),
+      animals: current.animals.map((row) => row.id === animal.id ? { ...row, photo_path: photoPath, photo_thumb_path: thumbnailPath } : row),
     }));
   };
 
   const refreshViews = async () => {
     try {
       await refreshFarmViews(client, "animal");
+      await client.invalidateQueries({ queryKey: ["animal-workspace"] });
       return false;
     } catch {
       return true;
@@ -40,15 +43,20 @@ export function AnimalProfilePhoto({ animal }: { animal: Animal }) {
     if (!file || busy) return;
     setBusy(true); setMessage("");
     try {
-      const result = await replaceAnimalPhoto(animal, file);
-      updateCachedPhotoPath(result.photoPath);
+      const result = await uploadProcessedAnimalPhoto(animal.id, file);
+      updateCachedPhotoPath(result.photoPath, result.thumbnailPath);
       const refreshWarning = await refreshViews();
       const warnings = [
         result.cleanupWarning && "Purani private file ki safai baad mein dobara koshish karein.",
         refreshWarning && "Profile refresh nahi ho saka; naye data ke liye page reload karein.",
       ].filter(Boolean).join(" ");
       setMessage(`Photo save ho gayi.${warnings ? ` ${warnings}` : ""}`);
-    } catch (error) { setMessage(`Photo save nahi hui: ${friendlyError(error)}`); }
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      const reason = code === "SIZE" ? `Photo ${MAX_PHOTO_SIZE_MB} MB ya us se chhoti honi chahiye.`
+        : code === "FORMAT" ? "JPG, PNG, WEBP, GIF, BMP ya HEIC photo chunein." : friendlyError(error);
+      setMessage(`Photo save nahi hui: ${reason}`);
+    }
     finally { setBusy(false); }
   };
 
@@ -76,11 +84,11 @@ export function AnimalProfilePhoto({ animal }: { animal: Animal }) {
       </div>
       <div className="print:hidden grid gap-2">
         <label className="grid gap-1 text-sm font-semibold">Tasveer upload ya tabdeel karein
-          <input type="file" accept="image/jpeg,image/png" aria-label="Tasveer upload karein" disabled={busy}
+          <input type="file" accept={ANIMAL_PHOTO_ACCEPT} aria-label="Tasveer upload karein" disabled={busy}
             onChange={(event) => { void upload(event.currentTarget.files?.[0]); event.currentTarget.value = ""; }}
             className="min-h-11 max-w-full rounded-xl border border-line bg-paper px-2 py-2 text-sm" />
         </label>
-        <p className="text-xs text-muted">Sirf JPEG ya PNG · 5 MB tak</p>
+        <p className="text-xs text-muted">JPG, PNG, WEBP, GIF, BMP ya HEIC · {MAX_PHOTO_SIZE_MB} MB tak</p>
         {animal.photo_path && <button type="button" onClick={() => void remove()} disabled={busy}
           className="min-h-11 justify-self-start rounded-xl border border-line px-3 text-sm font-semibold disabled:opacity-50">Tasveer hata dein</button>}
       </div>

@@ -1,5 +1,7 @@
-import type { Metadata } from "next";
 import { Suspense } from "react";
-import FarmAnimals from "@/components/FarmAnimals";
-export const metadata: Metadata = { title: "Janwar" };
-export default function JanwarPage() { return <Suspense><FarmAnimals /></Suspense>; }
+import AnimalWorkspace from "@/components/AnimalWorkspace";
+import AnimalEntry from "./entry";
+
+export default function JanwarPage() {
+  return <Suspense fallback={<p role="status">Loading…</p>}><AnimalEntry list={<AnimalWorkspace />} /></Suspense>;
+}

@@ -28,7 +28,11 @@ test("ultrasound reminder dismisses for today and an empty result offers a new A
   const profileHref = await reminder.getByRole("link").getAttribute("href");
   await reminder.getByRole("button", { name: "Parh liya", exact: true }).click();
   await page.reload();
-  await page.goto(profileHref!);
+  await page.getByRole("button", { name: /notifications/ }).click();
+  const reloadedReminder = page.getByRole("region", { name: "Farm notifications" }).getByRole("listitem").filter({ hasText: tag }).first();
+  await expect(reloadedReminder).toContainText("Parh liya");
+  await reloadedReminder.getByRole("link").click();
+  await expect(page).toHaveURL(new URL(profileHref!, page.url()).toString());
 
   const reloadedBreeding = section(page, "Nasl kashi aur bachay ki paidaish");
   await reloadedBreeding.getByRole("button", { name: "Record badlein" }).click();

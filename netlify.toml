@@ -4,3 +4,7 @@
 
 [build.environment]
   NODE_VERSION = "22"
+
+[functions]
+  node_bundler = "esbuild"
+  external_node_modules = ["sharp", "heic-decode", "bmp-js"]

@@ -6,6 +6,7 @@ const base = { viewBox: "0 0 24 24", width: 24, height: 24, fill: "none", stroke
 export const CartIcon = (props: Props) => <svg {...base} {...props}><path d="M2 3h3l3 13h11M6 6h15l-2 7H8" /><circle cx="9" cy="20" r="1" /><circle cx="18" cy="20" r="1" /></svg>;
 export const CalendarIcon = (props: Props) => <svg {...base} {...props}><rect x="4" y="5" width="16" height="16" rx="2" /><path d="M8 3v4m8-4v4M4 10h16" /></svg>;
 export const ClockIcon = (props: Props) => <svg {...base} {...props}><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2" /></svg>;
+export const LayersIcon = (props: Props) => <svg {...base} {...props}><path d="m12 2 9 5-9 5-9-5 9-5Z" /><path d="m3 12 9 5 9-5M3 17l9 5 9-5" /></svg>;
 export const EditIcon = (props: Props) => <svg {...base} {...props}><path d="M4 16 16 4l4 4L8 20l-5 1zM13 7l4 4" /></svg>;
 export const GridIcon = (props: Props) => <svg {...base} {...props}><rect x="3" y="3" width="7" height="7" rx="1" /><rect x="14" y="3" width="7" height="7" rx="1" /><rect x="3" y="14" width="7" height="7" rx="1" /><rect x="14" y="14" width="7" height="7" rx="1" /></svg>;
 export const RefreshIcon = (props: Props) => <svg {...base} {...props}><path d="M20 8a8 8 0 0 0-14-2L3 9m0-5v5h5m-4 7a8 8 0 0 0 14 2l3-3m0 5v-5h-5" /></svg>;

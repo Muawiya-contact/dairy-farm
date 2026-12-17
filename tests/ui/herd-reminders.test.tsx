@@ -9,6 +9,10 @@ import type { HerdAlert } from "@/lib/farm-data";
 vi.mock("next/link", () => ({
   default: ({ href, children, ...props }: AnchorHTMLAttributes<HTMLAnchorElement> & { href: string; children: ReactNode }) => <a href={href} {...props}>{children}</a>,
 }));
+vi.mock("@/lib/farm-inventory", async (original) => ({
+  ...(await original<typeof import("@/lib/farm-inventory")>()),
+  getInventoryAlerts: vi.fn(() => Promise.resolve([])),
+}));
 
 const alerts: HerdAlert[] = [
   { alert_kind: "calving", severity: "overdue", due_date: "2026-10-14", animal_id: "animal-1", tag: "C-101", message: "C-101: bachay ki paidaish — 2 din late", days_left: -2 },

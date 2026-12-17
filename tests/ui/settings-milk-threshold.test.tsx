@@ -27,6 +27,7 @@ const settings = {
   reminder_days: 7,
   calving_reminder_days: 30,
   milk_drop_threshold_percent: 20,
+  inventory_expiry_warning_days: 30,
   whatsapp_footer: "Shukriya",
   gyarhwin_reminder_enabled: true,
   hijri_date_adjustment: 0,

@@ -735,6 +735,44 @@ export type Database = {
           },
         ]
       }
+      company_rate_bands: {
+        Row: {
+          adjustment_per_litre: number
+          created_at: string
+          id: string
+          max_value: number
+          metric: string
+          min_value: number
+          rate_id: string
+        }
+        Insert: {
+          adjustment_per_litre: number
+          created_at?: string
+          id?: string
+          max_value: number
+          metric: string
+          min_value: number
+          rate_id: string
+        }
+        Update: {
+          adjustment_per_litre?: number
+          created_at?: string
+          id?: string
+          max_value?: number
+          metric?: string
+          min_value?: number
+          rate_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "company_rate_bands_rate_id_fkey"
+            columns: ["rate_id"]
+            isOneToOne: false
+            referencedRelation: "customer_rates"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       customer_balance_adjustments: {
         Row: {
           id: string
@@ -1421,6 +1459,9 @@ export type Database = {
           amount: number
           created_at: string
           customer_id: string
+          company_fat_percent: number | null
+          company_snf_percent: number | null
+          company_lr: number | null
           delivery_date: string
           id: string
           litres: number
@@ -1431,6 +1472,9 @@ export type Database = {
           amount?: number
           created_at?: string
           customer_id: string
+          company_fat_percent?: number | null
+          company_snf_percent?: number | null
+          company_lr?: number | null
           delivery_date: string
           id?: string
           litres: number
@@ -1441,6 +1485,9 @@ export type Database = {
           amount?: number
           created_at?: string
           customer_id?: string
+          company_fat_percent?: number | null
+          company_snf_percent?: number | null
+          company_lr?: number | null
           delivery_date?: string
           id?: string
           litres?: number
@@ -1727,6 +1774,7 @@ export type Database = {
         Row: {
           account_id: string | null
           amount: number
+          company_bill_id: string | null
           created_at: string
           customer_id: string
           delivery_id: string | null
@@ -1740,6 +1788,7 @@ export type Database = {
         Insert: {
           account_id?: string | null
           amount: number
+          company_bill_id?: string | null
           created_at?: string
           customer_id: string
           delivery_id?: string | null
@@ -1753,6 +1802,7 @@ export type Database = {
         Update: {
           account_id?: string | null
           amount?: number
+          company_bill_id?: string | null
           created_at?: string
           customer_id?: string
           delivery_id?: string | null
@@ -1790,6 +1840,13 @@ export type Database = {
             columns: ["delivery_id"]
             isOneToOne: true
             referencedRelation: "milk_deliveries"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "payments_company_bill_id_fkey"
+            columns: ["company_bill_id"]
+            isOneToOne: true
+            referencedRelation: "company_bills"
             referencedColumns: ["id"]
           },
         ]
@@ -1927,6 +1984,7 @@ export type Database = {
           go_live_date: string
           gyarhwin_reminder_enabled: boolean
           hijri_date_adjustment: number
+          inventory_expiry_warning_days: number
           id: number
           last_backup_at: string | null
           farm_logo_data: string | null
@@ -1951,6 +2009,7 @@ export type Database = {
           go_live_date?: string
           gyarhwin_reminder_enabled?: boolean
           hijri_date_adjustment?: number
+          inventory_expiry_warning_days?: number
           id?: number
           last_backup_at?: string | null
           farm_logo_data?: string | null
@@ -1975,6 +2034,7 @@ export type Database = {
           go_live_date?: string
           gyarhwin_reminder_enabled?: boolean
           hijri_date_adjustment?: number
+          inventory_expiry_warning_days?: number
           id?: number
           last_backup_at?: string | null
           farm_logo_data?: string | null
@@ -2252,6 +2312,22 @@ export type Database = {
           p_ultrasound_override?: string | null
         }
         Returns: string
+      }
+      save_company_rate_chart: {
+        Args: { p_customer: string; p_rate: number; p_effective_from: string; p_bands?: Json }
+        Returns: Json
+      }
+      settle_company_bill_once: {
+        Args: { p_bill_id: string; p_payment_date: string; p_account_id: string }
+        Returns: string
+      }
+      reprice_company_deliveries: {
+        Args: { p_customer: string; p_from: string; p_to: string; p_reason: string }
+        Returns: number
+      }
+      company_statement: {
+        Args: { p_customer: string; p_from: string; p_to: string }
+        Returns: Json
       }
       save_khata_milk_sale: {
         Args: {
@@ -2985,17 +3061,25 @@ export type Database = {
       create_inventory_category_once: { Args: { p_request_id: string; p_name: string; p_description?: string | null }; Returns: string }
       update_inventory_category: { Args: { p_category_id: string; p_revision: number; p_name: string; p_description: string | null; p_active: boolean }; Returns: boolean }
       create_inventory_item_once: { Args: { p_request_id: string; p_name: string; p_category_id: string; p_base_unit: string; p_item_type: string; p_minimum_stock: number; p_opening_quantity?: number; p_opening_unit?: string | null; p_opening_date?: string | null }; Returns: string }
+      create_inventory_item_with_opening_lot: { Args: { p_request_id: string; p_name: string; p_category_id: string; p_base_unit: string; p_item_type: string; p_minimum_stock: number; p_opening_quantity?: number; p_opening_unit?: string | null; p_opening_date?: string | null; p_batch_code?: string | null; p_expiry_date?: string | null }; Returns: string }
       update_inventory_item: { Args: { p_item_id: string; p_revision: number; p_name: string; p_category_id: string; p_base_unit: string; p_item_type: string; p_minimum_stock: number; p_active: boolean }; Returns: boolean }
       record_inventory_purchase: { Args: { p_request_id: string; p_item_id: string; p_quantity: number; p_unit: string; p_unit_rate: number; p_total_amount: number; p_movement_date: string; p_account_id: string; p_expense_category_id: string; p_supplier?: string | null; p_reference?: string | null; p_note?: string | null; p_batch_code?: string | null; p_expiry_date?: string | null }; Returns: string }
-      record_inventory_usage: { Args: { p_request_id: string; p_item_id: string; p_quantity: number; p_unit: string; p_movement_date: string; p_purpose: string; p_staff_id?: string | null; p_note?: string | null }; Returns: string }
-      record_inventory_adjustment: { Args: { p_request_id: string; p_item_id: string; p_quantity: number; p_unit: string; p_direction: number; p_movement_date: string; p_movement_type: string; p_reason: string; p_note?: string | null }; Returns: string }
+      record_inventory_usage: { Args: { p_request_id: string; p_item_id: string; p_quantity: number; p_unit: string; p_movement_date: string; p_purpose: string; p_staff_id?: string | null; p_note?: string | null; p_lot_id?: string | null; p_lot_allocations?: Json | null }; Returns: string }
+      record_inventory_usage_with_lots: { Args: { p_request_id: string; p_item_id: string; p_quantity: number; p_unit: string; p_movement_date: string; p_purpose: string; p_lot_allocations: Json; p_staff_id?: string | null; p_note?: string | null }; Returns: string }
+      record_inventory_adjustment: { Args: { p_request_id: string; p_item_id: string; p_quantity: number; p_unit: string; p_direction: number; p_movement_date: string; p_movement_type: string; p_reason: string; p_note?: string | null; p_lot_allocations?: Json | null; p_batch_code?: string | null; p_expiry_date?: string | null }; Returns: string }
+      record_inventory_adjustment_with_lots: { Args: { p_request_id: string; p_item_id: string; p_quantity: number; p_unit: string; p_direction: number; p_movement_date: string; p_movement_type: string; p_reason: string; p_lot_allocations?: Json | null; p_batch_code?: string | null; p_expiry_date?: string | null; p_note?: string | null }; Returns: string }
+      assign_legacy_stock_to_lot: { Args: { p_request_id: string; p_item_id: string; p_quantity: number; p_batch_code: string; p_expiry_date?: string | null; p_reason: string }; Returns: string }
       record_animal_feed_once: { Args: { p_request_id: string; p_animal_id: string; p_item_id: string; p_quantity: number; p_unit: string; p_feed_date: string; p_note?: string | null }; Returns: string }
       correct_animal_feed_once: { Args: { p_request_id: string; p_feed_entry_id: string; p_item_id: string; p_quantity: number; p_unit: string; p_note?: string | null }; Returns: string }
-      inventory_stock_on: { Args: { p_as_of: string }; Returns: { item_id: string; item_name: string; category_id: string; category_name: string; base_unit: string; item_type: string; minimum_stock: number; active: boolean; current_stock: number; low_stock: boolean; out_of_stock: boolean; last_movement_date: string | null; revision: number }[] }
+      inventory_lot_balances: { Args: { p_as_of: string; p_item_id?: string | null }; Returns: { lot_id: string | null; item_id: string; item_name: string; category_id: string; category_name: string; base_unit: string; received_date: string | null; batch_code: string | null; expiry_date: string | null; is_legacy: boolean; received_quantity: number; remaining_quantity: number; usable_quantity: number; expired_quantity: number; minimum_stock: number; alert_status: string }[] }
+      inventory_alerts: { Args: { p_date?: string | null }; Returns: { alert_id: string; item_id: string; item_name: string; base_unit: string; alert_kind: string; severity: string; total_stock: number; usable_stock: number; expired_stock: number; minimum_stock: number; nearest_expiry: string | null; nearest_expiry_lot: string | null; nearest_state: string | null; expiring_quantity: number; expired_lots: number; expiring_lots: number; is_read: boolean; started_at: string }[] }
+      mark_alerts_seen: { Args: { p_ids: string[] }; Returns: number }
+      inventory_stock_on: { Args: { p_as_of: string; p_item_id?: string | null }; Returns: { item_id: string; item_name: string; category_id: string; category_name: string; base_unit: string; item_type: string; minimum_stock: number; active: boolean; current_stock: number; low_stock: boolean; out_of_stock: boolean; last_movement_date: string | null; revision: number; usable_stock: number; expired_stock: number; nearest_expiry: string | null; nearest_expiry_lot: string | null; nearest_state: string | null; expiring_soon_stock: number; expired_lots: number; expiring_lots: number; usable_out_of_stock: boolean }[] }
       inventory_item_history: { Args: { p_item_id: string; p_from: string; p_to: string }; Returns: { movement_id: string; movement_seq: number; item_id: string; movement_date: string; movement_type: string; quantity_delta: number; entered_quantity: number; entered_unit: string; stock_unit: string; recorded_stock_before: number; recorded_stock_after: number; running_balance_after: number; unit_rate: number | null; total_amount: number | null; account_id: string | null; account_name: string | null; expense_id: string | null; staff_id: string | null; staff_name: string | null; supplier: string | null; reference: string | null; batch_code: string | null; expiry_date: string | null; purpose: string | null; reason: string | null; note: string | null; actor_id: string | null }[] }
       inventory_report_summary: { Args: { p_from: string; p_to: string; p_item_id?: string | null; p_category_id?: string | null }; Returns: { item_id: string; item_name: string; category_id: string; category_name: string; stock_unit: string; active: boolean; minimum_stock: number; opening_stock: number; opening_entries_in: number; purchases_in: number; usage_out: number; adjustment_in: number; adjustment_out: number; wastage_out: number; closing_stock: number; purchase_amount: number; current_stock: number; current_low_stock: boolean; current_out_of_stock: boolean }[] }
       inventory_report_usage_by_staff: { Args: { p_from: string; p_to: string; p_item_id?: string | null; p_category_id?: string | null; p_staff_id?: string | null; p_unassigned?: boolean }; Returns: { item_id: string; item_name: string; category_id: string; category_name: string; stock_unit: string; staff_id: string | null; staff_name: string | null; total_quantity: number; transaction_count: number }[] }
       inventory_report_transactions: { Args: { p_from: string; p_to: string; p_item_id?: string | null; p_category_id?: string | null; p_staff_id?: string | null; p_unassigned?: boolean; p_search?: string | null; p_limit?: number; p_offset?: number }; Returns: { movement_id: string; movement_seq: number; item_id: string; item_name: string; category_id: string; category_name: string; movement_date: string; movement_type: string; quantity_delta: number; entered_quantity: number; entered_unit: string; stock_unit: string; running_balance_after: number; unit_rate: number | null; total_amount: number | null; account_name: string | null; expense_id: string | null; staff_id: string | null; staff_name: string | null; supplier: string | null; reference: string | null; batch_code: string | null; expiry_date: string | null; purpose: string | null; reason: string | null; note: string | null; actor_id: string | null; matched_count: number }[] }
+      inventory_report_lots: { Args: { p_from: string; p_to: string; p_item_id?: string | null; p_category_id?: string | null; p_search?: string | null; p_batch?: string | null; p_expiry_states?: string[] | null; p_limit?: number; p_offset?: number }; Returns: { lot_id: string | null; item_id: string; item_name: string; category_id: string; category_name: string; base_unit: string; received_date: string | null; batch_code: string | null; expiry_date: string | null; is_legacy: boolean; received_quantity: number; used_quantity: number; wasted_quantity: number; remaining_quantity: number; usable_quantity: number; expired_quantity: number; minimum_stock: number; alert_status: string; matched_count: number; remaining_by_unit: Json }[] }
     }
     Enums: {
       [_ in never]: never

@@ -12,6 +12,7 @@ const settings: FarmSettings = {
   ultrasound_days: 35, checkup_days: 75, dry_off_days: 210, calving_days: 270, fresh_days: 60, reminder_days: 7, calving_reminder_days: 30, milk_drop_threshold_percent: 20,
   whatsapp_footer: "Shukriya", gyarhwin_reminder_enabled: true, hijri_date_adjustment: 0,
   eid_fitr_start_date: null, eid_adha_start_date: null,
+  inventory_expiry_warning_days: 30,
 };
 
 it("shows each confirmed Pakistan Eid for exactly three civil days", () => {

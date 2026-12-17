@@ -44,6 +44,10 @@ update customers set default_noon = case name when 'Ahmed' then 2 when 'Bilal Ho
 
 insert into customer_rates (customer_id, rate, effective_from)
 select id, 150, farm_today() - 30 from customers where kind in ('regular','cash','contractor');
+-- Demo company deliveries need a configured reference rate too; the company
+-- bill remains the only Khata income source.
+insert into customer_rates (customer_id, rate, effective_from)
+select id, 180, farm_today() - 30 from customers where kind = 'company';
 
 -- ── Animals ────────────────────────────────────────────────────────
 insert into animals (tag, breed, category, milking_status, source, arrival_date, purchase_date, purchase_price, birth_date)

@@ -4,7 +4,11 @@ import { fixtures, farmMocks, makeFarmData, renderWithQuery } from "./utils";
 import FarmDashboard from "@/components/FarmDashboard";
 
 vi.mock("@/components/FarmObservances", () => ({ FarmObservances: () => null }));
-vi.mock("@/lib/farm-inventory", () => ({ getInventoryStock: vi.fn(() => Promise.resolve([])) }));
+vi.mock("@/lib/farm-inventory", async (original) => ({
+  ...(await original<typeof import("@/lib/farm-inventory")>()),
+  getInventoryAlerts: vi.fn(() => Promise.resolve([])),
+  getInventoryStock: vi.fn(() => Promise.resolve([])),
+}));
 vi.mock("@/lib/farm-dashboard", () => ({ loadDashboardTransactions: vi.fn(() => Promise.resolve([])) }));
 vi.mock("@/lib/reporting", () => ({ loadMilkReportDistributionDaily: vi.fn(() => Promise.resolve([])) }));
 vi.mock("@/lib/financial-report", () => ({ loadFinancialTrends: vi.fn(() => Promise.resolve([])) }));

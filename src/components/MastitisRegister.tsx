@@ -147,6 +147,7 @@ export function MastitisRegister({ animalId, tag, today, active, selected, categ
     const isEditing = mode?.kind === "edit";
     if (!scope) { setError("Kaunsa hissa? lazmi chunein."); return; }
     if (scope === "quarters" && selectedQuarters.length === 0) { setError("Khaas quarter ke liye kam az kam aik quarter chunein."); return; }
+    if (!caseDate) { setError("Case ki tareekh chunein."); return; }
     if (caseDate > today) { setError("Case ki tareekh aaj ya is se pehle chunein."); return; }
     if (isEditing && reason.trim().length < 3) { setError("Tabdeeli ki wajah kam az kam 3 harf ki likhein."); return; }
     const values = new FormData(form);
@@ -181,7 +182,9 @@ export function MastitisRegister({ animalId, tag, today, active, selected, categ
           requestId: mode.requestId, animalId, caseDate, scope, quarters: selectedQuarters, details,
           cost: nextCost, categoryId, accountId, withdrawalStartsOn: withdrawalStart, withdrawalUntil,
         });
-        setNotice("Mastitis case save ho gaya. Health kharcha aik martaba darj hua.");
+        setNotice(nextCost > 0
+          ? "Mastitis case save ho gaya. Kharcha aik martaba darj hua."
+          : "Mastitis case save ho gaya.");
         form.reset(); setScope(""); setSelectedQuarters([]); setCaseDate(today); setCost(0); setHold(false); setHoldUntil("");
         setMode(null);
       }
@@ -310,7 +313,7 @@ export function MastitisRegister({ animalId, tag, today, active, selected, categ
     </div>}
 
     {mode && <div role="dialog" aria-modal="true" aria-labelledby="mastitis-form-heading" className="fixed inset-0 z-[70] flex justify-end bg-ink/40" onMouseDown={(event) => { if (event.target === event.currentTarget && !busy) closeForm(); }}>
-      <form ref={formRef} key={mode.kind === "edit" ? mode.value.id : mode.requestId} onChange={() => { if (error) setError(""); }} onSubmit={(event) => void submit(event)} className="flex h-full w-full max-w-2xl flex-col bg-paper shadow-2xl">
+      <form ref={formRef} key={mode.kind === "edit" ? mode.value.id : mode.requestId} noValidate onChange={() => { if (error) setError(""); }} onSubmit={(event) => void submit(event)} className="flex h-full w-full max-w-2xl flex-col bg-paper shadow-2xl">
         <header className="flex items-start justify-between gap-3 border-b border-line p-4 sm:p-5"><div><h2 id="mastitis-form-heading" className="font-display text-xl font-bold">{mode.kind === "edit" ? "Mastitis case durust karein" : "Naya mastitis case"}</h2><p className="text-sm text-muted">{tag} · Private record · App tashkhees nahi deti</p></div><button type="button" aria-label="Form band karein" disabled={busy} onClick={closeForm} className="grid min-h-11 min-w-11 place-items-center rounded-full border border-line"><X size={18} /></button></header>
         <div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-4 sm:p-5">
           <label className="block text-sm font-semibold">Case ki tareekh<input aria-label="Mastitis case date" type="date" required max={today} value={caseDate} onChange={(event) => setCaseDate(event.target.value)} className={`${field} mt-1`} disabled={busy || mode.kind === "edit"} /></label>
@@ -370,7 +373,7 @@ export function MastitisRegister({ animalId, tag, today, active, selected, categ
     </div>}
 
     {voidTarget && <div role="dialog" aria-modal="true" aria-labelledby="mastitis-void-heading" className="fixed inset-0 z-[80] grid place-items-center bg-ink/40 p-4">
-      <form onSubmit={(event)=>void submitVoid(event)} className="w-full max-w-lg rounded-2xl bg-paper p-4 shadow-2xl sm:p-5">
+      <form noValidate onSubmit={(event)=>void submitVoid(event)} className="w-full max-w-lg rounded-2xl bg-paper p-4 shadow-2xl sm:p-5">
         <div className="flex items-start justify-between gap-3"><div><h2 id="mastitis-void-heading" className="font-display text-xl font-bold">Case void karein</h2><p className="text-sm text-muted">Case history rahegi; linked kharcha baqi rahega.</p></div><button type="button" aria-label="Void band karein" disabled={busy} onClick={()=>setVoidTarget(null)} className="grid min-h-11 min-w-11 place-items-center rounded-full border border-line"><X size={18}/></button></div>
         <label className="mt-4 block text-sm font-semibold">Void ki wajah<input value={voidReason} minLength={3} maxLength={500} onChange={(event)=>setVoidReason(event.target.value)} className={`${field} mt-1`} disabled={busy}/></label>
         {voidTarget.withdrawal && !voidTarget.withdrawal.voided_at && <label className="mt-3 flex min-h-11 items-center gap-2 text-sm font-semibold"><input type="checkbox" checked={voidHold} onChange={(event)=>setVoidHold(event.target.checked)} disabled={busy}/>Is case ka milk hold bhi cancel karein</label>}

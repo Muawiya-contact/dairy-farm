@@ -61,6 +61,19 @@ it("shows the empty register and validates required scope and quarter before sav
   expect(mocks.recordMastitisCase).not.toHaveBeenCalled();
 });
 
+it("shows the Roman Urdu date error when the native required date is cleared", async () => {
+  const user = userEvent.setup();
+  renderWithQuery(<MastitisRegister {...props} />);
+  await user.click(await screen.findByRole("button", { name: "Naya case" }));
+  await user.click(screen.getByRole("radio", { name: /Khaas quarter/ }));
+  await user.click(screen.getByRole("button", { name: /AB · Agla baayan/ }));
+  await user.clear(screen.getByLabelText("Mastitis case date"));
+  await user.click(screen.getByRole("button", { name: "Case save karein" }));
+
+  expect(await screen.findByRole("alert")).toHaveTextContent("Case ki tareekh chunein.");
+  expect(mocks.recordMastitisCase).not.toHaveBeenCalled();
+});
+
 it("lets the quarter controls be selected with Space and Enter", async () => {
   const user = userEvent.setup();
   renderWithQuery(<MastitisRegister {...props} />);
@@ -88,6 +101,19 @@ it("keeps the form open and the typed amount when the paise format is invalid", 
 
   expect(await screen.findByRole("alert")).toHaveTextContent("Valid non-negative number likhein");
   expect(cost).toHaveValue(1.234);
+  expect(mocks.recordMastitisCase).not.toHaveBeenCalled();
+});
+
+it("rejects a negative expense amount with the Roman Urdu validation message", async () => {
+  const user = userEvent.setup();
+  renderWithQuery(<MastitisRegister {...props} />);
+  await user.click(await screen.findByRole("button", { name: "Naya case" }));
+  await user.click(screen.getByRole("radio", { name: /Khaas quarter/ }));
+  await user.click(screen.getByRole("button", { name: /AB · Agla baayan/ }));
+  fireEvent.change(screen.getByRole("spinbutton", { name: "Mastitis case ka kharcha" }), { target: { value: "-1" } });
+  await user.click(screen.getByRole("button", { name: "Case save karein" }));
+
+  expect(await screen.findByRole("alert")).toHaveTextContent("Valid non-negative number likhein");
   expect(mocks.recordMastitisCase).not.toHaveBeenCalled();
 });
 
@@ -126,7 +152,45 @@ it("saves a selected quarter with its CMT and condition, then refreshes the regi
     withdrawalStartsOn: "2026-12-31",
     withdrawalUntil: "2027-01-10",
   }));
+  expect(await screen.findByRole("status")).toHaveTextContent("Mastitis case save ho gaya. Kharcha aik martaba darj hua.");
+});
+
+it("does not claim an expense was recorded when the case cost is zero", async () => {
+  const user = userEvent.setup();
+  renderWithQuery(<MastitisRegister {...props} />);
+
+  await user.click(await screen.findByRole("button", { name: "Naya case" }));
+  await user.click(screen.getByRole("radio", { name: /Khaas quarter/ }));
+  await user.click(screen.getByRole("button", { name: /AB · Agla baayan/ }));
+  await user.click(screen.getByRole("button", { name: "Case save karein" }));
+
+  const status = await screen.findByRole("status");
+  expect(status).toHaveTextContent("Mastitis case save ho gaya.");
+  expect(status).not.toHaveTextContent("Kharcha aik martaba darj hua");
+  expect(mocks.recordMastitisCase).toHaveBeenCalledWith(expect.objectContaining({ cost: 0, categoryId: null, accountId: null }));
+});
+
+it("keeps Save busy and accepts a case only once during a repeated submit", async () => {
+  let finishSave: (caseId: string) => void = () => undefined;
+  mocks.recordMastitisCase.mockImplementationOnce(() => new Promise((resolve) => { finishSave = resolve; }));
+  const user = userEvent.setup();
+  renderWithQuery(<MastitisRegister {...props} />);
+
+  await user.click(await screen.findByRole("button", { name: "Naya case" }));
+  await user.click(screen.getByRole("radio", { name: /Khaas quarter/ }));
+  await user.click(screen.getByRole("button", { name: /AB · Agla baayan/ }));
+  const form = screen.getByRole("dialog").querySelector("form");
+  expect(form).not.toBeNull();
+  fireEvent.submit(form!);
+
+  const saveButton = screen.getByRole("button", { name: "Save ho raha hai…" });
+  expect(saveButton).toBeDisabled();
+  fireEvent.submit(form!);
+  expect(mocks.recordMastitisCase).toHaveBeenCalledOnce();
+
+  finishSave("case-1");
   expect(await screen.findByRole("status")).toHaveTextContent("Mastitis case save ho gaya");
+  expect(mocks.recordMastitisCase).toHaveBeenCalledOnce();
 });
 
 it("uses server pagination for long history and applies sort/void filters", async () => {
@@ -167,6 +231,18 @@ it("submits a versioned correction with a reason and updated quarter value", asy
     caseId: "case-1", expectedVersion: 1, reason: "CMT dobara dekha",
     quarters: [{ quarter: "AB", cmt: "2", condition: "clinical" }],
   })));
+});
+
+it("shows the Roman Urdu correction error for a reason shorter than three characters", async () => {
+  const user = userEvent.setup();
+  mocks.loadMastitisCaseHistory.mockResolvedValue({ items: [savedCase], totalRows: 1, windowCaseCount: 1 });
+  renderWithQuery(<MastitisRegister {...props} />);
+  await user.click(await screen.findByRole("button", { name: "Durust karein" }));
+  await user.type(screen.getByLabelText("Tabdeeli ki wajah"), "ab");
+  await user.click(screen.getByRole("button", { name: "Tabdeeli save karein" }));
+
+  expect(await screen.findByRole("alert")).toHaveTextContent("kam az kam 3 harf");
+  expect(mocks.correctMastitisCase).not.toHaveBeenCalled();
 });
 
 it("shows the corrected quarter, private-field change, reason, actor, and revision badge", async () => {
@@ -218,4 +294,17 @@ it("leaves the milk hold active by default when voiding and keeps its linked exp
     caseId: "case-1", expectedVersion: 1, reason: "Ghalat janwar", voidHold: false,
   }));
   expect(await screen.findByText("Rs 2,400")).toBeInTheDocument();
+});
+
+it("blocks a too-short void reason without calling the write RPC", async () => {
+  const user = userEvent.setup();
+  mocks.loadMastitisCaseHistory.mockResolvedValue({ items: [savedCase], totalRows: 1, windowCaseCount: 1 });
+  renderWithQuery(<MastitisRegister {...props} />);
+
+  await user.click(await screen.findByRole("button", { name: "Void karein" }));
+  await user.type(screen.getByLabelText("Void ki wajah"), "ab");
+  await user.click(screen.getByRole("button", { name: "Case void karein" }));
+
+  expect(await screen.findByRole("alert")).toHaveTextContent("kam az kam 3 harf");
+  expect(mocks.voidMastitisCase).not.toHaveBeenCalled();
 });

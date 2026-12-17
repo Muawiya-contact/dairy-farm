@@ -239,7 +239,6 @@ const messages: [RegExp, string][] = [
   [/INVENTORY_COUNT_LINE_INVALID/i, "Asal miqdar zero ya us se zyada honi chahiye aur 6 decimal places tak ho sakti hai."],
   [/INVENTORY_COUNT_LINE_NOT_FOUND|INVENTORY_COUNT_NOT_FOUND/i, "Yeh ginti ya line ab mojood nahi. Page refresh karke dobara kholein."],
   [/INVENTORY_REQUEST_CHANGED|INVENTORY_REQUEST_REQUIRED/i, "Request dobara submit karne se pehle stock ginti refresh karke check karein."],
-  [/MONTH_LOCKED/i, "Is mahine ka hisaab band hai. Ginti post karne ke liye malik se rabta karein."],
   [/INVENTORY_STOCKTAKE_STALE/i, "Ginti ke dauran stock movement ya naya item darj hua. Ginti radd karke taza stock se dobara shuru karein."],
   [/INVENTORY_STOCKTAKE_REASON_REQUIRED/i, "Jis item ki ginti ledger se mukhtalif hai, us ki wajah kam az kam 3 haroof mein likhein."],
   [/INVENTORY_STOCKTAKE_COUNTS_MISSING/i, "Finalize karne se pehle har item ki asal miqdar likhein; zero stock ke liye 0 darj karein."],

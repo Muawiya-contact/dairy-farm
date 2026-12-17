@@ -9,8 +9,7 @@ import { friendlyError } from "@/lib/errors";
 import { litres, rs } from "@/lib/format";
 import { isReportDateRange } from "@/lib/reporting";
 import {
-  buildFinalReportAnalytics, finalReportExportSections, finalReportRange, loadFinalReport,
-  milkReconciliationVariance, type FinalReportPreset,
+  finalReportExportSections, finalReportRange, loadFinalReport, type FinalReportPreset,
 } from "@/lib/final-report";
 import { buildPdfReport, buildXlsx, downloadBlob, type PdfSection } from "@/lib/export-data";
 import { flattenFinancialExport } from "@/lib/financial-report";
@@ -59,7 +58,6 @@ export default function FinalReport() {
   const validRange = isReportDateRange(from, to, today);
   const report = useQuery({ queryKey: ["final-report", from, to], enabled: validRange, queryFn: () => loadFinalReport(from, to) });
   const data = validRange ? report.data : undefined;
-  const analytics = data ? buildFinalReportAnalytics(data, from, to) : undefined;
   const financial = data?.financial;
   const summary = financial?.period.summary;
   const milk = data?.milk;
@@ -73,13 +71,6 @@ export default function FinalReport() {
     ...day.waste_details.map((detail) => ({ ...detail, date: day.report_date, kind: "Zaya / kharab" })),
   ]) ?? [];
   const cashBankClosing = data?.cashPosition.closing_cash_bank_balance ?? null;
-  const milkVariance = milk ? milkReconciliationVariance({
-    opening_litres: milk.totals.opening_litres, produced_litres: milk.totals.produced_litres,
-    khata_litres: milk.totals.khata_litres, cash_litres: milk.totals.cash_litres,
-    free_litres: milk.totals.free_litres, farm_use_litres: milk.totals.farm_use_litres,
-    wasted_litres: milk.totals.wasted_litres, remaining_litres: milk.totals.closing_litres,
-  }) : 0;
-  const dailyWarnings = milk?.daily.filter((row) => milkReconciliationVariance(row) !== 0) ?? [];
   const totalExpenses = (summary?.farm_expenses ?? 0) + (summary?.home_expenses ?? 0);
   const hasSavedActivity = Boolean(data && (
     milk!.daily.length || financial!.period.customers.length || financial!.period.expenses.length
@@ -229,45 +220,6 @@ export default function FinalReport() {
             </Panel>
           </aside>
         </div>
-
-        <Panel title="Farm munafa / nuqsan">
-          <p className="mb-3 text-sm text-muted">Yeh Financial Report ka saved database result hai. Cash sale receipts aur customer billing ko dobara income mein add nahi kiya; owner transfer operating income ya expense nahi.</p>
-          <dl className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
-            {[["Milk / company billed", rs(summary!.milk_income)], ["Doosri aamdani", rs(summary!.other_income)], ["Farm kharcha", `− ${rs(summary!.farm_expenses)}`], ["Net munafa / nuqsan", rs(summary!.profit)]].map(([label, value]) => <div key={label} className="rounded-xl bg-ground p-3"><dt className="text-sm text-muted">{label}</dt><dd className="mt-1 font-bold">{value}</dd></div>)}
-          </dl>
-          <p className="mt-3 text-sm">Home / personal expenses: {rs(summary!.home_expenses)} · Customer collections: {rs(summary!.cash_collected)}.</p>
-          <Link href={`/reports/financial/?from=${from}&to=${to}`} className="mt-2 inline-flex min-h-11 items-center font-semibold text-berseem underline">Financial Report kholein →</Link>
-        </Panel>
-
-        <Panel title="Doodh ka stock milan">
-          <p className="mb-3 text-sm text-muted">Shuru ka stock + paidawar = destinations + closing stock. Missing data ko income ya munafa nahi maana gaya.</p>
-          <dl className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
-            {[["Shuru ka stock", litres(milk!.totals.opening_litres)], ["Paidawar", litres(milk!.totals.produced_litres)], ["Destinations", litres(milk!.totals.allocated_litres)], ["Aakhir ka stock", litres(milk!.totals.closing_litres)], ["Milan ka farq", litres(milkVariance)]].map(([label, value]) => <div key={label} className="rounded-xl bg-ground p-3"><dt className="text-sm text-muted">{label}</dt><dd className="font-bold">{value}</dd></div>)}
-          </dl>
-          {milkVariance !== 0 && <p role="alert" className="mt-3 rounded-xl border border-udhaar/40 bg-udhaar/5 p-3 text-sm text-udhaar">Milk balance mein {litres(milkVariance)} ka farq hai. Yeh missing entry ya correction ho sakti hai; ise misconduct na samjhein. <Link className="font-semibold underline" href={`/reports/milk/?from=${from}&to=${to}`}>Milk Report mein records dekhein</Link>.</p>}
-          {milkVariance === 0 && <p role="status" className="mt-3 text-sm text-berseem-deep">Chuni hui muddat ka doodh balance mil raha hai.</p>}
-          {dailyWarnings.length > 0 && <p className="mt-2 text-sm text-muted">{dailyWarnings.length} roz ka variance report mein maujood hai; tafseel Milk Report mein dekhein.</p>}
-        </Panel>
-
-        {analytics && <details className="rounded-2xl border border-line bg-paper p-4 sm:p-5">
-          <summary className="min-h-11 cursor-pointer font-display text-lg font-bold">Farm Analytics: trend aur rankings</summary>
-          <p className="mt-2 text-sm text-muted">{analytics.trendBucket === "month" ? "Maahwar" : "Rozana"} comparison, saved production aur financial database totals par mabni hai.</p>
-          <div className="mt-4 grid gap-4 lg:grid-cols-2">
-            <section><h3 className="font-semibold">{analytics.trendBucket === "month" ? "Maahwar trend" : "Rozana trend"}</h3>
-              {analytics.trends.length ? <ul className="mt-2 space-y-2">{analytics.trends.map((row) => <li key={row.bucket_start} className="rounded-xl bg-ground p-3 text-sm"><strong>{analytics.trendBucket === "month" ? formatMonth(row.bucket_start) : formatDay(row.bucket_start)}</strong><div className="mt-1 flex flex-wrap gap-x-4 gap-y-1"><span>Milk {litres(row.produced_litres)}</span><span>Sold {litres(row.sold_litres)}</span><span>Income {rs(row.total_income)}</span><span>Farm expense {rs(row.farm_expenses)}</span><span>Net {rs(row.net_profit)}</span></div></li>)}</ul> : <p className="mt-2 text-sm text-muted">Trend data nahi mila.</p>}
-            </section>
-            <div className="grid gap-4 sm:grid-cols-2">
-              <section><h3 className="font-semibold">Top billed customers</h3>{analytics.topCustomers.length ? <ol className="mt-2 space-y-2 text-sm">{analytics.topCustomers.map((row) => <li key={row.customer_id} className="flex justify-between gap-2"><Link className="truncate text-berseem underline" href={`/reports/customer/?id=${encodeURIComponent(row.customer_id)}&from=${from}&to=${to}`}>{row.name}</Link><strong>{rs(row.charges)}</strong></li>)}</ol> : <p className="mt-2 text-sm text-muted">Customer billing nahi mili.</p>}</section>
-              <section><h3 className="font-semibold">Top recorded animals</h3>{analytics.topAnimals.length ? <ol className="mt-2 space-y-2 text-sm">{analytics.topAnimals.map((row) => <li key={row.animal_id ?? row.tag} className="flex justify-between gap-2"><span className="truncate">{row.tag}{row.name ? ` · ${row.name}` : ""}</span><strong>{litres(row.total_litres)}</strong></li>)}</ol> : <p className="mt-2 text-sm text-muted">Animal-wise shifts nahi mile.</p>}{analytics.averageRecordedAnimalDayLitres !== null && <p className="mt-2 text-xs text-muted">Recorded animal-day average: {litres(analytics.averageRecordedAnimalDayLitres)} · {analytics.recordedAnimalDays} days</p>}</section>
-            </div>
-          </div>
-          <p className="mt-4 text-sm text-muted">Cost aur profit per litre abhi available nahi: feed use ki cost auditable tareeqay se milk production se linked nahi. Total-only shifts ko animals ke naam nahi lagaya.</p>
-        </details>}
-
-        <Panel title="Owner deposits aur withdrawals">
-          <div className="grid gap-2 sm:grid-cols-3"><div><span className="block text-sm text-muted">Deposits</span><strong>{rs(data.ownerTransfers.total_deposits)}</strong></div><div><span className="block text-sm text-muted">Withdrawals</span><strong>{rs(data.ownerTransfers.total_withdrawals)}</strong></div><div><span className="block text-sm text-muted">Net movement</span><strong>{rs(data.ownerTransfers.net_amount)}</strong></div></div>
-          <Link href={`/reports/accounts/?from=${from}&to=${to}`} className="mt-2 inline-flex min-h-11 items-center font-semibold text-berseem underline">Accounts Report mein tafseel →</Link>
-        </Panel>
 
         {status && <p role={status.startsWith("Report file nahi") ? "alert" : "status"} className="no-print text-sm text-berseem-deep">{status}</p>}
         {!hasSavedActivity && <Panel title="Is muddat mein koi record nahi"><p className="text-sm text-muted">Chuni hui muddat mein saved doodh, Khata, kharcha, income ya owner movement ka record nahi mila. Khali report export ki ja sakti hai.</p></Panel>}

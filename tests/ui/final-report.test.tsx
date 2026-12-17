@@ -97,6 +97,10 @@ it("shows the master report with saved milk, Khata, expense, profit, and cash-fl
   expect(screen.getByRole("heading", { name: "Kharcha (akhrajaat)" })).toBeInTheDocument();
   expect(screen.getByRole("heading", { name: /Cash flow/ })).toBeInTheDocument();
   expect(screen.getByText("Cash baqaya (cash + bank)").parentElement).toHaveTextContent("Rs 1,000");
+  expect(screen.queryByRole("heading", { name: "Farm munafa / nuqsan" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("heading", { name: "Doodh ka stock milan" })).not.toBeInTheDocument();
+  expect(screen.queryByText("Farm Analytics: trend aur rankings")).not.toBeInTheDocument();
+  expect(screen.queryByRole("heading", { name: "Owner deposits aur withdrawals" })).not.toBeInTheDocument();
   expect(screen.getByRole("link", { name: "Milk Report kholein →" })).toHaveAttribute("href", expect.stringContaining("/reports/milk?from="));
   expect(screen.getByText(/Rate database se available nahi; andaza nahi lagaya/)).toBeInTheDocument();
 });

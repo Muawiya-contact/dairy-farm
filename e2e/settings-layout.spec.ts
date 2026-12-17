@@ -445,10 +445,15 @@ test("account drawer creates an account and confirms opening-balance edits", asy
   const dialog = page.getByRole("dialog", { name: "Naya account" });
   await expect(dialog.locator("select")).toHaveCount(0);
   const kindSelect = dialog.getByRole("combobox", { name: "Account qism" });
-  await kindSelect.press("ArrowDown");
-  await expect(kindSelect).toHaveAttribute("aria-expanded", "true");
-  await kindSelect.press("ArrowDown");
-  await kindSelect.press("Enter");
+  if (info.project.name === "mobile") {
+    await kindSelect.click();
+    await dialog.getByRole("option", { name: "Person", exact: true }).click();
+  } else {
+    await kindSelect.press("ArrowDown");
+    await expect(kindSelect).toHaveAttribute("aria-expanded", "true");
+    await kindSelect.press("ArrowDown");
+    await kindSelect.press("Enter");
+  }
   await expect(kindSelect).toContainText("Person");
   await dialog.getByRole("textbox", { name: "Account ka naam" }).fill(name);
   await dialog.getByRole("spinbutton", { name: /Shuru ka baqaya/ }).fill("125");

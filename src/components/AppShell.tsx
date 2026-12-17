@@ -120,6 +120,11 @@ export default function AppShell({ children }: { children: ReactNode }) {
     // Capture the user's current app-menu preference only when entering/leaving Settings.
     // eslint-disable-next-line react-hooks/exhaustive-deps -- Sidebar state is intentionally sampled at route transition.
   }, [isSettingsPage]);
+  const toggleSidebar = () => {
+    const next = !sidebarCollapsed;
+    setSidebarCollapsed(next);
+    if (isSettingsPage) sidebarBeforeSettings.current = next;
+  };
   // Start with the server-safe width, then restore the user's saved preference
   // after hydration. Reading storage during initial render makes Next retain the
   // server default on a full reload.
@@ -229,7 +234,7 @@ export default function AppShell({ children }: { children: ReactNode }) {
             aria-expanded={!sidebarCollapsed}
             aria-controls="desktop-main-nav"
             title={sidebarCollapsed ? "Menu dikhayein" : "Menu chhupayein"}
-            onClick={() => setSidebarCollapsed((value) => !value)}
+            onClick={toggleSidebar}
             className="flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-xl border border-line text-berseem hover:bg-berseem-soft"
           >
             <BackIcon width={18} height={18} className={sidebarCollapsed ? "rotate-180" : undefined} />

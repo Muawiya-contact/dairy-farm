@@ -82,6 +82,8 @@ it("validates company base rates, quality ranges, decimal adjustments, and overl
     { metric: "fat_percent", min_value: "3.5", max_value: "5", adjustment_per_litre: "2" },
   ]) }), today, "2026-10-01")).toThrow(/overlap/);
   expect(() => parseCompanyRateChart(form({ ...base, bands: JSON.stringify([{ metric: "lr", min_value: "0", max_value: "51", adjustment_per_litre: "1" }]) }), today, "2026-10-01")).toThrow(/had/);
+  expect(() => parseCompanyRateChart(form({ ...base, bands: JSON.stringify([{ metric: "fat_percent", min_value: "3", max_value: "4", adjustment_per_litre: "-180.50" }]) }), today, "2026-10-01")).toThrow(/laagu rate/);
+  expect(() => parseCompanyRateChart(form({ ...base, bands: JSON.stringify([{ metric: "fat_percent", min_value: "3", max_value: "4", adjustment_per_litre: "1.001" }]) }), today, "2026-10-01")).toThrow(/do decimal/);
   expect(() => parseCompanyRateChart(form({ ...base, bands: "not-json" }), today, "2026-10-01")).toThrow(/dobara/);
 });
 

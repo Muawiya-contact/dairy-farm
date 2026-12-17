@@ -11,6 +11,7 @@ import type { Database } from "./database.types";
 import type { MilkShiftConfig, MilkShiftName } from "./milk-shifts";
 import type { MilkDispositionInput } from "./milk-entry";
 import type { MilkQuality } from "./milk-quality";
+import { normalizeCompanyStatement, type CompanyStatement } from "./company-statement";
 
 export type Animal = {
   id: string; tag: string; name: string | null; species: "cow" | "buffalo";
@@ -295,7 +296,10 @@ export function companyRateQuote(
   const values = { fat_percent: quality?.fat_percent ?? null, snf_percent: quality?.snf_percent ?? null, lr: quality?.lr ?? null };
   const adjustment = data.companyRateBands.filter((band) => band.rate_id === rate.id).reduce((total, band) => {
     const value = values[band.metric];
-    return value != null && value >= band.min_value && value < band.max_value ? total + band.adjustment_per_litre : total;
+    const metricMax = band.metric === "fat_percent" ? 15 : band.metric === "snf_percent" ? 20 : 50;
+    return value != null && value >= band.min_value
+      && (value < band.max_value || (band.max_value === metricMax && value === metricMax))
+      ? total + band.adjustment_per_litre : total;
   }, 0);
   const quoted = Math.round((rate.rate + adjustment + Number.EPSILON) * 100) / 100;
   return quoted > 0 && quoted <= 1000000 ? quoted : 0;
@@ -514,20 +518,45 @@ export async function saveCustomerRate(customerId: string, rate: number, effecti
 }
 
 export type CompanyRateBandInput = Pick<CompanyRateBand, "metric" | "min_value" | "max_value" | "adjustment_per_litre">;
+export type CompanyRateChartSave = { rateId: string; backfilledCount: number; lockedSkippedCount: number };
 export async function saveCompanyRateChart(customerId: string, rate: number, effectiveFrom: string, bands: CompanyRateBandInput[]) {
-  const { data, error } = await getSupabase().rpc("save_company_rate_chart" as never, {
+  const { data, error } = await getSupabase().rpc("save_company_rate_chart", {
     p_customer: customerId, p_rate: rate, p_effective_from: effectiveFrom, p_bands: bands,
-  } as never);
+  });
   if (error) throw error;
-  return data as unknown as string;
+  if (!data || typeof data !== "object" || Array.isArray(data)) throw new TypeError("COMPANY_RATE_SAVE_RESULT_INVALID");
+  const result = data as Record<string, unknown>;
+  const rateId = result.rate_id;
+  const backfilledCount = Number(result.backfilled_count);
+  const lockedSkippedCount = Number(result.locked_skipped_count);
+  if (typeof rateId !== "string" || !Number.isInteger(backfilledCount) || !Number.isInteger(lockedSkippedCount)) {
+    throw new TypeError("COMPANY_RATE_SAVE_RESULT_INVALID");
+  }
+  return { rateId, backfilledCount, lockedSkippedCount } satisfies CompanyRateChartSave;
 }
 
 export async function settleCompanyBill(billId: string, paymentDate: string, accountId: string) {
-  const { data, error } = await getSupabase().rpc("settle_company_bill_once" as never, {
+  const { data, error } = await getSupabase().rpc("settle_company_bill_once", {
     p_bill_id: billId, p_payment_date: paymentDate, p_account_id: accountId,
-  } as never);
+  });
   if (error) throw error;
-  return data as unknown as string;
+  return data;
+}
+
+export async function repriceCompanyDeliveries(customerId: string, from: string, to: string, reason: string): Promise<number> {
+  const { data, error } = await getSupabase().rpc("reprice_company_deliveries", {
+    p_customer: customerId, p_from: from, p_to: to, p_reason: reason,
+  });
+  if (error) throw error;
+  return data;
+}
+
+export async function loadCompanyStatement(customerId: string, from: string, to: string): Promise<CompanyStatement> {
+  const { data, error } = await getSupabase().rpc("company_statement", {
+    p_customer: customerId, p_from: from, p_to: to,
+  }).abortSignal(AbortSignal.timeout(30_000));
+  if (error) throw error;
+  return normalizeCompanyStatement(data);
 }
 
 export async function recordHealthEvent(input: {

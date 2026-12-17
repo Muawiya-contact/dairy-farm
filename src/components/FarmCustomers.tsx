@@ -8,9 +8,11 @@ import { useSearchParams } from "next/navigation";
 import { UI_TEXT } from "@/lib/text";
 import { noonEnabledOn } from "@/lib/milk-shifts";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useFarmAccess } from "@/lib/farm-access";
+import { CompanyRateBandFields } from "@/components/CompanyRateBandFields";
 import {
-  amount, createCustomer, customerMonthReport, customerRate, finalizeCustomerKhata, getCustomerClosureHistory, insertRow, money, recordCustomerBalanceAdjustment, recordCustomerPayment,
-  reopenCustomerKhata, saveCompanyRateChart, saveCustomerRate, settleCompanyBill, updateCustomerProfile,
+  amount, createCustomer, customerMonthReport, customerRate, finalizeCustomerKhata, getCustomerClosureHistory, insertRow, loadCompanyStatement, money, recordCustomerBalanceAdjustment, recordCustomerPayment,
+  reopenCustomerKhata, repriceCompanyDeliveries, saveCompanyRateChart, saveCustomerRate, settleCompanyBill, updateCustomerProfile,
   useFarmData, compareCustomers, type Customer, type FarmData, type Payment,
 } from "@/lib/farm-data";
 import {
@@ -22,7 +24,6 @@ import {
   customerPeriodStatementMessage, documentFilename, milkReceiptLine, receiptMessage,
   prepareCustomerPdf, shareCustomerPdf, statementLines, statementMessage,
 } from "@/lib/customer-documents";
-import { buildCompanyStatement } from "@/lib/company-statement";
 import { whatsappChatUrl, whatsappNumber } from "@/lib/phone";
 import { downloadBlob } from "@/lib/export-data";
 import { addDays, formatDay, formatMonth } from "@/lib/dates";
@@ -67,27 +68,7 @@ type Save = (action: () => Promise<void>, message: string, refreshLedger?: boole
 type PdfAction = "download" | "share";
 type CustomerTab = "summary" | "ledger" | "milk" | "payments" | "rate" | "changes";
 type CustomerPeriod = "day" | "week" | "month" | "year" | "all";
-type CustomerDrawerKind = "payment" | "adjustment" | "rate" | "profile" | "discount" | "company-bill" | "company-settlement" | "pdf-no-phone";
-
-function CompanyRateBandFields() {
-  const [rows, setRows] = useState<{ metric: "fat_percent" | "snf_percent" | "lr"; min_value: string; max_value: string; adjustment_per_litre: string }[]>([]);
-  const bands = rows.filter((row) => row.min_value || row.max_value || row.adjustment_per_litre);
-  const control = "min-h-11 w-full min-w-0 rounded-xl border border-line bg-paper px-2 text-sm";
-  return <section className="grid gap-2 rounded-xl bg-ground p-3">
-    <input type="hidden" name="bands" value={JSON.stringify(bands)} />
-    <div><h3 className="font-semibold">Optional quality rate bands</h3><p className="text-xs text-muted">Matching Fat, SNF, and LR adjustments add to the base rate. Range includes the lower value and excludes the upper value.</p></div>
-    {rows.map((row, index) => <div key={index} className="grid grid-cols-2 gap-2 rounded-lg border border-line bg-paper p-2 sm:grid-cols-[1fr_1fr_1fr_1fr_auto]">
-      <label className="col-span-2 text-xs font-semibold sm:col-span-1">Quality<select aria-label={`Quality metric ${index + 1}`} className={control} value={row.metric} onChange={(event) => setRows((current) => current.map((item, at) => at === index ? { ...item, metric: event.target.value as typeof item.metric } : item))}>
-        <option value="fat_percent">Fat %</option><option value="snf_percent">SNF %</option><option value="lr">LR</option>
-      </select></label>
-      <label className="text-xs font-semibold">Min<input aria-label={`Band minimum ${index + 1}`} type="number" min="0" step="0.01" className={control} value={row.min_value} onChange={(event) => setRows((current) => current.map((item, at) => at === index ? { ...item, min_value: event.target.value } : item))} /></label>
-      <label className="text-xs font-semibold">Max<input aria-label={`Band maximum ${index + 1}`} type="number" min="0.01" step="0.01" className={control} value={row.max_value} onChange={(event) => setRows((current) => current.map((item, at) => at === index ? { ...item, max_value: event.target.value } : item))} /></label>
-      <label className="text-xs font-semibold">Adjustment (Rs/L)<input aria-label={`Rate adjustment ${index + 1}`} type="number" step="0.01" className={control} value={row.adjustment_per_litre} onChange={(event) => setRows((current) => current.map((item, at) => at === index ? { ...item, adjustment_per_litre: event.target.value } : item))} /></label>
-      <button type="button" aria-label={`Remove quality band ${index + 1}`} className="min-h-11 rounded-lg border border-line px-3 font-semibold" onClick={() => setRows((current) => current.filter((_, at) => at !== index))}>×</button>
-    </div>)}
-    <button type="button" disabled={rows.length >= 20} onClick={() => setRows((current) => [...current, { metric: "fat_percent", min_value: "", max_value: "", adjustment_per_litre: "" }])} className="min-h-11 justify-self-start rounded-lg border border-line px-3 text-sm font-semibold disabled:opacity-50">+ Quality band</button>
-  </section>;
-}
+type CustomerDrawerKind = "payment" | "adjustment" | "rate" | "profile" | "discount" | "company-bill" | "company-settlement" | "company-reprice" | "pdf-no-phone";
 
 function CustomerActionDrawer({ title, onClose, children, footer }: {
   title: string; onClose: () => void; children: ReactNode; footer: (requestClose: () => void) => ReactNode;
@@ -179,6 +160,8 @@ function CustomerDetail({ data, customer, save, busy, success, initialFrom, init
   initialFrom?: string; initialTo?: string; initialTab?: CustomerTab; initialPeriod?: CustomerPeriod; initialMonth?: string;
 }) {
   const c = customer;
+  const access = useFarmAccess();
+  const canManageCompany = access.role === "admin";
   const safeMonth = initialMonth && /^\d{4}-(0[1-9]|1[0-2])$/.test(initialMonth) && initialMonth <= data.today.slice(0, 7)
     ? initialMonth : data.today.slice(0, 7);
   const [month, setMonth] = useState(safeMonth);
@@ -202,6 +185,11 @@ function CustomerDetail({ data, customer, save, busy, success, initialFrom, init
   const [periodTo, setPeriodTo] = useState(safeInitialRange ? initialTo! : initialPeriodEnd);
   const [activeDrawer, setActiveDrawer] = useState<CustomerDrawerKind | null>(null);
   const [settlementBillId, setSettlementBillId] = useState("");
+  const [rateEffectiveDate, setRateEffectiveDate] = useState(data.today);
+  const [rateValue, setRateValue] = useState(String(data.settings.default_milk_rate));
+  const [repriceFrom, setRepriceFrom] = useState(afterOpening(`${safeMonth}-01`));
+  const [repriceTo, setRepriceTo] = useState(data.today);
+  const [companyActionMessage, setCompanyActionMessage] = useState("");
   const [menuOpen, setMenuOpen] = useState(false);
   const [pdfMenuOpen, setPdfMenuOpen] = useState(false);
   const [rangeOpen, setRangeOpen] = useState(false);
@@ -271,11 +259,23 @@ function CustomerDetail({ data, customer, save, busy, success, initialFrom, init
   useEffect(() => { setRecentReceipt(null); }, [c.id]);
   const rate = customerRate(data, c.id);
   const ledger = statementLines(data, c.id, month);
-  const companyStatement = useMemo(() => c.kind !== "company" ? null : buildCompanyStatement({
-    customerId: c.id, from: periodFrom, to: periodTo, deliveries: data.deliveries, rates: data.rates,
-    bills: data.companyBills, payments: data.payments,
-    accountNames: new Map(data.accounts.map((account) => [account.id, account.name])),
-  }), [c.id, c.kind, periodFrom, periodTo, data.deliveries, data.rates, data.companyBills, data.payments, data.accounts]);
+  const companyStatementQuery = useQuery({
+    queryKey: ["company-statement", c.id, periodFrom, periodTo],
+    queryFn: () => loadCompanyStatement(c.id, periodFrom, periodTo),
+    enabled: c.kind === "company" && canManageCompany && validPeriod,
+  });
+  const companyStatement = c.kind === "company" ? companyStatementQuery.data ?? null : null;
+  const selectedCompanyRate = c.kind === "company"
+    ? data.rates.find((item) => item.customer_id === c.id && item.effective_from === rateEffectiveDate)
+    : undefined;
+  const selectedCompanyRateId = selectedCompanyRate?.id;
+  const selectedCompanyBands = useMemo(() => {
+    if (!selectedCompanyRateId) return [];
+    return data.companyRateBands.filter((band) => band.rate_id === selectedCompanyRateId).map((band) => ({
+      metric: band.metric, min_value: String(band.min_value), max_value: String(band.max_value),
+      adjustment_per_litre: String(band.adjustment_per_litre),
+    }));
+  }, [selectedCompanyRateId, data.companyRateBands]);
   const noonLitres = ledger.filter((line) => line.detail === "Dopehr doodh").reduce((sum, line) => sum + (line.litres ?? 0), 0);
   const phone = whatsappNumber(c.phone);
   const wa = report ? whatsappChatUrl(c.phone, statementMessage(data.settings, c, month, report, noonLitres)) : null;
@@ -343,6 +343,13 @@ function CustomerDetail({ data, customer, save, busy, success, initialFrom, init
   }, [c.active]);
   const openDrawer = (drawer: CustomerDrawerKind) => {
     if (drawer === "payment") { setPaymentAmount(""); setPaymentAmountError(""); setPaymentMethod("cash"); }
+    if (drawer === "rate") {
+      setRateEffectiveDate(data.today);
+      setRateValue(String(customerRate(data, c.id, data.today) || data.settings.default_milk_rate));
+    }
+    if (drawer === "company-reprice") {
+      setRepriceFrom(afterOpening(`${month}-01`)); setRepriceTo(data.today);
+    }
     setActiveDrawer(drawer);
   };
   const onProfile = (event: FormEvent<HTMLFormElement>) => {
@@ -476,15 +483,23 @@ function CustomerDetail({ data, customer, save, busy, success, initialFrom, init
   const onRate = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const values = new FormData(event.currentTarget);
+    let chartSave: Awaited<ReturnType<typeof saveCompanyRateChart>> | null = null;
     void save(async () => {
       if (c.kind === "company") {
         const chart = parseCompanyRateChart(values, data.today, c.opening_date);
-        await saveCompanyRateChart(c.id, chart.rate, chart.date, chart.bands);
+        chartSave = await saveCompanyRateChart(c.id, chart.rate, chart.date, chart.bands);
         return;
       }
       const input = parseCustomerRate(values, data.today, c.opening_date);
       await saveCustomerRate(c.id, input.rate, input.date);
-    }, "Naya rate schedule save ho gaya.", true).then((saved) => { if (saved) setActiveDrawer(null); });
+    }, "Naya rate schedule save ho gaya.", true).then((saved) => {
+      if (!saved) return;
+      setActiveDrawer(null);
+      if (chartSave) {
+        const result = chartSave as Awaited<ReturnType<typeof saveCompanyRateChart>>;
+        setCompanyActionMessage(`Rate chart save ho gaya. ${result.backfilledCount} purani deliveries update hui${result.lockedSkippedCount ? `; ${result.lockedSkippedCount} locked-month deliveries mehfooz reh kar skip hui` : ""}.`);
+      }
+    });
   };
   const onCompanyBill = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -511,6 +526,26 @@ function CustomerDetail({ data, customer, save, busy, success, initialFrom, init
     if (!account || account.opening_date > date) { void save(async () => { throw new RangeError("Is tareekh ke liye active cash ya bank account chunein."); }, ""); return; }
     void save(async () => { await settleCompanyBill(bill.id, date, account.id); }, "Company bill ki wusooli darj ho gayi.", true)
       .then((saved) => { if (saved) { setActiveDrawer(null); setSettlementBillId(""); } });
+  };
+  const onCompanyReprice = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const values = new FormData(event.currentTarget);
+    const from = String(values.get("from") ?? "");
+    const to = String(values.get("to") ?? "");
+    const reason = String(values.get("reason") ?? "").trim();
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(from) || !/^\d{4}-\d{2}-\d{2}$/.test(to) || from > to || to > data.today || reason.length < 3) {
+      void save(async () => { throw new RangeError("Tareekhon ki range aur wajah (kam az kam 3 harf) durust likhein."); }, "");
+      return;
+    }
+    let changed = 0;
+    void save(async () => { changed = await repriceCompanyDeliveries(c.id, from, to, reason); }, "Rate dobara laga diya.", true)
+      .then((saved) => {
+        if (!saved) return;
+        setActiveDrawer(null);
+        setCompanyActionMessage(changed === 0
+          ? "Koi delivery badalne ki zarurat nahi thi; sab rates aur quality snapshots pehle se durust hain."
+          : `${changed} delivery ka rate aur quality snapshot dobara save ho gaya.`);
+      });
   };
 
   const runDocument = async (kind: "bill" | "receipt", paymentId: string | null, action: PdfAction, paymentFallback?: Payment | null) => {
@@ -899,7 +934,7 @@ function CustomerDetail({ data, customer, save, busy, success, initialFrom, init
               {c.kind !== "free" && c.kind !== "company" && <button type="button" onClick={() => openDrawer("payment")} className="flex min-h-[74px] flex-col justify-center rounded-xl bg-berseem px-3 text-left font-semibold text-white"><WalletIcon width={20} height={20} />Wusooli likhein<span className="text-xs font-normal text-white/80">Cash, bank, easypaisa</span></button>}
               {c.kind !== "free" && <button type="button" onClick={() => openDrawer("adjustment")} className="flex min-h-[74px] flex-col justify-center rounded-xl border border-line px-3 text-left font-semibold"><BackIcon width={20} height={20} />Purana khata<span className="text-xs font-normal text-muted">Pehle ka baqaya / advance</span></button>}
               {c.kind !== "company" && c.kind !== "free" ? <button type="button" onClick={() => openDrawer("rate")} className="flex min-h-[74px] flex-col justify-center rounded-xl border border-line px-3 text-left font-semibold"><ChartIcon width={20} height={20} />Rate badlein<span className="text-xs font-normal text-muted">Agli tareekh se</span></button>
-                : c.kind === "company" ? <button type="button" onClick={() => openDrawer("company-bill")} className="flex min-h-[74px] flex-col justify-center rounded-xl border border-line px-3 text-left font-semibold"><ReportIcon width={20} height={20} />Company bill<span className="text-xs font-normal text-muted">Parchi darj karein</span></button> : null}
+                : c.kind === "company" && canManageCompany ? <button type="button" onClick={() => openDrawer("company-bill")} className="flex min-h-[74px] flex-col justify-center rounded-xl border border-line px-3 text-left font-semibold"><ReportIcon width={20} height={20} />Company bill<span className="text-xs font-normal text-muted">Parchi darj karein</span></button> : null}
               <button type="button" onClick={() => openDrawer("profile")} className="flex min-h-[74px] flex-col justify-center rounded-xl border border-line px-3 text-left font-semibold"><BookIcon width={20} height={20} />Maloomat<span className="text-xs font-normal text-muted">Naam, phone, roz ka doodh</span></button>
             </div>
           </section>
@@ -980,7 +1015,7 @@ function CustomerDetail({ data, customer, save, busy, success, initialFrom, init
       </div>}
 
       {tab === "milk" && <div className="grid min-h-[420px] gap-3 xl:h-full xl:min-h-0">
-        <Panel title={formatMonth(month + "-01") + " ka doodh register"} aside={c.kind === "company" ? <button type="button" onClick={() => openDrawer("company-bill")} className="min-h-11 rounded-xl bg-berseem px-4 font-semibold text-white">Company bill darj karein</button> : undefined} className="min-h-0 overflow-hidden">
+        <Panel title={formatMonth(month + "-01") + " ka doodh register"} aside={c.kind === "company" && canManageCompany ? <button type="button" onClick={() => openDrawer("company-bill")} className="min-h-11 rounded-xl bg-berseem px-4 font-semibold text-white">Company bill darj karein</button> : undefined} className="min-h-0 overflow-hidden">
           {reportQuery.isPending && <p role="status" className="text-muted">Doodh register load ho raha hai…</p>}
           {reportQuery.isError && <p role="alert" className="text-udhaar">Doodh register nahi khula: {friendlyError(reportQuery.error)} <button type="button" onClick={() => void reportQuery.refetch()} className="underline">Dobara koshish</button></p>}
           <div className="min-h-0 overflow-auto xl:max-h-[calc(100%-56px)]">
@@ -1006,7 +1041,10 @@ function CustomerDetail({ data, customer, save, busy, success, initialFrom, init
         <Panel title={"Wusooli aur adjustments · " + periodName} aside={c.kind !== "free" && c.kind !== "company" ? <button type="button" onClick={() => openDrawer("payment")} className="min-h-11 rounded-xl bg-berseem px-4 font-semibold text-white">+ Wusooli</button> : undefined} className="min-h-0 overflow-hidden">
           <div className="mb-3 flex flex-wrap gap-2">
             {c.kind !== "free" && c.kind !== "company" && <button type="button" onClick={() => openDrawer("payment")} className="min-h-11 rounded-xl bg-berseem px-4 font-semibold text-white">Wusooli likhein</button>}
-            {c.kind === "company" && <p className="self-center text-sm text-muted">Company bills ki wusooli Rate tab se bill ke saath link karke darj hoti hai.</p>}
+            {c.kind === "company" && <><p className="self-center text-sm text-muted">Company ki wusooli parchi (bill) settle karke hoti hai.</p>{canManageCompany && <button type="button" disabled={!companyBills.some((bill) => bill.amount > 0 && !data.payments.some((payment) => payment.company_bill_id === bill.id))} onClick={() => {
+              const nextBill = [...companyBills].sort((a, b) => b.to_date.localeCompare(a.to_date)).find((bill) => bill.amount > 0 && !data.payments.some((payment) => payment.company_bill_id === bill.id));
+              if (nextBill) { setSettlementBillId(nextBill.id); setActiveDrawer("company-settlement"); }
+            }} className="min-h-11 rounded-xl bg-berseem px-4 font-semibold text-white disabled:opacity-50">Parchi ki wusooli</button>}</>}
             {c.active && c.kind !== "free" && <button type="button" onClick={() => openDrawer("discount")} className="min-h-11 rounded-xl border border-line px-4 font-semibold">Riayat dein</button>}
           </div>
           {periodLedgerQuery.isPending && <p role="status" className="text-muted">Wusooli register load ho raha hai…</p>}
@@ -1026,15 +1064,18 @@ function CustomerDetail({ data, customer, save, busy, success, initialFrom, init
       </div>}
 
       {tab === "rate" && <div className="grid min-h-[420px] gap-3 xl:h-full xl:min-h-0">
-        <Panel title={c.kind === "company" ? "Company rate chart aur bills" : "Doodh ke rate"} aside={c.kind !== "free" ? <button type="button" onClick={() => openDrawer("rate")} className="min-h-11 rounded-xl bg-berseem px-4 font-semibold text-white">{c.kind === "company" ? "Rate schedule karein" : "Rate badlein"}</button> : undefined} className="min-h-0 overflow-auto">
-          {c.kind === "company" ? <div className="grid gap-5">
-            <section className="grid gap-3 rounded-xl border border-line bg-ground/50 p-3 sm:p-4">
+        <Panel title={c.kind === "company" ? "Company rate chart aur bills" : "Doodh ke rate"} aside={c.kind !== "free" && (c.kind !== "company" || canManageCompany) ? <button type="button" onClick={() => openDrawer("rate")} className="min-h-11 rounded-xl bg-berseem px-4 font-semibold text-white">{c.kind === "company" ? "Rate schedule karein" : "Rate badlein"}</button> : undefined} className="min-h-0 overflow-auto">
+          {c.kind === "company" ? <div className="grid min-w-0 grid-cols-1 gap-5">
+            <section className="grid min-w-0 grid-cols-1 gap-3 rounded-xl border border-line bg-ground/50 p-3 sm:p-4">
               <div><h3 className="font-semibold">Company doodh ka bayan</h3><p className="text-sm text-muted">Har delivery ki mehfooz rate aur quality se hisaab; company parchi ki net raqam asal bill hai.</p></div>
               <div className="grid gap-3 sm:grid-cols-2">
                 <label className="text-sm font-semibold">Shuru ki tareekh<FormattedDateInput lang="en-GB" aria-label="Company statement shuru tareekh" min={c.opening_date} max={periodTo || data.today} value={periodFrom} onChange={(event) => setCustomRange(event.target.value, periodTo)} /></label>
                 <label className="text-sm font-semibold">Aakhir ki tareekh<FormattedDateInput lang="en-GB" aria-label="Company statement aakhir tareekh" min={periodFrom || c.opening_date} max={data.today} value={periodTo} onChange={(event) => setCustomRange(periodFrom, event.target.value)} /></label>
               </div>
+              {!canManageCompany && <p role="status" className="text-sm text-muted">Company rate aur hisaab sirf farm owner dekh sakta hai.</p>}
               {!validPeriod && <p role="alert" className="text-sm text-udhaar">Tareekhon ki muddat durust chunein.</p>}
+              {companyStatementQuery.isPending && <p role="status" className="text-sm text-muted">Company ka hisaab database se load ho raha hai…</p>}
+              {companyStatementQuery.isError && <p role="alert" className="text-sm text-udhaar">Company ka hisaab nahi khula: {friendlyError(companyStatementQuery.error)} <button type="button" className="min-h-11 underline" onClick={() => void companyStatementQuery.refetch()}>Dobara koshish</button></p>}
               {companyStatement && <>
                 <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
                   <div className="rounded-lg bg-paper p-3"><span className="block text-xs text-muted">Kul doodh</span><strong>{litres(companyStatement.totals.litres)}</strong></div>
@@ -1064,6 +1105,9 @@ function CustomerDetail({ data, customer, save, busy, success, initialFrom, init
               </>}
             </section>
             <p className="text-sm text-muted">Har delivery par us din ka rate aur quality adjustment save hota hai. Company ki ledger aamdani sirf parchi se banti hai; delivery preview dobara charge nahi karti.</p>
+            {!customerRates.some((item) => item.effective_from <= data.today) && <p role="status" className="rounded-xl border border-amber-300 bg-amber-50 p-3 text-sm text-amber-950">Is company ka rate chart set nahi — hisaab (reconciliation) nahi hoga.</p>}
+            {companyActionMessage && <p role="status" className="rounded-xl bg-berseem-soft p-3 text-sm text-berseem-deep">{companyActionMessage}</p>}
+            {canManageCompany && <button type="button" onClick={() => openDrawer("company-reprice")} className="min-h-11 justify-self-start rounded-xl border border-berseem px-4 font-semibold text-berseem">Rate dobara lagayein</button>}
             <section><h3 className="mb-2 font-semibold">Rate schedule</h3>
               <div className="overflow-x-auto rounded-xl border border-line"><table className="w-full min-w-[520px] text-sm"><thead className="bg-ground"><tr><th className="px-3 py-2 text-left">Laagu tareekh</th><th className="px-3 py-2 text-right">Base rate</th><th className="px-3 py-2 text-left">Quality bands</th></tr></thead><tbody>{customerRates.map((item) => {
                 const bands = data.companyRateBands.filter((band) => band.rate_id === item.id);
@@ -1079,7 +1123,7 @@ function CustomerDetail({ data, customer, save, busy, success, initialFrom, init
                 return <li key={bill.id} className="flex flex-wrap items-center justify-between gap-2 p-3">
                   <div className="min-w-0"><p className="font-semibold">{formatDay(bill.from_date)} – {formatDay(bill.to_date)} · {money(bill.amount)}</p><p className="text-xs text-muted">Slip: {litres(bill.litres)}{payment ? ` · Wasool ${formatDay(payment.payment_date)} · ${account?.name ?? "Account"}` : " · Abhi wasool nahi hua"}</p></div>
                   {payment ? <span className="rounded-full bg-berseem-soft px-3 py-1 text-sm font-semibold text-berseem-deep">Wasool</span>
-                    : bill.amount > 0 ? <button type="button" onClick={() => { setSettlementBillId(bill.id); setActiveDrawer("company-settlement"); }} className="min-h-11 rounded-xl border border-berseem px-3 font-semibold text-berseem">Raqam wasool karein</button>
+                    : bill.amount > 0 && canManageCompany ? <button type="button" onClick={() => { setSettlementBillId(bill.id); setActiveDrawer("company-settlement"); }} className="min-h-11 rounded-xl border border-berseem px-3 font-semibold text-berseem">Raqam wasool karein</button>
                       : <span className="text-sm text-muted">Zero bill</span>}
                 </li>;
               })}</ul>
@@ -1173,9 +1217,24 @@ function CustomerDetail({ data, customer, save, busy, success, initialFrom, init
     {activeDrawer === "rate" && <CustomerActionDrawer title={c.kind === "company" ? "Company rate schedule karein" : "Doodh ka rate badlein"} onClose={() => setActiveDrawer(null)} footer={(close) => drawerFooter("customer-rate-form", "Rate save karein", close)}>
       <p className="mb-4 text-sm text-muted">Saved delivery ka rate snapshot mehfooz rehta hai. Rate ki nayi tareekh par agla schedule shuru hoga.</p>
       <form id="customer-rate-form" onSubmit={onRate} className="grid gap-3">
-        <label className="text-sm font-semibold">Naya rate (Rs/L)<input name="rate" type="number" min="0.01" max={c.kind === "company" ? 1000000 : CUSTOMER_RATE_MAX} step="0.01" defaultValue={rate || data.settings.default_milk_rate} required className={field} /></label>
-        <label className="text-sm font-semibold">Laagu tareekh<FormattedDateInput lang="en-GB" name="date" min={c.opening_date} max={addDays(data.today, 365)} defaultValue={data.today} required className={field} /></label>
-        {c.kind === "company" && <CompanyRateBandFields />}
+        <label className="text-sm font-semibold">Naya rate (Rs/L)<input name="rate" type="number" min="0.01" max={c.kind === "company" ? 1000000 : CUSTOMER_RATE_MAX} step="0.01" value={rateValue} onChange={(event) => setRateValue(event.target.value)} required className={field} /></label>
+        <label className="text-sm font-semibold">Laagu tareekh<FormattedDateInput lang="en-GB" name="date" min={c.opening_date} max={addDays(data.today, 365)} value={rateEffectiveDate} onChange={(event) => {
+          const nextDate = event.target.value;
+          setRateEffectiveDate(nextDate);
+          const exact = data.rates.find((item) => item.customer_id === c.id && item.effective_from === nextDate);
+          setRateValue(String(exact?.rate ?? (customerRate(data, c.id, nextDate) || data.settings.default_milk_rate)));
+        }} required className={field} /></label>
+        {c.kind === "company" && <CompanyRateBandFields key={selectedCompanyRate?.id ?? rateEffectiveDate} initialBands={selectedCompanyBands} hasExisting={Boolean(selectedCompanyRate)} />}
+      </form>
+    </CustomerActionDrawer>}
+
+    {activeDrawer === "company-reprice" && <CustomerActionDrawer title="Company delivery ka rate dobara lagayein" onClose={() => setActiveDrawer(null)} footer={(close) => drawerFooter("company-reprice-form", "Rate dobara lagayein", close)}>
+      <p className="mb-4 text-sm text-muted">Is se chuni hui tareekhon ki company deliveries par mojooda chart aur shift quality dobara lagu hogi. Settled bill ya band mahine ki delivery nahi badlegi.</p>
+      <form id="company-reprice-form" onSubmit={onCompanyReprice} className="grid gap-3">
+        <div className="grid gap-3 sm:grid-cols-2"><label className="text-sm font-semibold">Shuru ki tareekh<FormattedDateInput lang="en-GB" name="from" min={c.opening_date} max={repriceTo} value={repriceFrom} onChange={(event) => setRepriceFrom(event.target.value)} required className={field} /></label>
+          <label className="text-sm font-semibold">Aakhir ki tareekh<FormattedDateInput lang="en-GB" name="to" min={repriceFrom} max={data.today} value={repriceTo} onChange={(event) => setRepriceTo(event.target.value)} required className={field} /></label></div>
+        <p role="status" className="rounded-xl bg-ground p-3 text-sm">Is range mein {data.deliveries.filter((row) => row.customer_id === c.id && row.delivery_date >= repriceFrom && row.delivery_date <= repriceTo).length} deliveries check hongi. Sirf badli hui rate ya quality snapshots save honge.</p>
+        <label className="text-sm font-semibold">Wajah (kam az kam 3 harf)<textarea name="reason" minLength={3} maxLength={500} required className={`${field} min-h-24 py-2`} placeholder="Misal: shift ki quality baad mein darj hui" /></label>
       </form>
     </CustomerActionDrawer>}
 
@@ -1333,6 +1392,7 @@ export default function FarmCustomers() {
       }
       try {
         await queryClient.invalidateQueries({ queryKey: ["farm-data"] });
+        await queryClient.invalidateQueries({ queryKey: ["company-statement"] });
         await queryClient.invalidateQueries({ queryKey: ["customer-report"] });
         if (refreshLedger) {
           await queryClient.invalidateQueries({ queryKey: ["customer-period-ledger", id] });

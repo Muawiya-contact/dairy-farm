@@ -172,6 +172,13 @@ export function parseCompanyRateChart(form: FormData, today: string, openingDate
       throw new RangeError(`${metric === "fat_percent" ? "Fat" : metric === "snf_percent" ? "SNF" : "LR"} ke quality bands overlap nahi kar sakte.`);
     }
   }
+  const perMetric = (Object.keys(limits) as (keyof typeof limits)[]).map((metric) => bands
+    .filter((band) => band.metric === metric).map((band) => band.adjustment_per_litre));
+  const lowestAdjustment = perMetric.reduce((sum, values) => sum + Math.min(0, ...values), 0);
+  const highestAdjustment = perMetric.reduce((sum, values) => sum + Math.max(0, ...values), 0);
+  if (rate + lowestAdjustment <= 0 || rate + highestAdjustment > 1_000_000) {
+    throw new RangeError("Quality bands se banne wala laagu rate Rs 0 se zyada aur Rs 1,000,000/L tak hona chahiye.");
+  }
   return { date, rate, bands };
 }
 

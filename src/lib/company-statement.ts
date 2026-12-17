@@ -1,11 +1,3 @@
-import type { CompanyBill, CustomerRate, MilkDelivery, Payment } from "./farm-data";
-
-export type CompanyStatementDelivery = MilkDelivery & {
-  company_fat_percent?: number | null;
-  company_snf_percent?: number | null;
-  company_lr?: number | null;
-};
-
 export type CompanyStatementDeliveryRow = {
   id: string;
   date: string;
@@ -59,108 +51,63 @@ export type CompanyStatement = {
   };
 };
 
-const numeric = (value: number | string | null | undefined) => Number(value ?? 0);
-const roundMoney = (value: number) => Math.round((value + Number.EPSILON) * 100) / 100;
-const roundQuality = (value: number) => Math.round((value + Number.EPSILON) * 100) / 100;
-/** Reconcile only saved company deliveries and slips. The slip amount is authoritative. */
-export function buildCompanyStatement(input: {
-  customerId: string;
-  from: string;
-  to: string;
-  deliveries: CompanyStatementDelivery[];
-  rates: CustomerRate[];
-  bills: CompanyBill[];
-  payments: Payment[];
-  accountNames?: ReadonlyMap<string, string>;
-}): CompanyStatement {
-  const rates = input.rates.filter((row) => row.customer_id === input.customerId)
-    .slice().sort((a, b) => a.effective_from.localeCompare(b.effective_from));
-  const deliveries = input.deliveries
-    .filter((row) => row.customer_id === input.customerId && row.delivery_date >= input.from && row.delivery_date <= input.to)
-    .slice().sort((a, b) => a.delivery_date.localeCompare(b.delivery_date)
-      || ["morning", "noon", "evening"].indexOf(a.shift) - ["morning", "noon", "evening"].indexOf(b.shift)
-      || a.id.localeCompare(b.id));
+const numeric = (value: unknown, nullable = false): number | null => {
+  if (nullable && (value === null || value === undefined)) return null;
+  const parsed = typeof value === "number" ? value : Number(value);
+  if (!Number.isFinite(parsed)) throw new TypeError("COMPANY_STATEMENT_INVALID");
+  return parsed;
+};
 
-  let rateIndex = -1;
-  const deliveryRows: CompanyStatementDeliveryRow[] = deliveries.map((delivery) => {
-    while (rateIndex + 1 < rates.length && rates[rateIndex + 1].effective_from <= delivery.delivery_date) rateIndex += 1;
-    const rate = rates[rateIndex];
-    const baseRate = rate ? numeric(rate.rate) : null;
-    const appliedRate = delivery.rate == null ? null : numeric(delivery.rate);
-    const quality = {
-      fat: delivery.company_fat_percent == null ? null : numeric(delivery.company_fat_percent),
-      snf: delivery.company_snf_percent == null ? null : numeric(delivery.company_snf_percent),
-      lr: delivery.company_lr == null ? null : numeric(delivery.company_lr),
-    };
-    const gross = baseRate == null ? null : roundMoney(numeric(delivery.litres) * baseRate);
-    // The saved applied rate is the delivery's financial snapshot. Older rows
-    // may lack the historical base chart, but that must not erase their value.
-    const net = appliedRate == null ? null : roundMoney(numeric(delivery.litres) * appliedRate);
+/** Parse PostgreSQL's JSON result without doing financial arithmetic in the browser. */
+export function normalizeCompanyStatement(value: unknown): CompanyStatement {
+  if (!value || typeof value !== "object") throw new TypeError("COMPANY_STATEMENT_INVALID");
+  const input = value as Record<string, unknown>;
+  if (!Array.isArray(input.deliveries) || !Array.isArray(input.bills) || !input.totals || typeof input.totals !== "object") {
+    throw new TypeError("COMPANY_STATEMENT_INVALID");
+  }
+  const totals = input.totals as Record<string, unknown>;
+  const deliveries = input.deliveries.map((item): CompanyStatementDeliveryRow => {
+    if (!item || typeof item !== "object") throw new TypeError("COMPANY_STATEMENT_INVALID");
+    const row = item as Record<string, unknown>;
+    if (typeof row.id !== "string" || typeof row.date !== "string" || typeof row.shift !== "string") {
+      throw new TypeError("COMPANY_STATEMENT_INVALID");
+    }
     return {
-      id: delivery.id, date: delivery.delivery_date, shift: delivery.shift,
-      litres: numeric(delivery.litres), ...quality, baseRate, appliedRate, gross, net,
-      qualityAdjustment: gross == null || net == null ? null : roundMoney(net - gross),
+      id: row.id, date: row.date, shift: row.shift,
+      litres: numeric(row.litres)!, fat: numeric(row.fat, true), snf: numeric(row.snf, true), lr: numeric(row.lr, true),
+      baseRate: numeric(row.baseRate, true), appliedRate: numeric(row.appliedRate, true),
+      gross: numeric(row.gross, true), qualityAdjustment: numeric(row.qualityAdjustment, true), net: numeric(row.net, true),
     };
   });
-
-  const customerBills = input.bills.filter((bill) => bill.customer_id === input.customerId);
-  const bills = customerBills.filter((bill) => bill.to_date >= input.from && bill.to_date <= input.to)
-    .slice().sort((a, b) => a.to_date.localeCompare(b.to_date) || a.id.localeCompare(b.id));
-  const settlements = new Map(input.payments.filter((payment) => payment.customer_id === input.customerId
-    && payment.company_bill_id && payment.kind === "payment" && payment.payment_date <= input.to)
-    .map((payment) => [payment.company_bill_id!, payment]));
-  const billRows: CompanyStatementBillRow[] = bills.map((bill) => {
-    const settlement = settlements.get(bill.id);
-    const net = roundMoney(numeric(bill.amount));
-    const paid = settlement ? Math.min(net, roundMoney(numeric(settlement.amount))) : 0;
-    const fullyCovered = bill.from_date >= input.from && bill.to_date <= input.to;
-    const overlappingSlips = customerBills.some((other) => other.id !== bill.id
-      && other.from_date <= bill.to_date && bill.from_date <= other.to_date);
-    const matchedDeliveries = deliveryRows.filter((row) => row.date >= bill.from_date && row.date <= bill.to_date);
-    const hasMissingAppliedRate = matchedDeliveries.some((row) => row.net == null);
-    const matchedNet = fullyCovered && !overlappingSlips && !hasMissingAppliedRate
-      ? matchedDeliveries.reduce((sum, row) => sum + numeric(row.net), 0) : null;
+  const bills = input.bills.map((item): CompanyStatementBillRow => {
+    if (!item || typeof item !== "object") throw new TypeError("COMPANY_STATEMENT_INVALID");
+    const row = item as Record<string, unknown>;
+    if (typeof row.id !== "string" || typeof row.from !== "string" || typeof row.to !== "string"
+      || !["paid", "unpaid", "zero"].includes(String(row.status))) throw new TypeError("COMPANY_STATEMENT_INVALID");
+    const comparisonReason = row.comparisonReason;
+    if (comparisonReason !== null && !["partial_range", "overlapping_slips", "missing_rate_history"].includes(String(comparisonReason))) {
+      throw new TypeError("COMPANY_STATEMENT_INVALID");
+    }
     return {
-      id: bill.id, from: bill.from_date, to: bill.to_date, litres: numeric(bill.litres), net, paid,
-      outstanding: roundMoney(Math.max(0, net - paid)),
-      status: net === 0 ? "zero" : paid >= net ? "paid" : "unpaid",
-      paymentDate: settlement?.payment_date ?? null,
-      account: settlement?.account_id ? input.accountNames?.get(settlement.account_id) ?? null : null,
-      comparisonAdjustment: matchedNet == null ? null : roundMoney(net - matchedNet),
-      comparisonReason: overlappingSlips ? "overlapping_slips"
-        : !fullyCovered ? "partial_range" : hasMissingAppliedRate ? "missing_rate_history" : null,
+      id: row.id, from: row.from, to: row.to,
+      litres: numeric(row.litres)!, net: numeric(row.net)!, paid: numeric(row.paid)!, outstanding: numeric(row.outstanding)!,
+      status: row.status as CompanyStatementBillRow["status"],
+      paymentDate: typeof row.paymentDate === "string" ? row.paymentDate : null,
+      account: typeof row.account === "string" ? row.account : null,
+      comparisonAdjustment: numeric(row.comparisonAdjustment, true),
+      comparisonReason: comparisonReason as CompanyStatementBillRow["comparisonReason"],
     };
   });
-
-  const weighted = (key: "fat" | "snf" | "lr") => {
-    const measured = deliveryRows.filter((row) => row[key] != null && row.litres > 0);
-    const totalLitres = measured.reduce((sum, row) => sum + row.litres, 0);
-    return {
-      value: totalLitres ? roundQuality(measured.reduce((sum, row) => sum + row[key]! * row.litres, 0) / totalLitres) : null,
-      litres: roundQuality(totalLitres),
-    };
-  };
-  const fat = weighted("fat");
-  const snf = weighted("snf");
-  const lr = weighted("lr");
   return {
-    deliveries: deliveryRows,
-    bills: billRows,
+    deliveries, bills,
     totals: {
-      litres: roundQuality(deliveryRows.reduce((sum, row) => sum + row.litres, 0)),
-      fat: fat.value, snf: snf.value, lr: lr.value,
-      fatCoverageLitres: fat.litres, snfCoverageLitres: snf.litres, lrCoverageLitres: lr.litres,
-      gross: roundMoney(deliveryRows.reduce((sum, row) => sum + numeric(row.gross), 0)),
-      qualityAdjustment: roundMoney(deliveryRows.reduce((sum, row) => sum + numeric(row.qualityAdjustment), 0)),
-      calculatedNet: roundMoney(deliveryRows.reduce((sum, row) => sum + numeric(row.net), 0)),
-      billNet: roundMoney(billRows.reduce((sum, row) => sum + row.net, 0)),
-      paid: roundMoney(billRows.reduce((sum, row) => sum + row.paid, 0)),
-      outstanding: roundMoney(billRows.reduce((sum, row) => sum + row.outstanding, 0)),
-      billAdjustment: roundMoney(billRows.reduce((sum, row) => sum + numeric(row.comparisonAdjustment), 0)),
-      missingRateLitres: roundQuality(deliveryRows.filter((row) => row.appliedRate == null)
-        .reduce((sum, row) => sum + row.litres, 0)),
-      missingBaseRateLitres: roundQuality(deliveryRows.filter((row) => row.baseRate == null)
-        .reduce((sum, row) => sum + row.litres, 0)),
+      litres: numeric(totals.litres)!, fat: numeric(totals.fat, true), snf: numeric(totals.snf, true), lr: numeric(totals.lr, true),
+      fatCoverageLitres: numeric(totals.fatCoverageLitres)!, snfCoverageLitres: numeric(totals.snfCoverageLitres)!,
+      lrCoverageLitres: numeric(totals.lrCoverageLitres)!, gross: numeric(totals.gross)!,
+      qualityAdjustment: numeric(totals.qualityAdjustment)!, calculatedNet: numeric(totals.calculatedNet)!,
+      billNet: numeric(totals.billNet)!, paid: numeric(totals.paid)!, outstanding: numeric(totals.outstanding)!,
+      billAdjustment: numeric(totals.billAdjustment)!, missingRateLitres: numeric(totals.missingRateLitres)!,
+      missingBaseRateLitres: numeric(totals.missingBaseRateLitres)!,
     },
   };
 }

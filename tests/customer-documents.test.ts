@@ -10,7 +10,7 @@ import {
 import type { Customer, CustomerReport, FarmData, Payment } from "../src/lib/farm-data";
 import type { CustomerPeriodLedgerLine, CustomerPeriodLedgerSummary } from "../src/lib/reporting";
 import type { FarmSettings } from "../src/lib/settings";
-import { buildCompanyStatement } from "../src/lib/company-statement";
+import { normalizeCompanyStatement } from "../src/lib/company-statement";
 
 vi.mock("../src/lib/export-data", () => ({ downloadBlob: vi.fn() }));
 
@@ -332,13 +332,21 @@ it("builds a paginated company delivery statement with reconciled bills and bran
     company_snf_percent: 8.5,
     company_lr: 29,
   }));
-  const statement = buildCompanyStatement({
-    customerId: "c1", from: "2026-12-01", to: "2026-12-31",
-    deliveries: deliveries as unknown as FarmData["deliveries"],
-    rates: [{ id: "rate-1", customer_id: "c1", rate: 180, effective_from: "2026-12-01" }],
-    bills: [{ id: "bill-1", customer_id: "c1", from_date: "2026-12-01", to_date: "2026-12-28", litres: 1000, amount: 182750 }],
-    payments: [{ ...payment, company_bill_id: "bill-1", payment_date: "2026-12-28", amount: 182750, account_id: "account-cash" }],
-    accountNames: new Map([["account-cash", "Farm Galla"]]),
+  const statement = normalizeCompanyStatement({
+    deliveries: deliveries.map((row) => ({
+      id: row.id, date: row.delivery_date, shift: row.shift, litres: row.litres,
+      fat: row.company_fat_percent, snf: row.company_snf_percent, lr: row.company_lr,
+      baseRate: 180, appliedRate: 182.75, gross: 2250, qualityAdjustment: 34.38, net: 2284.38,
+    })),
+    bills: [{ id: "bill-1", from: "2026-12-01", to: "2026-12-28", litres: 1000, net: 182750,
+      paid: 182750, outstanding: 0, status: "paid", paymentDate: "2026-12-28", account: "Farm Galla",
+      comparisonAdjustment: -0.4, comparisonReason: null }],
+    totals: {
+      litres: 1000, fat: 3.5, snf: 8.5, lr: 29, fatCoverageLitres: 1000, snfCoverageLitres: 1000,
+      lrCoverageLitres: 1000, gross: 180000, qualityAdjustment: 2750.4, calculatedNet: 182750.4,
+      billNet: 182750, paid: 182750, outstanding: 0, billAdjustment: -0.4,
+      missingRateLitres: 0, missingBaseRateLitres: 0,
+    },
   });
   const bytes = await buildCompanyDeliveryStatementPdf({
     farm, customer, from: "2026-12-01", to: "2026-12-31", statement,

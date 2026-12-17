@@ -17,10 +17,18 @@ it("uses the rate effective on the delivery date and adds matching quality adjus
   expect(companyRateQuote(data, customerId, "2026-12-15", { fat_percent: 3.5, snf_percent: 8.5, lr: null })).toBe(182.75);
 });
 
-it("treats band upper limits as exclusive and missing quality as base rate", () => {
+it("treats regular band upper limits as exclusive and missing quality as base rate", () => {
   const data = { rates, companyRateBands: bands };
   expect(companyRateQuote(data, customerId, "2026-12-16", { fat_percent: 4, snf_percent: null, lr: null })).toBe(180);
   expect(companyRateQuote(data, customerId, "2026-12-16")).toBe(180);
+});
+
+it("includes the exact metric maximum in the final band", () => {
+  expect(companyRateQuote({ rates, companyRateBands: [
+    { id: "fat-cap", rate_id: "rate-current", metric: "fat_percent", min_value: 14, max_value: 15, adjustment_per_litre: 3 },
+    { id: "snf-cap", rate_id: "rate-current", metric: "snf_percent", min_value: 19, max_value: 20, adjustment_per_litre: 2 },
+    { id: "lr-cap", rate_id: "rate-current", metric: "lr", min_value: 49, max_value: 50, adjustment_per_litre: 1 },
+  ] }, customerId, "2026-12-15", { fat_percent: 15, snf_percent: 20, lr: 50 })).toBe(186);
 });
 
 it("returns no quote when no effective schedule exists or adjustments make it invalid", () => {

@@ -113,6 +113,38 @@ it("clears a previously parsed file when the replacement exceeds the file limit"
   expect(mocks.rpc).not.toHaveBeenCalled();
 });
 
+it("warns before leaving a draft and releases the guard after cancellation", async () => {
+  const originalConfirm = Object.getOwnPropertyDescriptor(window, "confirm");
+  const confirm = vi.fn(() => false);
+  Object.defineProperty(window, "confirm", { configurable: true, writable: true, value: confirm });
+  try {
+    renderImport();
+    const csv = [ANIMAL_IMPORT_COLUMNS.join(","), csvRow("A-1", "female")].join("\r\n");
+    fireEvent.change(screen.getByTestId("animal-import-file"), { target: { files: [new File([csv], "draft.csv", { type: "text/csv" })] } });
+    await screen.findByRole("button", { name: "Columns milayein" });
+    const unload = new Event("beforeunload", { cancelable: true });
+    window.dispatchEvent(unload);
+    expect(unload.defaultPrevented).toBe(true);
+    const link = document.createElement("a");
+    link.href = "/janwar/";
+    document.body.appendChild(link);
+    const click = new MouseEvent("click", { bubbles: true, cancelable: true });
+    link.dispatchEvent(click);
+    expect(click.defaultPrevented).toBe(true);
+    expect(confirm).toHaveBeenCalledWith(expect.stringContaining("Import adhoora hai"));
+    link.remove();
+    confirm.mockReturnValue(true);
+    fireEvent.click(screen.getByRole("button", { name: "Import cancel karein" }));
+    const after = new Event("beforeunload", { cancelable: true });
+    window.dispatchEvent(after);
+    expect(after.defaultPrevented).toBe(false);
+    expect(mocks.rpc).not.toHaveBeenCalled();
+  } finally {
+    if (originalConfirm) Object.defineProperty(window, "confirm", originalConfirm);
+    else Reflect.deleteProperty(window, "confirm");
+  }
+});
+
 it("keeps the separate Customers / Accounts preview limited to non-writing preview", async () => {
   render(<ImportPreviewSection />);
   expect(screen.getByRole("heading", { name: "Naya data import" })).toBeInTheDocument();

@@ -141,7 +141,7 @@ describe("animal dossier exports", () => {
     const health = [0.1, 0.2].map((cost, index) => ({
       id: `health-${index + 1}`, animal_id: "animal-one", expense_id: `expense-${index + 1}`, event_date: `2026-11-${19 + index}`,
       kind: "treatment", title: `Treatment ${index + 1}`, medicine: null, vet: null, notes: null,
-      cost, next_due_date: null, created_at: `2026-11-${19 + index}T00:00:00Z`,
+      cost, next_due_date: null, is_mastitis_case: false, created_at: `2026-11-${19 + index}T00:00:00Z`,
     } satisfies HealthEvent));
     const dossier = { ...input, health };
     const bytes = await buildAnimalDossierWorkbook(dossier);

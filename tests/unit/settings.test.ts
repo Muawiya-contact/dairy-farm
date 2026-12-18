@@ -4,7 +4,8 @@ import { validateSettings, type FarmSettings } from "../../src/lib/settings";
 const settings: Omit<FarmSettings, "id"> = {
   farm_name: "Demo Farm", owner_name: "Demo Owner", contact_phone: "", default_milk_rate: 180,
   ultrasound_days: 30, checkup_days: 75, dry_off_days: 210,
-  calving_days: 270, fresh_days: 60, reminder_days: 7, calving_reminder_days: 30, milk_drop_threshold_percent: 20, whatsapp_footer: "Shukriya",
+  calving_days: 270, fresh_days: 60, reminder_days: 7, calving_reminder_days: 30, milk_drop_threshold_percent: 20,
+  mastitis_repeat_window_days: 30, whatsapp_footer: "Shukriya",
   gyarhwin_reminder_enabled: true, hijri_date_adjustment: 0,
   eid_fitr_start_date: null, eid_adha_start_date: null,
   inventory_expiry_warning_days: 30,
@@ -38,4 +39,12 @@ it("validates the breeding ranges before saving", () => {
   expect(validateSettings({ ...settings, inventory_expiry_warning_days: 0 })).toContain("1 se 180");
   expect(validateSettings({ ...settings, inventory_expiry_warning_days: 181 })).toContain("1 se 180");
   expect(validateSettings({ ...settings, inventory_expiry_warning_days: 90 })).toBeNull();
+});
+
+it("keeps the Mastitis repeat window independent and inside the supported range", () => {
+  expect(validateSettings(settings)).toBeNull();
+  expect(validateSettings({ ...settings, mastitis_repeat_window_days: 7 })).toBeNull();
+  expect(validateSettings({ ...settings, mastitis_repeat_window_days: 120 })).toBeNull();
+  expect(validateSettings({ ...settings, mastitis_repeat_window_days: 6 })).toContain("7 se 120");
+  expect(validateSettings({ ...settings, mastitis_repeat_window_days: 121 })).toContain("7 se 120");
 });

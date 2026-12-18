@@ -66,7 +66,7 @@ it("loads and saves a language preference for the signed-in user", async () => {
   ));
   await waitFor(() => expect(screen.getByTestId("saving")).toHaveTextContent("false"));
   expect(screen.getByTestId("locale")).toHaveTextContent("roman-urdu");
-  expect(document.documentElement.lang).toBe("ur-Latn");
+  await waitFor(() => expect(document.documentElement.lang).toBe("ur-Latn"));
   expect(screen.getByTestId("save-error")).toHaveTextContent("false");
 });
 
@@ -133,7 +133,7 @@ it("uses the default language when a newly signed-in account has no saved prefer
   await waitFor(() => expect(screen.getByTestId("ready")).toHaveTextContent("true"));
   expect(maybeSingle).toHaveBeenCalledTimes(2);
   expect(screen.getByTestId("locale")).toHaveTextContent("roman-urdu");
-  expect(document.documentElement.lang).toBe("ur-Latn");
+  await waitFor(() => expect(document.documentElement.lang).toBe("ur-Latn"));
 });
 
 it("reports a failed preference write and always clears the saving state", async () => {

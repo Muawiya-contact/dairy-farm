@@ -95,6 +95,36 @@ Migrations `20261014000024` and `20261014000025` are recorded on both projects; 
 
 The dedicated `/salary/` screen manages staff, a separately agreed amount for each worker and month, multiple partial payments, the amount paid and remaining, and payment history. Payments debit one chosen active account through the existing `expenses` ledger and reduce farm profit on the payment date. The agreed amount does not itself create a cash transaction. Migrations `20261014000026` through `20261014000028` enforce monthly uniqueness, salary links, overpayment prevention, month locks, RLS, an immutable agreed amount after the first payment, and immutable paid entries until an audited correction workflow exists. Existing salary expenses were linked to their payment month as fully paid; no unpaid debt was inferred. See [Step 7 salary](steps/step-7-salary.md) for detailed behavior and checks. Advances, paid-entry corrections, and other-income entry remain separate work.
 
+## Inventory physical stock-take
+
+The physical count flow is available as **Ginti** in Inventory. An owner or
+assistant with `inventory.edit` starts one current-day count. The database
+captures the expected ledger quantity for each active item and keeps the
+snapshot separate from live stock until finalization. Counts and reasons are
+saved in pages of 50; a paginated history and server-side item search keep
+large farms from loading the full inventory into the browser.
+
+Finalization is atomic and idempotent. It requires every active item to be
+counted, a three-character reason for every variance, and rejects a snapshot
+if a movement occurred or an active item changed during counting. Each
+variance is posted through the existing audited inventory-adjustment logic;
+it does not create a Kharcha, Galla, payment, or purchase-amount entry. A
+draft can be canceled without changing inventory. Finalized reports can be
+printed or saved as PDF up to 10,000 items; larger reports remain available
+page by page on screen.
+
+Production remains owner/editor restricted. Staging demo RPC access is granted
+only when demo access is enabled. Database rules, retries, stale snapshots,
+financial isolation, permissions, and 1,000-item pagination are covered by
+`tests/db/inventory-stocktakes.test.ts`,
+`tests/db/inventory-stocktakes-scale.test.ts`, and
+`tests/ui/inventory-stocktake.test.tsx`. The migration is
+`20261217120000_inventory_stocktakes.sql`, followed by
+`20261218120000_inventory_stocktake_owner_reason.sql` and
+`20261218120001_inventory_stocktake_reason_length.sql`. All three were applied and
+recorded on staging for PR #173. Other staging migration-history differences remain
+untouched; see [the PR #141 migration audit](PR141-existing-vs-missing.md).
+
 ## Official references
 
 - [Supabase RLS](https://supabase.com/docs/guides/database/postgres/row-level-security), [database functions](https://supabase.com/docs/guides/database/functions), and [JavaScript RPC](https://supabase.com/docs/reference/javascript/rpc)

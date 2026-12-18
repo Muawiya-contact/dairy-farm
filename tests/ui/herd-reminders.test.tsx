@@ -1,4 +1,4 @@
-import { fireEvent, screen, waitFor } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import type { AnchorHTMLAttributes, ReactNode } from "react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { farmMocks, renderWithQuery } from "./utils";
@@ -58,4 +58,21 @@ it("shows one bell without a red unread badge when there are no alerts", async (
   expect(await screen.findByRole("button", { name: "Notifications" })).toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: "Notifications" }));
   expect(await screen.findByText("Abhi koi farm notification nahi.")).toBeInTheDocument();
+});
+
+it("shows Mastitis repeat details in the bell and opens the animal's Mastitis tab", async () => {
+  farmMocks.loadHerdAlerts.mockResolvedValueOnce([...alerts, {
+    alert_id: "mastitis:repeat:animal-3:case-latest", alert_kind: "mastitis_repeat", severity: "today",
+    due_date: "2026-10-15", animal_id: "animal-3", tag: "QA-104", message: "AB dono baar · Vet se mashwara karein.",
+    days_left: 0, same_quarter: true, repeated_quarters: ["AB"], latest_case_id: "case-latest",
+  }] as never);
+  renderWithQuery(<HerdReminders />);
+
+  fireEvent.click(await screen.findByRole("button", { name: "3 unread notifications" }));
+  const link = await screen.findByRole("link", { name: /Mastitis dobara · QA-104/ });
+  expect(link).toHaveAttribute("href", "/janwar/?id=animal-3&sehat=mastitis");
+  expect(link).toHaveTextContent("AB dono baar");
+  fireEvent.click(within(link.parentElement!).getByRole("button", { name: "Parh liya" }));
+  await waitFor(() => expect(screen.getByRole("button", { name: "2 unread notifications" })).toBeInTheDocument());
+  expect(within(link.closest("li")!).getByText("Parh liya")).toBeInTheDocument();
 });

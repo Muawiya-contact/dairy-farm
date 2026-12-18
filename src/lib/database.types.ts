@@ -308,6 +308,7 @@ export type Database = {
           exit_date: string | null
           exit_reason: string | null
           id: string
+          import_run_id: string | null
           lactation_no: number
           life_status: string
           milking_status: string
@@ -337,6 +338,7 @@ export type Database = {
           exit_date?: string | null
           exit_reason?: string | null
           id?: string
+          import_run_id?: string | null
           lactation_no?: number
           life_status?: string
           milking_status?: string
@@ -366,6 +368,7 @@ export type Database = {
           exit_date?: string | null
           exit_reason?: string | null
           id?: string
+          import_run_id?: string | null
           lactation_no?: number
           life_status?: string
           milking_status?: string
@@ -400,7 +403,20 @@ export type Database = {
             referencedRelation: "animals"
             referencedColumns: ["id"]
           },
+          {
+            foreignKeyName: "animals_import_run_id_fkey"
+            columns: ["import_run_id"]
+            isOneToOne: false
+            referencedRelation: "animal_import_runs"
+            referencedColumns: ["id"]
+          },
         ]
+      }
+      animal_import_runs: {
+        Row: { actor_id: string | null; actor_name: string; created_at: string; file_name: string; id: string; import_no: number; imported_count: number; payload_hash: string; request_id: string; row_count: number; skipped_count: number; undo_reason: string | null; undone_at: string | null; undone_by: string | null }
+        Insert: { actor_id?: string | null; actor_name: string; created_at?: string; file_name: string; id?: string; import_no?: number; imported_count: number; payload_hash: string; request_id: string; row_count: number; skipped_count: number; undo_reason?: string | null; undone_at?: string | null; undone_by?: string | null }
+        Update: { actor_id?: string | null; actor_name?: string; created_at?: string; file_name?: string; id?: string; import_no?: number; imported_count?: number; payload_hash?: string; request_id?: string; row_count?: number; skipped_count?: number; undo_reason?: string | null; undone_at?: string | null; undone_by?: string | null }
+        Relationships: []
       }
       animal_care_tasks: {
         Row: {
@@ -2272,6 +2288,8 @@ export type Database = {
       }
     }
     Functions: {
+      import_animals: { Args: { p_request_id: string; p_payload_hash: string; p_file_name: string; p_rows: Json; p_skipped_count: number }; Returns: Json }
+      undo_animal_import: { Args: { p_run_id: string; p_reason: string }; Returns: Json }
       add_breeding_past_record: {
         Args: { p_animal_id: string; p_calving_date: string; p_calf_sex: string; p_calf_status: string; p_calf_tag: string | null; p_dry_off_date: string | null; p_lactation_no: number; p_notes: string | null; p_semen_detail: string | null; p_service_date: string | null }
         Returns: string
@@ -3074,7 +3092,7 @@ export type Database = {
       inventory_lot_balances: { Args: { p_as_of: string; p_item_id?: string | null }; Returns: { lot_id: string | null; item_id: string; item_name: string; category_id: string; category_name: string; base_unit: string; received_date: string | null; batch_code: string | null; expiry_date: string | null; is_legacy: boolean; received_quantity: number; remaining_quantity: number; usable_quantity: number; expired_quantity: number; minimum_stock: number; alert_status: string }[] }
       inventory_alerts: { Args: { p_date?: string | null }; Returns: { alert_id: string; item_id: string; item_name: string; base_unit: string; alert_kind: string; severity: string; total_stock: number; usable_stock: number; expired_stock: number; minimum_stock: number; nearest_expiry: string | null; nearest_expiry_lot: string | null; nearest_state: string | null; expiring_quantity: number; expired_lots: number; expiring_lots: number; is_read: boolean; started_at: string }[] }
       mark_alerts_seen: { Args: { p_ids: string[] }; Returns: number }
-      inventory_stock_on: { Args: { p_as_of: string; p_item_id?: string | null }; Returns: { item_id: string; item_name: string; category_id: string; category_name: string; base_unit: string; item_type: string; minimum_stock: number; active: boolean; current_stock: number; low_stock: boolean; out_of_stock: boolean; last_movement_date: string | null; revision: number; usable_stock: number; expired_stock: number; nearest_expiry: string | null; nearest_expiry_lot: string | null; nearest_state: string | null; expiring_soon_stock: number; expired_lots: number; expiring_lots: number; usable_out_of_stock: boolean }[] }
+      inventory_stock_on: { Args: { p_as_of: string; p_item_id?: string | null }; Returns: { item_id: string; item_name: string; category_id: string; category_name: string; base_unit: string; item_type: string; minimum_stock: number; active: boolean; current_stock: number; low_stock: boolean; out_of_stock: boolean; last_movement_date: string | null; revision: number; usable_stock: number; expired_stock: number; nearest_expiry: string | null; nearest_expiry_lot: string | null; nearest_state: string | null; expiring_soon_stock: number; expired_lots: number; expiring_lots: number; usable_out_of_stock: boolean; last_count_date: string | null }[] }
       inventory_item_history: { Args: { p_item_id: string; p_from: string; p_to: string }; Returns: { movement_id: string; movement_seq: number; item_id: string; movement_date: string; movement_type: string; quantity_delta: number; entered_quantity: number; entered_unit: string; stock_unit: string; recorded_stock_before: number; recorded_stock_after: number; running_balance_after: number; unit_rate: number | null; total_amount: number | null; account_id: string | null; account_name: string | null; expense_id: string | null; staff_id: string | null; staff_name: string | null; supplier: string | null; reference: string | null; batch_code: string | null; expiry_date: string | null; purpose: string | null; reason: string | null; note: string | null; actor_id: string | null }[] }
       inventory_report_summary: { Args: { p_from: string; p_to: string; p_item_id?: string | null; p_category_id?: string | null }; Returns: { item_id: string; item_name: string; category_id: string; category_name: string; stock_unit: string; active: boolean; minimum_stock: number; opening_stock: number; opening_entries_in: number; purchases_in: number; usage_out: number; adjustment_in: number; adjustment_out: number; wastage_out: number; closing_stock: number; purchase_amount: number; current_stock: number; current_low_stock: boolean; current_out_of_stock: boolean }[] }
       inventory_report_usage_by_staff: { Args: { p_from: string; p_to: string; p_item_id?: string | null; p_category_id?: string | null; p_staff_id?: string | null; p_unassigned?: boolean }; Returns: { item_id: string; item_name: string; category_id: string; category_name: string; stock_unit: string; staff_id: string | null; staff_name: string | null; total_quantity: number; transaction_count: number }[] }

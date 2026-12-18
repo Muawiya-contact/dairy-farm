@@ -366,8 +366,8 @@ test("Data dropzone previews a valid CSV and rejects unsupported files without s
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto("/settings/?section=data");
   const csv = [
-    "tag,name,species,breed,sex,category,arrival_date,birth_date,estimated_age_months_at_arrival,source,notes",
-    `QA-PREVIEW-${Date.now()},Preview only,cow,,female,cow,2026-12-01,,,purchased,No database save expected`,
+    "name,phone,kind,opening_date,default_morning,default_noon,default_evening,rate,opening_balance,free_reason",
+    `QA-PREVIEW-${Date.now()},,regular,2026-12-01,1,0,0,150,0,`,
   ].join("\n");
   const dropzone = page.getByTestId("settings-import-dropzone");
   const importSection = dropzone.locator("xpath=ancestor::section[1]");
@@ -445,10 +445,15 @@ test("account drawer creates an account and confirms opening-balance edits", asy
   const dialog = page.getByRole("dialog", { name: "Naya account" });
   await expect(dialog.locator("select")).toHaveCount(0);
   const kindSelect = dialog.getByRole("combobox", { name: "Account qism" });
-  await kindSelect.press("ArrowDown");
-  await expect(kindSelect).toHaveAttribute("aria-expanded", "true");
-  await kindSelect.press("ArrowDown");
-  await kindSelect.press("Enter");
+  if (info.project.name === "mobile") {
+    await kindSelect.click();
+    await dialog.getByRole("option", { name: "Person", exact: true }).click();
+  } else {
+    await kindSelect.press("ArrowDown");
+    await expect(kindSelect).toHaveAttribute("aria-expanded", "true");
+    await kindSelect.press("ArrowDown");
+    await kindSelect.press("Enter");
+  }
   await expect(kindSelect).toContainText("Person");
   await dialog.getByRole("textbox", { name: "Account ka naam" }).fill(name);
   await dialog.getByRole("spinbutton", { name: /Shuru ka baqaya/ }).fill("125");

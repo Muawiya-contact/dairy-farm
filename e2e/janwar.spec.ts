@@ -111,8 +111,10 @@ test("animal profile keeps statuses independent, manages private photos, and exp
   await healthForm.getByLabel("Agli due tareekh").fill(addDays(todayPK(), 2));
   await healthForm.getByRole("button", { name: "Health entry save" }).click();
   await health.getByRole("button", { name: "Vaccines" }).click();
-  await expect(health.locator("ol")).toContainText("E2E FMD vaccine");
-  await expect(health.locator("ol")).not.toContainText("E2E hoof treatment");
+  const ilajPanel = health.getByRole("tabpanel", { name: "Ilaj aur milk hold" });
+  const ilajHistory = ilajPanel.locator("ol").first();
+  await expect(ilajHistory).toContainText("E2E FMD vaccine");
+  await expect(ilajHistory).not.toContainText("E2E hoof treatment");
   const profileUrl = page.url();
   await go(page, "Home");
   await page.getByRole("button", { name: /notifications/ }).click();

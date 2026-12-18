@@ -14,6 +14,7 @@ const fixtures = vi.hoisted(() => ({
 
 const farmMocks = vi.hoisted(() => ({
   useFarmData: vi.fn(),
+  canManageVeterinaryDetails: vi.fn(() => Promise.resolve(true)),
   saveMilkEntry: vi.fn(),
   correctMilkEntry: vi.fn(),
   loadMilkDayDistribution: vi.fn(() => Promise.resolve({ report_date: fixtures.today, opening_litres: 0, produced_litres: 0, available_litres: 0, khata_litres: 0, cash_litres: 0, free_litres: 0, farm_use_litres: 0, wasted_litres: 0, allocated_litres: 0, remaining_litres: 0, khata_amount: 0, cash_sale_amount: 0, cash_received: 0, shifts: [] })),
@@ -56,8 +57,10 @@ export function makeFarmData(overrides: Record<string, unknown> = {}) {
   };
 }
 
-export function renderWithQuery(ui: ReactElement, options?: Omit<RenderOptions, "wrapper">) {
+export function renderWithQuery(ui: ReactElement, options?: Omit<RenderOptions, "wrapper">, veterinaryAccess = true) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
+  client.setQueryDefaults(["veterinary-details-access"], { staleTime: Infinity });
+  client.setQueryData(["veterinary-details-access"], veterinaryAccess);
   const rendered = render(ui, { wrapper: ({ children }) =>
     <QueryClientProvider client={client}>{children}</QueryClientProvider>, ...options });
   return { ...rendered, client };

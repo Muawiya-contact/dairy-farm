@@ -121,7 +121,7 @@ export default function InventoryAlertBar() {
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [visible, dismiss]);
 
-  return <div className="sticky top-0 z-40 min-h-[58px]" aria-live="polite">
+  return <div className="min-h-[58px]" aria-live="polite">
     {visible && displayed.length > 0 && <section onMouseEnter={() => setPaused(true)} onMouseLeave={() => setPaused(false)}
       onFocusCapture={() => setPaused(true)} onBlurCapture={(event) => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setPaused(false); }}
       onTouchStart={() => setPaused(true)} onTouchEnd={() => setPaused(false)}

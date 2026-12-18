@@ -12,7 +12,7 @@ test("farm stock adds unit-aware items, records stock movements, and filters his
   await expect(stockSummary.getByText("Kul Items", { exact: true })).toBeVisible();
   await expect(stockSummary.getByText("Qabil nahi", { exact: true })).toHaveCount(0);
   const inventoryTabs = page.getByRole("navigation", { name: "Inventory ke hisse" }).getByRole("button");
-  await expect(inventoryTabs).toHaveText(["Overview", "Items", "Kharidari", "Stock History", "Batch & Miyaad"]);
+  await expect(inventoryTabs).toHaveText(["Overview", "Items", "Kharidari", "Stock History", "Batch & Miyaad", "Stock ginti"]);
   if ((page.viewportSize()?.width ?? 1440) <= 768) {
     await expect(stockSummary.getByText("Stock Value", { exact: true })).toBeHidden();
     await expect(stockSummary.getByText("Aaj ki Kharid", { exact: true })).toBeHidden();

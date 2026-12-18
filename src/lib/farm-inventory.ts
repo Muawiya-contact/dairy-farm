@@ -11,6 +11,9 @@ export type InventoryReportTransaction = Database["public"]["Functions"]["invent
 export type InventoryLotBalance = Database["public"]["Functions"]["inventory_lot_balances"]["Returns"][number];
 export type InventoryAlert = Database["public"]["Functions"]["inventory_alerts"]["Returns"][number];
 export type InventoryReportLot = Database["public"]["Functions"]["inventory_report_lots"]["Returns"][number];
+export type InventoryStocktake = Database["public"]["Functions"]["inventory_counts_list"]["Returns"][number];
+export type InventoryStocktakeLine = Database["public"]["Functions"]["inventory_count_sheet"]["Returns"][number];
+export type InventoryStocktakeSummary = Database["public"]["Functions"]["inventory_count_summary"]["Returns"][number];
 export const INVENTORY_ALERTS_QUERY_KEY = ["inventory-alerts"] as const;
 
 export function inventoryRiskTransitions(
@@ -56,7 +59,7 @@ export function writeLocalInventoryAlertIds(ids: string[], storage: Storage = wi
 }
 export type InventoryAccount = Pick<Tables<"accounts">, "id" | "name" | "active" | "opening_date">;
 export type InventoryExpenseCategory = Pick<Tables<"expense_categories">, "id" | "name" | "active" | "is_farm_cost" | "is_salary" | "sort_order">;
-export type InventoryStaff = Pick<Tables<"staff">, "id" | "name" | "active">;
+export type InventoryStaff = Pick<Tables<"staff">, "id" | "name" | "active" | "worker_no">;
 
 export const INVENTORY_UNITS = ["kg", "g", "litre", "ml", "bag", "bori", "piece", "bottle", "ton"] as const;
 export type InventoryUnit = typeof INVENTORY_UNITS[number];
@@ -69,6 +72,111 @@ export async function getInventoryStock(asOf: string) {
   const { data, error } = await getSupabase().rpc("inventory_stock_on", { p_as_of: asOf });
   if (error) throw error;
   return data ?? [];
+}
+
+export async function getInventoryStocktakes(limit = 20, offset = 0) {
+  const { data, error } = await getSupabase().rpc("inventory_counts_list", {
+    p_limit: limit, p_offset: offset,
+  });
+  if (error) throw error;
+  return data ?? [];
+}
+
+export async function getInventoryStocktakeLines(stocktakeId: string, filter = "all", search = "", limit = 50, offset = 0) {
+  const { data, error } = await getSupabase().rpc("inventory_count_sheet", {
+    p_count_id: stocktakeId, p_filter: filter, p_search: search.trim() || null, p_limit: limit, p_offset: offset,
+  });
+  if (error) throw error;
+  return data ?? [];
+}
+
+export async function getInventoryStocktakeSummary(stocktakeId: string) {
+  const { data, error } = await getSupabase().rpc("inventory_count_summary", { p_count_id: stocktakeId });
+  if (error) throw error;
+  return data?.[0] ?? null;
+}
+
+export async function getInventoryStocktakePrintLines(stocktakeId: string, maxRows = 10_000) {
+  const pageSize = 500;
+  const first = await getInventoryStocktakeLines(stocktakeId, "all", "", pageSize, 0);
+  const total = Number(first[0]?.matched_count ?? 0);
+  if (total > maxRows) throw new Error("INVENTORY_STOCKTAKE_PRINT_LIMIT");
+  const rows = [...first];
+  for (let offset = pageSize; offset < total; offset += pageSize) {
+    rows.push(...await getInventoryStocktakeLines(stocktakeId, "all", "", pageSize, offset));
+  }
+  return rows;
+}
+
+export async function createInventoryStocktake(input: {
+  requestId: string; countDate: string; scope: "all" | "category" | "items";
+  categoryId: string | null; itemIds: string[]; blind: boolean; counterIds: string[]; note: string;
+}) {
+  const { data, error } = await getSupabase().rpc("start_inventory_count", {
+    p_request_id: input.requestId, p_count_date: input.countDate, p_scope: input.scope,
+    p_category_id: input.categoryId, p_item_ids: input.itemIds, p_blind: input.blind,
+    p_counter_ids: input.counterIds, p_note: input.note.trim() || null,
+  });
+  if (error) throw error;
+  return data;
+}
+
+export async function saveInventoryStocktakeLine(input: {
+  lineId: string; expectedVersion: number; quantity: number | null; unit: string | null; note: string; markWastage: boolean;
+}) {
+  const { data, error } = await getSupabase().rpc("save_inventory_count_line", {
+    p_line_id: input.lineId, p_expected_version: input.expectedVersion, p_qty: input.quantity,
+    p_unit: input.unit, p_note: input.note.trim() || null, p_mark_wastage: input.markWastage,
+  });
+  if (error) throw error;
+  return data;
+}
+
+export async function addFoundInventoryCountLine(input: {
+  countId: string; itemId: string; batchCode: string; expiryDate: string | null; unit: string; note: string;
+}) {
+  const { data, error } = await getSupabase().rpc("add_found_lot_line", {
+    p_count_id: input.countId, p_item_id: input.itemId, p_batch_code: input.batchCode.trim(),
+    p_expiry_date: input.expiryDate, p_unit: input.unit, p_note: input.note.trim() || null,
+  });
+  if (error) throw error;
+  return data;
+}
+
+export async function saveInventoryCountReviewNote(lineId: string, expectedVersion: number, note: string) {
+  const { data, error } = await getSupabase().rpc("save_inventory_count_review_note", {
+    p_line_id: lineId, p_expected_version: expectedVersion, p_note: note.trim(),
+  });
+  if (error) throw error;
+  return data;
+}
+
+export async function recountInventoryCountLine(lineId: string, reason: string) {
+  const { data, error } = await getSupabase().rpc("recount_inventory_count_line", { p_line_id: lineId, p_reason: reason.trim() });
+  if (error) throw error;
+  return data;
+}
+
+export async function submitInventoryStocktake(stocktakeId: string) {
+  const { data, error } = await getSupabase().rpc("submit_inventory_count", { p_count_id: stocktakeId });
+  if (error) throw error;
+  return data;
+}
+
+export async function postInventoryStocktake(stocktakeId: string, requestId: string, reason: string) {
+  const { data, error } = await getSupabase().rpc("post_inventory_count", {
+    p_request_id: requestId, p_count_id: stocktakeId, p_reason: reason.trim(),
+  });
+  if (error) throw error;
+  return data;
+}
+
+export async function cancelInventoryStocktake(stocktakeId: string, reason: string) {
+  const { data, error } = await getSupabase().rpc("cancel_inventory_count", {
+    p_count_id: stocktakeId, p_reason: reason.trim(),
+  });
+  if (error) throw error;
+  return data;
 }
 
 export async function getInventoryLotBalances(itemId: string | null, asOf: string) {
@@ -124,7 +232,7 @@ export async function loadInventorySetup() {
     db.from("inventory_categories").select("*").order("sort_order").order("name"),
     db.from("accounts").select("id,name,active,opening_date").order("name"),
     db.from("expense_categories").select("id,name,active,is_farm_cost,is_salary,sort_order").order("sort_order"),
-    db.from("staff").select("id,name,active").eq("active", true).order("name"),
+    db.from("staff").select("id,name,active,worker_no").eq("active", true).order("name"),
   ]);
   for (const result of [categories, accounts, expenseCategories, staff]) if (result.error) throw result.error;
   return {
@@ -136,7 +244,7 @@ export async function loadInventorySetup() {
 }
 
 export async function loadInventoryReportStaff() {
-  const { data, error } = await getSupabase().from("staff").select("id,name,active").order("name");
+  const { data, error } = await getSupabase().from("staff").select("id,name,active,worker_no").order("name");
   if (error) throw error;
   return (data ?? []) as InventoryStaff[];
 }
@@ -145,6 +253,23 @@ export async function getInventoryItems() {
   const { data, error } = await getSupabase().from("inventory_items").select("*").order("name");
   if (error) throw error;
   return data ?? [];
+}
+
+// Stock counts must include active items beyond the API's default row limit.
+export async function getInventoryStocktakeItems() {
+  const pageSize = 500;
+  const limit = 10_000;
+  const items: Pick<InventoryItem, "id" | "name" | "category_id" | "base_unit" | "active">[] = [];
+  for (let offset = 0; offset <= limit; offset += pageSize) {
+    const { data, error } = await getSupabase().from("inventory_items").select("id,name,category_id,base_unit,active")
+      .eq("active", true).order("name").order("id").range(offset, offset + pageSize - 1);
+    if (error) throw error;
+    const page = data ?? [];
+    if (offset === limit && page.length) throw new Error("10,000 se zyada items hain. Chhote daire mein ginti ke liye madad darkar hai.");
+    items.push(...page);
+    if (page.length < pageSize) break;
+  }
+  return items;
 }
 
 export async function getInventoryHistory(itemId: string, from: string, to: string) {

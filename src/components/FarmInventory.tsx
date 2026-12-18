@@ -21,6 +21,7 @@ import { CalendarIcon, CartIcon, ClockIcon, EditIcon, GridIcon, LayersIcon, Refr
 import styles from "./FarmInventory.module.css";
 import { FarmLoading } from "./FarmDashboard";
 import { SaveErrorDialog } from "./SaveErrorDialog";
+import InventoryStocktake from "./InventoryStocktake";
 import { can, useFarmAccess } from "@/lib/farm-access";
 
 const field = "min-h-11 w-full rounded-xl border border-line bg-paper px-3";
@@ -45,6 +46,7 @@ const tabs = [
   { id: "purchases", label: "Kharidari", Icon: CartIcon },
   { id: "history", label: "Stock History", Icon: ClockIcon },
   { id: "batches", label: "Batch & Miyaad", Icon: LayersIcon },
+  { id: "stocktake", label: "Stock ginti", Icon: ValueIcon },
 ] as const;
 const PURANA_LOT_ID = "__purana__";
 const unitFamily = (unit: InventoryUnit) =>
@@ -116,6 +118,7 @@ function FarmInventoryContent({ routeQuery }: { routeQuery: string }) {
   const qc = useQueryClient();
   const [asOf, setAsOf] = useState("");
   const [tab, setTab] = useState<(typeof tabs)[number]["id"]>(initialTab);
+  const [stocktakeTargetId, setStocktakeTargetId] = useState("");
   const [entryMode, setEntryMode] = useState<"purchase" | "usage">(requestedEntry === "usage" ? "usage" : "purchase");
   const [entryItem, setEntryItem] = useState(initialEntryItem);
   const [entrySelectedItemId, setEntrySelectedItemId] = useState(initialEntryItem);
@@ -598,7 +601,7 @@ function FarmInventoryContent({ routeQuery }: { routeQuery: string }) {
       <Link href="/reports/inventory/"><ChartIcon /> Reports</Link>
     </nav>
 
-    <div className={styles.filters}>
+    {tab !== "stocktake" && <div className={styles.filters}>
       {(tab === "overview" || tab === "items") ? <>
         <label className={styles.search}><SearchIcon /><input type="search" aria-label="Item ka naam" placeholder="Item ka naam..." value={search} onChange={(event) => { setSearch(event.target.value); setPage(0); }} /></label>
         <select aria-label="Qism" value={categoryFilter} onChange={(event) => { setCategoryFilter(event.target.value); setPage(0); }}>
@@ -628,7 +631,9 @@ function FarmInventoryContent({ routeQuery }: { routeQuery: string }) {
         </>}
       </>}
       <button className={`${styles.outline} ${styles.refresh}`} disabled={busy || stock.isFetching || activity.isFetching} onClick={refresh}><RefreshIcon /> Refresh</button>
-    </div>
+    </div>}
+
+    {tab === "stocktake" && <InventoryStocktake initialCountId={stocktakeTargetId} />}
 
     {(tab === "overview" || tab === "items") && <div className={tab === "overview" ? styles.columns : undefined}>
       <section className={styles.panel}>
@@ -636,9 +641,10 @@ function FarmInventoryContent({ routeQuery }: { routeQuery: string }) {
         {stock.isPlaceholderData && <p role="status" className={styles.message}>Stock update ho raha hai?</p>}
         <div className={styles.tableWrap} aria-busy={stock.isFetching}>
           <table>
-            <thead><tr><th>Item</th><th>Qism</th><th>Miqdar</th><th>Qareebi miyaad</th><th>Kam stock ki had</th><th>Haalat</th><th>Kaam</th></tr></thead>
+            <thead><tr><th>Item</th>{tab === "overview" && <th>Aakhri ginti</th>}<th>Qism</th><th>Miqdar</th><th>Qareebi miyaad</th><th>Kam stock ki had</th><th>Haalat</th><th>Kaam</th></tr></thead>
             <tbody>{visibleStock.map((item) => <tr key={item.item_id}>
               <th scope="row"><button className={styles.itemName} disabled={busy} onClick={() => setDrawerItemId(item.item_id)}>{item.item_name}</button></th>
+              {tab === "overview" && <td data-label="Aakhri ginti">{item.last_count_date ? shortDate(item.last_count_date) : "Abhi nahi"}</td>}
               <td data-label="Qism">{categoryLabel(item.category_name)}</td>
               <td data-label="Miqdar"><strong>{quantity(item.usable_stock)} {unitLabel(item.base_unit)}</strong><span className="block text-xs text-muted">/{quantity(item.current_stock)} total</span></td>
               <td data-label="Qareebi miyaad">{item.nearest_expiry ? <><span>{shortDate(item.nearest_expiry)}</span><span className="block text-xs text-muted">{item.nearest_expiry_lot}</span></> : "—"}</td>
@@ -954,7 +960,11 @@ function FarmInventoryContent({ routeQuery }: { routeQuery: string }) {
             <span className="min-w-0 text-sm"><strong className="block">{movementLabel}</strong>
               <span className="block break-words text-muted">{movement.staff_name ? `Jari kiya: ${movement.staff_name}` : movement.purpose || movement.reason || movement.supplier || movement.note || "—"}</span>
               {movement.total_amount !== null && <span className="block text-xs text-muted">{money(movement.total_amount)} {movement.account_name ?? "Galla account"} se ada · Kharcha se jura</span>}
-              {movement.reference && <span className="block text-xs text-muted">Hawala: {movement.reference}</span>}
+              {movement.inventory_count_id
+                ? <button type="button" className="block text-left text-xs text-berseem-deep underline" onClick={() => { setStocktakeTargetId(movement.inventory_count_id!); chooseTab("stocktake"); }}>
+                    {movement.reference ? `Hawala: ${movement.reference} · ginti kholein` : "Ginti report kholein"}
+                  </button>
+                : movement.reference && <span className="block text-xs text-muted">Hawala: {movement.reference}</span>}
               {movement.batch_code && <span className="block text-xs text-muted">Batch: {movement.batch_code}{movement.expiry_date ? ` · Miyaad ${shortDate(movement.expiry_date)}` : ""}</span>}
               {movement.reason && <span className="block text-xs text-muted">Wajah: {movement.reason}</span>}
             </span>

@@ -175,9 +175,6 @@ export default function InventoryStocktake({ initialCountId = "" }: { initialCou
     if (!Number.isFinite(countedBase) || countedBase > 99_999_999.999999) {
       throw new Error(`${line.item_name}: base unit mein miqdar system ki had se zyada hai.`);
     }
-    if (!isBlindForCounter && line.expected_qty !== null && Math.abs(countedBase - Number(line.expected_qty)) > 0.0000005 && draft.note.trim().length < 3) {
-      throw new Error(`${line.item_name}: farq ki wajah kam az kam 3 harf mein likhein.`);
-    }
     return value;
   };
   const saveChangedLines = async () => {
@@ -276,13 +273,6 @@ export default function InventoryStocktake({ initialCountId = "" }: { initialCou
         const note = draftFor(line).note.trim();
         if (note.length < 3) throw new Error(`${line.item_name}: har farq ki wajah kam az kam 3 harf mein likhein.`);
         await saveInventoryCountReviewNote(line.line_id, line.version, note);
-      }
-      const allLines = await getInventoryStocktakePrintLines(activeId, 10_000);
-      const missingReasons = allLines.filter((line) => line.counted_qty !== null && line.expected_qty !== null
-        && Math.abs(Number(line.counted_qty) - Number(line.expected_qty)) > .0000005 && (line.note ?? "").trim().length < 3);
-      if (missingReasons.length) {
-        const examples = missingReasons.slice(0, 3).map((line) => line.item_name).join(", ");
-        throw new Error(`Har farq ki wajah kam az kam 3 harf mein likhein. Baqi: ${examples}${missingReasons.length > 3 ? " aur…" : ""}`);
       }
       if (!requestId.current) requestId.current = crypto.randomUUID();
       await postInventoryStocktake(activeId, requestId.current, reason);
@@ -586,7 +576,7 @@ export default function InventoryStocktake({ initialCountId = "" }: { initialCou
                   {varianceLine && <span className={styles.reviewAction}>{variance! < 0 ? "Stock kam karein" : "Stock barhayein"}</span>}
                   {line.mark_wastage && <span className={styles.wastageAction}>Zaya</span>}
                 </div>}
-                <input aria-label={`${line.item_name} ka note ya wajah`} value={draft.note} maxLength={500} placeholder={selected.status === "review" && varianceLine ? "Farq ki wajah lazmi" : "Note / wajah"}
+                <input aria-label={`${line.item_name} ka note ya wajah`} value={draft.note} maxLength={500} placeholder={selected.status === "review" && varianceLine ? "Wajah (warna malik ki tasdeeq)" : "Note / wajah"}
                   disabled={(!canEditCount && !(selected.status === "review" && isOwner && varianceLine)) || busy}
                   onChange={(event) => updateDraft(line.line_id, { note: event.target.value })} />
                 {expired && canEditCount && <label className={styles.waste}><input type="checkbox" checked={draft.markWastage} disabled={busy} onChange={(event) => updateDraft(line.line_id, { markWastage: event.target.checked })} /> Zaya mein daalein</label>}

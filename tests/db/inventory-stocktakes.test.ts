@@ -99,6 +99,20 @@ describe("physical inventory count", () => {
     )).rows[0]).toMatchObject({ status: "posted", adjustment_count: 1 });
   });
 
+  it("uses the required owner reason when a variance line has no separate note", async () => {
+    const itemId = await createItem(`Owner reason ${randomUUID()}`, 12.5);
+    const countId = await startCount(itemId);
+    const line = await lineFor(countId, itemId);
+    await saveLine(line.line_id, line.version, 10);
+    await db.query("select submit_inventory_count($1)", [countId]);
+    const reason = "Owner confirmed shelf recount";
+    await db.query("select post_inventory_count($1,$2,$3)", [randomUUID(), countId, reason]);
+    const movement = (await db.query<{ reason: string; note: string | null }>(
+      "select reason,note from inventory_movements where inventory_count_id=$1 and movement_type='adjustment'", [countId],
+    )).rows[0];
+    expect(movement).toEqual({ reason: "Ginti SC-0001: " + reason, note: null });
+  });
+
   it("allows assigned view-only staff to inspect a blind count without exposing system stock or editing it", async () => {
     await db.exec("reset role; update private.super_worker_access set permissions=private.standard_assistant_permissions() where id=1;");
     const staffId = (await db.query<{ id: string }>("insert into public.staff(name,phone) values ('Read-only counter','+923000000002') returning id")).rows[0].id;
@@ -171,8 +185,8 @@ describe("physical inventory count", () => {
       .rejects.toThrow(/permission denied/);
     await db.exec(`reset role; set request.jwt.claim.sub='${owner}'; set role authenticated;`);
     await db.query("select submit_inventory_count($1)", [countId]);
-    await expect(db.query("select post_inventory_count($1,$2,'Blind count review')", [randomUUID(), countId]))
-      .rejects.toThrow(/INVENTORY_COUNT_REASON_REQUIRED/);
+    await expect(db.query("select post_inventory_count($1,$2,'no')", [randomUUID(), countId]))
+      .rejects.toThrow(/INVENTORY_COUNT_POST_INVALID/);
     const ownerLine = await lineFor(countId, itemId);
     await db.query("select save_inventory_count_review_note($1,$2,'Counted empty shelf')", [ownerLine.line_id, ownerLine.version]);
     await db.query("select post_inventory_count($1,$2,'Blind count review')", [randomUUID(), countId]);

@@ -130,6 +130,17 @@ it("allows an owner to add a required variance reason and post the review once",
   await waitFor(() => expect(mocks.post).toHaveBeenCalledWith("count-1", expect.any(String), "December count checked by owner"));
 });
 
+it("allows the owner post reason to explain a variance without a line note", async () => {
+  setCount("review", false);
+  setLine({ expected: 5, counted: 4 });
+  const user = userEvent.setup();
+  renderWithQuery(<FarmAccessProvider access={owner}><InventoryStocktake /></FarmAccessProvider>);
+  await user.click(await screen.findByRole("button", { name: /Post karein/ }));
+  await user.type(screen.getByRole("textbox", { name: /Malik ki tasdeeq/ }), "Owner confirmed the shelf count");
+  await user.click(screen.getByRole("button", { name: "Post karein" }));
+  await waitFor(() => expect(mocks.post).toHaveBeenCalledWith("count-1", expect.any(String), "Owner confirmed the shelf count"));
+});
+
 it("shows count history to a read-only worker without count or post actions", async () => {
   renderWithQuery(<FarmAccessProvider access={viewer}><InventoryStocktake /></FarmAccessProvider>);
   expect(await screen.findByText("Andhi ginti (chhupayein)", { exact: false })).toBeInTheDocument();

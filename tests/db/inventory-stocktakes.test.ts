@@ -105,12 +105,12 @@ describe("physical inventory count", () => {
     const line = await lineFor(countId, itemId);
     await saveLine(line.line_id, line.version, 10);
     await db.query("select submit_inventory_count($1)", [countId]);
-    const reason = "Owner confirmed shelf recount";
+    const reason = "Owner confirmed shelf recount " + "x".repeat(470);
     await db.query("select post_inventory_count($1,$2,$3)", [randomUUID(), countId, reason]);
     const movement = (await db.query<{ reason: string; note: string | null }>(
       "select reason,note from inventory_movements where inventory_count_id=$1 and movement_type='adjustment'", [countId],
     )).rows[0];
-    expect(movement).toEqual({ reason: "Ginti SC-0001: " + reason, note: null });
+    expect(movement).toEqual({ reason: ("Ginti SC-0001: " + reason).slice(0, 500), note: null });
   });
 
   it("allows assigned view-only staff to inspect a blind count without exposing system stock or editing it", async () => {

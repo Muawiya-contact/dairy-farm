@@ -308,6 +308,7 @@ export type Database = {
           exit_date: string | null
           exit_reason: string | null
           id: string
+          import_run_id: string | null
           life_status: string
           milking_status: string
           mother_id: string | null
@@ -336,6 +337,7 @@ export type Database = {
           exit_date?: string | null
           exit_reason?: string | null
           id?: string
+          import_run_id?: string | null
           life_status?: string
           milking_status?: string
           mother_id?: string | null
@@ -364,6 +366,7 @@ export type Database = {
           exit_date?: string | null
           exit_reason?: string | null
           id?: string
+          import_run_id?: string | null
           life_status?: string
           milking_status?: string
           mother_id?: string | null
@@ -397,7 +400,65 @@ export type Database = {
             referencedRelation: "animals"
             referencedColumns: ["id"]
           },
+          {
+            foreignKeyName: "animals_import_run_id_fkey"
+            columns: ["import_run_id"]
+            isOneToOne: false
+            referencedRelation: "animal_import_runs"
+            referencedColumns: ["id"]
+          },
         ]
+      }
+      animal_import_runs: {
+        Row: {
+          actor_id: string | null
+          actor_name: string
+          created_at: string
+          file_name: string
+          id: string
+          import_no: number
+          imported_count: number
+          payload_hash: string
+          request_id: string
+          row_count: number
+          skipped_count: number
+          undo_reason: string | null
+          undone_at: string | null
+          undone_by: string | null
+        }
+        Insert: {
+          actor_id?: string | null
+          actor_name: string
+          created_at?: string
+          file_name: string
+          id?: string
+          import_no?: number
+          imported_count: number
+          payload_hash: string
+          request_id: string
+          row_count: number
+          skipped_count: number
+          undo_reason?: string | null
+          undone_at?: string | null
+          undone_by?: string | null
+        }
+        Update: {
+          actor_id?: string | null
+          actor_name?: string
+          created_at?: string
+          file_name?: string
+          id?: string
+          import_no?: number
+          imported_count?: number
+          payload_hash?: string
+          request_id?: string
+          row_count?: number
+          skipped_count?: number
+          undo_reason?: string | null
+          undone_at?: string | null
+          undone_by?: string | null
+        }
+        Relationships: []
       }
       animal_care_tasks: {
         Row: {
@@ -2253,6 +2314,14 @@ export type Database = {
       }
     }
     Functions: {
+      import_animals: {
+        Args: { p_request_id: string; p_payload_hash: string; p_file_name: string; p_rows: Json; p_skipped_count: number }
+        Returns: Json
+      }
+      undo_animal_import: {
+        Args: { p_run_id: string; p_reason: string }
+        Returns: Json
+      }
       save_company_rate_chart: {
         Args: { p_customer: string; p_rate: number; p_effective_from: string; p_bands?: Json }
         Returns: Json

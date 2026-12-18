@@ -5,6 +5,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { farmToday, shortDate } from "@/lib/farm-data";
 import {
   addFoundInventoryCountLine, cancelInventoryStocktake, createInventoryStocktake,
+  getInventoryAlerts, INVENTORY_ALERTS_QUERY_KEY, inventoryRiskTransitions, type InventoryAlert,
   getInventoryStocktakeItems, getInventoryLotBalances, getInventoryStocktakeLines, getInventoryStocktakePrintLines,
   getInventoryStocktakeSummary, getInventoryStocktakes, loadInventorySetup,
   postInventoryStocktake, recountInventoryCountLine, saveInventoryCountReviewNote,
@@ -357,12 +358,21 @@ export default function InventoryStocktake({ initialCountId = "" }: { initialCou
         await saveInventoryCountReviewNote(line.line_id, line.version, note);
       }
       if (!requestId.current) requestId.current = crypto.randomUUID();
+      const alertsBefore = queryClient.getQueryData<InventoryAlert[]>(INVENTORY_ALERTS_QUERY_KEY)
+        ?? await queryClient.fetchQuery({ queryKey: INVENTORY_ALERTS_QUERY_KEY, queryFn: () => getInventoryAlerts() }).catch(() => undefined);
       await postInventoryStocktake(activeId, requestId.current, reason);
       requestId.current = "";
       setDrafts({});
       setPostOpen(false); setPostReason("");
       await refresh();
       setSuccess("Stock ginti post ho gayi. Adjustment stock history mein audited hai; paison par asar nahi hua.");
+      // Refresh the shared bell and banner after the stock transaction commits.
+      try {
+        await queryClient.invalidateQueries({ queryKey: INVENTORY_ALERTS_QUERY_KEY, refetchType: "none" });
+        const alertsAfter = await queryClient.fetchQuery({ queryKey: INVENTORY_ALERTS_QUERY_KEY, queryFn: () => getInventoryAlerts(), staleTime: 0 });
+        const transitioned = inventoryRiskTransitions(alertsBefore, alertsAfter, alertsAfter.map((alert) => alert.item_id));
+        if (transitioned.length) window.dispatchEvent(new CustomEvent("dairy:inventory-stock-changed", { detail: { itemIds: transitioned } }));
+      } catch { /* Posting succeeded; the alerts can refresh on the next visit. */ }
     } catch (issue) { setError(errorText(issue)); }
     finally { setBusy(false); }
   };

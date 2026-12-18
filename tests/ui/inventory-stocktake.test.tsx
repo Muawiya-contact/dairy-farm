@@ -6,7 +6,7 @@ import { FarmAccessProvider, type FarmAccess } from "@/lib/farm-access";
 import { renderWithQuery } from "./utils";
 
 const mocks = vi.hoisted(() => ({
-  addFound: vi.fn(), cancel: vi.fn(), create: vi.fn(), getItems: vi.fn(), getBalances: vi.fn(), getLines: vi.fn(), getPrintLines: vi.fn(),
+  addFound: vi.fn(), cancel: vi.fn(), create: vi.fn(), getItems: vi.fn(), getBalances: vi.fn(), getLines: vi.fn(), getPrintLines: vi.fn(), getAlerts: vi.fn(),
   getSummary: vi.fn(), getStocktakes: vi.fn(), loadSetup: vi.fn(), post: vi.fn(),
   recount: vi.fn(), saveLine: vi.fn(), saveReviewNote: vi.fn(), submit: vi.fn(),
   count: {} as Record<string, unknown>,
@@ -19,6 +19,7 @@ vi.mock("@/lib/farm-inventory", async (original) => ({
   cancelInventoryStocktake: mocks.cancel,
   createInventoryStocktake: mocks.create,
   getInventoryStocktakeItems: mocks.getItems,
+  getInventoryAlerts: mocks.getAlerts,
   getInventoryLotBalances: mocks.getBalances,
   getInventoryStocktakeLines: mocks.getLines,
   getInventoryStocktakePrintLines: mocks.getPrintLines,
@@ -84,6 +85,7 @@ beforeEach(() => {
   mocks.getLines.mockImplementation(async () => [mocks.line]);
   mocks.getPrintLines.mockImplementation(async () => [mocks.line]);
   mocks.getItems.mockResolvedValue([{ id: "item-1", name: "Wanda", category_id: "cat-1", base_unit: "kg", active: true }]);
+  mocks.getAlerts.mockResolvedValue([]);
   mocks.getBalances.mockResolvedValue([{ item_id: "item-1", remaining_quantity: 2 }]);
   mocks.loadSetup.mockResolvedValue({ categories: [{ id: "cat-1", name: "Feed", active: true }], staff: [{ id: "worker-1", name: "Ali", active: true, worker_no: "W-0007" }], accounts: [], expenseCategories: [] });
   mocks.saveLine.mockResolvedValue(2);
@@ -139,6 +141,25 @@ it("allows the owner post reason to explain a variance without a line note", asy
   await user.type(screen.getByRole("textbox", { name: /Malik ki tasdeeq/ }), "Owner confirmed the shelf count");
   await user.click(screen.getByRole("button", { name: "Post karein" }));
   await waitFor(() => expect(mocks.post).toHaveBeenCalledWith("count-1", expect.any(String), "Owner confirmed the shelf count"));
+});
+
+it("refreshes the shared alerts and announces a new low-stock risk after posting", async () => {
+  setCount("review", false);
+  setLine({ expected: 5, counted: 1 });
+  const user = userEvent.setup();
+  const listener = vi.fn();
+  window.addEventListener("dairy:inventory-stock-changed", listener);
+  const { client } = renderWithQuery(<FarmAccessProvider access={owner}><InventoryStocktake /></FarmAccessProvider>);
+  client.setQueryData(["inventory-alerts"], []);
+  mocks.getAlerts.mockResolvedValue([{ alert_id: "stock:item-1:1", item_id: "item-1", alert_kind: "low_stock", usable_stock: 1, expired_lots: 0 }]);
+  try {
+    await user.click(await screen.findByRole("button", { name: /Post karein/ }));
+    await user.type(screen.getByRole("textbox", { name: /Malik ki tasdeeq/ }), "Shelf count confirmed");
+    await user.click(screen.getByRole("button", { name: "Post karein" }));
+    await waitFor(() => expect(listener).toHaveBeenCalled());
+    expect(listener.mock.calls[0][0].detail).toEqual({ itemIds: ["item-1"] });
+    expect(client.getQueryData(["inventory-alerts"])).toHaveLength(1);
+  } finally { window.removeEventListener("dairy:inventory-stock-changed", listener); }
 });
 
 it("shows count history to a read-only worker without count or post actions", async () => {

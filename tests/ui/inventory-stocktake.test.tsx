@@ -18,7 +18,7 @@ vi.mock("@/lib/farm-inventory", async (original) => ({
   addFoundInventoryCountLine: mocks.addFound,
   cancelInventoryStocktake: mocks.cancel,
   createInventoryStocktake: mocks.create,
-  getInventoryItems: mocks.getItems,
+  getInventoryStocktakeItems: mocks.getItems,
   getInventoryLotBalances: mocks.getBalances,
   getInventoryStocktakeLines: mocks.getLines,
   getInventoryStocktakePrintLines: mocks.getPrintLines,
@@ -183,6 +183,84 @@ it("rejects a negative count in the UI without sending it to the database", asyn
   fireEvent.click(screen.getByRole("button", { name: "Is safhe ko save karein" }));
   expect(await screen.findByRole("alert")).toHaveTextContent(/zero ya us se zyada/);
   expect(mocks.saveLine).not.toHaveBeenCalled();
+});
+
+it.each(["1.000001", "0.000123", "0", "99999999.999999"])("accepts the valid quantity %s", async (value) => {
+  setCount("counting", false);
+  renderWithQuery(<FarmAccessProvider access={owner}><InventoryStocktake /></FarmAccessProvider>);
+  const quantity = await screen.findByRole("spinbutton", { name: /Wanda.*asal ginti/ });
+  fireEvent.change(quantity, { target: { value } });
+  fireEvent.click(screen.getByRole("button", { name: "Is safhe ko save karein" }));
+  await waitFor(() => expect(mocks.saveLine).toHaveBeenCalledWith(expect.objectContaining({ quantity: Number(value) })));
+});
+
+it.each(["1.0000001", "100000000", "1e3"])("rejects an unsupported quantity %s", async (value) => {
+  setCount("counting", false);
+  renderWithQuery(<FarmAccessProvider access={owner}><InventoryStocktake /></FarmAccessProvider>);
+  const quantity = await screen.findByRole("spinbutton", { name: /Wanda.*asal ginti/ });
+  fireEvent.change(quantity, { target: { value } });
+  fireEvent.click(screen.getByRole("button", { name: "Is safhe ko save karein" }));
+  expect(await screen.findByRole("alert")).toHaveTextContent(/6 decimal places/);
+  expect(mocks.saveLine).not.toHaveBeenCalled();
+});
+
+it("rejects a quantity that rounds to zero in the base unit", async () => {
+  setCount("counting", false);
+  renderWithQuery(<FarmAccessProvider access={owner}><InventoryStocktake /></FarmAccessProvider>);
+  fireEvent.change(await screen.findByRole("spinbutton", { name: /Wanda.*asal ginti/ }), { target: { value: "0.000001" } });
+  fireEvent.change(screen.getByRole("combobox", { name: "Wanda ginti ki unit" }), { target: { value: "g" } });
+  fireEvent.click(screen.getByRole("button", { name: "Is safhe ko save karein" }));
+  expect(await screen.findByRole("alert")).toHaveTextContent(/bohat kam/);
+  expect(mocks.saveLine).not.toHaveBeenCalled();
+});
+
+it("keeps edits on the page until they are saved or discarded", async () => {
+  setCount("counting", false);
+  renderWithQuery(<FarmAccessProvider access={owner}><InventoryStocktake /></FarmAccessProvider>);
+  fireEvent.change(await screen.findByRole("spinbutton", { name: /Wanda.*asal ginti/ }), { target: { value: "4" } });
+  expect(screen.getByRole("searchbox", { name: "Item ya batch dhoondein" })).toBeDisabled();
+  expect(screen.getByRole("combobox", { name: "Ginti filter" })).toBeDisabled();
+  fireEvent.click(screen.getByRole("button", { name: "Tabdeeliyan hataein" }));
+  expect(screen.getByRole("searchbox", { name: "Item ya batch dhoondein" })).toBeEnabled();
+  expect(mocks.saveLine).not.toHaveBeenCalled();
+});
+
+it("warns before leaving the app with unsaved count edits", async () => {
+  setCount("counting", false);
+  renderWithQuery(<FarmAccessProvider access={owner}><InventoryStocktake /></FarmAccessProvider>);
+  fireEvent.change(await screen.findByRole("spinbutton", { name: /Wanda.*asal ginti/ }), { target: { value: "4" } });
+  const link = document.createElement("a");
+  link.href = "/reports/";
+  document.body.appendChild(link);
+  vi.stubGlobal("confirm", vi.fn().mockReturnValue(false));
+  expect(fireEvent.click(link)).toBe(false);
+  expect(window.confirm).toHaveBeenCalled();
+  link.remove();
+});
+
+it("closes the start drawer with Escape and restores focus", async () => {
+  mocks.getStocktakes.mockResolvedValueOnce([]);
+  const user = userEvent.setup();
+  renderWithQuery(<FarmAccessProvider access={owner}><InventoryStocktake /></FarmAccessProvider>);
+  const start = await screen.findByRole("button", { name: /Nayi ginti shuru karein/ });
+  await user.click(start);
+  expect(screen.getByRole("dialog", { name: "Stock ginti shuru karein" })).toBeInTheDocument();
+  await user.keyboard("{Escape}");
+  expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  expect(start).toHaveFocus();
+});
+
+it("shows an inline error for a found batch with a past expiry", async () => {
+  setCount("counting", false);
+  const user = userEvent.setup();
+  renderWithQuery(<FarmAccessProvider access={owner}><InventoryStocktake /></FarmAccessProvider>);
+  await user.click(await screen.findByRole("button", { name: /Mila hua batch/ }));
+  await user.selectOptions(screen.getByLabelText("Item", { exact: true }), "item-1");
+  await user.type(screen.getByLabelText("Batch code"), "B-12");
+  fireEvent.change(screen.getByLabelText("Expiry (optional)"), { target: { value: "2026-12-16" } });
+  await user.click(screen.getByRole("button", { name: "Batch add karein" }));
+  expect(await screen.findByRole("alert")).toHaveTextContent(/pehle nahi/);
+  expect(mocks.addFound).not.toHaveBeenCalled();
 });
 
 it("previews the number of stock lines before starting a count", async () => {

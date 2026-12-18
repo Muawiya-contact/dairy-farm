@@ -5,7 +5,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { farmToday, shortDate } from "@/lib/farm-data";
 import {
   addFoundInventoryCountLine, cancelInventoryStocktake, createInventoryStocktake,
-  getInventoryItems, getInventoryLotBalances, getInventoryStocktakeLines, getInventoryStocktakePrintLines,
+  getInventoryStocktakeItems, getInventoryLotBalances, getInventoryStocktakeLines, getInventoryStocktakePrintLines,
   getInventoryStocktakeSummary, getInventoryStocktakes, loadInventorySetup,
   postInventoryStocktake, recountInventoryCountLine, saveInventoryCountReviewNote,
   saveInventoryStocktakeLine, submitInventoryStocktake, INVENTORY_UNITS, INVENTORY_UNIT_LABEL,
@@ -36,8 +36,24 @@ const expiryLabel = (line: InventoryStocktakeLine) => line.expiry_date ? toDateL
 const unitFamily = (unit: InventoryUnit) => unit === "kg" || unit === "g" || unit === "ton" ? "weight"
   : unit === "litre" || unit === "ml" ? "volume" : unit;
 const unitFactor: Record<InventoryUnit, number> = { kg: 1, g: .001, ton: 1000, litre: 1, ml: .001, bag: 1, bori: 1, piece: 1, bottle: 1 };
-const toBaseUnit = (quantity: number, from: InventoryUnit, to: InventoryUnit) => quantity * unitFactor[from] / unitFactor[to];
+const toBaseUnit = (quantity: number, from: InventoryUnit, to: InventoryUnit) =>
+  Math.round(quantity * unitFactor[from] / unitFactor[to] * 1_000_000) / 1_000_000;
 const compatibleUnits = (base: string) => INVENTORY_UNITS.filter((unit) => unitFamily(unit) === unitFamily(base as InventoryUnit));
+
+function quantityIssue(line: InventoryStocktakeLine, draft: LineDraft): string | null {
+  const text = draft.quantity.trim();
+  if (text === "") return `${line.item_name}: asal ginti likhein. Zero ke liye 0 likhein.`;
+  const value = Number(text);
+  if (!/^(?:\d+(?:\.\d{0,6})?|\.\d{1,6})$/.test(text) || !Number.isFinite(value) || value > 99_999_999.999999) {
+    return `${line.item_name}: zero ya us se zyada miqdar, 6 decimal places tak likhein.`;
+  }
+  const base = toBaseUnit(value, draft.unit, line.base_unit as InventoryUnit);
+  if (value > 0 && base === 0) return `${line.item_name}: base unit mein miqdar bohat kam hai. Doosri unit chunein.`;
+  if (!Number.isFinite(base) || base > 99_999_999.999999) {
+    return `${line.item_name}: base unit mein miqdar system ki had se zyada hai.`;
+  }
+  return null;
+}
 
 function nextMonthEnd(date: string) {
   const [year, month] = date.split("-").map(Number);
@@ -73,9 +89,11 @@ export default function InventoryStocktake({ initialCountId = "" }: { initialCou
   const [countNote, setCountNote] = useState("");
   const [foundOpen, setFoundOpen] = useState(false);
   const [foundItemId, setFoundItemId] = useState("");
+  const [foundSearch, setFoundSearch] = useState("");
   const [foundBatch, setFoundBatch] = useState("");
   const [foundExpiry, setFoundExpiry] = useState("");
   const [foundNote, setFoundNote] = useState("");
+  const [foundError, setFoundError] = useState("");
   const [postOpen, setPostOpen] = useState(false);
   const [postReason, setPostReason] = useState("");
   const [cancelOpen, setCancelOpen] = useState(false);
@@ -84,6 +102,7 @@ export default function InventoryStocktake({ initialCountId = "" }: { initialCou
   const [printBlank, setPrintBlank] = useState(false);
   const requestId = useRef("");
   const startRequestPayload = useRef("");
+  const dialogRef = useRef<HTMLElement>(null);
 
   const history = useQuery({
     queryKey: ["inventory", "counts", historyPage],
@@ -108,6 +127,32 @@ export default function InventoryStocktake({ initialCountId = "" }: { initialCou
       setFilter("review"); setPage(0);
     }
   }, [selected?.id, selected?.status, isOwner]);
+  useEffect(() => {
+    if (!createOpen && !postOpen && !cancelOpen) return;
+    const dialog = dialogRef.current;
+    if (!dialog) return;
+    const previous = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    const focusable = () => Array.from(dialog.querySelectorAll<HTMLElement>(
+      'button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex="0"]',
+    ));
+    (focusable()[0] ?? dialog).focus();
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape" && !busy) {
+        event.preventDefault();
+        if (createOpen) setCreateOpen(false);
+        if (postOpen) setPostOpen(false);
+        if (cancelOpen) setCancelOpen(false);
+      }
+      if (event.key !== "Tab") return;
+      const elements = focusable();
+      if (!elements.length) { event.preventDefault(); dialog.focus(); return; }
+      const first = elements[0], last = elements[elements.length - 1];
+      if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last.focus(); }
+      else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus(); }
+    };
+    document.addEventListener("keydown", onKeyDown);
+    return () => { document.removeEventListener("keydown", onKeyDown); previous?.focus(); };
+  }, [createOpen, postOpen, cancelOpen, busy]);
   const lines = useQuery({
     queryKey: ["inventory", "count-lines", activeId, sheetFilter, search, page],
     queryFn: () => getInventoryStocktakeLines(activeId, sheetFilter, search, PAGE_SIZE, page * PAGE_SIZE),
@@ -115,7 +160,7 @@ export default function InventoryStocktake({ initialCountId = "" }: { initialCou
     staleTime: 0,
   });
   const setup = useQuery({ queryKey: ["inventory", "setup"], queryFn: loadInventorySetup });
-  const items = useQuery({ queryKey: ["inventory", "items"], queryFn: getInventoryItems });
+  const items = useQuery({ queryKey: ["inventory", "stocktake-items"], queryFn: getInventoryStocktakeItems, enabled: createOpen || foundOpen });
   const stockBalances = useQuery({ queryKey: ["inventory", "lot-balances", today], queryFn: () => getInventoryLotBalances(null, today), enabled: createOpen });
   const countLines = lines.data ?? [];
   const totalLines = Number(countLines[0]?.total_count ?? selected?.line_count ?? 0);
@@ -131,9 +176,23 @@ export default function InventoryStocktake({ initialCountId = "" }: { initialCou
   const openCount = history.data?.find((count) => count.status === "counting" || count.status === "review");
   const lastPosted = history.data?.find((count) => count.status === "posted");
   const lastClosed = history.data?.find((count) => count.status === "posted");
-  const scopeItems = visibleItems.filter((item) => scope === "all" || (scope === "category" && item.category_id === categoryId) || (scope === "items" && itemIds.includes(item.id)));
-  const scopeBalances = (stockBalances.data ?? []).filter((balance) => Number(balance.remaining_quantity) > 0 && scopeItems.some((item) => item.id === balance.item_id));
-  const previewLineCount = scopeItems.reduce((count, item) => count + Math.max(1, scopeBalances.filter((balance) => balance.item_id === item.id).length), 0);
+  const selectedItemIds = new Set(itemIds);
+  const scopeItems = visibleItems.filter((item) => scope === "all" || (scope === "category" && item.category_id === categoryId) || (scope === "items" && selectedItemIds.has(item.id)));
+  const pickerMatches = visibleItems.filter((item) => item.name.toLowerCase().includes(itemSearch.trim().toLowerCase()));
+  const foundMatches = visibleItems.filter((item) => item.id === foundItemId || item.name.toLowerCase().includes(foundSearch.trim().toLowerCase()));
+  const selectedFoundItem = foundMatches.find((item) => item.id === foundItemId);
+  const foundOptions = selectedFoundItem
+    ? [selectedFoundItem, ...foundMatches.filter((item) => item.id !== foundItemId)].slice(0, 100)
+    : foundMatches.slice(0, 100);
+  const scopeItemIds = new Set(scopeItems.map((item) => item.id));
+  const balanceCounts = new Map<string, number>();
+  for (const balance of stockBalances.data ?? []) {
+    if (Number(balance.remaining_quantity) > 0 && scopeItemIds.has(balance.item_id)) {
+      balanceCounts.set(balance.item_id, (balanceCounts.get(balance.item_id) ?? 0) + 1);
+    }
+  }
+  const previewLineCount = scopeItems.reduce((count, item) => count + Math.max(1, balanceCounts.get(item.id) ?? 0), 0);
+  const balancePreviewLimited = (stockBalances.data?.length ?? 0) >= 1000;
   const openProgress = openCount ? Math.round(Number(openCount.counted_count) * 100 / Math.max(Number(openCount.line_count), 1)) : 0;
   const suggestedNext = lastClosed ? nextMonthEnd(lastClosed.count_date) : currentMonthEnd(today);
 
@@ -154,7 +213,7 @@ export default function InventoryStocktake({ initialCountId = "" }: { initialCou
   const updateDraft = (lineId: string, update: Partial<LineDraft>) => {
     const line = countLines.find((row) => row.line_id === lineId);
     if (!line) return;
-    setDrafts((current) => ({ ...current, [lineId]: { ...draftFor(line), ...update } }));
+    setDrafts((current) => ({ ...current, [lineId]: { ...(current[lineId] ?? draftFor(line)), ...update } }));
   };
   const draftIsDirty = (line: InventoryStocktakeLine) => {
     const draft = drafts[line.line_id];
@@ -165,27 +224,33 @@ export default function InventoryStocktake({ initialCountId = "" }: { initialCou
       || draft.note !== (line.note ?? "") || draft.markWastage !== line.mark_wastage;
   };
   const validateLine = (line: InventoryStocktakeLine, draft: LineDraft) => {
-    const text = draft.quantity.trim();
-    const value = text === "" ? null : Number(text);
-    if (value === null) throw new Error(`${line.item_name}: asal ginti likhein. Zero ke liye 0 likhein.`);
-    if (!Number.isFinite(value) || value < 0 || value > 99_999_999.999999 || Math.round(value * 1_000_000) !== value * 1_000_000) {
-      throw new Error(`${line.item_name}: zero ya us se zyada miqdar, 6 decimal places tak likhein.`);
-    }
-    const countedBase = toBaseUnit(value, draft.unit, line.base_unit as InventoryUnit);
-    if (!Number.isFinite(countedBase) || countedBase > 99_999_999.999999) {
-      throw new Error(`${line.item_name}: base unit mein miqdar system ki had se zyada hai.`);
-    }
-    return value;
+    const issue = quantityIssue(line, draft);
+    if (issue) throw new Error(issue);
+    return Number(draft.quantity.trim());
   };
   const saveChangedLines = async () => {
     const changed = countLines.filter(draftIsDirty);
-    for (const line of changed) {
-      const draft = draftFor(line);
-      const quantity = validateLine(line, draft);
-      await saveInventoryStocktakeLine({
-        lineId: line.line_id, expectedVersion: line.version, quantity,
-        unit: quantity === null ? null : draft.unit, note: draft.note, markWastage: draft.markWastage,
-      });
+    const quantities = changed.map((line) => validateLine(line, draftFor(line)));
+    const saved: string[] = [];
+    try {
+      for (const [index, line] of changed.entries()) {
+        const draft = draftFor(line);
+        await saveInventoryStocktakeLine({
+          lineId: line.line_id, expectedVersion: line.version, quantity: quantities[index],
+          unit: draft.unit, note: draft.note, markWastage: draft.markWastage,
+        });
+        saved.push(line.line_id);
+      }
+    } catch (issue) {
+      if (saved.length) {
+        setDrafts((current) => {
+          const next = { ...current };
+          for (const id of saved) delete next[id];
+          return next;
+        });
+        await refresh();
+      }
+      throw issue;
     }
     setDrafts((current) => {
       const next = { ...current };
@@ -193,20 +258,37 @@ export default function InventoryStocktake({ initialCountId = "" }: { initialCou
       return next;
     });
   };
-  const saveLineOnBlur = async (line: InventoryStocktakeLine) => {
-    if (!canEditCount || busy || !draftIsDirty(line)) return;
-    setBusy(true); setError(""); setSuccess("");
-    try {
-      const draft = draftFor(line);
-      const quantity = validateLine(line, draft);
-      await saveInventoryStocktakeLine({ lineId: line.line_id, expectedVersion: line.version, quantity,
-        unit: draft.unit, note: draft.note, markWastage: draft.markWastage });
-      setDrafts((current) => { const next = { ...current }; delete next[line.line_id]; return next; });
-      setLastSaved(new Intl.DateTimeFormat("en-PK", { hour: "numeric", minute: "2-digit" }).format(new Date()));
-      await refresh();
-    } catch (issue) { setError(errorText(issue)); }
-    finally { setBusy(false); }
+  const hasPageEdits = countLines.some(draftIsDirty);
+  const discardPageEdits = () => {
+    setDrafts((current) => {
+      const next = { ...current };
+      for (const line of countLines) delete next[line.line_id];
+      return next;
+    });
+    setError(""); setSuccess("");
   };
+  useEffect(() => {
+    if (!hasPageEdits) return;
+    let leaving = false;
+    const warn = (event: BeforeUnloadEvent) => { if (!leaving) event.preventDefault(); };
+    const guardLink = (event: MouseEvent) => {
+      if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+      const link = event.target instanceof Element ? event.target.closest("a[href]") : null;
+      if (!(link instanceof HTMLAnchorElement) || (link.target && link.target !== "_self") ||
+          link.origin !== window.location.origin || link.href === window.location.href) return;
+      if (!window.confirm("Is safhe ki tabdeeliyan save nahi hui. Kya aap jana chahte hain?")) {
+        event.preventDefault(); event.stopPropagation();
+      } else {
+        leaving = true;
+      }
+    };
+    window.addEventListener("beforeunload", warn);
+    document.addEventListener("click", guardLink, true);
+    return () => {
+      window.removeEventListener("beforeunload", warn);
+      document.removeEventListener("click", guardLink, true);
+    };
+  }, [hasPageEdits]);
 
   const startCount = async () => {
     if (!canCount || busy) return;
@@ -277,6 +359,7 @@ export default function InventoryStocktake({ initialCountId = "" }: { initialCou
       if (!requestId.current) requestId.current = crypto.randomUUID();
       await postInventoryStocktake(activeId, requestId.current, reason);
       requestId.current = "";
+      setDrafts({});
       setPostOpen(false); setPostReason("");
       await refresh();
       setSuccess("Stock ginti post ho gayi. Adjustment stock history mein audited hai; paison par asar nahi hua.");
@@ -291,6 +374,7 @@ export default function InventoryStocktake({ initialCountId = "" }: { initialCou
     setBusy(true); setError(""); setSuccess("");
     try {
       await cancelInventoryStocktake(activeId, cancelReason);
+      setDrafts({});
       setCancelOpen(false); setCancelReason("");
       await refresh();
       setSuccess("Ginti radd ho gayi. Stock aur Galla mein koi entry nahi bani.");
@@ -299,6 +383,11 @@ export default function InventoryStocktake({ initialCountId = "" }: { initialCou
   };
   const addFoundLine = async () => {
     if (!activeId || !foundItemId || !foundBatch.trim() || busy) return;
+    setFoundError("");
+    if (foundExpiry && foundExpiry < (selected?.count_date ?? today)) {
+      setFoundError("Miyaad ki tareekh ginti ki tareekh se pehle nahi ho sakti.");
+      return;
+    }
     setBusy(true); setError("");
     try {
       const item = visibleItems.find((row) => row.id === foundItemId);
@@ -306,10 +395,10 @@ export default function InventoryStocktake({ initialCountId = "" }: { initialCou
         countId: activeId, itemId: foundItemId, batchCode: foundBatch.trim(), expiryDate: foundExpiry || null,
         unit: item?.base_unit ?? "piece", note: foundNote,
       });
-      setFoundOpen(false); setFoundItemId(""); setFoundBatch(""); setFoundExpiry(""); setFoundNote("");
+      setFoundOpen(false); setFoundItemId(""); setFoundSearch(""); setFoundBatch(""); setFoundExpiry(""); setFoundNote("");
       await refresh();
       setSuccess("Naya mila hua batch ginti mein add ho gaya. Ab is ki asal miqdar likhein.");
-    } catch (issue) { setError(errorText(issue)); }
+    } catch (issue) { setFoundError(errorText(issue)); }
     finally { setBusy(false); }
   };
   const recountLine = async (line: InventoryStocktakeLine) => {
@@ -458,8 +547,8 @@ export default function InventoryStocktake({ initialCountId = "" }: { initialCou
     finally { setBusy(false); }
   };
 
-  if (history.isPending) return <section className={styles.panel}><p role="status">Stock ginti load ho rahi hai…</p></section>;
-  if (history.error) return <section className={styles.panel}><p role="alert">{errorText(history.error)}</p><button type="button" onClick={() => void history.refetch()}>Dobara koshish karein</button></section>;
+  if (history.isPending) return <section className={styles.card}><p role="status">Stock ginti load ho rahi hai…</p></section>;
+  if (history.error) return <section className={styles.card}><p role="alert" className={styles.error}>{errorText(history.error)}</p><button className={styles.outline} type="button" onClick={() => void history.refetch()}>Dobara koshish karein</button></section>;
 
   return <section className={styles.stocktake} aria-labelledby="stocktake-title">
     <div className={styles.stats}>
@@ -473,9 +562,9 @@ export default function InventoryStocktake({ initialCountId = "" }: { initialCou
       <header className={styles.cardHead}>
         <div><h2 id="stocktake-title">Stock ginti (physical count) <span className={styles.newTag}>NEW</span></h2>
           <p>Batch aur purane stock ki alag alag asal ginti likhein. Ginti live stock ko tab tak nahi badalti jab tak malik post na kare.</p></div>
-        {!openCount && canCount && <button className={styles.primary} type="button" onClick={() => setCreateOpen(true)}>＋ Nayi ginti shuru karein</button>}
+        {!openCount && canCount && <button className={styles.primary} type="button" onClick={() => { setError(""); setCreateOpen(true); }}>＋ Nayi ginti shuru karein</button>}
       </header>
-      {error && <p role="alert" className={styles.error}>{error}</p>}
+      {error && !createOpen && !postOpen && !cancelOpen && <p role="alert" className={styles.error}>{error}</p>}
       {success && <p role="status" className={styles.success}>{success}</p>}
       {!history.data?.length && !selected && <div className={styles.empty}><strong>Abhi koi stock ginti nahi.</strong><span>Ginti shuru karne par har active item aur batch ka expected stock snapshot hoga.</span></div>}
       {history.data?.length ? <div className={styles.tableWrap}>
@@ -485,24 +574,24 @@ export default function InventoryStocktake({ initialCountId = "" }: { initialCou
             const progress = Math.round(Number(count.counted_count) * 100 / Math.max(Number(count.line_count), 1));
             const isOpen = count.status === "counting" || count.status === "review";
             const rowSelected = count.id === activeId;
-            return <tr key={count.id} className={rowSelected ? styles.selectedRow : ""} onClick={() => { setSelectedId(count.id); setPage(0); setSearch(""); setFilter(count.status === "review" && isOwner ? "review" : "all"); setError(""); }}>
+            return <tr key={count.id} className={rowSelected ? styles.selectedRow : ""} onClick={() => { if (hasPageEdits || busy) return; setSelectedId(count.id); setPage(0); setSearch(""); setFilter(count.status === "review" && isOwner ? "review" : "all"); setError(""); }}>
               <th scope="row">{countNo(Number(count.count_no))}</th><td>{toDateLabel(count.count_date)}</td>
               <td>{scopeLabel(count.scope, activeCategories.find((category) => category.id === count.scope_category_id)?.name)}</td>
               <td><span className={styles.status}>{statusLabel[count.status] ?? count.status}</span></td>
               <td><strong>{count.counted_count} / {count.line_count}</strong><span className={styles.progress}><i style={{ width: `${progress}%` }} /></span></td>
               <td>{count.variance_count === null ? "—" : Number(count.variance_count) ? `${count.variance_count} farq` : "Koi farq nahi"}</td>
               <td>{counters.map((counter) => `${counter.name}${counter.worker_no ? ` (${counter.worker_no})` : ""}`).join(" + ") || "Malik"}</td>
-              <td>{isOpen && canCount ? <button className={styles.outline} type="button" onClick={(event) => { event.stopPropagation(); setSelectedId(count.id); setPage(0); setFilter(count.status === "review" && isOwner ? "review" : "all"); }}>Jaari rakhein</button>
-                : count.status === "posted" ? <button className={styles.outline} type="button" disabled={busy} onClick={(event) => { event.stopPropagation(); setSelectedId(count.id); void downloadPdf(count.id); }}>PDF</button>
+              <td>{isOpen && canCount ? <button className={styles.outline} type="button" disabled={busy || hasPageEdits} onClick={(event) => { event.stopPropagation(); setSelectedId(count.id); setPage(0); setSearch(""); setFilter(count.status === "review" && isOwner ? "review" : "all"); }}>Jaari rakhein</button>
+                : count.status === "posted" ? <button className={styles.outline} type="button" disabled={busy || hasPageEdits} onClick={(event) => { event.stopPropagation(); setSelectedId(count.id); void downloadPdf(count.id); }}>PDF</button>
                 : <span>—</span>}</td>
             </tr>;
           })}</tbody>
         </table>
       </div> : null}
       {Number(history.data?.[0]?.matched_count ?? 0) > HISTORY_PAGE_SIZE && <div className={styles.pagination}>
-        <button type="button" disabled={historyPage === 0 || history.isFetching} onClick={() => setHistoryPage((value) => Math.max(0, value - 1))}>Pichli</button>
+        <button type="button" disabled={historyPage === 0 || history.isFetching || hasPageEdits || busy} onClick={() => setHistoryPage((value) => Math.max(0, value - 1))}>Pichli</button>
         <span>{historyPage * HISTORY_PAGE_SIZE + 1}–{Math.min((historyPage + 1) * HISTORY_PAGE_SIZE, Number(history.data?.[0]?.matched_count ?? 0))}</span>
-        <button type="button" disabled={(historyPage + 1) * HISTORY_PAGE_SIZE >= Number(history.data?.[0]?.matched_count ?? 0) || history.isFetching} onClick={() => setHistoryPage((value) => value + 1)}>Agli</button>
+        <button type="button" disabled={(historyPage + 1) * HISTORY_PAGE_SIZE >= Number(history.data?.[0]?.matched_count ?? 0) || history.isFetching || hasPageEdits || busy} onClick={() => setHistoryPage((value) => value + 1)}>Agli</button>
       </div>}
     </div>
 
@@ -518,23 +607,32 @@ export default function InventoryStocktake({ initialCountId = "" }: { initialCou
         <div className={styles.progressTop}><strong>{countedCount} / {totalLines} lines gini gayi</strong><span>{staleCount ? `${staleCount} dobara ginein · ` : ""}{totalLines - countedCount} baqi</span></div>
         {selected.status === "review" && isOwner && staleCount > 0 && <p className={styles.error}>Ginti bhejne ke baad stock badla hai. Post karne se pehle stale lines dobara ginein. <button className={styles.inlineButton} type="button" onClick={() => { setFilter("stale"); setPage(0); }}>Stale lines dekhein</button></p>}
         <span className={styles.progress}><i style={{ width: `${Math.round(countedCount * 100 / Math.max(totalLines, 1))}%` }} /></span>
+        {hasPageEdits && <div className={styles.pendingEdits} role="status">
+          <span>Is safhe par unsaved tabdeeliyan hain. Aage jaane se pehle save karein.</span>
+          {canEditCount && <button className={styles.outline} type="button" disabled={busy} onClick={() => void savePage()}>Tabdeeliyan save karein</button>}
+          <button className={styles.outline} type="button" disabled={busy} onClick={discardPageEdits}>Tabdeeliyan hataein</button>
+        </div>}
         <div className={styles.controls}>
-          <input aria-label="Item ya batch dhoondein" type="search" value={search} maxLength={100} placeholder="Item ya batch" onChange={(event) => { setSearch(event.target.value); setPage(0); }} />
-          <select aria-label="Ginti filter" value={sheetFilter} onChange={(event) => { setFilter(event.target.value as Filter); setPage(0); }}>
+          <input aria-label="Item ya batch dhoondein" type="search" disabled={busy || hasPageEdits} value={search} maxLength={100} placeholder="Item ya batch" onChange={(event) => { setSearch(event.target.value); setPage(0); }} />
+          <select aria-label="Ginti filter" disabled={busy || hasPageEdits} value={sheetFilter} onChange={(event) => { setFilter(event.target.value as Filter); setPage(0); }}>
             <option value="all">Sab {totalLines}</option><option value="uncounted">Baqi {Math.max(totalLines-countedCount,0)}</option>
             {!isBlindForCounter && <option value="variance">Farq wale</option>}{selected.status === "review" && isOwner && <option value="review">Malik ki jaach</option>}<option value="stale">Dobara ginein {staleCount}</option>
           </select>
-          {canEditCount && <button className={styles.outline} type="button" onClick={() => setFoundOpen((value) => !value)}>＋ Mila hua batch</button>}
+          {canEditCount && <button className={styles.outline} type="button" disabled={busy || hasPageEdits} onClick={() => setFoundOpen((value) => !value)}>＋ Mila hua batch</button>}
           {selected.status === "posted" && <><button className={styles.outline} type="button" disabled={busy} onClick={() => void downloadPdf(activeId)}>PDF download</button><button className={styles.outline} type="button" disabled={busy} onClick={() => void downloadCsv()}>CSV</button></>}
           {canEditCount && <button className={styles.outline} type="button" disabled={busy || !totalLines} onClick={() => void printBlankSheet()}>Khaali sheet print</button>}
         </div>
       </div>
       {foundOpen && canEditCount && <div className={styles.foundForm}>
         <strong>Ginti mein mila hua batch</strong>
-        <label>Item<select value={foundItemId} onChange={(event) => setFoundItemId(event.target.value)}><option value="">Item chunein</option>{visibleItems.map((item) => <option key={item.id} value={item.id}>{item.name} ({item.base_unit})</option>)}</select></label>
+        <label>Item dhoondein<input type="search" value={foundSearch} onChange={(event) => setFoundSearch(event.target.value)} placeholder="Item ka naam" /></label>
+        <label>Item<select value={foundItemId} disabled={items.isPending || Boolean(items.error)} onChange={(event) => setFoundItemId(event.target.value)}><option value="">Item chunein</option>{foundOptions.map((item) => <option key={item.id} value={item.id}>{item.name} ({item.base_unit})</option>)}</select></label>
+        {items.error && <p role="alert" className={styles.error}>{errorText(items.error)} <button className={styles.inlineButton} type="button" onClick={() => void items.refetch()}>Dobara</button></p>}
+        {foundMatches.length > 100 && <small>Mazeed items ke liye naam dhoondein.</small>}
         <label>Batch code<input value={foundBatch} maxLength={100} onChange={(event) => setFoundBatch(event.target.value)} /></label>
         <label>Expiry (optional)<input type="date" value={foundExpiry} min={selected.count_date} onChange={(event) => setFoundExpiry(event.target.value)} /></label>
         <label>Note (optional)<input value={foundNote} maxLength={500} onChange={(event) => setFoundNote(event.target.value)} /></label>
+        {foundError && <p role="alert" className={styles.error}>{foundError}</p>}
         <button className={styles.primary} type="button" disabled={busy || !foundItemId || !foundBatch.trim()} onClick={() => void addFoundLine()}>Batch add karein</button>
       </div>}
       {lines.isPending ? <p role="status" className={styles.message}>Items load ho rahe hain…</p> : null}
@@ -544,13 +642,12 @@ export default function InventoryStocktake({ initialCountId = "" }: { initialCou
         <table className={styles.lineTable}><thead><tr><th>Item</th><th>Batch</th><th>Miyaad</th>{!isBlindForCounter && <th>System miqdar</th>}<th>Gini hui</th>{!isBlindForCounter && <th>Farq</th>}<th>Note / kaam</th><th></th></tr></thead>
           <tbody>{countLines.map((line) => {
             const draft = draftFor(line);
-            const variance = draft.quantity.trim() === "" || line.expected_qty === null ? null
+            const quantityError = drafts[line.line_id] ? quantityIssue(line, draft) : null;
+            const variance = draft.quantity.trim() === "" || quantityError || line.expected_qty === null ? null
               : toBaseUnit(Number(draft.quantity), draft.unit, line.base_unit as InventoryUnit) - Number(line.expected_qty);
             const expired = isExpired(line, selected.count_date);
             const varianceLine = variance !== null && Math.abs(variance) > .0000005;
-            return <tr key={line.line_id} className={line.is_stale ? styles.staleRow : varianceLine ? styles.varianceRow : ""} onBlurCapture={(event) => {
-              if (!event.currentTarget.contains(event.relatedTarget as Node | null)) void saveLineOnBlur(line);
-            }}>
+            return <tr key={line.line_id} className={line.is_stale ? styles.staleRow : varianceLine ? styles.varianceRow : ""}>
               <th scope="row">{line.item_name}<small>{line.base_unit}{line.is_found ? " · Mila hua batch" : line.is_legacy ? " · Purana stock" : ""}</small></th>
               <td data-label="Batch">{line.is_legacy ? <span className={styles.pill}>Purana stock</span> : line.batch_code ?? line.found_batch_code ?? "—"}</td>
               <td data-label="Miyaad">{line.expiry_date ?? line.found_expiry_date ? shortDate((line.expiry_date ?? line.found_expiry_date)!) : "Miyaad nahi"}{expired && <span className={styles.expired}>Guzar gayi</span>}</td>
@@ -560,6 +657,7 @@ export default function InventoryStocktake({ initialCountId = "" }: { initialCou
                   <button type="button" aria-label={`${line.item_name} ginti kam karein`} disabled={!canEditCount || busy || line.is_stale}
                     onClick={() => updateDraft(line.line_id, { quantity: String(Math.max(0, Number(draft.quantity || 0) - 1)) })}>−</button>
                   <input aria-label={`${line.item_name} ${line.batch_code ?? line.found_batch_code ?? ""} ki asal ginti`} type="number" min="0" max="99999999.999999" step="0.000001" inputMode="decimal"
+                    aria-invalid={Boolean(quantityError)} aria-describedby={quantityError ? `quantity-${line.line_id}-error` : undefined}
                     disabled={!canEditCount || busy || line.is_stale} value={draft.quantity} placeholder="ginein"
                     onChange={(event) => updateDraft(line.line_id, { quantity: event.target.value })} />
                   <button type="button" aria-label={`${line.item_name} ginti barhayein`} disabled={!canEditCount || busy || line.is_stale}
@@ -569,7 +667,7 @@ export default function InventoryStocktake({ initialCountId = "" }: { initialCou
                   onChange={(event) => updateDraft(line.line_id, { unit: event.target.value as InventoryUnit })}>
                   {compatibleUnits(line.base_unit).map((unit) => <option key={unit} value={unit}>{INVENTORY_UNIT_LABEL[unit]}</option>)}
                 </select>
-              </div></td>
+              </div>{quantityError && <small id={`quantity-${line.line_id}-error`} className={styles.fieldError}>{quantityError}</small>}</td>
               {!isBlindForCounter && <td data-label="Farq" className={varianceLine ? styles.variance : styles.noVariance}>{variance === null ? "—" : `${variance > 0 ? "+" : ""}${amount(variance)} ${line.base_unit}`}</td>}
               <td data-label="Note / kaam" className={styles.noteCell}>
                 {selected.status === "review" && isOwner && <div className={styles.reviewActions}>
@@ -583,32 +681,34 @@ export default function InventoryStocktake({ initialCountId = "" }: { initialCou
               </td>
               <td data-label="Action">{line.is_stale && canRecountLine ? <button className={styles.outline} type="button" disabled={busy} onClick={() => void recountLine(line)}>Dobara ginein</button>
                 : selected.status === "review" && isOwner && varianceLine ? <button className={styles.outline} type="button" disabled={busy || draft.note.trim().length < 3 || draft.note.trim() === (line.note ?? "")}
-                  onClick={async () => { setBusy(true); setError(""); try { await saveInventoryCountReviewNote(line.line_id, line.version, draft.note); await refresh(); } catch (issue) { setError(errorText(issue)); } finally { setBusy(false); } }}>Wajah save</button>
+                  onClick={async () => { setBusy(true); setError(""); try { await saveInventoryCountReviewNote(line.line_id, line.version, draft.note); setDrafts((current) => { const next = { ...current }; delete next[line.line_id]; return next; }); await refresh(); } catch (issue) { setError(errorText(issue)); } finally { setBusy(false); } }}>Wajah save</button>
                 : null}</td>
             </tr>;
           })}</tbody>
         </table>
       </div>}
       {matchCount > PAGE_SIZE && <div className={styles.pagination}>
-        <button type="button" disabled={page === 0 || lines.isFetching} onClick={() => setPage((value) => Math.max(0, value - 1))}>Pichli</button>
+        <button type="button" disabled={page === 0 || lines.isFetching || hasPageEdits || busy} onClick={() => setPage((value) => Math.max(0, value - 1))}>Pichli</button>
         <span>{page * PAGE_SIZE + 1}–{Math.min((page + 1) * PAGE_SIZE, matchCount)} / {matchCount}</span>
-        <button type="button" disabled={(page + 1) * PAGE_SIZE >= matchCount || lines.isFetching} onClick={() => setPage((value) => value + 1)}>Agli</button>
+        <button type="button" disabled={(page + 1) * PAGE_SIZE >= matchCount || lines.isFetching || hasPageEdits || busy} onClick={() => setPage((value) => value + 1)}>Agli</button>
       </div>}
       <div className={styles.actionBar}>
         <p>{lastSaved ? `Aakhri save ${lastSaved}. ` : ""}Har ginti line alag stock ledger se milti hai. Ginti radd karne se stock nahi badalta.</p>
         {canEditCount && <><button className={styles.outline} type="button" disabled={busy || !countLines.some(draftIsDirty)} onClick={() => void savePage()}>{busy ? "Save ho raha hai…" : "Is safhe ko save karein"}</button>
           <button className={styles.primary} type="button" disabled={busy || countedCount < totalLines || staleCount > 0} onClick={() => void submitForReview()}>Jaanch ke liye bhejein →</button>
-          {isOwner && <button className={styles.danger} type="button" disabled={busy} onClick={() => setCancelOpen(true)}>Ginti radd karein</button>}</>}
-        {selected.status === "review" && isOwner && <><button className={styles.outline} type="button" disabled={busy} onClick={() => setCancelOpen(true)}>Ginti wapas / radd karein</button>
-          <button className={styles.primary} type="button" disabled={busy || staleCount > 0} onClick={() => setPostOpen(true)}>Post karein ({Number(selected.variance_count ?? 0) + Number(selected.wastage_count ?? 0)} movements)</button></>}
+          {isOwner && <button className={styles.danger} type="button" disabled={busy || hasPageEdits} onClick={() => { setError(""); setCancelOpen(true); }}>Ginti radd karein</button>}</>}
+        {selected.status === "review" && isOwner && <><button className={styles.outline} type="button" disabled={busy || hasPageEdits} onClick={() => { setError(""); setCancelOpen(true); }}>Ginti wapas / radd karein</button>
+          <button className={styles.primary} type="button" disabled={busy || staleCount > 0} onClick={() => { setError(""); setPostOpen(true); }}>Post karein ({Number(selected.variance_count ?? 0) + Number(selected.wastage_count ?? 0)} movements)</button></>}
         {selected.status === "posted" && <><button className={styles.outline} type="button" disabled={busy} onClick={() => void downloadPdf(activeId)}>PDF download</button><button className={styles.outline} type="button" disabled={busy} onClick={() => void downloadCsv()}>CSV</button></>}
       </div>
     </div>}
 
-    {createOpen && <div className={styles.backdrop} role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setCreateOpen(false); }}>
-      <section className={styles.drawer} role="dialog" aria-modal="true" aria-labelledby="create-title">
-        <header><div><small>Nayi ginti · {today}</small><h2 id="create-title">Stock ginti shuru karein</h2></div><button className={styles.close} type="button" aria-label="Band karein" onClick={() => setCreateOpen(false)}>×</button></header>
+    {createOpen && <div className={styles.backdrop} role="presentation" onMouseDown={(event) => { if (!busy && event.target === event.currentTarget) setCreateOpen(false); }}>
+      <section ref={dialogRef} tabIndex={-1} className={styles.drawer} role="dialog" aria-modal="true" aria-labelledby="create-title">
+        <header><div><small>Nayi ginti · {today}</small><h2 id="create-title">Stock ginti shuru karein</h2></div><button className={styles.close} type="button" disabled={busy} aria-label="Band karein" onClick={() => setCreateOpen(false)}>×</button></header>
         <div className={styles.drawerBody}>
+          {error && <p role="alert" className={styles.error}>{error}</p>}
+          {(setup.error || items.error) && <p role="alert" className={styles.error}>{errorText(setup.error ?? items.error)} <button className={styles.inlineButton} type="button" onClick={() => { void setup.refetch(); void items.refetch(); }}>Dobara koshish karein</button></p>}
           <label>Ginti ki tareekh<input type="date" value={today} disabled max={today} /><small>Ginti ek hi farm-day mein mukammal aur post karein.</small></label>
           <fieldset><legend>Kya ginna hai?</legend><div className={styles.segment}>
             <button type="button" aria-pressed={scope === "all"} onClick={() => setScope("all")}>Tamam items</button>
@@ -617,30 +717,34 @@ export default function InventoryStocktake({ initialCountId = "" }: { initialCou
           </div></fieldset>
           {scope === "category" && <label>Category<select value={categoryId} onChange={(event) => setCategoryId(event.target.value)}><option value="">Qism chunein</option>{activeCategories.map((category) => <option key={category.id} value={category.id}>{category.name}</option>)}</select></label>}
           {scope === "items" && <div className={styles.itemPicker}><label>Item dhoondein<input type="search" value={itemSearch} onChange={(event) => setItemSearch(event.target.value)} placeholder="Naam likhein" /></label>
-            <div>{visibleItems.filter((item) => item.name.toLowerCase().includes(itemSearch.toLowerCase())).map((item) => <label key={item.id}><input type="checkbox" checked={itemIds.includes(item.id)} onChange={(event) => setItemIds((current) => event.target.checked ? [...current, item.id] : current.filter((id) => id !== item.id))} />{item.name} · {item.base_unit}</label>)}</div><small>{itemIds.length} items chune gaye</small></div>}
+            <div>{pickerMatches.slice(0, 100).map((item) => <label key={item.id}><input type="checkbox" checked={itemIds.includes(item.id)} onChange={(event) => setItemIds((current) => event.target.checked ? [...current, item.id] : current.filter((id) => id !== item.id))} />{item.name} · {item.base_unit}</label>)}</div><small>{itemIds.length} items chune gaye{pickerMatches.length > 100 ? " · Mazeed ke liye naam dhoondein." : ""}</small></div>}
           <label className={styles.checkRow}><input type="checkbox" checked={blind} onChange={(event) => setBlind(event.target.checked)} />Andhi ginti (chhupayein)<small>Counter ko system miqdar aur farq nahi dikhega; malik review mein dekh sakta hai.</small></label>
           <fieldset><legend>Ginne wale</legend><div className={styles.counterList}>{activeStaff.map((staff) => <label key={staff.id}><input type="checkbox" checked={counterIds.includes(staff.id)} onChange={(event) => setCounterIds((current) => event.target.checked ? [...current, staff.id] : current.filter((id) => id !== staff.id))} />{staff.name} ({staff.worker_no})</label>)}</div><small>Super worker ko count tabhi dikhega jab us ka naam yahan assigned ho.</small></fieldset>
           <label>Note (ikhtiyari)<textarea maxLength={500} value={countNote} onChange={(event) => setCountNote(event.target.value)} placeholder="Misal: December ka monthly stock count" /></label>
           <p className={styles.info}>
             {stockBalances.isPending ? "Stock ka andaza load ho raha hai…" : stockBalances.error
               ? <>Stock ka andaza load nahi hua. <button type="button" className={styles.inlineButton} onClick={() => void stockBalances.refetch()}>Dobara koshish karein</button></>
+              : scopeItems.length === 0 ? "Ginti ke liye kam az kam ek active item chunein."
+              : balancePreviewLimited ? "Batch preview ki had poori ho gayi. Asal lines ginti shuru hone par system banayega."
               : `Is daire mein taqriban ${previewLineCount} alag batch/stock lines, ${scopeItems.length} items ke liye hain.`}
             <br />Ginti shuru hote hi har batch, purana stock aur zero-stock item ka system snapshot mehfooz hota hai. Ginti khud stock ya paison ko nahi badalti.
           </p>
         </div>
-        <footer><button className={styles.outline} type="button" onClick={() => setCreateOpen(false)}>Wapas</button><button className={styles.primary} type="button" disabled={busy || setup.isPending || items.isPending || stockBalances.isPending || Boolean(stockBalances.error) || !scopeItems.length} onClick={() => void startCount()}>{busy ? "Ginti shuru ho rahi hai…" : "Ginti shuru karein"}</button></footer>
+        <footer><button className={styles.outline} type="button" disabled={busy} onClick={() => setCreateOpen(false)}>Wapas</button><button className={styles.primary} type="button" disabled={busy || setup.isPending || items.isPending || stockBalances.isPending || Boolean(stockBalances.error) || !scopeItems.length} onClick={() => void startCount()}>{busy ? "Ginti shuru ho rahi hai…" : "Ginti shuru karein"}</button></footer>
       </section>
     </div>}
 
-    {postOpen && <div className={styles.backdrop}><section className={styles.confirmDialog} role="dialog" aria-modal="true" aria-labelledby="post-title">
+    {postOpen && <div className={styles.backdrop}><section ref={dialogRef} tabIndex={-1} className={styles.confirmDialog} role="dialog" aria-modal="true" aria-labelledby="post-title">
       <h2 id="post-title">Ginti post karein?</h2><p>Farq stock history mein movements banayega. Galla, Kharcha ya purchase amount nahi badlega. Post ke baad ginti edit nahi ho sakti.</p>
+      {error && <p role="alert" className={styles.error}>{error}</p>}
       <label>Malik ki tasdeeq — wajah (kam az kam 3 harf)<textarea maxLength={500} value={postReason} onChange={(event) => setPostReason(event.target.value)} placeholder="December ginti check karke tasdeeq ki" /></label>
-      <div><button className={styles.outline} type="button" onClick={() => setPostOpen(false)}>Wapas</button><button className={styles.primary} type="button" disabled={busy || postReason.trim().length < 3} onClick={() => void postCount()}>{busy ? "Post ho raha hai…" : "Post karein"}</button></div>
+      <div><button className={styles.outline} type="button" disabled={busy} onClick={() => setPostOpen(false)}>Wapas</button><button className={styles.primary} type="button" disabled={busy || postReason.trim().length < 3} onClick={() => void postCount()}>{busy ? "Post ho raha hai…" : "Post karein"}</button></div>
     </section></div>}
-    {cancelOpen && <div className={styles.backdrop}><section className={styles.confirmDialog} role="dialog" aria-modal="true" aria-labelledby="cancel-title">
+    {cancelOpen && <div className={styles.backdrop}><section ref={dialogRef} tabIndex={-1} className={styles.confirmDialog} role="dialog" aria-modal="true" aria-labelledby="cancel-title">
       <h2 id="cancel-title">Ginti radd karein?</h2><p>Radd karne se koi stock movement ya financial entry nahi banegi.</p>
+      {error && <p role="alert" className={styles.error}>{error}</p>}
       <label>Radd karne ki wajah (kam az kam 3 harf)<textarea maxLength={500} value={cancelReason} onChange={(event) => setCancelReason(event.target.value)} /></label>
-      <div><button className={styles.outline} type="button" onClick={() => setCancelOpen(false)}>Wapas</button><button className={styles.danger} type="button" disabled={busy || cancelReason.trim().length < 3} onClick={() => void cancelCount()}>{busy ? "Radd ho rahi hai…" : "Ginti radd karein"}</button></div>
+      <div><button className={styles.outline} type="button" disabled={busy} onClick={() => setCancelOpen(false)}>Wapas</button><button className={styles.danger} type="button" disabled={busy || cancelReason.trim().length < 3} onClick={() => void cancelCount()}>{busy ? "Radd ho rahi hai…" : "Ginti radd karein"}</button></div>
     </section></div>}
     {printRows && <div className={`${styles.printReport} stocktakePrint`} aria-hidden="true">
       <h1>Stock ginti sheet · {countNo(Number(selected?.count_no ?? 0))}</h1>

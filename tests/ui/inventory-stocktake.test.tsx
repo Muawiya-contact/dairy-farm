@@ -1,6 +1,7 @@
 import { beforeEach, expect, it, vi } from "vitest";
 import { fireEvent, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { formatDay, todayPK } from "@/lib/dates";
 import { FarmAccessProvider, type FarmAccess } from "@/lib/farm-access";
 import { renderWithQuery } from "./utils";
 
@@ -32,7 +33,7 @@ vi.mock("@/lib/farm-inventory", async (original) => ({
 }));
 vi.mock("@/lib/farm-data", async (original) => ({
   ...(await original<typeof import("@/lib/farm-data")>()),
-  farmToday: () => "2026-12-17",
+  farmToday: () => todayPK(),
   shortDate: (date: string) => date,
 }));
 
@@ -180,7 +181,15 @@ it("previews the number of stock lines before starting a count", async () => {
   await user.click(await screen.findByRole("button", { name: /Nayi ginti shuru karein/ }));
   expect(await screen.findByText(/taqriban 1 alag batch\/stock lines, 1 items/)).toBeInTheDocument();
   await user.click(screen.getByRole("button", { name: "Ginti shuru karein" }));
-  await waitFor(() => expect(mocks.create).toHaveBeenCalledWith(expect.objectContaining({ scope: "all", countDate: "2026-12-17" })));
+  await waitFor(() => expect(mocks.create).toHaveBeenCalledWith(expect.objectContaining({ scope: "all", countDate: todayPK() })));
+});
+
+it("suggests the last day of the current farm month for the next count", async () => {
+  renderWithQuery(<FarmAccessProvider access={owner}><InventoryStocktake /></FarmAccessProvider>);
+  const [year, month] = todayPK().split("-").map(Number);
+  const expectedMonthEnd = new Date(Date.UTC(year, month, 0)).toISOString().slice(0, 10);
+  const expectedLabel = formatDay(expectedMonthEnd).replace(/ \d{4}$/, "");
+  expect(await screen.findByText(expectedLabel)).toBeInTheDocument();
 });
 
 it("reuses a start request id for identical retries and rotates it when the draft changes", async () => {

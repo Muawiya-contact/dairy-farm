@@ -43,6 +43,10 @@ function nextMonthEnd(date: string) {
   const [year, month] = date.split("-").map(Number);
   return new Date(Date.UTC(year, month + 1, 0)).toISOString().slice(0, 10);
 }
+function currentMonthEnd(date: string) {
+  const [year, month] = date.split("-").map(Number);
+  return new Date(Date.UTC(year, month, 0)).toISOString().slice(0, 10);
+}
 export default function InventoryStocktake({ initialCountId = "" }: { initialCountId?: string }) {
   const access = useFarmAccess();
   const isOwner = access.role === "admin";
@@ -131,7 +135,7 @@ export default function InventoryStocktake({ initialCountId = "" }: { initialCou
   const scopeBalances = (stockBalances.data ?? []).filter((balance) => Number(balance.remaining_quantity) > 0 && scopeItems.some((item) => item.id === balance.item_id));
   const previewLineCount = scopeItems.reduce((count, item) => count + Math.max(1, scopeBalances.filter((balance) => balance.item_id === item.id).length), 0);
   const openProgress = openCount ? Math.round(Number(openCount.counted_count) * 100 / Math.max(Number(openCount.line_count), 1)) : 0;
-  const suggestedNext = lastClosed ? nextMonthEnd(lastClosed.count_date) : nextMonthEnd(today);
+  const suggestedNext = lastClosed ? nextMonthEnd(lastClosed.count_date) : currentMonthEnd(today);
 
   const refresh = async () => {
     await Promise.all([

@@ -255,6 +255,23 @@ export async function getInventoryItems() {
   return data ?? [];
 }
 
+// Stock counts must include active items beyond the API's default row limit.
+export async function getInventoryStocktakeItems() {
+  const pageSize = 500;
+  const limit = 10_000;
+  const items: Pick<InventoryItem, "id" | "name" | "category_id" | "base_unit" | "active">[] = [];
+  for (let offset = 0; offset <= limit; offset += pageSize) {
+    const { data, error } = await getSupabase().from("inventory_items").select("id,name,category_id,base_unit,active")
+      .eq("active", true).order("name").order("id").range(offset, offset + pageSize - 1);
+    if (error) throw error;
+    const page = data ?? [];
+    if (offset === limit && page.length) throw new Error("10,000 se zyada items hain. Chhote daire mein ginti ke liye madad darkar hai.");
+    items.push(...page);
+    if (page.length < pageSize) break;
+  }
+  return items;
+}
+
 export async function getInventoryHistory(itemId: string, from: string, to: string) {
   const { data, error } = await getSupabase().rpc("inventory_item_history", {
     p_item_id: itemId, p_from: from, p_to: to,

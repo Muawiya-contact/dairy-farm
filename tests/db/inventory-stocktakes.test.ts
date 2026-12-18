@@ -51,6 +51,37 @@ async function addAdjustment(itemId: string, quantity: number, direction: 1 | -1
 }
 
 describe("physical inventory count", () => {
+  it("updates low-stock and out-of-stock alerts when posted counts change stock", async () => {
+    const itemId = (await db.query<{ id: string }>(
+      `select create_inventory_item_once($1,$2,$3,'kg','consumable',5,10,'kg','2026-12-17') as id`,
+      [randomUUID(), `Alert count ${randomUUID()}`, categoryId],
+    )).rows[0].id;
+    const alerts = async () => (await db.query<{ alert_kind: string; alert_id: string; is_read: boolean }>(
+      "select alert_kind,alert_id,is_read from inventory_alerts() where item_id=$1 order by alert_kind", [itemId],
+    )).rows;
+    const postQuantity = async (quantity: number) => {
+      const countId = await startCount(itemId);
+      const line = await lineFor(countId, itemId);
+      await saveLine(line.line_id, line.version, quantity, "Physical shelf count");
+      await db.query("select submit_inventory_count($1)", [countId]);
+      await db.query("select post_inventory_count($1,$2,'Physical shelf count')", [randomUUID(), countId]);
+    };
+
+    expect(await alerts()).toHaveLength(0);
+    await postQuantity(4);
+    const low = (await alerts()).find((alert) => alert.alert_kind === "low_stock");
+    expect(low).toBeDefined();
+    await db.query("select mark_alerts_seen(array[$1]::text[])", [low!.alert_id]);
+    await postQuantity(0);
+    expect((await alerts()).map((alert) => alert.alert_kind)).toEqual(["out_of_stock"]);
+    await postQuantity(8);
+    expect(await alerts()).toHaveLength(0);
+    await postQuantity(3);
+    const nextLow = (await alerts()).find((alert) => alert.alert_kind === "low_stock");
+    expect(nextLow).toMatchObject({ is_read: false });
+    expect(nextLow?.alert_id).not.toBe(low?.alert_id);
+  });
+
   it("assigns stable worker numbers to newly added counters", async () => {
     const workers = await db.query<{ worker_no: string }>(
       "insert into public.staff(name,phone) values ('Stocktake counter','+923000000099'),('Second counter','+923000000098') returning worker_no",

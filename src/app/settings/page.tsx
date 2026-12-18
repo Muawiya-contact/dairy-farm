@@ -18,6 +18,7 @@ import { DateFormatHint } from "@/components/DateFormatHint";
 import { BackupActionButton, ExportPanel } from "@/components/ExportPanel";
 import { HistoricalImportSection } from "@/components/HistoricalImportSection";
 import { ImportPreviewSection } from "@/components/ImportPreviewSection";
+import { AnimalImportSection } from "@/components/AnimalImportSection";
 import { MonthCloseSection } from "@/components/MonthCloseSection";
 import { breedingFields, getSettingsWithLogoWithSignal, updateSettings, validateSettings, type FarmSettings, type LoadedFarmSettings } from "@/lib/settings";
 import { estimatedHijriDate, formatHijriDate, nextGyarhwinDate } from "@/lib/gyarhwin";
@@ -239,6 +240,7 @@ function BackupStatus({ lastBackupAt, reminderSupported }: { lastBackupAt: strin
 function DataSection({ lastBackupAt, backupReminderSupported }: { lastBackupAt: string | null | undefined; backupReminderSupported: boolean }) {
   return <div className="grid min-w-0 gap-4">
     <BackupStatus lastBackupAt={lastBackupAt} reminderSupported={backupReminderSupported} />
+    <AnimalImportSection landing />
     <div className="settings-data-columns grid min-w-0 gap-4 xl:grid-cols-2">
       <div className="settings-card min-w-0 overflow-hidden p-4 sm:p-5"><ExportPanel initialMode="reports" /></div>
       <ImportPreviewSection />

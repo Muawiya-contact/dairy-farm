@@ -17,15 +17,36 @@ Issue #141 asks for stock reconciliation and its PDF/account implications. It do
 
 ## Staging migration audit
 
-The read-only `db push --dry-run --skip-vault` against staging project `dairy-staging` (`dlirssfoazlxzyamsltv`) stopped with `DbPushMissingLocalError`. Supabase reported these remote migration versions missing from the checkout: `20261212000005`, `20261212000006`, `20261213000000`, `20261213000005`, `20261213100000`, `20261213110000`, `20261213120000`, `20261213130000`, `20261213135000`, and `20261213140000`. The dry run applied nothing; staging and production were not changed. Do not repair or push this history until those remote migrations are reconciled safely.
+This PR's initial migration, `20261217120000_inventory_stocktakes.sql`, was applied
+to staging project `dairy-staging` (`dlirssfoazlxzyamsltv`). The SQL was run in
+the Supabase SQL Editor on 17 Dec 2026 after a prerequisite-schema preflight.
+The CLI's direct `migration repair` connection timed out, so the exact target
+version was recorded using the linked database query API after the SQL ran.
+The follow-up `20261218120000_inventory_stocktake_owner_reason.sql` was then applied and recorded on 18 Dec 2026 through the linked staging query API. It updates the submit and post functions to accept the owner's posting reason for variances without a line note. The final follow-up `20261218120001_inventory_stocktake_reason_length.sql` was applied and recorded on staging on 18 Dec 2026. It bounds movement references to 500 characters while retaining the complete owner reason on the count. No unrelated migration was applied or marked as applied.
 
-No migration was applied and no migration history was repaired. The remote-only migrations must be reconciled with their owning PRs before the new stock-count migration can be safely applied. Production was not queried or changed by this work. Staging end-to-end validation remains blocked until migration parity is restored.
+Read-only verification on 18 Dec 2026 confirmed the target row is present in
+`supabase_migrations.schema_migrations` and that the migration's count tables,
+RPCs, movement foreign key, month-lock trigger, stock snapshot RPC, count
+sequence, staff worker-number column, and stock-history function exist. All
+existing staff rows had a worker number. A live PR-preview count was started,
+saved, submitted, and cancelled; the database showed six lines and zero linked
+inventory movements for that test count.
+
+Other migration-history differences remain untouched. The earlier dry-run
+reported remote-only versions `20261212000005`, `20261212000006`,
+`20261213000000`, `20261213000005`, `20261213100000`, `20261213110000`,
+`20261213120000`, `20261213130000`, `20261213135000`, and `20261213140000`.
+This checkout also has local-only versions `20261213000001` through
+`20261213000004`. Those unrelated histories were not repaired as part of PR
+#173. Production was not queried or changed.
 
 | Migration audit field | Value |
 |---|---|
 | Requested target | Staging only (`dlirssfoazlxzyamsltv`) |
-| Authorized by | Muawiya-contact requested staging migration application for this task |
-| Applied by / applied at (UTC) | Not applied / N/A |
-| Read-only history checked by | Codex; Supabase CLI linked to `dairy-staging` |
-| Verification result | **Blocked**: dry run refused diverged migration history; database unchanged |
+| Authorized by | Muawiya-contact |
+| Applied by | Codex, acting on the owner's authorization, via SQL Editor and linked staging query API |
+| Applied dates | 17 and 18 Dec 2026 (exact times not captured) |
+| Migration versions recorded | `20261217120000` / `inventory_stocktakes`; `20261218120000` / `inventory_stocktake_owner_reason`; `20261218120001` / `inventory_stocktake_reason_length` |
+| Verification | **Pass**: target history row and expected schema objects confirmed on staging |
+| Other history differences | Left unchanged; listed above |
 | Production changed | No |

@@ -119,8 +119,11 @@ financial isolation, permissions, and 1,000-item pagination are covered by
 `tests/db/inventory-stocktakes.test.ts`,
 `tests/db/inventory-stocktakes-scale.test.ts`, and
 `tests/ui/inventory-stocktake.test.tsx`. The migration is
-`20261217120000_inventory_stocktakes.sql`; staging parity and preview checks
-are still required before the PR can be opened.
+`20261217120000_inventory_stocktakes.sql`, followed by
+`20261218120000_inventory_stocktake_owner_reason.sql` and
+`20261218120001_inventory_stocktake_reason_length.sql`. All three were applied and
+recorded on staging for PR #173. Other staging migration-history differences remain
+untouched; see [the PR #141 migration audit](PR141-existing-vs-missing.md).
 
 ## Official references
 

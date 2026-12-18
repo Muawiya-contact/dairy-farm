@@ -53,6 +53,97 @@ export function parseAnimalDates(input: {
     estimated_age_months_at_arrival: estimate, purchase_date: purchase || null };
 }
 
+export type NormalizedAnimalInput = {
+  tag: string;
+  name: string | null;
+  species: "cow" | "buffalo";
+  breed: string | null;
+  sex: "female" | "male";
+  category: "cow" | "heifer" | "calf" | "bull";
+  milking_status: "milking" | "dry" | "none";
+  source: AnimalSource;
+  arrival_date: string;
+  birth_date: string | null;
+  estimated_age_months_at_arrival: number | null;
+  purchase_date: string | null;
+  purchase_price: number | null;
+  seller_name: string | null;
+  purchase_location: string | null;
+  mother_tag: string | null;
+  sire: string | null;
+  notes: string | null;
+};
+
+/** Normalize and validate animal identity and profile data for both manual and spreadsheet entry. */
+export function normalizeAnimalInput(input: {
+  tag: string; name?: string; species: string; breed?: string; sex: string; category: string;
+  milkingStatus?: string; source: string; arrival: string; birth?: string;
+  estimatedYears?: string; estimatedMonths?: string; estimatedAgeMonths?: string;
+  purchaseDate?: string; purchasePrice?: string; sellerName?: string; purchaseLocation?: string;
+  motherTag?: string; sire?: string; notes?: string; today: string;
+}): NormalizedAnimalInput {
+  const clean = (value?: string) => (value ?? "").normalize("NFKC").trim();
+  const tag = clean(input.tag).replace(/\s+/gu, " ");
+  if (!tag) throw new RangeError("Janwar ka tag likhein.");
+  if (tag.length > 30) throw new RangeError("Tag 30 characters se zyada nahi ho sakta.");
+  const species = clean(input.species).toLowerCase();
+  const sex = clean(input.sex).toLowerCase();
+  const category = clean(input.category).toLowerCase();
+  const source = clean(input.source).toLowerCase() as AnimalSource;
+  if (species !== "cow" && species !== "buffalo") throw new RangeError("Janwar ki qism cow ya buffalo chunein.");
+  if (sex !== "female" && sex !== "male") throw new RangeError("Jins female ya male chunein.");
+  if (!["cow", "heifer", "calf", "bull"].includes(category)) throw new RangeError("Janwar ka group cow, heifer, calf ya bull chunein.");
+  if (!["born", "purchased", "gift", "transfer", "other"].includes(source)) throw new RangeError("Janwar ka aane ka zariya sahi chunein.");
+  if ((category === "bull" && sex !== "male") || (["cow", "heifer"].includes(category) && sex !== "female")) {
+    throw new RangeError("Jins aur janwar ka group aik doosre se match nahi karte.");
+  }
+  const rawMilking = clean(input.milkingStatus).toLowerCase();
+  const milking = sex === "male" ? "none" : rawMilking || (category === "cow" ? "milking" : "none");
+  if (!["milking", "dry", "none"].includes(milking)) throw new RangeError("Doodh ki halat milking, dry ya none honi chahiye.");
+  const hasPurchaseDetails = [input.purchaseDate, input.purchasePrice, input.sellerName, input.purchaseLocation]
+    .some((value) => clean(value) !== "");
+  if (source !== "purchased" && hasPurchaseDetails) {
+    throw new RangeError("Kharid ki tafseel sirf kharide huay janwar ke liye darj karein.");
+  }
+  const estimated = clean(input.estimatedAgeMonths);
+  let estimatedYears = clean(input.estimatedYears);
+  let estimatedMonths = clean(input.estimatedMonths);
+  if (estimated) {
+    if (!/^\d+$/.test(estimated) || Number(estimated) > 600) throw new RangeError("Taqreebi umar 0 se 600 poore maheene honi chahiye.");
+    estimatedYears = String(Math.floor(Number(estimated) / 12));
+    estimatedMonths = String(Number(estimated) % 12);
+  }
+  const dates = parseAnimalDates({ source, arrival: clean(input.arrival), birth: clean(input.birth), estimatedYears,
+    estimatedMonths, purchaseDate: clean(input.purchaseDate), today: input.today });
+  const optional = (value?: string) => clean(value) || null;
+  const name = optional(input.name);
+  const breed = optional(input.breed);
+  const notes = optional(input.notes);
+  const sellerName = source === "purchased" ? optional(input.sellerName) : null;
+  const purchaseLocation = source === "purchased" ? optional(input.purchaseLocation) : null;
+  const sire = optional(input.sire);
+  const motherTag = optional(input.motherTag)?.replace(/\s+/gu, " ") ?? null;
+  if (name && name.length > 80) throw new RangeError("Janwar ka naam 80 characters se zyada nahi ho sakta.");
+  if (breed && breed.length > 60) throw new RangeError("Nasl 60 characters se zyada nahi ho sakti.");
+  if (notes && notes.length > 1000) throw new RangeError("Notes 1000 characters se zyada nahi ho sakte.");
+  if (sellerName && sellerName.length > 120) throw new RangeError("Bechne wale ka naam 120 characters se zyada nahi ho sakta.");
+  if (purchaseLocation && purchaseLocation.length > 160) throw new RangeError("Kharid ki jagah 160 characters se zyada nahi ho sakti.");
+  if (sire && sire.length > 120) throw new RangeError("Baap / sire ka naam 120 characters se zyada nahi ho sakta.");
+  const rawPrice = source === "purchased" ? clean(input.purchasePrice) : "";
+  let purchasePrice: number | null = null;
+  if (rawPrice) {
+    const validNumber = /^(?:\d+|\d{1,3}(?:,\d{3})+)(?:\.\d{1,2})?$/;
+    if (!validNumber.test(rawPrice)) throw new RangeError("Kharid qeemat 0 ya us se zyada, 2 decimal tak likhein.");
+    const canonical = rawPrice.replace(/,/g, "");
+    purchasePrice = Number(canonical);
+    if (!Number.isFinite(purchasePrice) || purchasePrice > 9_999_999_999.99) throw new RangeError("Kharid qeemat sahi range mein likhein.");
+  }
+  return { tag, name, species: species as "cow" | "buffalo", breed, sex: sex as "female" | "male",
+    category: category as NormalizedAnimalInput["category"], milking_status: milking as NormalizedAnimalInput["milking_status"],
+    source, ...dates, purchase_price: purchasePrice, seller_name: sellerName, purchase_location: purchaseLocation,
+    mother_tag: motherTag, sire, notes };
+}
+
 function completeMonths(from: string, to: string): number {
   const [fy, fm, fd] = from.split("-").map(Number);
   const [ty, tm, td] = to.split("-").map(Number);

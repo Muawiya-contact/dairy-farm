@@ -21,6 +21,7 @@ const postLifecycleMigrations = [
   "20261213135000_breeding_legacy_calf_status.sql",
   "20261213140000_breeding_history.sql",
   "20261215181311_breeding_inventory_lock_permissions.sql",
+  "20261217160000_breeding_past_history_detail.sql",
 ];
 
 beforeAll(async () => {

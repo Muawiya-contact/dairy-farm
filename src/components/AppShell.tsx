@@ -122,11 +122,6 @@ export default function AppShell({ children }: { children: ReactNode }) {
     // Capture the user's current app-menu preference only when entering/leaving Settings.
     // eslint-disable-next-line react-hooks/exhaustive-deps -- Sidebar state is intentionally sampled at route transition.
   }, [isSettingsPage]);
-  const toggleSidebar = () => {
-    const next = !sidebarCollapsed;
-    setSidebarCollapsed(next);
-    if (isSettingsPage) sidebarBeforeSettings.current = next;
-  };
   // Start with the server-safe width, then restore the user's saved preference
   // after hydration. Reading storage during initial render makes Next retain the
   // server default on a full reload.

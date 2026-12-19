@@ -767,6 +767,30 @@ const messages: [RegExp, string][] = [
 const logged = new WeakSet<object>();
 
 export function friendlyError(error: unknown): string {
+  const code = error && typeof error === "object" ? String((error as Record<string, unknown>).message ?? "") : String(error);
+  const cashErrors: Record<string, string> = {
+    NOT_ALLOWED: "Is sale ki ijazat nahi hai.",
+    LITRES_INVALID: "Litre zero se zyada aur 2 decimal tak likhein.",
+    RATE_INVALID: "Sahi rate 2 decimal tak likhein.",
+    AMOUNT_INVALID: "Sahi total amount likhein.",
+    ACCOUNT_INVALID: "Paisa kis chalu account mein aaya? Chunein.",
+    DATE_INVALID: "Sale ki tareekh check karein.",
+    SHIFT_INVALID: "Sahi shift chunein.",
+    NOTE_TOO_LONG: "Note 200 harf tak likhein.",
+    REQUEST_REUSED: "Yeh sale pehle mukhtalif details ke saath bheji gayi. Details check karein.",
+    NOT_FOUND: "Sale nahi mili. Dobara load karein.",
+    STALE: "Sale badal chuki hai. Dobara load karein.",
+    ALREADY_VOIDED: "Yeh sale pehle radd ho chuki hai.",
+    REASON_REQUIRED: "Radd karne ki wajah kam az kam 3 harf likhein.",
+    SHIFT_NOT_SAVED: "Pehle is shift ki production save karein (doodh na ho to 0 likhein), phir naqd sale darj karein.",
+    IMMUTABLE: "Save hui sale badli ya mitayi nahi ja sakti. Ghalti ho to Radd karein aur nayi sale darj karein.",
+  };
+  const cashCode = code.match(/MILK_CASH_SALE_([A-Z_]+)/)?.[1];
+  if (cashCode === "EXCEEDS_AVAILABLE") {
+    const left = Number((error as { details?: unknown } | null)?.details);
+    return Number.isFinite(left) ? `Sirf ${left.toFixed(2)} L bacha hai. Kam litre likhein ya pehle production darj karein.` : "Itna doodh is shift mein nahi bacha. Kam litre likhein.";
+  }
+  if (cashCode && cashErrors[cashCode]) return cashErrors[cashCode];
   if (error instanceof RangeError) return error.message;
   const item =
     error && typeof error === "object"

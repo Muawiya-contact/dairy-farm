@@ -29,6 +29,7 @@ const REPORT_GROUPS = [
     id: "sales", label: "Sales Reports", Icon: WalletIcon,
     description: "Milk Report mein doodh ki cash/Khata sales aur asal wasooli hain. Dahi, makkhan ya ghee ki sales alag se record nahi hoti.",
     reports: [
+      ["Cash Sale Report", "/reports/cash-sales/"],
       ["Milk Report", "/reports/milk/"],
       ["Customer Report", "/reports/customer/"],
     ],

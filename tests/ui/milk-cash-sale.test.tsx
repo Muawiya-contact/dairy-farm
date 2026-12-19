@@ -71,3 +71,38 @@ it("the owner can open Radd and must give a reason", async () => {
   await user.click(confirm);
   await waitFor(() => expect(api.voidCashSale).toHaveBeenCalledWith("s1", 1, "Ghalat litre"));
 });
+
+it("recalculates the total when quantity or rate changes after a manual adjustment", async () => {
+  const user = userEvent.setup();
+  form();
+  const quantity = screen.getByLabelText("Quantity (Litres)");
+  const amount = screen.getByLabelText("Total Amount (Rs.)");
+  await user.type(quantity, "2.5");
+  await user.clear(amount);
+  await user.type(amount, "450");
+  await user.clear(quantity);
+  await user.type(quantity, "3");
+  expect(amount).toHaveValue("600.00");
+  await user.clear(amount);
+  await user.type(amount, "550");
+  const rate = screen.getByLabelText("Rate per Litre (Rs.)");
+  await user.clear(rate);
+  await user.type(rate, "210");
+  expect(amount).toHaveValue("630.00");
+});
+
+it("rejects malformed quantities and amounts before saving", async () => {
+  const user = userEvent.setup();
+  form();
+  const quantity = screen.getByLabelText("Quantity (Litres)");
+  await user.type(quantity, "1.001");
+  expect(quantity).toHaveAttribute("aria-invalid", "true");
+  expect(screen.getByRole("button", { name: /Save Cash Sale/ })).toBeDisabled();
+  await user.clear(quantity);
+  await user.type(quantity, "1");
+  const amount = screen.getByLabelText("Total Amount (Rs.)");
+  await user.clear(amount);
+  await user.type(amount, "-5");
+  expect(amount).toHaveAttribute("aria-invalid", "true");
+  expect(screen.getByRole("button", { name: /Save Cash Sale/ })).toBeDisabled();
+});

@@ -146,6 +146,10 @@ const messages: [RegExp, string][] = [
     "Janwar ka record nahi mila. Profile reload karein.",
   ],
   [
+    /42501|permission denied|row-level security/i,
+    "Is record ko save karne ki ijazat nahi. Farm admin se permissions check karwayein.",
+  ],
+  [
     /INVENTORY_NOT_ALLOWED/i,
     "Sirf farm ka maalik ya ijazat yafta user stock badal sakta hai.",
   ],
@@ -591,6 +595,10 @@ const messages: [RegExp, string][] = [
   [
     /PGRST116|result contains 0 rows/i,
     "Yeh entry ab nahi milti. Reload karein.",
+  ],
+  [
+    /PGRST202|PGRST205|Could not find the (function|table).*schema cache/i,
+    "Database setup mukammal nahi. Farm admin se setup check karwa kar dobara koshish karein.",
   ],
   [
     /customer_rates_customer_id_effective_from_key/i,

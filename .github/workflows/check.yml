@@ -23,6 +23,17 @@ jobs:
           node-version: "22"
           cache: npm
       - run: npm ci
+      - name: Start local database for schema types
+        run: |
+          npx supabase start --exclude gotrue,realtime,storage-api,imgproxy,kong,mailpit,postgrest,postgres-meta,studio,edge-runtime,logflare,vector,supavisor
+          npx supabase db reset
+      - name: Generate database types from branch migrations
+        run: npx supabase gen types typescript --local > src/lib/database.types.ts
+      - name: Upload generated database types for review
+        uses: actions/upload-artifact@v4
+        with:
+          name: database-types-check
+          path: src/lib/database.types.ts
       - run: npm test -- --exclude tests/db/mastitis-scale.test.ts
       - run: npm run test:scale
       - run: npm run lint
@@ -44,6 +55,13 @@ jobs:
       - name: Clear local Supabase containers from a prior run
         run: npx supabase stop --no-backup || true
       - run: npx supabase start
+      - name: Generate database types from branch migrations
+        run: npx supabase gen types typescript --local > src/lib/database.types.ts
+      - name: Upload generated database types for review
+        uses: actions/upload-artifact@v4
+        with:
+          name: database-types-e2e
+          path: src/lib/database.types.ts
       - run: npx playwright install --with-deps chromium firefox
       - run: npm run e2e
       - name: Upload failing Playwright traces

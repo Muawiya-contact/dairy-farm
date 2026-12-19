@@ -91,6 +91,7 @@ export const CircleXIcon = wrap(CircleX);
 export const LanguagesIcon = wrap(Languages);
 export const ArrowRightIcon = wrap(ArrowRight);
 export const ChevronRightIcon = wrap(ChevronRight);
+export const ChevronLeftIcon = wrap(ChevronLeft);
 export const ImageUpIcon = wrap(ImageUp);
 export const TrashIcon = wrap(Trash2);
 export const SendIcon = wrap(Send);

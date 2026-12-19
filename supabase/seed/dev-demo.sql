@@ -54,19 +54,25 @@ insert into animals (tag, breed, category, milking_status, source, arrival_date,
 select t::text, 'Holstein', 'cow', 'milking', 'purchased', farm_today() - 400, farm_today() - 400, 350000, farm_today() - 365 * 4
 from generate_series(101, 110) t;
 
+insert into animals (tag, species, breed, sex, category, milking_status, source, arrival_date, birth_date)
+select t::text, 'buffalo', 'Nili Ravi', 'female', 'cow',
+       case t when 114 then 'dry' else 'milking' end, 'purchased', farm_today() - 600, farm_today() - 365 * 5
+from generate_series(111, 115) t;
+
 insert into animals (tag, breed, category, milking_status, source, birth_date, arrival_date) values
   ('201', 'Holstein', 'heifer', 'none', 'born', farm_today() - 450, farm_today() - 450),
   ('202', 'Holstein', 'heifer', 'none', 'born', farm_today() - 420, farm_today() - 420);
 
-insert into animals (tag, breed, sex, category, milking_status, source, birth_date, arrival_date, mother_id)
-select v.tag, 'Holstein', v.sex, 'calf', 'none', 'born', farm_today() - v.age, farm_today() - v.age, m.id
-from (values ('301', 'female', 90, '101'), ('302', 'male', 60, '102')) v(tag, sex, age, mother)
-join animals m on m.tag = v.mother;
-
-insert into calvings (animal_id, calving_date, outcome)
-select id, farm_today() - 90, 'alive' from animals where tag = '101';
-insert into calvings (animal_id, calving_date, outcome)
-select id, farm_today() - 60, 'alive' from animals where tag = '102';
+-- Seed completed cow calvings through the same transaction used by the app so
+-- calf records, lactation snapshots, status, and history all stay consistent.
+select public.set_breeding_existing_status(id, 'pregnant', farm_today() - 350, null, 'Demo cow bull', null, null, null, null)
+from animals where tag in ('101', '102');
+select public.record_breeding_calving('d3c5a1c0-95a9-4f21-a271-101000000001', id, null, farm_today() - 90,
+  '[{"sex":"female","tag":"301","farm_status":"on_farm"}]'::jsonb, 'Demo calving')
+from animals where tag = '101';
+select public.record_breeding_calving('d3c5a1c0-95a9-4f21-a271-101000000002', id, null, farm_today() - 60,
+  '[{"sex":"male","tag":"302","farm_status":"on_farm"}]'::jsonb, 'Demo calving')
+from animals where tag = '102';
 
 -- Breeding: 103 calving soon, 104 ultrasound overdue, 105 just inseminated
 insert into inseminations (animal_id, service_date, semen_type, semen_name, status, ultrasound_date, ultrasound_result, checkup_date, checkup_result)
@@ -78,6 +84,27 @@ insert into inseminations (animal_id, service_date, semen_type)
 select id, farm_today() - 40, 'normal' from animals where tag = '104';
 insert into inseminations (animal_id, service_date, semen_type, semen_name)
 select id, farm_today() - 10, 'sexed', 'Dolce' from animals where tag = '105';
+
+-- Show each dashboard status for both species, plus history that remains
+-- isolated from current status and does not create alerts or reminders.
+select public.set_breeding_existing_status(id, 'dry', null, null, null, null, null, null, null)
+from animals where tag = '109';
+select public.set_breeding_existing_status(id, 'open', null, null, null, null, null, null, null)
+from animals where tag = '111';
+select public.set_breeding_existing_status(id, 'ai_done', farm_today() - 1, null, 'Buffalo semen', null, null, null, null)
+from animals where tag = '112';
+insert into inseminations (animal_id, service_date, semen_type, semen_name, status)
+select id, farm_today() - 1, 'normal', 'Nili Ravi bull', 'pregnant' from animals where tag = '113';
+select public.set_breeding_existing_status(id, 'dry', null, null, null, null, null, null, null)
+from animals where tag = '114';
+select public.set_breeding_existing_status(id, 'fresh', null, farm_today() - 10, null, null, null, null, null)
+from animals where tag = '115';
+select public.add_breeding_past_record(id, 1, farm_today() - 380, farm_today() - 80, 'Imported Nili Ravi bull',
+  farm_today() - 50, 'female', '111-OLD-1', 'on_farm', 'Demo historical cycle')
+from animals where tag = '111';
+select public.add_breeding_past_record(id, 1, farm_today() - 380, farm_today() - 60, 'Imported buffalo semen',
+  farm_today() - 40, 'male', '112-OLD-1', 'sold', 'Demo historical cycle')
+from animals where tag = '112';
 
 -- Vaccine due again in 5 days for cow 106
 insert into health_events (animal_id, event_date, kind, title, next_due_date)

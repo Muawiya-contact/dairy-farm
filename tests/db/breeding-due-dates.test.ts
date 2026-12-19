@@ -18,14 +18,14 @@ const dates = (id: string) => db.query<{ ultrasound_due: string; checkup_due: st
     to_char(dry_off_due,'YYYY-MM-DD') dry_off_due,to_char(calving_due,'YYYY-MM-DD') calving_due
   from public.inseminations where animal_id='${id}'`);
 
-test("AI on 1 January follows the client's 35, ultrasound+75, 210, 270 schedule", async () => {
+test("AI on 1 January follows the guide's service-date 35, 75, 210, 270 schedule", async () => {
   const id = await animal("Formula 1");
   await db.query("insert into public.inseminations(animal_id,service_date) values($1,'2026-01-01')", [id]);
-  expect((await dates(id)).rows[0]).toEqual({ ultrasound_due: "2026-02-05", checkup_due: "2026-04-21", dry_off_due: "2026-07-30", calving_due: "2026-09-28" });
+  expect((await dates(id)).rows[0]).toEqual({ ultrasound_due: "2026-02-05", checkup_due: "2026-03-17", dry_off_due: "2026-07-30", calving_due: "2026-09-28" });
   await db.query("update public.inseminations set ultrasound_date='2026-02-08' where animal_id=$1", [id]);
-  expect((await dates(id)).rows[0].checkup_due).toBe("2026-04-24");
+  expect((await dates(id)).rows[0].checkup_due).toBe("2026-03-17");
   await db.query("update public.inseminations set ultrasound_date=null where animal_id=$1", [id]);
-  expect((await dates(id)).rows[0].checkup_due).toBe("2026-04-21");
+  expect((await dates(id)).rows[0].checkup_due).toBe("2026-03-17");
 });
 
 test("service-date edits shift the frozen due dates and later settings edits do not", async () => {
@@ -34,7 +34,7 @@ test("service-date edits shift the frozen due dates and later settings edits do 
   await db.exec("update public.settings set ultrasound_days=40,checkup_days=80 where id=1");
   expect((await dates(id)).rows[0].ultrasound_due).toBe("2026-02-05");
   await db.query("update public.inseminations set service_date='2026-01-04' where animal_id=$1", [id]);
-  expect((await dates(id)).rows[0]).toEqual({ ultrasound_due: "2026-02-08", checkup_due: "2026-04-24", dry_off_due: "2026-08-02", calving_due: "2026-10-01" });
+  expect((await dates(id)).rows[0]).toEqual({ ultrasound_due: "2026-02-08", checkup_due: "2026-03-20", dry_off_due: "2026-08-02", calving_due: "2026-10-01" });
 });
 
 test("migration fixes open legacy cycles but preserves closed and owner-custom settings", async () => {

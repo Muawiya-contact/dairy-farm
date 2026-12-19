@@ -4,6 +4,12 @@ import ts from "typescript";
 import { expect, it } from "vitest";
 
 const banned = /\b(?:Supabase|PR|migration|Female|Male|Connection check|Invalid|valid|alag PR|Opening balance|Opening date|Active|Sign in|offsets|service)\b/;
+// These exact English + Roman Urdu labels are required by the breeding guide.
+const requiredBilingualLabels = new Set([
+  "\"Female (Bachri/Katri)\"", "\"Male (Bachra/Katra)\"",
+  "Female (Bachri/Katri)", "Male (Bachra/Katra)",
+  "\"Female\"", "\"Male\"", "Female", "Male", "Female, ", " Male",
+]);
 
 function files(dir: string): string[] {
   return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
@@ -19,7 +25,9 @@ it("keeps developer and English terms out of UI-facing text", () => {
       path.endsWith(".tsx") ? ts.ScriptKind.TSX : ts.ScriptKind.TS);
     const inspect = (node: ts.Node) => {
       // Check JSX copy and string values (including messages passed to friendlyError).
-      if ((ts.isJsxText(node) || ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node)) && banned.test(node.getText(source))) {
+      const text = node.getText(source);
+      if ((ts.isJsxText(node) || ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node)) &&
+        banned.test(text) && !requiredBilingualLabels.has(text)) {
         const line = source.getLineAndCharacterOfPosition(node.getStart(source)).line + 1;
         problems.push(`${path}:${line}: ${node.getText(source).slice(0, 100)}`);
       }

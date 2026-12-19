@@ -37,7 +37,7 @@ test("manual due dates stay fixed while calculated dates preserve frozen offsets
       to_char(dry_off_due,'YYYY-MM-DD') dry_off_due,to_char(calving_due,'YYYY-MM-DD') calving_due,
       to_char(checkup_due_override,'YYYY-MM-DD') checkup_due_override
     from public.inseminations where id=$1`, [record]);
-  expect(dates.rows[0]).toEqual({ ultrasound_due: "2026-02-05", checkup_due: "2026-04-26", dry_off_due: "2026-07-30", calving_due: "2026-09-28", checkup_due_override: null });
+  expect(dates.rows[0]).toEqual({ ultrasound_due: "2026-02-05", checkup_due: "2026-03-17", dry_off_due: "2026-07-30", calving_due: "2026-09-28", checkup_due_override: null });
 
   await db.query("update public.inseminations set checkup_due_override='2026-05-15' where id=$1", [record]);
   await db.exec("update public.settings set ultrasound_days=40,checkup_days=80,dry_off_days=220,calving_days=280 where id=1");
@@ -49,13 +49,13 @@ test("manual due dates stay fixed while calculated dates preserve frozen offsets
     to_char(dry_off_due_override,'YYYY-MM-DD') dry_off_due_override,
     to_char(calving_due_override,'YYYY-MM-DD') calving_due_override
     from public.inseminations where id=$1`, [record]);
-  expect(dates.rows[0]).toEqual({ ultrasound_due: "2026-02-08", checkup_due: "2026-04-26", dry_off_due: "2026-08-02", calving_due: "2026-10-01",
+  expect(dates.rows[0]).toEqual({ ultrasound_due: "2026-02-08", checkup_due: "2026-03-20", dry_off_due: "2026-08-02", calving_due: "2026-10-01",
     ultrasound_due_override: "2026-02-10", checkup_due_override: "2026-05-15", dry_off_due_override: "2026-08-10", calving_due_override: "2026-10-10" });
 
   await db.query("update public.inseminations set ultrasound_due_override=null,checkup_due_override=null where id=$1", [record]);
   dates = await db.query<{ ultrasound_due: string; checkup_due: string; dry_off_due: string; calving_due: string; checkup_due_override: string | null }>(`select to_char(ultrasound_due,'YYYY-MM-DD') ultrasound_due,
     to_char(checkup_due,'YYYY-MM-DD') checkup_due from public.inseminations where id=$1`, [record]);
-  expect(dates.rows[0]).toEqual({ ultrasound_due: "2026-02-08", checkup_due: "2026-04-24" });
+  expect(dates.rows[0]).toEqual({ ultrasound_due: "2026-02-08", checkup_due: "2026-03-20" });
 });
 
 test("breeding alerts use overrides at 7, 3, 1, due and overdue boundaries", async () => {
@@ -77,7 +77,7 @@ test("breeding alerts use overrides at 7, 3, 1, due and overdue boundaries", asy
   expect(await alert("2026-10-27")).toMatchObject({ days_left: 0, severity: "today" });
   expect(await alert("2026-10-29")).toMatchObject({ days_left: -2, severity: "overdue" });
 
-  await db.exec("update public.settings set reminder_days=3 where id=1");
+  await db.exec("update public.breeding_species_settings set reminder_days=3 where species='cow'");
   expect(await alert("2026-10-20")).toBeUndefined();
   expect(await alert("2026-10-24")).toMatchObject({ days_left: 3 });
 });

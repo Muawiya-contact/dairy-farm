@@ -12,6 +12,17 @@ const lifecycleMigrations = [
   "20261015000031_breeding_register_offspring.sql",
   "20261015000032_lock_linked_calf_identity.sql",
 ];
+const postLifecycleMigrations = [
+  "20261213000000_breeding_species_settings.sql",
+  "20261213100000_breeding_entry_workflow.sql",
+  "20261213110000_breeding_existing_status.sql",
+  "20261213120000_breeding_actions.sql",
+  "20261213130000_breeding_calendar.sql",
+  "20261213135000_breeding_legacy_calf_status.sql",
+  "20261213140000_breeding_history.sql",
+  "20261215181311_breeding_inventory_lock_permissions.sql",
+  "20261217160000_breeding_past_history_detail.sql",
+];
 
 beforeAll(async () => {
   db = new PGlite();
@@ -22,10 +33,11 @@ beforeAll(async () => {
       select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid $$;
   `);
   await createStorageFixture(db);
-  for (const file of readdirSync(migrationDir).filter((name) => name.endsWith(".sql") && !lifecycleMigrations.includes(name)).sort())
+  for (const file of readdirSync(migrationDir).filter((name) => name.endsWith(".sql") && !lifecycleMigrations.includes(name) && !postLifecycleMigrations.includes(name)).sort())
     await db.exec(readFileSync(resolve(migrationDir, file), "utf8"));
   await db.exec("insert into animals (tag, source, purchase_date) values ('LEGACY', 'purchased', farm_today() - 100), ('UNKNOWN', 'purchased', null)");
   for (const file of lifecycleMigrations) await db.exec(readFileSync(resolve(migrationDir, file), "utf8"));
+  for (const file of postLifecycleMigrations) await db.exec(readFileSync(resolve(migrationDir, file), "utf8"));
 }, 30_000);
 
 afterAll(async () => { await db?.close(); });

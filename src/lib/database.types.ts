@@ -309,6 +309,7 @@ export type Database = {
           exit_reason: string | null
           id: string
           import_run_id: string | null
+          lactation_no: number
           life_status: string
           milking_status: string
           mother_id: string | null
@@ -338,6 +339,7 @@ export type Database = {
           exit_reason?: string | null
           id?: string
           import_run_id?: string | null
+          lactation_no?: number
           life_status?: string
           milking_status?: string
           mother_id?: string | null
@@ -367,6 +369,7 @@ export type Database = {
           exit_reason?: string | null
           id?: string
           import_run_id?: string | null
+          lactation_no?: number
           life_status?: string
           milking_status?: string
           mother_id?: string | null
@@ -410,54 +413,9 @@ export type Database = {
         ]
       }
       animal_import_runs: {
-        Row: {
-          actor_id: string | null
-          actor_name: string
-          created_at: string
-          file_name: string
-          id: string
-          import_no: number
-          imported_count: number
-          payload_hash: string
-          request_id: string
-          row_count: number
-          skipped_count: number
-          undo_reason: string | null
-          undone_at: string | null
-          undone_by: string | null
-        }
-        Insert: {
-          actor_id?: string | null
-          actor_name: string
-          created_at?: string
-          file_name: string
-          id?: string
-          import_no?: number
-          imported_count: number
-          payload_hash: string
-          request_id: string
-          row_count: number
-          skipped_count: number
-          undo_reason?: string | null
-          undone_at?: string | null
-          undone_by?: string | null
-        }
-        Update: {
-          actor_id?: string | null
-          actor_name?: string
-          created_at?: string
-          file_name?: string
-          id?: string
-          import_no?: number
-          imported_count?: number
-          payload_hash?: string
-          request_id?: string
-          row_count?: number
-          skipped_count?: number
-          undo_reason?: string | null
-          undone_at?: string | null
-          undone_by?: string | null
-        }
+        Row: { actor_id: string | null; actor_name: string; created_at: string; file_name: string; id: string; import_no: number; imported_count: number; payload_hash: string; request_id: string; row_count: number; skipped_count: number; undo_reason: string | null; undone_at: string | null; undone_by: string | null }
+        Insert: { actor_id?: string | null; actor_name: string; created_at?: string; file_name: string; id?: string; import_no?: number; imported_count: number; payload_hash: string; request_id: string; row_count: number; skipped_count: number; undo_reason?: string | null; undone_at?: string | null; undone_by?: string | null }
+        Update: { actor_id?: string | null; actor_name?: string; created_at?: string; file_name?: string; id?: string; import_no?: number; imported_count?: number; payload_hash?: string; request_id?: string; row_count?: number; skipped_count?: number; undo_reason?: string | null; undone_at?: string | null; undone_by?: string | null }
         Relationships: []
       }
       animal_care_tasks: {
@@ -556,6 +514,7 @@ export type Database = {
           birth_weight_kg: number | null
           calving_id: string
           created_at: string
+          farm_status: string
           id: string
           notes: string | null
           outcome: string
@@ -568,6 +527,7 @@ export type Database = {
           birth_weight_kg?: number | null
           calving_id: string
           created_at?: string
+          farm_status?: string
           id?: string
           notes?: string | null
           outcome: string
@@ -580,6 +540,7 @@ export type Database = {
           birth_weight_kg?: number | null
           calving_id?: string
           created_at?: string
+          farm_status?: string
           id?: string
           notes?: string | null
           outcome?: string
@@ -619,10 +580,12 @@ export type Database = {
           ease_score: number | null
           id: string
           insemination_id: string | null
+          lactation_no: number | null
           notes: string | null
           outcome: string
           request_hash: string | null
           request_id: string | null
+          recorded_by: string | null
         }
         Insert: {
           animal_id: string
@@ -632,10 +595,12 @@ export type Database = {
           ease_score?: number | null
           id?: string
           insemination_id?: string | null
+          lactation_no?: number | null
           notes?: string | null
           outcome?: string
           request_hash?: string | null
           request_id?: string | null
+          recorded_by?: string | null
         }
         Update: {
           animal_id?: string
@@ -645,10 +610,12 @@ export type Database = {
           ease_score?: number | null
           id?: string
           insemination_id?: string | null
+          lactation_no?: number | null
           notes?: string | null
           outcome?: string
           request_hash?: string | null
           request_id?: string | null
+          recorded_by?: string | null
         }
         Relationships: [
           {
@@ -1129,110 +1096,6 @@ export type Database = {
           },
         ]
       }
-      mastitis_cases: {
-        Row: {
-          animal_id: string
-          case_date: string
-          created_at: string
-          created_by: string | null
-          health_event_id: string
-          id: string
-          owner_notes: string | null
-          private_details: Json
-          request_id: string
-          request_payload: Json
-          scope: string
-          updated_at: string
-          updated_by: string | null
-          version: number
-          void_reason: string | null
-          voided_at: string | null
-          voided_by: string | null
-        }
-        Insert: {
-          animal_id: string
-          case_date: string
-          created_at?: string
-          created_by?: string | null
-          health_event_id: string
-          id?: string
-          owner_notes?: string | null
-          private_details?: Json
-          request_id: string
-          request_payload: Json
-          scope: string
-          updated_at?: string
-          updated_by?: string | null
-          version?: number
-          void_reason?: string | null
-          voided_at?: string | null
-          voided_by?: string | null
-        }
-        Update: {
-          animal_id?: string
-          case_date?: string
-          created_at?: string
-          created_by?: string | null
-          health_event_id?: string
-          id?: string
-          owner_notes?: string | null
-          private_details?: Json
-          request_id?: string
-          request_payload?: Json
-          scope?: string
-          updated_at?: string
-          updated_by?: string | null
-          version?: number
-          void_reason?: string | null
-          voided_at?: string | null
-          voided_by?: string | null
-        }
-        Relationships: [
-          {
-            foreignKeyName: "mastitis_cases_animal_id_fkey"
-            columns: ["animal_id"]
-            isOneToOne: false
-            referencedRelation: "animals"
-            referencedColumns: ["id"]
-          },
-          {
-            foreignKeyName: "mastitis_cases_health_event_id_fkey"
-            columns: ["health_event_id"]
-            isOneToOne: true
-            referencedRelation: "health_events"
-            referencedColumns: ["id"]
-          },
-        ]
-      }
-      mastitis_case_quarters: {
-        Row: {
-          case_id: string
-          cmt: string | null
-          condition: string
-          quarter: string
-        }
-        Insert: {
-          case_id: string
-          cmt?: string | null
-          condition: string
-          quarter: string
-        }
-        Update: {
-          case_id?: string
-          cmt?: string | null
-          condition?: string
-          quarter?: string
-        }
-        Relationships: [
-          {
-            foreignKeyName: "mastitis_case_quarters_case_id_fkey"
-            columns: ["case_id"]
-            isOneToOne: false
-            referencedRelation: "mastitis_cases"
-            referencedColumns: ["id"]
-          },
-        ]
-      }
       health_events: {
         Row: {
           animal_id: string
@@ -1241,7 +1104,6 @@ export type Database = {
           event_date: string
           expense_id: string | null
           id: string
-          is_mastitis_case: boolean
           kind: string
           medicine: string | null
           next_due_date: string | null
@@ -1256,7 +1118,6 @@ export type Database = {
           event_date: string
           expense_id?: string | null
           id?: string
-          is_mastitis_case?: boolean
           kind: string
           medicine?: string | null
           next_due_date?: string | null
@@ -1271,7 +1132,6 @@ export type Database = {
           event_date?: string
           expense_id?: string | null
           id?: string
-          is_mastitis_case?: boolean
           kind?: string
           medicine?: string | null
           next_due_date?: string | null
@@ -1489,6 +1349,7 @@ export type Database = {
       inseminations: {
         Row: {
           abortion_date: string | null
+          attempt_number: number | null
           animal_id: string
           calving_due: string
           calving_due_override: string | null
@@ -1501,11 +1362,16 @@ export type Database = {
           dry_off_due: string
           dry_off_due_override: string | null
           id: string
+          method: string
           notes: string | null
           semen_batch: string | null
           semen_name: string | null
           semen_type: string
           service_date: string
+          service_cost: number | null
+          service_shift: string | null
+          service_time: string | null
+          sire_animal_id: string | null
           status: string
           technician: string | null
           ultrasound_date: string | null
@@ -1516,6 +1382,7 @@ export type Database = {
         }
         Insert: {
           abortion_date?: string | null
+          attempt_number?: number | null
           animal_id: string
           calving_due: string
           calving_due_override?: string | null
@@ -1528,11 +1395,16 @@ export type Database = {
           dry_off_due: string
           dry_off_due_override?: string | null
           id?: string
+          method?: string
           notes?: string | null
           semen_batch?: string | null
           semen_name?: string | null
           semen_type?: string
           service_date: string
+          service_cost?: number | null
+          service_shift?: string | null
+          service_time?: string | null
+          sire_animal_id?: string | null
           status?: string
           technician?: string | null
           ultrasound_date?: string | null
@@ -1543,6 +1415,7 @@ export type Database = {
         }
         Update: {
           abortion_date?: string | null
+          attempt_number?: number | null
           animal_id?: string
           calving_due?: string
           calving_due_override?: string | null
@@ -1555,11 +1428,16 @@ export type Database = {
           dry_off_due?: string
           dry_off_due_override?: string | null
           id?: string
+          method?: string
           notes?: string | null
           semen_batch?: string | null
           semen_name?: string | null
           semen_type?: string
           service_date?: string
+          service_cost?: number | null
+          service_shift?: string | null
+          service_time?: string | null
+          sire_animal_id?: string | null
           status?: string
           technician?: string | null
           ultrasound_date?: string | null
@@ -1579,6 +1457,13 @@ export type Database = {
           {
             foreignKeyName: "inseminations_animal_id_fkey"
             columns: ["animal_id"]
+            isOneToOne: false
+            referencedRelation: "animals"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "inseminations_sire_animal_id_fkey"
+            columns: ["sire_animal_id"]
             isOneToOne: false
             referencedRelation: "animals"
             referencedColumns: ["id"]
@@ -2014,12 +1899,95 @@ export type Database = {
           },
         ]
       }
+      breeding_species_settings: {
+        Row: {
+          calving_days: number
+          calving_reminder_days: number
+          checkup_days: number
+          dry_off_days: number
+          fresh_days: number
+          reminder_days: number
+          species: string
+          ultrasound_days: number
+          updated_at: string
+        }
+        Insert: {
+          calving_days: number
+          calving_reminder_days: number
+          checkup_days: number
+          dry_off_days: number
+          fresh_days: number
+          reminder_days: number
+          species: string
+          ultrasound_days: number
+          updated_at?: string
+        }
+        Update: {
+          calving_days?: number
+          calving_reminder_days?: number
+          checkup_days?: number
+          dry_off_days?: number
+          fresh_days?: number
+          reminder_days?: number
+          species?: string
+          ultrasound_days?: number
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      breeding_materials: {
+        Row: { active: boolean; created_at: string; id: string; name: string; species: string; updated_at: string }
+        Insert: { active?: boolean; created_at?: string; id?: string; name: string; species: string; updated_at?: string }
+        Update: { active?: boolean; created_at?: string; id?: string; name?: string; species?: string; updated_at?: string }
+        Relationships: []
+      }
+      breeding_status_audit: {
+        Row: { action: string; actor_id: string | null; animal_id: string; after_state: Json; before_state: Json | null; changed_at: string; id: string }
+        Insert: { action: string; actor_id?: string | null; animal_id: string; after_state: Json; before_state?: Json | null; changed_at?: string; id?: string }
+        Update: { action?: string; actor_id?: string | null; animal_id?: string; after_state?: Json; before_state?: Json | null; changed_at?: string; id?: string }
+        Relationships: []
+      }
+      breeding_existing_status: {
+        Row: { animal_id: string; calving_due: string | null; calving_due_override: string | null; checkup_date: string | null; checkup_due: string | null; checkup_due_override: string | null; checkup_result: string | null; created_at: string; dry_off_date: string | null; dry_off_due: string | null; dry_off_due_override: string | null; id: string; is_current: boolean; last_calving_date: string | null; semen_detail: string | null; service_date: string | null; status: string; ultrasound_date: string | null; ultrasound_due: string | null; ultrasound_due_override: string | null; ultrasound_result: string | null; updated_at: string }
+        Insert: { animal_id: string; calving_due?: string | null; calving_due_override?: string | null; checkup_date?: string | null; checkup_due?: string | null; checkup_due_override?: string | null; checkup_result?: string | null; created_at?: string; dry_off_date?: string | null; dry_off_due?: string | null; dry_off_due_override?: string | null; id?: string; is_current?: boolean; last_calving_date?: string | null; semen_detail?: string | null; service_date?: string | null; status: string; ultrasound_date?: string | null; ultrasound_due?: string | null; ultrasound_due_override?: string | null; ultrasound_result?: string | null; updated_at?: string }
+        Update: { animal_id?: string; calving_due?: string | null; calving_due_override?: string | null; checkup_date?: string | null; checkup_due?: string | null; checkup_due_override?: string | null; checkup_result?: string | null; created_at?: string; dry_off_date?: string | null; dry_off_due?: string | null; dry_off_due_override?: string | null; id?: string; is_current?: boolean; last_calving_date?: string | null; semen_detail?: string | null; service_date?: string | null; status?: string; ultrasound_date?: string | null; ultrasound_due?: string | null; ultrasound_due_override?: string | null; ultrasound_result?: string | null; updated_at?: string }
+        Relationships: []
+      }
+      breeding_pregnancy_checks: {
+        Row: { actor_id: string | null; animal_id: string; check_date: string; checked_by: string | null; created_at: string; existing_status_id: string | null; id: string; insemination_id: string | null; kind: string; next_check_date: string | null; remarks: string | null; result: string }
+        Insert: { actor_id?: string | null; animal_id: string; check_date: string; checked_by?: string | null; created_at?: string; existing_status_id?: string | null; id?: string; insemination_id?: string | null; kind: string; next_check_date?: string | null; remarks?: string | null; result: string }
+        Update: { actor_id?: string | null; animal_id?: string; check_date?: string; checked_by?: string | null; created_at?: string; existing_status_id?: string | null; id?: string; insemination_id?: string | null; kind?: string; next_check_date?: string | null; remarks?: string | null; result?: string }
+        Relationships: []
+      }
+      breeding_custom_reminders: {
+        Row: { actor_id: string | null; animal_id: string; created_at: string; done_at: string | null; id: string; note: string; reminder_date: string; updated_at: string }
+        Insert: { actor_id?: string | null; animal_id: string; created_at?: string; done_at?: string | null; id?: string; note: string; reminder_date: string; updated_at?: string }
+        Update: { actor_id?: string | null; animal_id?: string; created_at?: string; done_at?: string | null; id?: string; note?: string; reminder_date?: string; updated_at?: string }
+        Relationships: []
+      }
+      breeding_reminder_audit: {
+        Row: { action: string; actor_id: string | null; after_row: Json; animal_id: string; before_row: Json | null; changed_at: string; id: string; reminder_id: string }
+        Insert: { action: string; actor_id?: string | null; after_row: Json; animal_id: string; before_row?: Json | null; changed_at?: string; id?: string; reminder_id: string }
+        Update: { action?: string; actor_id?: string | null; after_row?: Json; animal_id?: string; before_row?: Json | null; changed_at?: string; id?: string; reminder_id?: string }
+        Relationships: []
+      }
+      breeding_past_records: {
+        Row: { actor_id: string | null; animal_id: string; calf_sex: string; calf_status: string; calf_tag: string | null; calving_date: string; created_at: string; dry_off_date: string | null; id: string; lactation_no: number; notes: string | null; semen_detail: string | null; service_date: string | null }
+        Insert: { actor_id?: string | null; animal_id: string; calf_sex: string; calf_status: string; calf_tag?: string | null; calving_date: string; created_at?: string; dry_off_date?: string | null; id?: string; lactation_no: number; notes?: string | null; semen_detail?: string | null; service_date?: string | null }
+        Update: { actor_id?: string | null; animal_id?: string; calf_sex?: string; calf_status?: string; calf_tag?: string | null; calving_date?: string; created_at?: string; dry_off_date?: string | null; id?: string; lactation_no?: number; notes?: string | null; semen_detail?: string | null; service_date?: string | null }
+        Relationships: []
+      }
+      breeding_past_record_audit: {
+        Row: { action: string; actor_id: string | null; after_row: Json; animal_id: string; changed_at: string; id: string; past_record_id: string }
+        Insert: { action: string; actor_id?: string | null; after_row: Json; animal_id: string; changed_at?: string; id?: string; past_record_id: string }
+        Update: { action?: string; actor_id?: string | null; after_row?: Json; animal_id?: string; changed_at?: string; id?: string; past_record_id?: string }
+        Relationships: []
+      }
       settings: {
         Row: {
           reminder_days: number
           calving_reminder_days: number
           milk_drop_threshold_percent: number
-          mastitis_repeat_window_days: number
           calving_days: number
           checkup_days: number
           contact_phone: string
@@ -2045,7 +2013,6 @@ export type Database = {
           reminder_days?: number
           calving_reminder_days?: number
           milk_drop_threshold_percent?: number
-          mastitis_repeat_window_days?: number
           calving_days?: number
           checkup_days?: number
           contact_phone?: string
@@ -2071,7 +2038,6 @@ export type Database = {
           reminder_days?: number
           calving_reminder_days?: number
           milk_drop_threshold_percent?: number
-          mastitis_repeat_window_days?: number
           calving_days?: number
           checkup_days?: number
           contact_phone?: string
@@ -2109,7 +2075,6 @@ export type Database = {
           photo_path: string | null
           retired_on: string | null
           role: string | null
-          worker_no: string
           updated_at: string
         }
         Insert: {
@@ -2125,7 +2090,6 @@ export type Database = {
           photo_path?: string | null
           retired_on?: string | null
           role?: string | null
-          worker_no?: string
           updated_at?: string
         }
         Update: {
@@ -2141,7 +2105,6 @@ export type Database = {
           photo_path?: string | null
           retired_on?: string | null
           role?: string | null
-          worker_no?: string
           updated_at?: string
         }
         Relationships: []
@@ -2226,6 +2189,14 @@ export type Database = {
       }
     }
     Views: {
+      breeding_history_cycles: {
+        Row: { animal_id: string | null; calf_count: number | null; calves: Json | null; calving_date: string | null; cycle_no: number | null; dry_off_date: string | null; female_count: number | null; male_count: number | null; method: string | null; notes: string | null; record_id: string | null; semen_detail: string | null; service_date: string | null; source: string | null }
+        Relationships: []
+      }
+      breeding_history_summary: {
+        Row: { animal_id: string | null; breed: string | null; current_lactation: number | null; current_status: string | null; female_calves: number | null; last_calving: string | null; last_lactation: number | null; current_service_date: string | null; last_method: string | null; last_semen: string | null; male_calves: number | null; name: string | null; species: string | null; tag: string | null; total_calves: number | null; total_cycles: number | null }
+        Relationships: []
+      }
       animal_status: {
         Row: {
           birth_date: string | null
@@ -2317,13 +2288,48 @@ export type Database = {
       }
     }
     Functions: {
-      import_animals: {
-        Args: { p_request_id: string; p_payload_hash: string; p_file_name: string; p_rows: Json; p_skipped_count: number }
-        Returns: Json
+      import_animals: { Args: { p_request_id: string; p_payload_hash: string; p_file_name: string; p_rows: Json; p_skipped_count: number }; Returns: Json }
+      undo_animal_import: { Args: { p_run_id: string; p_reason: string }; Returns: Json }
+      add_breeding_past_record: {
+        Args: { p_animal_id: string; p_calving_date: string; p_calf_sex: string; p_calf_status: string; p_calf_tag: string | null; p_dry_off_date: string | null; p_lactation_no: number; p_notes: string | null; p_semen_detail: string | null; p_service_date: string | null }
+        Returns: string
       }
-      undo_animal_import: {
-        Args: { p_run_id: string; p_reason: string }
-        Returns: Json
+      breeding_full_history: { Args: { p_animal_id: string }; Returns: Json }
+      breeding_history_years: { Args: never; Returns: number[] }
+      breeding_history_list: { Args: { p_page?: number; p_page_size?: number; p_search?: string; p_sort?: string; p_species?: string; p_year?: number | null }; Returns: Json }
+      insert_breeding_record: {
+        Args: {
+          p_animal_id: string
+          p_calving_override: string | null
+          p_checkup_override: string | null
+          p_dry_off_override: string | null
+          p_method: string
+          p_notes: string | null
+          p_semen_name: string | null
+          p_semen_type: string
+          p_service_cost: number
+          p_service_date: string
+          p_service_shift: string
+          p_service_time: string | null
+          p_sire_animal_id: string | null
+          p_technician: string | null
+          p_ultrasound_override: string | null
+        }
+        Returns: string
+      }
+      set_breeding_existing_status: {
+        Args: {
+          p_animal_id: string
+          p_calving_override?: string | null
+          p_checkup_override?: string | null
+          p_dry_off_override?: string | null
+          p_last_calving_date?: string | null
+          p_semen_detail?: string | null
+          p_service_date?: string | null
+          p_status: string
+          p_ultrasound_override?: string | null
+        }
+        Returns: string
       }
       save_company_rate_chart: {
         Args: { p_customer: string; p_rate: number; p_effective_from: string; p_bands?: Json }
@@ -2740,6 +2746,24 @@ export type Database = {
         }
         Returns: string
       }
+      record_breeding_check: {
+        Args: { p_animal_id: string; p_check_date: string; p_checked_by?: string | null; p_kind: string; p_next_check_date?: string | null; p_remarks?: string | null; p_result: string }
+        Returns: string
+      }
+      record_breeding_dry_off: {
+        Args: { p_animal_id: string; p_dry_off_date: string; p_notes?: string | null }
+        Returns: undefined
+      }
+      record_breeding_calving: {
+        Args: { p_animal_id: string; p_calving_date: string; p_insemination_id: string | null; p_notes?: string | null; p_offspring: Json; p_request_id: string }
+        Returns: string
+      }
+      save_breeding_reminder: {
+        Args: { p_animal_id: string; p_note: string; p_reminder_date: string; p_reminder_id: string | null }
+        Returns: string
+      }
+      complete_breeding_reminder: { Args: { p_reminder_id: string }; Returns: undefined }
+      reschedule_breeding_event: { Args: { p_animal_id: string; p_due_date: string; p_kind: string }; Returns: undefined }
       record_health_event: {
         Args: {
           p_account_id: string
@@ -2777,75 +2801,6 @@ export type Database = {
           p_vet: string
         }
         Returns: string
-      }
-      record_mastitis_case: {
-        Args: {
-          p_account_id: string | null
-          p_animal_id: string
-          p_case_date: string
-          p_category_id: string | null
-          p_cost: number
-          p_details: Json
-          p_quarters: Json
-          p_request_id: string
-          p_scope: string
-          p_withdrawal_starts_on: string | null
-          p_withdrawal_until: string | null
-        }
-        Returns: string
-      }
-      correct_mastitis_case: {
-        Args: {
-          p_case_id: string
-          p_details: Json
-          p_expected_version: number
-          p_quarters: Json
-          p_reason: string
-          p_scope: string
-        }
-        Returns: number
-      }
-      void_mastitis_case: {
-        Args: { p_case_id: string; p_expected_version: number; p_reason: string; p_void_hold?: boolean }
-        Returns: number
-      }
-      mastitis_quarter_summary: {
-        Args: { p_animal_id: string; p_as_of: string }
-        Returns: { quarter: string; cases_in_window: number; last_cmt: string | null; last_case_date: string | null }[]
-      }
-      mastitis_repeat_alerts: {
-        Args: { p_as_of: string }
-        Returns: {
-          alert_id: string; animal_id: string; tag: string; name: string | null; latest_case_id: string;
-          previous_case_id: string; latest_date: string; previous_date: string; same_quarter: boolean;
-          repeated_quarters: string[]; days_between: number
-        }[]
-      }
-      mastitis_repeat_top_alerts: {
-        Args: { p_as_of: string; p_client_id: string }
-        Returns: {
-          alert_id: string; animal_id: string; tag: string; name: string | null; latest_case_id: string;
-          previous_case_id: string; latest_date: string; previous_date: string; same_quarter: boolean;
-          repeated_quarters: string[]; days_between: number
-        }[]
-      }
-      mark_mastitis_repeat_alert_seen: {
-        Args: { p_alert_id: string; p_client_id: string }
-        Returns: undefined
-      }
-      mastitis_case_history: {
-        Args: { p_animal_id: string; p_page: number; p_page_size: number; p_newest_first: boolean; p_include_voided: boolean }
-        Returns: { page_rows: Json; total_rows: number; window_case_count: number }[]
-      }
-      animal_health_report: {
-        Args: {
-          p_from: string; p_to: string; p_animal_id: string | null; p_species: string; p_search: string | null;
-          p_mastitis_only: boolean; p_quarter: string | null; p_include_voided: boolean; p_page: number; p_page_size: number
-        }
-        Returns: {
-          page_rows: Json; total_rows: number; total_cases: number; total_quarter_rows: number;
-          animals_with_repeat: number; total_cost: number
-        }[]
       }
       record_treatment_withdrawal_event: {
         Args: {
@@ -3138,18 +3093,7 @@ export type Database = {
       inventory_alerts: { Args: { p_date?: string | null }; Returns: { alert_id: string; item_id: string; item_name: string; base_unit: string; alert_kind: string; severity: string; total_stock: number; usable_stock: number; expired_stock: number; minimum_stock: number; nearest_expiry: string | null; nearest_expiry_lot: string | null; nearest_state: string | null; expiring_quantity: number; expired_lots: number; expiring_lots: number; is_read: boolean; started_at: string }[] }
       mark_alerts_seen: { Args: { p_ids: string[] }; Returns: number }
       inventory_stock_on: { Args: { p_as_of: string; p_item_id?: string | null }; Returns: { item_id: string; item_name: string; category_id: string; category_name: string; base_unit: string; item_type: string; minimum_stock: number; active: boolean; current_stock: number; low_stock: boolean; out_of_stock: boolean; last_movement_date: string | null; revision: number; usable_stock: number; expired_stock: number; nearest_expiry: string | null; nearest_expiry_lot: string | null; nearest_state: string | null; expiring_soon_stock: number; expired_lots: number; expiring_lots: number; usable_out_of_stock: boolean; last_count_date: string | null }[] }
-      inventory_counts_list: { Args: { p_limit?: number; p_offset?: number }; Returns: { id: string; count_no: number; count_date: string; scope: string; scope_category_id: string | null; blind: boolean; status: string; note: string | null; started_at: string; submitted_at: string | null; posted_at: string | null; line_count: number; counted_count: number; variance_count: number | null; stale_count: number; adjustment_count: number; wastage_count: number; counters: Json; matched_count: number }[] }
-      inventory_count_sheet: { Args: { p_count_id: string; p_filter?: string; p_search?: string | null; p_limit?: number; p_offset?: number }; Returns: { line_id: string; item_id: string; item_name: string; category_id: string; category_name: string; lot_id: string | null; batch_code: string | null; expiry_date: string | null; is_legacy: boolean; is_found: boolean; found_batch_code: string | null; found_expiry_date: string | null; base_unit: string; expected_qty: number | null; counted_qty: number | null; entered_qty: number | null; entered_unit: string | null; variance: number | null; note: string | null; mark_wastage: boolean; version: number; counted_by: string | null; counted_at: string | null; is_stale: boolean; matched_count: number; total_count: number; counted_count: number; stale_count: number }[] }
-      inventory_count_summary: { Args: { p_count_id: string }; Returns: { id: string; count_no: number; count_date: string; scope: string; scope_category_id: string | null; blind: boolean; status: string; note: string | null; post_reason: string | null; started_at: string; submitted_at: string | null; posted_at: string | null; created_by: string | null; posted_by: string | null; line_count: number; counted_count: number; variance_count: number | null; stale_count: number; adjustment_count: number; wastage_count: number; counters: Json }[] }
-      start_inventory_count: { Args: { p_request_id: string; p_count_date: string; p_scope?: string; p_category_id?: string | null; p_item_ids?: string[]; p_blind?: boolean; p_counter_ids?: string[]; p_note?: string | null }; Returns: string }
-      save_inventory_count_line: { Args: { p_line_id: string; p_expected_version: number; p_qty: number | null; p_unit: string | null; p_note?: string | null; p_mark_wastage?: boolean }; Returns: number }
-      add_found_lot_line: { Args: { p_count_id: string; p_item_id: string; p_batch_code: string; p_expiry_date: string | null; p_unit: string; p_note?: string | null }; Returns: string }
-      save_inventory_count_review_note: { Args: { p_line_id: string; p_expected_version: number; p_note: string }; Returns: number }
-      recount_inventory_count_line: { Args: { p_line_id: string; p_reason: string }; Returns: number }
-      submit_inventory_count: { Args: { p_count_id: string }; Returns: boolean }
-      post_inventory_count: { Args: { p_request_id: string; p_count_id: string; p_reason: string }; Returns: Json }
-      cancel_inventory_count: { Args: { p_count_id: string; p_reason: string }; Returns: boolean }
-      inventory_item_history: { Args: { p_item_id: string; p_from: string; p_to: string }; Returns: { movement_id: string; movement_seq: number; item_id: string; movement_date: string; movement_type: string; quantity_delta: number; entered_quantity: number; entered_unit: string; stock_unit: string; recorded_stock_before: number; recorded_stock_after: number; running_balance_after: number; unit_rate: number | null; total_amount: number | null; account_id: string | null; account_name: string | null; expense_id: string | null; staff_id: string | null; staff_name: string | null; supplier: string | null; reference: string | null; batch_code: string | null; expiry_date: string | null; purpose: string | null; reason: string | null; note: string | null; actor_id: string | null; inventory_count_id: string | null }[] }
+      inventory_item_history: { Args: { p_item_id: string; p_from: string; p_to: string }; Returns: { movement_id: string; movement_seq: number; item_id: string; movement_date: string; movement_type: string; quantity_delta: number; entered_quantity: number; entered_unit: string; stock_unit: string; recorded_stock_before: number; recorded_stock_after: number; running_balance_after: number; unit_rate: number | null; total_amount: number | null; account_id: string | null; account_name: string | null; expense_id: string | null; staff_id: string | null; staff_name: string | null; supplier: string | null; reference: string | null; batch_code: string | null; expiry_date: string | null; purpose: string | null; reason: string | null; note: string | null; actor_id: string | null }[] }
       inventory_report_summary: { Args: { p_from: string; p_to: string; p_item_id?: string | null; p_category_id?: string | null }; Returns: { item_id: string; item_name: string; category_id: string; category_name: string; stock_unit: string; active: boolean; minimum_stock: number; opening_stock: number; opening_entries_in: number; purchases_in: number; usage_out: number; adjustment_in: number; adjustment_out: number; wastage_out: number; closing_stock: number; purchase_amount: number; current_stock: number; current_low_stock: boolean; current_out_of_stock: boolean }[] }
       inventory_report_usage_by_staff: { Args: { p_from: string; p_to: string; p_item_id?: string | null; p_category_id?: string | null; p_staff_id?: string | null; p_unassigned?: boolean }; Returns: { item_id: string; item_name: string; category_id: string; category_name: string; stock_unit: string; staff_id: string | null; staff_name: string | null; total_quantity: number; transaction_count: number }[] }
       inventory_report_transactions: { Args: { p_from: string; p_to: string; p_item_id?: string | null; p_category_id?: string | null; p_staff_id?: string | null; p_unassigned?: boolean; p_search?: string | null; p_limit?: number; p_offset?: number }; Returns: { movement_id: string; movement_seq: number; item_id: string; item_name: string; category_id: string; category_name: string; movement_date: string; movement_type: string; quantity_delta: number; entered_quantity: number; entered_unit: string; stock_unit: string; running_balance_after: number; unit_rate: number | null; total_amount: number | null; account_name: string | null; expense_id: string | null; staff_id: string | null; staff_name: string | null; supplier: string | null; reference: string | null; batch_code: string | null; expiry_date: string | null; purpose: string | null; reason: string | null; note: string | null; actor_id: string | null; matched_count: number }[] }

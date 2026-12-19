@@ -24,7 +24,7 @@ test("daily checklist validates templates and records completion history", async
   await expect(page.getByText(`"${title}" mukammal ho gaya.`)).toBeVisible();
   await page.getByRole("button", { name: "Wapas karein", exact: true }).first().click();
   await page.getByRole("button", { name: `${title} ke options` }).click();
-  await page.getByRole("button", { name: "Skip karein", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Skip karein", exact: true }).click();
   await page.getByRole("button", { name: "Barish", exact: true }).click();
   await page.getByRole("button", { name: "Skip karein", exact: true }).click();
 

@@ -40,7 +40,7 @@ Set the four `NEXT_PUBLIC_*` variables in `.env.local` for the desired project. 
 
 ## Deploy to Netlify
 
-Import `Muawiya-contact/dairy-farm` from Git. Leave Base directory and Functions directory empty. The build command is `npm run build`; Publish directory is `out`. Set the public build variables in each Netlify site's dashboard as described in [deployment steps](docs/DEPLOY.md). The `out` folder is generated during the build and is intentionally absent from GitHub.
+Import `Coding-Moves/dairy-farm` from Git. Leave Base directory and Functions directory empty. The build command is `npm run build`; Publish directory is `out`. Set the public build variables in each Netlify site's dashboard as described in [deployment steps](docs/DEPLOY.md). The `out` folder is generated during the build and is intentionally absent from GitHub.
 
 ## Database
 

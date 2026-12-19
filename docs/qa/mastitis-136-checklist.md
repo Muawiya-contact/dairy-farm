@@ -1,6 +1,6 @@
 # Issue #136 QA: Mastitis quarter history and repeat alerts
 
-**PR:** [#164](https://github.com/Muawiya-contact/dairy-farm/pull/164)
+**PR:** [#164](https://github.com/Coding-Moves/dairy-farm/pull/164)
 **Preview:** <https://deploy-preview-164--demo-dairy-app.netlify.app/>
 **Data rule:** staging DEMO records only; use `QA-MASTITIS-*` tags and no real farm, customer, or financial information.
 

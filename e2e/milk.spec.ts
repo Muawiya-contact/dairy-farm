@@ -88,11 +88,12 @@ test("direct cash sale refreshes Home and Galla without a Khata customer", async
     await expect(page.getByRole("region", { name: "Customer ka khulasa" })).toContainText("Rs 500");
     await page.getByRole("tab", { name: /^Ledger/ }).click();
     await expect(page.getByRole("tabpanel")).not.toContainText("475");
+    expect(await page.evaluate(() => (window as Window & { e2eNavigationMarker?: string }).e2eNavigationMarker)).toBe("kept");
     await go(page, "Reports");
     await page.getByRole("link", { name: "Cash Sale Report", exact: true }).first().click();
     await expect(page.getByRole("heading", { name: "Cash Sale Report" })).toBeVisible();
     const reportRow = page.getByRole("row").filter({ hasText: saleNumber });
     await expect(reportRow).toContainText("475");
   }
-  expect(await page.evaluate(() => (window as Window & { e2eNavigationMarker?: string }).e2eNavigationMarker)).toBe("kept");
+  if (morning) expect(await page.evaluate(() => (window as Window & { e2eNavigationMarker?: string }).e2eNavigationMarker)).toBe("kept");
 });

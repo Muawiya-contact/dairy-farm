@@ -5,7 +5,7 @@ Old "Naqd" customer deliveries are untouched and still reported as "Purana".
 
 ## Database dependency
 
-The owner supplied migration `20261219120000_direct_milk_cash_sales.sql` and reports applying it to staging. It is not included in this branch. The behavior below describes the supplied contract; staging functionality remains unverified.
+The owner supplied migration `20261219120000_direct_milk_cash_sales.sql` and reports applying it to staging. It is included in this branch. The behavior below describes the supplied contract; staging functionality remains unverified.
 
 - Writes only through `record_milk_cash_sale` (idempotent by `request_id`) and
   `void_milk_cash_sale` (reason 3–200). Rows are never edited or deleted; a mistake is voided and re-entered.

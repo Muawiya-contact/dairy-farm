@@ -72,7 +72,7 @@ it("the owner can open Radd and must give a reason", async () => {
   await waitFor(() => expect(api.voidCashSale).toHaveBeenCalledWith("s1", 1, "Ghalat litre"));
 });
 
-it("recalculates the total when quantity or rate changes after a manual adjustment", async () => {
+it("keeps a manual total when quantity or rate changes until reset", async () => {
   const user = userEvent.setup();
   form();
   const quantity = screen.getByLabelText("Quantity (Litres)");
@@ -82,12 +82,14 @@ it("recalculates the total when quantity or rate changes after a manual adjustme
   await user.type(amount, "450");
   await user.clear(quantity);
   await user.type(quantity, "3");
-  expect(amount).toHaveValue("600.00");
+  expect(amount).toHaveValue("450");
   await user.clear(amount);
   await user.type(amount, "550");
   const rate = screen.getByLabelText("Rate per Litre (Rs.)");
   await user.clear(rate);
   await user.type(rate, "210");
+  expect(amount).toHaveValue("550");
+  await user.click(screen.getByRole("button", { name: "Hisaab wala amount wapas" }));
   expect(amount).toHaveValue("630.00");
 });
 

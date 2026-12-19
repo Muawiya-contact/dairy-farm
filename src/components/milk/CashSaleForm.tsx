@@ -72,12 +72,12 @@ export default function CashSaleForm({ date, shift, available, shiftSaved = true
     {!shiftSaved && date <= today && <p className="rounded-lg bg-amber-50 px-3 py-2 text-sm font-semibold text-amber-950">Pehle upar is shift ki production save karein (doodh na ho to 0 likhein), phir naqd sale darj karein.</p>}
     <div className="grid min-w-0 items-start gap-3 sm:grid-cols-2">
       <div className="min-w-0"><label htmlFor="cash-litres" className="mb-1 block text-sm font-semibold">Quantity (Litres)</label>
-        <input id="cash-litres" ref={quantityRef} inputMode="decimal" value={quantity} onChange={(e) => { setQuantity(e.target.value); setManual(null); change(); }} aria-invalid={!!quantityError} aria-describedby="cash-quantity-help" className={`${field} ${quantityError ? "border-udhaar" : ""}`} placeholder="0.00" />
-        <div className="mt-1 grid grid-cols-4 gap-1">{[1,2,5,10].map((n) => <button key={n} type="button" onClick={() => { setQuantity(String(n)); setManual(null); change(); }} className="min-h-11 rounded-lg border border-line px-1 text-xs font-semibold">{n} L</button>)}</div>
+        <input id="cash-litres" ref={quantityRef} inputMode="decimal" value={quantity} onChange={(e) => { setQuantity(e.target.value); change(); }} aria-invalid={!!quantityError} aria-describedby="cash-quantity-help" className={`${field} ${quantityError ? "border-udhaar" : ""}`} placeholder="0.00" />
+        <div className="mt-1 grid grid-cols-4 gap-1">{[1,2,5,10].map((n) => <button key={n} type="button" onClick={() => { setQuantity(String(n)); change(); }} className="min-h-11 rounded-lg border border-line px-1 text-xs font-semibold">{n} L</button>)}</div>
         <p id="cash-quantity-help" className="mt-1 text-xs font-semibold text-udhaar">{quantityError || (!quantity ? "Litre likhein" : "")}</p>
       </div>
       <div className="min-w-0"><label htmlFor="cash-rate" className="mb-1 block text-sm font-semibold">Rate per Litre (Rs.)</label>
-        <input id="cash-rate" inputMode="decimal" value={rate} onChange={(e) => { setRate(e.target.value); setManual(null); change(); }} aria-invalid={!!rateError} aria-describedby="cash-rate-help" className={field} />
+        <input id="cash-rate" inputMode="decimal" value={rate} onChange={(e) => { setRate(e.target.value); change(); }} aria-invalid={!!rateError} aria-describedby="cash-rate-help" className={field} />
         <p id="cash-rate-help" className={`mt-1 text-xs ${rateError ? "text-udhaar" : "text-muted"}`}>{rateError || "Settings ka rate · sirf is sale ke liye"}</p>
       </div>
       <div className="min-w-0"><label htmlFor="cash-amount" className="mb-1 block text-sm font-semibold">Total Amount (Rs.)</label>

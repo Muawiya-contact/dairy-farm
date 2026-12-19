@@ -12,7 +12,8 @@ test("daily checklist validates templates and records completion history", async
   await expect(page.getByText("Active worker chunein.")).toBeVisible();
 
   await page.getByLabel("Kaam ka naam").fill(title);
-  await page.getByLabel("Worker", { exact: true }).selectOption({ index: 1 });
+  const worker = page.locator("select").filter({ has: page.getByRole("option", { name: "Worker chunein" }) });
+  await worker.selectOption({ index: 1 });
   await page.getByLabel("Waqt", { exact: true }).fill("00:01");
   await page.getByRole("button", { name: "Save karein" }).click();
   const template = page.getByRole("listitem").filter({ hasText: title });

@@ -38,17 +38,16 @@ test("a Naqd shift refreshes Home, Khata and Galla through client navigation", a
   // The shared mobile pass checks responsive production entry. The desktop
   // pass owns the cash allocation so it does not inherit mobile seed stock.
   if (!morning) {
-    await page.getByRole("spinbutton", { name: "Cash sale quantity" }).fill(String(quantity));
-    const rate = page.getByRole("spinbutton", { name: "Cash sale rate" });
-    const amount = page.getByRole("spinbutton", { name: "Cash sale total amount" });
+    await page.getByLabel("Quantity (Litres)", { exact: true }).fill(String(quantity));
+    const rate = page.getByLabel("Rate per Litre (Rs.)", { exact: true });
+    const amount = page.getByLabel("Total Amount (Rs.)", { exact: true });
     await rate.fill("160");
     await expect(amount).toHaveValue((quantity * 160).toFixed(2));
     await amount.fill(String(cashAmount));
-    expect(Number(await rate.inputValue())).toBeCloseTo(cashAmount / quantity, 2);
     await page.getByRole("combobox", { name: "Receiving Account" }).selectOption({ label: "Farm galla (Galla)" });
-    await page.getByRole("button", { name: /Save Allocation/ }).click();
-    await expect(page.getByRole("status").filter({ hasText: "Allocation save ho gayi" })).toBeVisible();
-    await expect(page.getByRole("region", { name: "Recent Milk Activity" })).toContainText("475");
+    await page.getByRole("button", { name: /Save Cash Sale/ }).click();
+    await expect(page.getByRole("status").filter({ hasText: "save ho gayi" })).toBeVisible();
+    await expect(page.getByRole("region", { name: "Is shift ki naqd sales" })).toContainText("475");
   }
 
   await go(page, "Home");

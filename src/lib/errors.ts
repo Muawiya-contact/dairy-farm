@@ -782,8 +782,14 @@ export function friendlyError(error: unknown): string {
     STALE: "Sale badal chuki hai. Dobara load karein.",
     ALREADY_VOIDED: "Yeh sale pehle radd ho chuki hai.",
     REASON_REQUIRED: "Radd karne ki wajah kam az kam 3 harf likhein.",
+    SHIFT_NOT_SAVED: "Pehle is shift ki production save karein (doodh na ho to 0 likhein), phir naqd sale darj karein.",
+    IMMUTABLE: "Save hui sale badli ya mitayi nahi ja sakti. Ghalti ho to Radd karein aur nayi sale darj karein.",
   };
   const cashCode = code.match(/MILK_CASH_SALE_([A-Z_]+)/)?.[1];
+  if (cashCode === "EXCEEDS_AVAILABLE") {
+    const left = Number((error as { details?: unknown } | null)?.details);
+    return Number.isFinite(left) ? `Sirf ${left.toFixed(2)} L bacha hai. Kam litre likhein ya pehle production darj karein.` : "Itna doodh is shift mein nahi bacha. Kam litre likhein.";
+  }
   if (cashCode && cashErrors[cashCode]) return cashErrors[cashCode];
   if (error instanceof RangeError) return error.message;
   const item =

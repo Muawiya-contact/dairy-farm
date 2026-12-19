@@ -14,9 +14,9 @@ export default function CashSaleShiftList({ date, shift, onSaved }: { date: stri
   const rows = query.data?.rows ?? [];
   const active = rows.filter((row) => !row.voided_at);
   const total = active.reduce((sum, row) => ({ litres: sum.litres + row.litres, amount: sum.amount + row.final_amount }), { litres: 0, amount: 0 });
-  return <section className="min-w-0 overflow-hidden rounded-2xl border border-line bg-white shadow-sm">
+  return <section aria-labelledby="cash-shift-title" className="min-w-0 overflow-hidden rounded-2xl border border-line bg-white shadow-sm">
     <header className="flex flex-wrap items-center justify-between gap-2 border-b border-line bg-ground px-3 py-2">
-      <h2 className="font-display font-bold">▣ Is shift ki naqd sales</h2>
+      <h2 id="cash-shift-title" className="font-display font-bold"><span aria-hidden="true">▣ </span>Is shift ki naqd sales</h2>
       {!!rows.length && <span className="rounded-full bg-berseem-soft px-3 py-1 text-sm font-bold text-berseem-deep">{litres(total.litres)} · {rs(total.amount)}{query.data!.total_count > 50 ? " · is safhay par" : ""}</span>}
     </header>
     {query.isPending && <p role="status" className="p-3 text-sm text-muted">Naqd sales load ho rahi hain…</p>}

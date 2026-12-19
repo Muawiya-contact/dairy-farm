@@ -19,6 +19,8 @@ vi.mock("@/lib/salary", async (original) => ({ ...(await original<typeof import(
 vi.mock("next/navigation", () => ({ useSearchParams: () => new URLSearchParams(animalRoute.id ? `id=${animalRoute.id}` : "") }));
 vi.mock("@/components/FarmObservances", () => ({ FarmObservances: () => null }));
 vi.mock("@/components/AnimalFeeding", () => ({ AnimalFeeding: () => null }));
+const cashSaleMocks = vi.hoisted(() => ({ recordCashSale: vi.fn(), cashSalesPage: vi.fn(), voidCashSale: vi.fn() }));
+vi.mock("@/lib/milk-cash-sales", async (original) => ({ ...(await original<typeof import("@/lib/milk-cash-sales")>()), ...cashSaleMocks }));
 
 beforeEach(() => {
   animalRoute.id = "";
@@ -27,6 +29,8 @@ beforeEach(() => {
   });
   farmMocks.useFarmData.mockReturnValue({ data: makeFarmData(), error: null });
   farmMocks.saveMilkEntry.mockResolvedValue("2026-10-16T12:00:00Z");
+  cashSaleMocks.cashSalesPage.mockResolvedValue({ rows: [], total_count: 0 });
+  cashSaleMocks.recordCashSale.mockResolvedValue({ sale_no: 7 });
   farmMocks.correctMilkEntry.mockResolvedValue("2026-10-16T12:00:01Z");
   farmMocks.closeAnimal.mockResolvedValue(undefined);
   salaryMocks.recordSalaryPayment.mockResolvedValue(undefined);
@@ -182,7 +186,7 @@ it("refreshes the correction version and quality fields after another device edi
   let data: Record<string, unknown> = makeFarmData({ shifts: [first] });
   farmMocks.useFarmData.mockImplementation(() => ({ data, error: null }));
   const { rerender } = renderWithQuery(<FarmMilk />);
-  const cashQuantity = screen.getByRole("spinbutton", { name: "Cash sale quantity" });
+  const cashQuantity = screen.getByRole("textbox", { name: "Quantity (Litres)" });
   await user.type(cashQuantity, "2");
   data = makeFarmData({ shifts: [{ ...first, total_litres: 105, updated_at: "2026-10-16T12:05:00Z", fat_percent: 4.6, snf_percent: 8.7 }] });
   rerender(<FarmMilk />);
@@ -190,7 +194,7 @@ it("refreshes the correction version and quality fields after another device edi
   expect(screen.getByRole("spinbutton", { name: "Total Milk Produced (Litres)" })).toHaveValue(105);
   expect(screen.getByRole("textbox", { name: "Fat percent" })).toHaveValue("4.6");
   expect(screen.getByRole("textbox", { name: "SNF percent" })).toHaveValue("8.7");
-  expect(screen.getByRole("spinbutton", { name: "Cash sale quantity" })).toHaveValue(2);
+  expect(screen.getByRole("textbox", { name: "Quantity (Litres)" })).toHaveValue("2");
 
   const total = screen.getByRole("spinbutton", { name: "Total Milk Produced (Litres)" });
   await user.clear(total);
@@ -360,82 +364,79 @@ it("requires an audit reason before correcting saved production", async () => {
   expect(farmMocks.saveMilkEntry).not.toHaveBeenCalled();
 });
 
-it("allows a manual cash rate and total and selects the receipt account", async () => {
+it("direct cash sale: settings rate, a typed total stays locked, and the receipt account is chosen (no customer needed)", async () => {
   const user = userEvent.setup();
   farmMocks.useFarmData.mockReturnValue({ data: makeFarmData({
-    customers: [{ ...fixtures.customer, active: true, opening_date: "2025-01-01" }],
+    settings: { default_milk_rate: 150.5 },
     accounts: [fixtures.account, { id: "bank-1", name: "JazzCash", kind: "bank", active: true, is_farm_cash: false, opening_date: "2025-01-01" }],
-    rates: [{ id: "rate-1", customer_id: fixtures.customer.id, rate: 150.5, effective_from: "2025-01-01" }],
+    shifts: [{ id: "shift-1", milk_date: fixtures.today, shift: "morning", total_litres: 50, mode: "total", notes: null, updated_at: "2026-10-16T12:00:00Z" }],
   }), error: null });
   renderWithQuery(<FarmMilk />);
-  await user.type(screen.getByRole("spinbutton", { name: "Cash sale quantity" }), "2");
-  expect(screen.getByRole("spinbutton", { name: "Cash sale rate" })).toHaveValue(150.5);
-  const rate = screen.getByRole("spinbutton", { name: "Cash sale rate" });
-  const total = screen.getByRole("spinbutton", { name: "Cash sale total amount" });
-  expect(total).toHaveValue(301);
+  await user.type(screen.getByRole("textbox", { name: "Quantity (Litres)" }), "2");
+  const rate = screen.getByRole("textbox", { name: "Rate per Litre (Rs.)" });
+  const total = screen.getByRole("textbox", { name: "Total Amount (Rs.)" });
+  expect(rate).toHaveValue("150.5");
+  expect(total).toHaveValue("301.00");
   await user.clear(rate);
   await user.type(rate, "175");
-  expect(total).toHaveValue(350);
+  expect(total).toHaveValue("350.00");
   await user.clear(total);
   await user.type(total, "325.50");
-  expect(rate).toHaveValue(162.75);
+  expect(screen.getByText(/Rs 24.50 kam · hisaab Rs 350.00/)).toBeInTheDocument();
+  await user.clear(screen.getByRole("textbox", { name: "Quantity (Litres)" }));
+  await user.type(screen.getByRole("textbox", { name: "Quantity (Litres)" }), "3");
+  expect(total).toHaveValue("325.50"); // typed amount is not overwritten
   await user.selectOptions(screen.getByRole("combobox", { name: "Receiving Account" }), "bank-1");
   expect(screen.getByRole("combobox", { name: "Receiving Account" })).toHaveValue("bank-1");
 });
 
-it("saves an added cash sale against an existing shift without asking for an audit reason", async () => {
+it("saves a direct cash sale on an existing shift as its own record, without rewriting the shift or asking for an audit reason", async () => {
   const user = userEvent.setup();
-  const updatedAt = "2026-10-16T12:00:00Z";
   farmMocks.useFarmData.mockReturnValue({ data: makeFarmData({
-    customers: [{ ...fixtures.customer, active: true, opening_date: "2025-01-01" }],
-    rates: [{ id: "rate-1", customer_id: fixtures.customer.id, rate: 200, effective_from: "2025-01-01" }],
-    shifts: [{ id: "shift-1", milk_date: fixtures.today, shift: "morning", total_litres: 257, mode: "total", notes: null, updated_at: updatedAt }],
-    deliveries: [{ id: "delivery-1", delivery_date: fixtures.today, shift: "morning", customer_id: fixtures.customer.id, litres: 10, rate: 200, amount: 200, amount_override: null, receipt_account_id: fixtures.account.id }],
+    settings: { default_milk_rate: 200 },
+    shifts: [{ id: "shift-1", milk_date: fixtures.today, shift: "morning", total_litres: 257, mode: "total", notes: null, updated_at: "2026-10-16T12:00:00Z" }],
   }), error: null });
   farmMocks.loadMilkDayDistribution.mockResolvedValue({
     report_date: fixtures.today, opening_litres: 0, produced_litres: 257, available_litres: 257,
     khata_litres: 0, cash_litres: 10, free_litres: 0, farm_use_litres: 0, wasted_litres: 0,
-    allocated_litres: 10, remaining_litres: 247, khata_amount: 0, cash_sale_amount: 200, cash_received: 200, shifts: [],
+    allocated_litres: 10, remaining_litres: 247, khata_amount: 0, cash_sale_amount: 2000, cash_received: 2000,
+    shifts: [{ milk_shift: "morning", opening_litres: 0, produced_litres: 257, available_litres: 257, khata_litres: 0, cash_litres: 0, free_litres: 0, farm_use_litres: 0, wasted_litres: 0, allocated_litres: 0, remaining_litres: 247, khata_amount: 0, cash_sale_amount: 0, cash_received: 0 }] as never[],
   });
   renderWithQuery(<FarmMilk />);
   await screen.findByRole("heading", { name: "Milk Stock Summary" });
-  const quantity = await screen.findByRole("spinbutton", { name: "Cash sale quantity" });
-  expect(quantity).toHaveValue(null);
-  expect(screen.queryByRole("textbox", { name: "Allocation correction reason" })).not.toBeInTheDocument();
+  const quantity = await screen.findByRole("textbox", { name: "Quantity (Litres)" });
+  expect(quantity).toHaveValue("");
   await user.type(quantity, "30");
-  expect(screen.getByRole("spinbutton", { name: "Cash sale total amount" })).toHaveValue(6000);
-  const save = screen.getByRole("button", { name: /Save Allocation/ });
+  expect(screen.getByRole("textbox", { name: "Total Amount (Rs.)" })).toHaveValue("6,000.00");
+  const save = screen.getByRole("button", { name: /Save Cash Sale/ });
   await waitFor(() => expect(save).toBeEnabled());
-  fireEvent.submit(save.closest("form")!);
-  await waitFor(() => expect(farmMocks.saveMilkEntry).toHaveBeenCalledWith(expect.objectContaining({
-    expectedUpdatedAt: updatedAt,
-    deliveries: [expect.objectContaining({ customer_id: fixtures.customer.id, litres: 40, rate: 155, amount_override: 6200 })],
+  await user.click(save);
+  await waitFor(() => expect(cashSaleMocks.recordCashSale).toHaveBeenCalledWith(expect.objectContaining({
+    date: fixtures.today, shift: "morning", litres: 30, rate: 200, finalAmount: 6000, accountId: fixtures.account.id, requestId: expect.any(String),
   })));
+  expect(farmMocks.saveMilkEntry).not.toHaveBeenCalled();
   expect(farmMocks.correctMilkEntry).not.toHaveBeenCalled();
-  await user.click(screen.getByRole("button", { name: "Khata Sale" }));
   expect(screen.queryByRole("textbox", { name: "Allocation correction reason" })).not.toBeInTheDocument();
 });
 
-it("blocks a cash sale above the remaining chiller stock with a clear error", async () => {
+it("blocks a direct cash sale above the shift's remaining chiller stock with a clear error", async () => {
   const user = userEvent.setup();
   farmMocks.useFarmData.mockReturnValue({ data: makeFarmData({
-    customers: [{ ...fixtures.customer, active: true, opening_date: "2025-01-01" }],
-    rates: [{ id: "rate-1", customer_id: fixtures.customer.id, rate: 200, effective_from: "2025-01-01" }],
+    settings: { default_milk_rate: 200 },
     shifts: [{ id: "shift-1", milk_date: fixtures.today, shift: "morning", total_litres: 247, mode: "total", notes: null, updated_at: "2026-10-16T12:00:00Z" }],
   }), error: null });
   farmMocks.loadMilkDayDistribution.mockResolvedValue({
     report_date: fixtures.today, opening_litres: 0, produced_litres: 247, available_litres: 247,
     khata_litres: 0, cash_litres: 0, free_litres: 0, farm_use_litres: 0, wasted_litres: 0,
-    allocated_litres: 0, remaining_litres: 247, khata_amount: 0, cash_sale_amount: 0, cash_received: 0, shifts: [],
+    allocated_litres: 0, remaining_litres: 247, khata_amount: 0, cash_sale_amount: 0, cash_received: 0,
+    shifts: [{ milk_shift: "morning", opening_litres: 0, produced_litres: 247, available_litres: 247, khata_litres: 0, cash_litres: 0, free_litres: 0, farm_use_litres: 0, wasted_litres: 0, allocated_litres: 0, remaining_litres: 247, khata_amount: 0, cash_sale_amount: 0, cash_received: 0 }] as never[],
   });
   renderWithQuery(<FarmMilk />);
   await screen.findByRole("heading", { name: "Milk Stock Summary" });
-  await user.type(await screen.findByRole("spinbutton", { name: "Cash sale quantity" }), "300");
-  const save = screen.getByRole("button", { name: /Save Allocation/ });
-  await waitFor(() => expect(save).toBeEnabled());
-  fireEvent.submit(save.closest("form")!);
-  expect(await screen.findByText("Dastiyab chiller stock se zyada doodh sell ya allocate nahi kar sakte.")).toBeVisible();
-  expect(farmMocks.saveMilkEntry).not.toHaveBeenCalled();
+  await user.type(await screen.findByRole("textbox", { name: "Quantity (Litres)" }), "300");
+  expect(await screen.findByText(/Sirf 247(\.00)? L bacha hai/)).toBeVisible();
+  expect(screen.getByRole("button", { name: /Save Cash Sale/ })).toBeDisabled();
+  expect(cashSaleMocks.recordCashSale).not.toHaveBeenCalled();
 });
 
 it("confirms an animal sale before writing and refreshes all dependent views", async () => {

@@ -452,7 +452,7 @@ function AllocationForm({ data, date, shift, summary, version, savedDeliveries, 
     </div>
     {closedDeliveryEdit && <p role="status" className="mb-2 rounded-lg bg-ground px-3 py-2 text-sm text-muted">Yeh Khata band hai. Purani delivery mehfooz hai; tabdeeli se pehle Khata dobara Chalu karein.</p>}
     {heldLitres > 0 && <p role="status" className="mb-2 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-sm font-semibold text-amber-950">{litres(heldLitres)} L hold mein hai, bech nahi sakte. Yeh doodh Khata ya Galla ki aamdani nahi banata.</p>}
-      {category === "cash" && !deliveryTarget && <CashSaleForm date={date} shift={shift} available={shiftRemaining}
+      {category === "cash" && !deliveryTarget && <CashSaleForm date={date} shift={shift} available={shiftRemaining} shiftSaved={!!existing}
         today={data.today} defaultRate={data.settings.default_milk_rate} accounts={data.accounts}
         onSaved={async () => { await Promise.all([refreshFarmViews(qc, "milk"), qc.invalidateQueries({ queryKey: ["milk-day-distribution", date] })]); }} />}
     <form onSubmit={submit} className="grid min-w-0 items-end gap-2">

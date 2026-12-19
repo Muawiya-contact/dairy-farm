@@ -47,6 +47,10 @@ export async function loadDashboardTransactions(input: {
           title: isCashSale ? "Naqd doodh sale" : "Wusooli", party: customer?.name ?? "Customer",
           amount: amount(row.money_in), direction: "in" };
       }
+      if (row.entry_kind === "milk_cash_sale") {
+        return { id: `${row.entry_kind}-${row.ref_id}`, date: row.entry_date, title: "Naqd doodh sale",
+          party: row.description.replace(/^Naqd doodh farokht\s*/, "") || "Naqd", amount: amount(row.money_in), direction: "in" };
+      }
       if (row.entry_kind === "expense") {
         const expense = expenses.get(row.ref_id);
         const category = expense ? categories.get(expense.category_id) : undefined;

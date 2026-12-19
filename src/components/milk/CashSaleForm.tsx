@@ -12,8 +12,8 @@ function defaultAccount(accounts: Account[]) {
   try { const last = localStorage.getItem("milk-cash-last-account"); if (accounts.some((a) => a.id === last)) return last!; } catch { /* storage may be unavailable */ }
   return accounts.find((a) => a.is_farm_cash)?.id ?? accounts[0]?.id ?? "";
 }
-export default function CashSaleForm({ date, shift, available, today, defaultRate, accounts, onSaved }: {
-  date: string; shift: MilkShiftName; available: number; today: string; defaultRate: number;
+export default function CashSaleForm({ date, shift, available, shiftSaved = true, today, defaultRate, accounts, onSaved }: {
+  date: string; shift: MilkShiftName; available: number; shiftSaved?: boolean; today: string; defaultRate: number;
   accounts: Account[]; onSaved: () => Promise<void>;
 }) {
   const validAccounts = accounts.filter((a) => a.active && ["cash", "bank"].includes(a.kind) && a.opening_date <= date);
@@ -36,12 +36,12 @@ export default function CashSaleForm({ date, shift, available, today, defaultRat
   const calculated = q !== null && r !== null ? calculatedPaisa(q, r) : 0;
   const actual = manual === null ? calculated : decimalUnits(manual);
   const quantityError = !quantity ? "" : q === null ? "Litre 2 decimal tak (5.25)." : q <= 0 ? "Litre zero se zyada likhein."
-    : q > 500000 ? "Ek sale 5000 L se zyada nahi." : q > Math.round(available * 100)
+    : q > 500000 ? "Ek sale 5000 L se zyada nahi." : shiftSaved && q > Math.round(available * 100)
       ? `Sirf ${litres(available)} bacha hai. Kam litre likhein ya pehle production darj karein.` : "";
   const rateError = !rate || r === 0 ? "Rate likhein." : r === null || r > 9999999999 ? "Rate 2 decimal tak likhein." : "";
   const amountError = manual !== null && (actual === null || actual <= 0 || actual > 999999999999) ? "Sahi amount 2 decimal tak likhein." : "";
   const accountValid = validAccounts.some((a) => a.id === account);
-  const canSave = !!q && !!r && !!actual && !quantityError && !rateError && !amountError && accountValid && date <= today && !busy;
+  const canSave = !!q && !!r && !!actual && !quantityError && !rateError && !amountError && accountValid && shiftSaved && date <= today && !busy;
   const change = () => { setWarning(""); setError(""); setSuccess(""); };
   async function submit(event: FormEvent) {
     event.preventDefault();
@@ -69,6 +69,7 @@ export default function CashSaleForm({ date, shift, available, today, defaultRat
       <span className="text-muted">Koi customer nahi chahiye · paisa seedha chune hue account mein</span>
     </div>
     {date > today && <p role="alert" className="text-sm text-udhaar">Aane wale din ki sale nahi.</p>}
+    {!shiftSaved && date <= today && <p className="rounded-lg bg-amber-50 px-3 py-2 text-sm font-semibold text-amber-950">Pehle upar is shift ki production save karein (doodh na ho to 0 likhein), phir naqd sale darj karein.</p>}
     <div className="grid items-start gap-2 sm:grid-cols-2 lg:grid-cols-[1fr_1fr_1fr_1.35fr_auto]">
       <div><label htmlFor="cash-litres" className="mb-1 block text-sm font-semibold">Quantity (Litres)</label>
         <input id="cash-litres" ref={quantityRef} inputMode="decimal" value={quantity} onChange={(e) => { setQuantity(e.target.value); change(); }} aria-invalid={!!quantityError} aria-describedby="cash-quantity-help" className={`${field} ${quantityError ? "border-udhaar" : ""}`} placeholder="0.00" />

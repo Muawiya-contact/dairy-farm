@@ -200,9 +200,9 @@ function TaskRow({ task, today, canAct, isOwner, busy, onComplete, onDialog }: {
         {task.instructions && <button type="button" onClick={() => setOpen((value) => !value)} aria-expanded={open} className="mt-1 min-h-9 text-sm font-semibold text-berseem underline">{open ? "Hidayat chhupayein" : "Hidayat dekhein"}</button>}
         {open && task.instructions && <p className="mt-1 whitespace-pre-line rounded-lg bg-ground p-2 text-sm">{task.instructions}</p>}
       </div>
-      {canAct && <div className="relative shrink-0">
+      {canAct && <div className="relative shrink-0" onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget)) setMenu(false); }} onKeyDown={(event) => { if (event.key === "Escape") setMenu(false); }}>
         <button type="button" onClick={() => setMenu((value) => !value)} aria-expanded={menu} aria-label={`${task.title} ke options`} className="flex min-h-11 min-w-11 items-center justify-center rounded-full hover:bg-ground"><MoreVerticalIcon width={18} height={18} /></button>
-        {menu && <div role="menu" onMouseLeave={() => setMenu(false)} className="absolute right-0 top-full z-30 mt-1 w-56 rounded-xl border border-line bg-white p-1 shadow-xl">
+        {menu && <div role="menu" className="absolute right-0 top-full z-30 mt-1 w-56 rounded-xl border border-line bg-white p-1 shadow-xl">
           {[task.status === "pending" && isOwner && { label: "Note / kisi aur ne kiya", run: () => onDialog({ kind: "complete", task }) },
             task.status === "pending" && { label: "Skip karein", run: () => onDialog({ kind: "skip", task }) },
             task.status === "pending" && isOwner && { label: "Doosre worker ko dein", run: () => onDialog({ kind: "reassign", task }) },

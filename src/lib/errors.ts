@@ -1,4 +1,5 @@
 const messages: [RegExp, string][] = [
+  [/Could not find the (?:table|function) ['"]?(?:public\.)?(?:staff_task_|staff_daily_task|ensure_staff_tasks)/i, "Rozana kaam ka data abhi dastiyab nahi. Farm owner se setup check karwa kar dobara koshish karein."],
   [/ANIMAL_IMPORT_NOT_ALLOWED|ANIMAL_IMPORT_UNDO_NOT_ALLOWED/i, "Janwar import ya undo ki ijazat nahi hai. Farm admin se animals.create permission confirm karein."],
   [/ANIMAL_IMPORT_REQUEST_CHANGED/i, "Yeh import request pehle mukhtalif rows ke sath save hui. Naya import shuru karein."],
   [/ANIMAL_IMPORT_TAG_DUPLICATE/i, "File mein tag dobara hai. Har janwar ko alag active tag dein."],

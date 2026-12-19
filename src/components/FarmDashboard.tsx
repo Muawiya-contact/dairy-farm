@@ -1,5 +1,6 @@
 "use client";
 
+import { TodayTasksCard } from "./checklist/TodayTasksCard";
 import Link from "next/link";
 import Image from "next/image";
 import { useQuery } from "@tanstack/react-query";
@@ -155,6 +156,7 @@ export default function FarmDashboard() {
       <section className="min-w-0 rounded-2xl border border-line bg-white shadow-sm"><CardTitle icon={<BoxesIcon width={18} height={18} />}>Feed &amp; Stock</CardTitle>{inventory.isPending ? <p role="status" className="p-3 text-sm text-muted">Stock load ho raha hai…</p> : inventory.isError ? <p role="alert" className="p-3 text-xs text-udhaar">Stock nahi khula: {friendlyError(inventory.error)} <button onClick={() => void inventory.refetch()} className="underline">Dobara</button></p> : <><ul className="divide-y divide-line px-3">{stockItems.length ? stockItems.map((item) => <li key={item.item_id} className="flex items-center justify-between gap-2 py-1.5 text-xs"><span className="min-w-0 truncate">{item.item_name}</span><span className="shrink-0 text-right"><strong>{Number(item.current_stock).toLocaleString("en-PK")} {item.base_unit}</strong><span className={`ml-1 ${item.out_of_stock ? "text-rose-700" : item.low_stock ? "text-amber-700" : "text-berseem"}`}>{item.out_of_stock ? "· Khatam" : item.low_stock ? "· Low" : "· OK"}</span></span></li>) : <li className="py-3 text-sm text-muted">Inventory mein koi active item nahi.</li>}</ul><Link href="/inventory/" className="mx-3 mb-2 inline-block text-xs font-bold text-berseem underline">Inventory dekhein →</Link></>}</section>
       </div>
 
+      <TodayTasksCard className="lg:col-span-12" />
       <div className="lg:col-span-12"><DashboardFinancialOverview today={d.today} monthlyPnl={d.monthlyPnl} /></div>
       {milkStock.isError && <p role="alert" className="rounded-xl border border-rose-200 bg-white p-3 text-sm text-rose-700 lg:col-span-12">Milk stock nahi khula: {friendlyError(milkStock.error)} <button onClick={() => void milkStock.refetch()} className="underline">Dobara koshish</button></p>}
     </Body>

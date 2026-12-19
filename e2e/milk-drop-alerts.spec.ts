@@ -22,7 +22,7 @@ test("shows a shift-specific production drop in the reminder bell and dismisses 
   }));
   // This test isolates its milk alert from every other reminder source. The
   // shared E2E database can contain inventory alerts created by earlier specs.
-  for (const rpc of ["animal_breeding_alerts", "animal_care_alerts", "inventory_alerts"]) {
+  for (const rpc of ["animal_breeding_alerts", "animal_care_alerts", "inventory_alerts", "staff_checklist_summary"]) {
     await page.route(`**/rest/v1/rpc/${rpc}*`, (route) => route.fulfill({
       status: 200,
       contentType: "application/json",
@@ -31,16 +31,17 @@ test("shows a shift-specific production drop in the reminder bell and dismisses 
   }
 
   await signIn(page);
-  const trigger = page.getByRole("button", { name: /notifications/ });
+  const trigger = page.locator('button[aria-controls="herd-reminder-list"]');
   await expect(trigger).toHaveAccessibleName(/1 unread notifications/);
   await trigger.click();
   const notifications = page.getByRole("region", { name: "Farm notifications" });
   await expect(notifications)
     .toContainText("ausat 10.00 L, aaj 8.00 L; 2.00 L (20.0%) kam");
   await notifications.getByRole("listitem").filter({ hasText: "ausat 10.00 L, aaj 8.00 L; 2.00 L (20.0%) kam" }).getByRole("button", { name: "Parh liya", exact: true }).click();
-  await expect(page.getByRole("button", { name: "Notifications", exact: true })).toBeVisible();
+  await expect(notifications.getByRole("listitem").filter({ hasText: "ausat 10.00 L, aaj 8.00 L; 2.00 L (20.0%) kam" })).toContainText("Parh liya");
+  await expect(trigger).toBeVisible();
   expect(writes).toEqual([]);
-  await page.getByRole("button", { name: "Notifications", exact: true }).click();
+  await trigger.click();
   await expect(notifications).toBeHidden();
 
   const tag = testId(info, "MILK-DROP-PROFILE");

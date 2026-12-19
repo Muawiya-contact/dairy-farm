@@ -1,5 +1,6 @@
 "use client";
 
+import { reassignStaffTaskTemplates } from "@/lib/staff-checklists";
 import { useMemo, useState, type FormEvent } from "react";
 import { useSearchParams } from "next/navigation";
 import { useRouter } from "next/navigation";
@@ -201,9 +202,12 @@ export default function WorkerProfile({ id }: { id: string }) {
     setBusy(true);
     try {
       await setWorkerRetired(worker, true, today);
+      // #146: stop his daily checklist templates so no new work is created for him.
+      let paused = 0;
+      try { paused = await reassignStaffTaskTemplates(worker.id, null); } catch { /* generation already skips retired workers */ }
       await refresh();
       setRetiring(false);
-      setNotice("Mulazim retire ho gaya. Purana hisaab mehfooz hai.");
+      setNotice(`Mulazim retire ho gaya. Purana hisaab mehfooz hai.${paused ? ` Us ke ${paused} rozana kaam band kar diye — Task Templates mein kisi aur ko dein.` : ""}`);
     } catch (error) {
       setProblems([friendlyError(error)]);
     } finally {

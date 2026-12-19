@@ -7,6 +7,8 @@ import { BellIcon } from "./icons";
 import { todayPK } from "@/lib/dates";
 import { loadHerdAlerts, longDate, type HerdAlert } from "@/lib/farm-data";
 import { alertId, readDismissed, sortedAlerts, writeDismissed } from "@/lib/reminders";
+import { can, useFarmAccess } from "@/lib/farm-access";
+import { STAFF_TASK_QUERY_KEYS, loadStaffChecklistSummary } from "@/lib/staff-checklists";
 import { getInventoryAlerts, INVENTORY_ALERTS_QUERY_KEY, markInventoryAlertsSeen, readLocalInventoryAlertIds, writeLocalInventoryAlertIds } from "@/lib/farm-inventory";
 
 const severityLabel: Record<HerdAlert["severity"], string> = { overdue: "Late", today: "Aaj", soon: "Jald", upcoming: "Aane wala" };
@@ -38,6 +40,13 @@ export function HerdReminders({ onNavigate }: { onNavigate?: (event: MouseEvent<
   const query = useQuery({ queryKey: ["herd-alerts", date], queryFn: () => loadHerdAlerts(date), staleTime: 15_000 });
   const inventoryQuery = useQuery({ queryKey: INVENTORY_ALERTS_QUERY_KEY, queryFn: () => getInventoryAlerts(), staleTime: 15_000 });
   const queryClient = useQueryClient();
+  // #146: late daily tasks appear as ONE grouped entry, never one per task.
+  const access = useFarmAccess();
+  const tasksAllowed = can(access, "tasks.view");
+  const taskMine = !can(access, "workers.view");
+  const taskSummary = useQuery({ queryKey: STAFF_TASK_QUERY_KEYS.summary(date, taskMine), queryFn: () => loadStaffChecklistSummary(date, taskMine), enabled: tasksAllowed, staleTime: 30_000, refetchInterval: 60_000 });
+  const lateTasks = taskSummary.data?.late ?? 0;
+  const lateTaskId = lateTasks > 0 ? `tasks-late:${date}:${lateTasks}` : null;
   const [localInventoryRead, setLocalInventoryRead] = useState<string[]>([]);
   let savedIds: string[] = [];
   if (ready) {
@@ -49,7 +58,8 @@ export function HerdReminders({ onNavigate }: { onNavigate?: (event: MouseEvent<
   const inventoryReadIds = localInventoryRead.length ? localInventoryRead : ready ? readLocalInventoryAlertIds() : [];
   const inventoryAlerts = inventoryQuery.data ?? [];
   const unreadInventory = inventoryAlerts.filter((alert) => !alert.is_read && !inventoryReadIds.includes(alert.alert_id));
-  const unreadCount = ready ? alerts.filter((alert) => !readIds.includes(alertId(alert))).length + unreadInventory.length : 0;
+  const lateTaskUnread = !!lateTaskId && !readIds.includes(lateTaskId);
+  const unreadCount = ready ? alerts.filter((alert) => !readIds.includes(alertId(alert))).length + unreadInventory.length + (lateTaskUnread ? 1 : 0) : 0;
   const setReadIds = (ids: string[]) => {
     const uniqueIds = [...new Set(ids)];
     setLocalRead({ date, ids: uniqueIds });
@@ -66,7 +76,7 @@ export function HerdReminders({ onNavigate }: { onNavigate?: (event: MouseEvent<
     setReadIds([...readIds, id]);
   };
   const markAllRead = () => {
-    setReadIds([...readIds, ...alerts.map(alertId)]);
+    setReadIds([...readIds, ...alerts.map(alertId), ...(lateTaskId ? [lateTaskId] : [])]);
     const ids = unreadInventory.map((alert) => alert.alert_id);
     if (ids.length) {
       const next = [...new Set([...inventoryReadIds, ...ids])];
@@ -88,7 +98,20 @@ export function HerdReminders({ onNavigate }: { onNavigate?: (event: MouseEvent<
       </header>
       {(query.isPending || inventoryQuery.isPending) && <p role="status" className="py-4 text-sm text-muted">Notifications load ho rahi hain…</p>}
       {(query.isError || inventoryQuery.isError) && <p role="alert" className="py-3 text-sm text-udhaar">Kuch notifications nahi khulein. <button onClick={() => { void query.refetch(); void inventoryQuery.refetch(); }} className="underline">Dobara koshish</button></p>}
-      {!query.isPending && !inventoryQuery.isPending && !query.isError && !inventoryQuery.isError && alerts.length === 0 && inventoryAlerts.length === 0 && <p className="py-4 text-sm text-muted">Abhi koi farm notification nahi.</p>}
+      {!query.isPending && !inventoryQuery.isPending && !query.isError && !inventoryQuery.isError && alerts.length === 0 && inventoryAlerts.length === 0 && !lateTaskId && <p className="py-4 text-sm text-muted">Abhi koi farm notification nahi.</p>}
+      {lateTaskId && <div className="flex items-start gap-2 border-b border-line py-3">
+        <span aria-hidden="true" className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-rose-200 bg-rose-50 text-xs font-bold text-rose-800">!</span>
+        <div className="min-w-0 flex-1">
+          <Link href="/workers/checklist/" onClick={(event) => { if (lateTaskUnread) markRead(lateTaskId); onNavigate?.(event, "/workers/checklist/"); setOpen(false); }} className="block rounded-md text-sm hover:text-berseem">
+            <strong className="block">Rozana kaam late · {lateTasks}</strong>
+            <span className="mt-0.5 block text-xs text-muted">{taskSummary.data?.late_carried ? `${taskSummary.data.late_carried} purane din ke bhi · ` : ""}Checklist kholein</span>
+          </Link>
+          <div className="mt-1 flex items-center gap-2">
+            <span className={`text-[11px] font-semibold ${lateTaskUnread ? "text-berseem" : "text-muted"}`}>{lateTaskUnread ? "Naya" : "Parh liya"}</span>
+            {lateTaskUnread && <button type="button" onClick={() => markRead(lateTaskId)} className="min-h-11 rounded px-2 text-xs font-semibold text-berseem underline">Parh liya</button>}
+          </div>
+        </div>
+      </div>}
       <ul className="divide-y divide-line">{alerts.map((alert) => {
         const id = alertId(alert);
         const isRead = readIds.includes(id);

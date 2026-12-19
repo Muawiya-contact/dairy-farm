@@ -1,4 +1,4 @@
-import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, expect, it, vi } from "vitest";
 import { renderWithQuery } from "./utils";
@@ -86,25 +86,33 @@ beforeEach(() => {
   mocks.sharePdfFile.mockReset().mockResolvedValue("downloaded");
 });
 
-it("combines saved milk, Khata, expense, profit, and account balances", async () => {
+it("shows the master report with saved milk, Khata, expense, profit, and cash-flow data", async () => {
   renderWithQuery(<FinalReport />);
-  expect(await screen.findByRole("heading", { name: "Farm ki performance" })).toBeInTheDocument();
-  expect(screen.getByText("Kul doodh paidawar").closest("div")).toHaveTextContent("20 L");
-  expect(screen.getByText("Local / cash milk sales", { selector: "dt" }).closest("div")).toHaveTextContent("Rs 250");
-  expect(screen.getByText("Customer se lena baqi").closest("div")).toHaveTextContent("Rs 700");
-  expect(screen.getByText("Cash / bank closing").closest("div")).toHaveTextContent("Rs 1,000");
-  expect(screen.getByRole("link", { name: "Milk Report kholein →" })).toHaveAttribute("href", "/reports/milk");
-  expect(screen.getByText(/Chuni hui muddat ka doodh balance mil raha hai/)).toBeInTheDocument();
+  expect(await screen.findByText("Total milk (kul doodh)")).toBeInTheDocument();
+  expect(screen.getByText("Total milk (kul doodh)").closest("div")).toHaveTextContent("20 L");
+  expect(screen.getByText("Total sales (kul farokht)").closest("div")).toHaveTextContent("Rs 550");
+  expect(screen.getByText("Total expenses (kul akhrajaat)").closest("div")).toHaveTextContent("Rs 550");
+  expect(screen.getByRole("heading", { name: /Customer khata aur doodh sales/ })).toBeInTheDocument();
+  expect(screen.getByRole("heading", { name: "Non-sale milk ka khulasa" })).toBeInTheDocument();
+  expect(screen.getByRole("heading", { name: "Kharcha (akhrajaat)" })).toBeInTheDocument();
+  expect(screen.getByRole("heading", { name: /Cash flow/ })).toBeInTheDocument();
+  expect(screen.getByText("Cash baqaya (cash + bank)").parentElement).toHaveTextContent("Rs 1,000");
+  expect(screen.queryByRole("heading", { name: "Farm munafa / nuqsan" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("heading", { name: "Doodh ka stock milan" })).not.toBeInTheDocument();
+  expect(screen.queryByText("Farm Analytics: trend aur rankings")).not.toBeInTheDocument();
+  expect(screen.queryByRole("heading", { name: "Owner deposits aur withdrawals" })).not.toBeInTheDocument();
+  expect(screen.getByRole("link", { name: "Milk Report kholein →" })).toHaveAttribute("href", expect.stringContaining("/reports/milk?from="));
+  expect(screen.getByText(/Rate database se available nahi; andaza nahi lagaya/)).toBeInTheDocument();
 });
 
 it("uses the prior month, custom dates, and rejects a future range", async () => {
   const user = userEvent.setup();
   renderWithQuery(<FinalReport />);
-  await screen.findByRole("heading", { name: "Farm ki performance" });
+  await screen.findByText("Total milk (kul doodh)");
   const monthStart = `${todayPK().slice(0, 7)}-01`;
   const previousDay = addDays(monthStart, -1);
   const previousMonthStart = `${previousDay.slice(0, 7)}-01`;
-  await user.click(screen.getByRole("button", { name: "Pichla maheena" }));
+  await user.selectOptions(screen.getByRole("combobox", { name: "Report ki muddat" }), "previous");
   await waitFor(() => expect(mocks.loadFinalReport).toHaveBeenLastCalledWith(previousMonthStart, previousDay));
 
   const endDate = screen.getByLabelText("Final Report aakhri tareekh");
@@ -116,40 +124,28 @@ it("uses the prior month, custom dates, and rejects a future range", async () =>
 it("exports the selected consolidated report and gives a download fallback when sharing is unavailable", async () => {
   const user = userEvent.setup();
   renderWithQuery(<FinalReport />);
-  await screen.findByRole("heading", { name: "Farm ki performance" });
-  await user.click(screen.getByRole("button", { name: "Excel download" }));
+  await screen.findByText("Total milk (kul doodh)");
+  await user.click(screen.getByRole("button", { name: "Excel" }));
   await waitFor(() => expect(mocks.buildXlsx).toHaveBeenCalledOnce());
-  expect(mocks.downloadBlob).toHaveBeenCalledWith(expect.stringMatching(/^final-farm-report-.*\.xlsx$/), expect.any(Blob));
+  expect(mocks.downloadBlob).toHaveBeenCalledWith(expect.stringMatching(/^master-monthly-report-.*\.xlsx$/), expect.any(Blob));
 
-  await user.click(screen.getByRole("button", { name: "PDF share karein" }));
+  await user.click(screen.getByRole("button", { name: "WhatsApp Share" }));
   await waitFor(() => expect(mocks.sharePdfFile).toHaveBeenCalledOnce());
-  expect(await screen.findByText("Is device par PDF share nahi ho saki; file download ho gayi.")).toBeInTheDocument();
+  expect(await screen.findByText("Is device par PDF share nahi ho saki; file download ho gayi. WhatsApp mein khud attach karein.")).toBeInTheDocument();
 });
 
-it("shows database-backed farm trends and ranked customer, animal, and expense insights", async () => {
+it("labels cash sale and non-sale milk separately without inventing a rate", async () => {
   mocks.loadFinalReport.mockResolvedValueOnce({
     ...reportData,
-    khata: [
-      ...reportData.khata,
-      { ...reportData.khata[0], customer_id: "customer-2", name: "Babar", charges: 1400, litres: 70 },
-    ],
-    expenses: [
-      ...reportData.expenses,
-      { category: "Home bill", is_farm_cost: false, entries: 1, amount: 700 },
-    ],
+    milk: { ...reportData.milk, daily: [{
+      ...reportData.milk.daily[0],
+      free_details: [{ category: "Gift", recipient: "Amina", note: "Family use", litres: 1 }],
+    }] },
   });
   renderWithQuery(<FinalReport />);
-
-  expect(await screen.findByRole("heading", { name: "Rozana farm trend" })).toBeInTheDocument();
-  expect(screen.getByText("Total income").parentElement).toHaveTextContent("Rs 1,800");
-  const customers = screen.getByRole("heading", { name: "Sab se zyada billed customers" }).closest("section");
-  expect(customers).toHaveTextContent("Babar");
-  expect(within(customers!).getByRole("link", { name: /1\. Babar/ }).getAttribute("href")).toContain("customer-2");
-  const animals = screen.getByRole("heading", { name: "Sab se zyada recorded milk dene walay janwar" }).closest("section");
-  expect(animals).toHaveTextContent("COW-2");
-  expect(animals).toHaveTextContent("Average per recorded animal-day: 9 L");
-  const categories = screen.getByRole("heading", { name: "Sab se baray expense categories" }).closest("section");
-  expect(categories).toHaveTextContent("Home bill");
-  expect(categories).toHaveTextContent("Farm");
-  expect(screen.getByText(/Cost aur munafa per litre abhi available nahi/)).toBeInTheDocument();
+  await screen.findByText("Total milk (kul doodh)");
+  expect(await screen.findByRole("heading", { name: "Non-sale milk (ghair farokht doodh)" })).toBeInTheDocument();
+  expect(screen.getByText("Amina")).toBeInTheDocument();
+  expect(screen.getByText("Cash sale (naqad)").parentElement).toHaveTextContent("Local milk customer");
+  expect(screen.getByText(/Rate database se available nahi; andaza nahi lagaya/)).toBeInTheDocument();
 });
